@@ -1,5 +1,7 @@
 On Apple M3, the million-point wait for selected IDs and 1,000 label coordinates rose from **267 to 400 ms** in two ordinary WebGPU replays. Releasing the same four drags at the same simulation ticks gave **167.8 and 167.2 ms** on those builds. Most of the early-layout wait came from a frame already drawing 2.85 million links. Reducing that drawing work cut early readback from **290.5 to 247.1 ms** and release-to-feedback time from **843.5 to 531.3 ms** in fixed-tick timing runs.
 
+For the cost of drawing and simulation on the same YouTube graphs, see the [packaged frame timings](#/production-forces?section=doc-package-timings).
+
 ## Workload
 
 The 65,536-point graph contains 432,898 links. The million-point graph contains 2,852,734. Both use the induced SNAP YouTube topology, a 961 × 541 CSS pixel canvas at pixel ratio 2, and a fixed camera at zoom 0.25. The four drags include a large central rectangle, a small rectangle, an off-center rectangle and a reverse drag. Each release requests the rectangle's IDs and the positions of the same 1,000 tracked point IDs.

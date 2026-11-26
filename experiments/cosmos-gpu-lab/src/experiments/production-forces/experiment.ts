@@ -1,6 +1,7 @@
 import { defineExperiment, type ExperimentCase } from '../../runtime/experiment'
 import { forceCases, forces, type ForceCase } from './fixture'
 import { isScaleCase } from './scale-fixture'
+import { renderPackageTimings } from './package-timings-view'
 
 const descriptions: Record<ForceCase, string> = {
   combined: 'Follow an overlapping pair and weighted links through eight updates. Click either graph to see which object moved under the pointer.',
@@ -41,7 +42,11 @@ function forceCase (id: ForceCase): ExperimentCase {
           ? 'RMS position error peaked at 0.22% of the WebGL radius. Both packages picked the point and its vacated link correctly.'
           : 'RMS position error peaked at 0.44% of the WebGL radius. The hub retained more overlap on WebGPU.',
         limits: 'One seed per topology. Moving click timings cover the isolated pin and background.',
-        evidence: [{ label: 'Package force measurements', page: 'results' }, { label: 'M3 frame and click timings', page: 'scale-timing' }],
+        evidence: [
+          { label: 'Package force measurements', page: 'results' },
+          { label: 'Draw, step and moving frames', page: 'package-timings' },
+          { label: 'M3 frame and click timings', page: 'scale-timing' },
+        ],
       },
     }
   }
@@ -90,6 +95,14 @@ export const experiment = defineExperiment({
       id: 'scale-method',
       title: 'Dense and hub comparison method',
       load: async (): Promise<string> => (await import('./scale-method.md?raw')).default,
+    },
+    {
+      kind: 'markdown',
+      id: 'package-timings',
+      relatedExperiments: ['production-graph-api'],
+      title: 'Draw, step and moving frame timings',
+      load: async (): Promise<string> => (await import('./package-timings.md?raw')).default,
+      examples: { packageTimings: renderPackageTimings },
     },
     {
       kind: 'markdown',

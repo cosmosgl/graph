@@ -1,4 +1,4 @@
-type Value = number | readonly [number, number]
+type Value = number | readonly [number, number] | null
 type Bar = readonly [label: string, value: Value]
 
 export type ResultChart = {
@@ -16,7 +16,7 @@ function isNumber (value: unknown): value is number {
 function isBar (bar: unknown): bar is Bar {
   if (!Array.isArray(bar) || bar.length !== 2 || typeof bar[0] !== 'string' || !bar[0].trim()) return false
   const value: unknown = bar[1]
-  return isNumber(value) || (Array.isArray(value) && value.length === 2 &&
+  return value === null || isNumber(value) || (Array.isArray(value) && value.length === 2 &&
     isNumber(value[0]) && isNumber(value[1]) && value[0] <= value[1])
 }
 
@@ -47,8 +47,8 @@ function span (className: string, text?: string): HTMLSpanElement {
 }
 
 export function renderResultChart ({
-  title, context, bars, unit, reference, formatValue = numbers.format,
-}: ResultChart & { formatValue?: (value: number) => string }): HTMLElement {
+  title, context, bars, unit, reference, scaleMax = 0, formatValue = numbers.format,
+}: ResultChart & { scaleMax?: number; formatValue?: (value: number) => string }): HTMLElement {
   const chart = document.createElement('figure')
   chart.className = 'result-chart'
   const caption = document.createElement('figcaption')
@@ -59,8 +59,11 @@ export function renderResultChart ({
   chart.append(caption, rows)
 
   // Ranges here are two observations. Plot their average and retain both readings in the label.
-  const lengths = bars.map(([, value]) => typeof value === 'number' ? value : value[0] / 2 + value[1] / 2)
-  const maximum = Math.max(...lengths, reference?.value ?? 0) || 1
+  const lengths = bars.map(([, value]) => {
+    if (value === null) return 0
+    return typeof value === 'number' ? value : value[0] / 2 + value[1] / 2
+  })
+  const maximum = Math.max(...lengths, scaleMax, reference?.value ?? 0) || 1
   const percentage = (value: number): string => `${(value / maximum) * 94}%`
   if (reference) {
     rows.classList.add('result-chart-with-reference')
@@ -80,8 +83,12 @@ export function renderResultChart ({
     track.classList.toggle('result-chart-first', index === 0)
     bar.style.width = percentage(lengths[index])
     track.append(bar)
-    const display = typeof value === 'number' ? formatValue(value) : value.map(part => formatValue(part)).join('–')
-    const readout = span('result-chart-value', unit ? `${display} ${unit}` : display)
+    let display = 'No samples'
+    if (value !== null) {
+      display = typeof value === 'number' ? formatValue(value) : value.map(part => formatValue(part)).join('–')
+      if (unit) display += ` ${unit}`
+    }
+    const readout = span('result-chart-value', display)
     const overLimit = reference?.upperLimit === true && lengths[index] > reference.value
     track.classList.toggle('result-chart-over-limit', overLimit)
     readout.classList.toggle('result-chart-over-limit', overLimit)

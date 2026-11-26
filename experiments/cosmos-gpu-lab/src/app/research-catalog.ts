@@ -319,7 +319,10 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
       evidence: 'results',
       next: 'Run the same packages on a second physical GPU. Review live frame and click timings where the M3 WebGL controls varied.',
       reproduce: 'Choose Dense communities or Hub. Step once and click the gold link in both previews, then select a later checkpoint.',
-      investigations: [{ page: 'results', state: 'Current evidence', description: 'Per-force measurements in the two built packages.' }],
+      investigations: [
+        { page: 'package-timings', state: 'Current evidence', description: 'Draw, step and moving frame times for five packaged graphs on M3.' },
+        { page: 'results', state: 'Current evidence', description: 'Per-force measurements in the two built packages.' },
+      ],
     }),
     'production-points': entry('production-points', {
       reviewed: '2026-11-24',

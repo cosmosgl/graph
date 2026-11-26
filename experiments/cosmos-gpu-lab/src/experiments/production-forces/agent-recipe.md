@@ -20,6 +20,23 @@ VITE_LAB_FORCE_TIMING=1 LAB_NATIVE_VISIBLE=1 LAB_ARTIFACT_RUN=force-native-timin
 
 ## Recorded source and outputs
 
+### Compare drawing and simulation on five graphs
+
+The [M3 frame timings](#/production-forces?section=doc-package-timings) use the sealed WebGL reference and the WebGPU Graph standalone distribution from candidate `c418e90a`. Use the Lab checkout containing this runner, native Chrome on M3, and a fresh output directory. The runner serves a frozen site on its own port. Keep other GPU workloads outside the run.
+
+From the Lab directory, put the sealed package directory under `captures/`. It contains `webgl.js`, `webgpu.js` and the `source.json` with their expected SHA-256 digests. The run also needs the workspace distributions and `captures/fixtures/youtube-million.bin`. The [fixture recipe](#/million-graph?section=doc-production-envelope) describes how to prepare the binary from SNAP. The lasso generator runs once before any timing begins.
+
+```sh
+pnpm benchmark:graph-frames --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/graph-frame-replay
+node scripts/record-package-timings.mjs captures/graph-frame-replay/result.json
+```
+
+The first command records both engine orders for lasso, dense communities, hubs and two sizes of YouTube. Each engine opens a fresh page per mode and starts at the same camera with the same input arrays. The split page steps while paused, waits for completion, then draws and waits again. The combined page advances one tick and draws with a single completion wait. Both discard ticks 1–4 and record ticks 5–16. The automatic page uses the engine’s own render loop and observes completed work on animation frames through tick 36. The raw records include tick gaps if multiple submissions finish between observations. Screenshots and full position reads occur outside the timers.
+
+Use `--workload lasso-22500`, for example, for a focused replay. Add `--resume` to an existing output directory to reuse completed sessions after an interruption. It checks the original protocol, runner, bundles and frozen site. Individual attempt JSONs and final canvas PNGs stay in that directory. The second command updates the downloadable report only when all five graphs pass in both engine orders.
+
+The published block is in `captures/graph-frame-paired-m3-20261127/`. It contains 60 canvas captures, 240 timings for each manual operation, 640 simulation callback intervals and 636 intervals between observed GPU completions. The two WebGL runs on the smaller YouTube graph and one WebGL hub run account for the four coalesced intervals. All 20 automatic runs reached tick 36. The separate story replay in `captures/lasso-timing-kZzjbQ/` measured the settled layout at ticks 241–264. It followed a dev-server disconnect in `captures/lasso-timing-2a1nfI/`. The five-workload report uses only the frozen-site block above.
+
 ### Replay Lasso Selection at the same simulation ticks
 
 Start `pnpm run storybook` and `pnpm run storybook:webgpu` in separate terminals. From the repository root run the following command with native Chrome installed.

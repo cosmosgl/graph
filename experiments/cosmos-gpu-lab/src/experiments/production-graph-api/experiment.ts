@@ -173,6 +173,7 @@ export const experiment = defineExperiment({
   }, {
     kind: 'markdown',
     id: 'youtube-selection',
+    relatedExperiments: ['production-forces'],
     title: 'Moving YouTube selection and labels',
     load: async (): Promise<string> => (await import('./youtube-selection.md?raw')).default,
   }],
