@@ -1,5 +1,7 @@
 Choose a graph to compare how long the production WebGL Graph and the WebGPU candidate take to draw it, move its points one step, and keep it moving in the browser. All times are in milliseconds. The YouTube sessions time the graph itself. Selection drags and the 1,000 label reads have their own [interaction results](#/production-graph-api?section=doc-youtube-selection).
 
+The drawing comparison holds dense communities and million-point YouTube at tick 16 to time each layer separately. [Points and links at a fixed tick](#/production-forces?section=doc-draw-timings)
+
 ```example
 packageTimings
 ```

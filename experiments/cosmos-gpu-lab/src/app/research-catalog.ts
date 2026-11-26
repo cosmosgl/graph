@@ -321,6 +321,7 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
       reproduce: 'Choose Dense communities or Hub. Step once and click the gold link in both previews, then select a later checkpoint.',
       investigations: [
         { page: 'package-timings', state: 'Current evidence', description: 'Draw, step and moving frame times for five packaged graphs on M3.' },
+        { page: 'draw-timings', state: 'Current evidence', description: 'Points, links and combined draw times on two million-point graphs at a fixed tick.' },
         { page: 'results', state: 'Current evidence', description: 'Per-force measurements in the two built packages.' },
       ],
     }),

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sampleColumns, summarize } from './package-timing-samples.mjs'
 
 const lab = fileURLToPath(new URL('../', import.meta.url))
 const [input, destination] = process.argv.slice(2)
@@ -22,24 +23,6 @@ const engines = ['webgl', 'webgpu']
 const blocks = [1, 2]
 assert.deepEqual(orders, [engines, [...engines].reverse()])
 assert.match(cpu, /Apple M3/i)
-
-function summarize(samples) {
-  const sorted = samples.map(sample => sample.ms).sort((a, b) => a - b)
-  assert.ok(sorted.every(value => Number.isFinite(value) && value >= 0), 'Invalid duration')
-  const n = sorted.length
-  if (!n) return { n: 0, p50: null, p95: null }
-  return {
-    n,
-    p50: (sorted[Math.floor((n - 1) / 2)] + sorted[Math.floor(n / 2)]) / 2,
-    p95: sorted[Math.ceil(n * 0.95) - 1],
-  }
-}
-
-// Group numeric columns in the download. Screenshots, per-refresh observations
-// and the complete individual browser receipts stay in the raw capture.
-function sampleColumns(rows) {
-  return Object.fromEntries(Object.keys(rows[0] ?? {}).map(key => [key, rows.map(row => row[key])]))
-}
 
 const runs = []
 const workloads = []

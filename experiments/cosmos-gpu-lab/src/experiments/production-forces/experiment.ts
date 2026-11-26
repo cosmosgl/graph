@@ -1,7 +1,7 @@
 import { defineExperiment, type ExperimentCase } from '../../runtime/experiment'
 import { forceCases, forces, type ForceCase } from './fixture'
 import { isScaleCase } from './scale-fixture'
-import { renderPackageTimings } from './package-timings-view'
+import { renderDrawTimings, renderPackageTimings } from './package-timings-view'
 
 const descriptions: Record<ForceCase, string> = {
   combined: 'Follow an overlapping pair and weighted links through eight updates. Click either graph to see which object moved under the pointer.',
@@ -103,6 +103,13 @@ export const experiment = defineExperiment({
       title: 'Draw, step and moving frame timings',
       load: async (): Promise<string> => (await import('./package-timings.md?raw')).default,
       examples: { packageTimings: renderPackageTimings },
+    },
+    {
+      kind: 'markdown',
+      id: 'draw-timings',
+      title: 'Points and links at a fixed tick',
+      load: async (): Promise<string> => (await import('./draw-timings.md?raw')).default,
+      examples: { drawTimings: renderDrawTimings },
     },
     {
       kind: 'markdown',

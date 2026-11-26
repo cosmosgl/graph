@@ -37,6 +37,21 @@ Use `--workload lasso-22500`, for example, for a focused replay. Add `--resume` 
 
 The published block is in `captures/graph-frame-paired-m3-20261127/`. It contains 60 canvas captures, 240 timings for each manual operation, 640 simulation callback intervals and 636 intervals between observed GPU completions. The two WebGL runs on the smaller YouTube graph and one WebGL hub run account for the four coalesced intervals. All 20 automatic runs reached tick 36. The separate story replay in `captures/lasso-timing-kZzjbQ/` measured the settled layout at ticks 241–264. It followed a dev-server disconnect in `captures/lasso-timing-2a1nfI/`. The five-workload report uses only the frozen-site block above.
 
+### Time point and link drawing at a fixed layout
+
+The [fixed-tick drawing report](#/production-forces?section=doc-draw-timings) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.
+
+```sh
+pnpm benchmark:graph-drawing --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/graph-drawing-replay
+node scripts/record-draw-timings.mjs captures/graph-drawing-replay/result.json
+```
+
+Generate the frozen layout by stepping the real WebGL graph 16 times with the full topology. Both packages draw from those exact coordinates, including the absent dense slot, with the same fixture styles, links and camera. Both viewports are 961 × 541 CSS pixels at 2×. The saved position hashes can also be checked against the two WebGL controls from the frame study.
+
+The three host-pass modes use `drawToRenderPass` with the public `points` and `links` flags. Each draw starts after the previous work completes. The timer includes opening and clearing the pass, drawing, submitting it and waiting for GPU completion. A separate `renderOneFrame()` control draws both on the paused graph’s own canvas. The results retain the JavaScript submission time and the empty-fence timing. Reversing the engine order and rotating the mode order lets the reader inspect order effects. Canvas captures and full position checks run outside the timed operations.
+
+The recorded block is in `captures/graph-drawing-paired-m3-20261127/`. The `poses/` directory contains both tick-16 Float32 position arrays. The eight sessions produced 384 timed draws, 32 empty-fence waits and 40 PNGs, including eight clear-only controls. In each session the host and ordinary combined images matched byte for byte. To resume an interrupted run, pass `--resume` with its original directory, protocol and runner. Session receipts are retained individually.
+
 ### Replay Lasso Selection at the same simulation ticks
 
 Start `pnpm run storybook` and `pnpm run storybook:webgpu` in separate terminals. From the repository root run the following command with native Chrome installed.
