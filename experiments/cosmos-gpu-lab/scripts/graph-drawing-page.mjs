@@ -17,7 +17,7 @@ const layers = {
   clear: { points: false, links: false },
 }
 
-async function open({ engine, workload, viewport, tick, warmup, count, modeOrder, poseFile, expectedHash }) {
+async function open({ engine, workload, viewport, tick, warmup, count, modeOrder, poseFile, expectedHash, linkWidthScale }) {
   check(!navigator.userAgent.includes('HeadlessChrome') && !hidden, 'Expected foreground Chrome')
   check(devicePixelRatio === viewport.dpr, 'Device pixel ratio changed')
   const [kind, n] = workload.split('-')
@@ -27,6 +27,7 @@ async function open({ engine, workload, viewport, tick, warmup, count, modeOrder
   host.style.height = viewport.height + 'px'
   const Graph = await loadGraphPackage(engine, document, './' + engine + '.js')
   const config = { ...fixture.config, enableRenderLoop: false, pixelRatio: viewport.dpr }
+  if (linkWidthScale !== undefined) config.linkWidthScale = linkWidthScale
   let tickCount = 0
   let disposed = false
   let lost = false
@@ -107,16 +108,18 @@ async function open({ engine, workload, viewport, tick, warmup, count, modeOrder
   const clearColor = [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16) / 255).concat(1)
   function draw(mode) {
     if (mode === 'owned') { graph.renderOneFrame(); return }
-    check(mode in layers, 'Unknown geometry mask')
+    const mask = mode === 'scissored' ? layers.links : layers[mode]
+    check(mask, 'Unknown geometry mask')
     const framebuffer = device.canvasContext.getCurrentFramebuffer()
     const pass = device.beginRenderPass({ framebuffer, clearColor, clearDepth: 1, clearStencil: false })
-    try { graph.drawToRenderPass(pass, layers[mode]) } finally { pass.end() }
+    if (mode === 'scissored') pass.setParameters({ scissorRect: [(canvas.width - 16) / 2, (canvas.height - 16) / 2, 16, 16] })
+    try { graph.drawToRenderPass(pass, mask) } finally { pass.end() }
     device.submit()
   }
   window.paintDrawing = async mode => { draw(mode); await wait.wait(); health() }
-  const samples = Object.fromEntries([...modeOrder, 'emptyFence'].map(name => [name, []]))
-  window.drawingState = { samples, round: 0 }
-  window.measureDrawing = async () => {
+  async function measure(order) {
+    const samples = Object.fromEntries([...order, 'emptyFence'].map(name => [name, []]))
+    window.drawingState = { samples, round: 0 }
     await wait.wait()
     for (let i = 0; i < 4; i++) {
       const start = performance.now()
@@ -125,8 +128,8 @@ async function open({ engine, workload, viewport, tick, warmup, count, modeOrder
     }
     for (let round = 0; round < warmup + count; round++) {
       window.drawingState.round = round + 1
-      for (let i = 0; i < modeOrder.length; i++) {
-        const mode = modeOrder[(round + i) % modeOrder.length]
+      for (let i = 0; i < order.length; i++) {
+        const mode = order[(round + i) % order.length]
         const start = performance.now()
         draw(mode)
         const submitMs = performance.now() - start
@@ -141,7 +144,14 @@ async function open({ engine, workload, viewport, tick, warmup, count, modeOrder
     camera()
     return { samples, beforeHash, afterHash, tickCount }
   }
-  return { ...metadata, positionHash: beforeHash }
+  window.measureDrawing = (order = modeOrder) => measure(order)
+  const linkSettings = {}
+  if (linkWidthScale !== undefined) {
+    for (const key of ['linkDefaultWidth', 'linkWidthScale', 'linkBlending', 'linkDefaultArrows', 'scaleLinksOnZoom', 'curvedLinks']) {
+      linkSettings[key] = graph.config[key]
+    }
+  }
+  return { ...metadata, positionHash: beforeHash, linkSettings }
 }
 
 window.openDrawing = open

@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { cpus } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { chromium } from 'playwright'
+import { drawingAssetHashes, saveDrawingRecord, serveDrawingSite, withDrawingBrowser } from './graph-drawing-host.mjs'
 import { build } from 'vite'
 import { checkNativeGpu } from '../../../scripts/qualification-adapter.mjs'
 import { captureBenchmarkSource, sha256 } from './benchmark-source.mjs'
@@ -38,28 +37,17 @@ for (const engine of orders[0]) {
   assert.equal(bundles[engine], prior.packages[engine].sha256, 'Use the packages from the original frame comparison')
 }
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
-async function save(file, record) {
-  const path = join(output, file + '.json')
-  await writeFile(path + '.tmp', JSON.stringify(record, null, 2) + '\n')
-  await rename(path + '.tmp', path)
-}
-async function assetHashes() {
-  const paths = await readdir(site, { withFileTypes: true, recursive: true })
-  const hashes = {}
-  for (const f of paths.filter(f => f.isFile())) {
-    const path = join(f.parentPath ?? f.path, f.name)
-    hashes[relative(site, path)] = await sha256(path)
-  }
-  return hashes
-}
+const save = (file, record) => saveDrawingRecord(output, file, record)
+const hostPath = fileURLToPath(new URL('./graph-drawing-host.mjs', import.meta.url))
 let capture
 if (values.resume) {
   capture = JSON.parse(await readFile(join(output, 'result.json')))
   assert.deepEqual(capture.manifest.protocol, protocol)
   assert.deepEqual(capture.bundles, bundles)
   assert.equal(capture.packageRevision, sourceManifest.source)
-  assert.deepEqual(capture.manifest.assets, await assetHashes())
+  assert.deepEqual(capture.manifest.assets, await drawingAssetHashes(site))
   assert.equal(capture.manifest.runnerSha256, await sha256(fileURLToPath(import.meta.url)))
+  assert.equal(capture.manifest.hostSha256, await sha256(hostPath))
   for (const p of Object.values(capture.poses)) assert.equal(await sha256(join(output, p.file)), p.sha256)
 } else {
   await mkdir(dirname(output), { recursive: true })
@@ -70,46 +58,16 @@ if (values.resume) {
     assetsInlineLimit: 0, outDir: site, rollupOptions: { input: join(lab, 'graph-drawing-benchmark.html') },
   } })
   for (const engine of orders[0]) await copyFile(join(bundleDir, engine + '.js'), join(site, engine + '.js'))
-  const assets = await assetHashes()
+  const assets = await drawingAssetHashes(site)
   assert.ok(Object.values(assets).includes(prior.workloads.find(w => w.id === 'youtube-1000000').hashes.source))
   for (const engine of orders[0]) assert.equal(assets[engine + '.js'], bundles[engine])
   capture = { source, bundles, packageRevision: sourceManifest.source,
-    manifest: { protocol, assets, runnerSha256: await sha256(fileURLToPath(import.meta.url)),
+    manifest: { protocol, assets, runnerSha256: await sha256(fileURLToPath(import.meta.url)), hostSha256: await sha256(hostPath),
       node: process.version, started: new Date().toISOString(), command: process.argv.slice(2) }, poses: {}, runs: [] }
   await save('result', capture)
 }
-const server = createServer(async (req, res) => {
-  try {
-    const name = new URL(req.url, 'http://localhost').pathname
-    const path = /^\/poses\/(dense|youtube)-1000000\.f32$/.test(name) ? join(output, name) : resolve(site, '.' + name)
-    if (!path.startsWith(site + sep) && !path.startsWith(join(output, 'poses') + sep)) { res.writeHead(403).end(); return }
-    const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.html') ? 'text/html' : 'application/octet-stream'
-    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(await readFile(path))
-  } catch { if (!res.headersSent) res.writeHead(404); res.end() }
-})
-await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
-const url = 'http://127.0.0.1:' + server.address().port + '/graph-drawing-benchmark.html'
+const server = await serveDrawingSite(output, site)
 console.log('Capture', output)
-
-async function browserSession(entry, action) {
-  const browser = await chromium.launch({ channel: 'chrome', headless: false, timeout: 20000 })
-  const timeout = setTimeout(() => browser.close().catch(() => {}), 240000)
-  try {
-    entry.browser = browser.version()
-    const cdp = await browser.newBrowserCDPSession()
-    entry.devices = (await cdp.send('SystemInfo.getInfo')).gpu.devices.map(d => d.deviceString)
-    assert.ok(entry.devices.some(d => /Apple M3/i.test(d)), 'Chrome is not using native M3')
-    const page = await browser.newPage({ viewport: { width: viewport.width + 24, height: viewport.height + 32 }, deviceScaleFactor: viewport.dpr })
-    page.on('pageerror', error => entry.errors.push(String(error)))
-    page.on('console', m => { if (m.type() === 'error') entry.errors.push(m.text()) })
-    await page.bringToFront()
-    await page.goto(url)
-    await page.waitForFunction(() => typeof window.openDrawing === 'function')
-    await action(page)
-    await page.evaluate(() => window.disposeDrawing())
-    assert.deepEqual(entry.errors, [], 'Unexpected browser errors')
-  } finally { clearTimeout(timeout); await browser.close() }
-}
 
 function validateInput(entry, ref) {
   checkNativeGpu(entry.adapter, entry.engine, 'apple')
@@ -128,7 +86,7 @@ async function makePose(workload, ref) {
   const entry = { workload, engine: 'webgl', file: 'poses/' + workload + '.f32', errors: [] }
   const expectedHash = prior.runs.find(run => run.workload === workload && run.engine === 'webgl').validation.manualPositionHashes[protocol.tick]
   try {
-    await browserSession(entry, async page => {
+    await withDrawingBrowser(server.url, viewport, entry, async page => {
       const { data, ...result } = await page.evaluate(args => window.openDrawing(args), {
         ...protocol, engine: 'webgl', workload, expectedHash,
       })
@@ -199,7 +157,7 @@ async function measure(workload, engine, block, ref) {
   const entry = { workload, engine, block, modeOrder, tick: protocol.tick, started: new Date().toISOString(), status: 'failed', errors: [] }
   let stage = 'setup'
   try {
-    await browserSession(entry, async page => {
+    await withDrawingBrowser(server.url, viewport, entry, async page => {
       Object.assign(entry, await page.evaluate(args => window.openDrawing(args), {
         ...protocol, engine, workload, modeOrder, poseFile: pose.file, expectedHash: pose.sha256,
       }))
@@ -250,4 +208,4 @@ try {
     }
   }
   if (capture.runs.some(r => r.status !== 'complete')) process.exitCode = 1
-} finally { await new Promise(resolve => server.close(resolve)) }
+} finally { await server.close() }
