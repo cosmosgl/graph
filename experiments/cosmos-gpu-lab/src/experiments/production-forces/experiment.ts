@@ -1,7 +1,6 @@
 import { defineExperiment, type ExperimentCase } from '../../runtime/experiment'
 import { forceCases, forces, type ForceCase } from './fixture'
 import { isScaleCase } from './scale-fixture'
-import { renderDrawTimings, renderPackageTimings } from './package-timings-view'
 
 const descriptions: Record<ForceCase, string> = {
   combined: 'Follow an overlapping pair and weighted links through eight updates. Click either graph to see which object moved under the pointer.',
@@ -44,7 +43,6 @@ function forceCase (id: ForceCase): ExperimentCase {
         limits: 'One seed per topology. Moving click timings cover the isolated pin and background.',
         evidence: [
           { label: 'Package force measurements', page: 'results' },
-          { label: 'Draw, step and moving frames', page: 'package-timings' },
           { label: 'M3 frame and click timings', page: 'scale-timing' },
         ],
       },
@@ -95,21 +93,6 @@ export const experiment = defineExperiment({
       id: 'scale-method',
       title: 'Dense and hub comparison method',
       load: async (): Promise<string> => (await import('./scale-method.md?raw')).default,
-    },
-    {
-      kind: 'markdown',
-      id: 'package-timings',
-      relatedExperiments: ['production-graph-api'],
-      title: 'Draw, step and moving frame timings',
-      load: async (): Promise<string> => (await import('./package-timings.md?raw')).default,
-      examples: { packageTimings: renderPackageTimings },
-    },
-    {
-      kind: 'markdown',
-      id: 'draw-timings',
-      title: 'Points and links at a fixed tick',
-      load: async (): Promise<string> => (await import('./draw-timings.md?raw')).default,
-      examples: { drawTimings: renderDrawTimings },
     },
     {
       kind: 'markdown',

@@ -143,6 +143,7 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
         </a>
         <nav class="lab-navigation" aria-label="Lab navigation">
           <a data-nav="experiments" href="#/?section=experiment-catalog">Experiments</a>
+          <a data-nav="performance" href="#/performance">Performance</a>
           <a data-nav="roadmap" href="${roadmapHref()}">WebGPU migration</a>
         </nav>
         <form class="global-search" id="lab-search-form" role="search" aria-label="Quick jump">
@@ -270,6 +271,10 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
       if (!scrollToSection(workspace, route.section ?? null)) window.scrollTo(0, 0)
       return
     }
+    if (route.kind === 'performance' && workspace.querySelector('.performance-report > .prose')) {
+      if (!scrollToSection(workspace, route.section ?? null)) window.scrollTo(0, 0)
+      return
+    }
     mountedPage?.release(); mountedPage = undefined
     if (definition && destination && parkedSearchRun?.id === definition.id &&
       (!destination.liveCase || parkedSearchRun.owner.caseId === destination.liveCase.id)) {
@@ -324,6 +329,18 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
       } catch (error) {
         if (version === renderVersion) renderFailure(stage, error)
       }
+      finish(); return
+    }
+
+    if (route.kind === 'performance') {
+      const stage = renderReferenceFrame(workspace, 'WebGL and WebGPU performance', 'Two Cosmos packages on Apple M3 · milliseconds · lower is faster')
+      stage.classList.add('performance-report')
+      try {
+        const renderer = await import('./performance-page')
+        if (version !== renderVersion) return
+        await renderer.renderPerformancePage(stage)
+        if (version === renderVersion) scrollToSection(workspace, route.section ?? null)
+      } catch (error) { if (version === renderVersion) renderFailure(stage, error) }
       finish(); return
     }
 
@@ -413,7 +430,7 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
     if (link?.href !== window.location.href) return
     if (previousPath === '#/') {
       if (scrollToSection(workspace, currentSection())) event.preventDefault()
-    } else if (mountedPage || previousPath === roadmapHref()) {
+    } else if (mountedPage || previousPath === roadmapHref() || previousPath === '#/performance') {
       event.preventDefault(); handleRoute()
     }
   }

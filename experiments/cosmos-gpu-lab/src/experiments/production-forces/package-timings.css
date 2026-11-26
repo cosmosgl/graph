@@ -1,9 +1,0 @@
-.package-timings { margin-block: 1.5rem; }
-.package-timing-orders { overflow-x: auto; max-width: 100%; margin-block: 1.5rem; }
-.package-timing-orders table { width: 100%; font-variant-numeric: tabular-nums; }
-.package-timing-orders caption { text-align: left; font-weight: 600; }
-.package-timing-orders td { white-space: nowrap; }
-
-.package-timing-overview { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.package-timing-overview caption { text-align: left; font-weight: 600; }
-.package-timing-overview td, .package-timing-overview thead th:not(:first-child) { text-align: right; }

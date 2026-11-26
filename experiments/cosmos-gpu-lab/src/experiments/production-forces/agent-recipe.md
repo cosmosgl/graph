@@ -22,7 +22,7 @@ VITE_LAB_FORCE_TIMING=1 LAB_NATIVE_VISIBLE=1 LAB_ARTIFACT_RUN=force-native-timin
 
 ### Compare drawing and simulation on five graphs
 
-The [M3 frame timings](#/production-forces?section=doc-package-timings) use the sealed WebGL reference and the WebGPU Graph standalone distribution from candidate `c418e90a`. Use the Lab checkout containing this runner, native Chrome on M3, and a fresh output directory. The runner serves a frozen site on its own port. Keep other GPU workloads outside the run.
+The [M3 frame timings](#/performance?section=frames) use the sealed WebGL reference and the WebGPU Graph standalone distribution from candidate `c418e90a`. Use the Lab checkout containing this runner, native Chrome on M3, and a fresh output directory. The runner serves a frozen site on its own port. Keep other GPU workloads outside the run.
 
 From the Lab directory, put the sealed package directory under `captures/`. It contains `webgl.js`, `webgpu.js` and the `source.json` with their expected SHA-256 digests. The run also needs the workspace distributions and `captures/fixtures/youtube-million.bin`. The [fixture recipe](#/million-graph?section=doc-production-envelope) describes how to prepare the binary from SNAP. The lasso generator runs once before any timing begins.
 
@@ -39,7 +39,7 @@ The published block is in `captures/graph-frame-paired-m3-20261127/`. It contain
 
 ### Time point and link drawing at a fixed layout
 
-The [fixed-tick drawing report](#/production-forces?section=doc-draw-timings) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.
+The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.
 
 ```sh
 pnpm benchmark:graph-drawing --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/graph-drawing-replay
@@ -51,6 +51,24 @@ Generate the frozen layout by stepping the real WebGL graph 16 times with the fu
 The three host-pass modes use `drawToRenderPass` with the public `points` and `links` flags. Each draw starts after the previous work completes. The timer includes opening and clearing the pass, drawing, submitting it and waiting for GPU completion. A separate `renderOneFrame()` control draws both on the paused graph’s own canvas. The results retain the JavaScript submission time and the empty-fence timing. Reversing the engine order and rotating the mode order lets the reader inspect order effects. Canvas captures and full position checks run outside the timed operations.
 
 The recorded block is in `captures/graph-drawing-paired-m3-20261127/`. The `poses/` directory contains both tick-16 Float32 position arrays. The eight sessions produced 384 timed draws, 32 empty-fence waits and 40 PNGs, including eight clear-only controls. In each session the host and ordinary combined images matched byte for byte. To resume an interrupted run, pass `--resume` with its original directory, protocol and runner. Session receipts are retained individually.
+
+### Vary pixel ratio and link width on million-point YouTube
+
+The [link-width comparison](#/performance?section=link-width-and-pixel-ratio) holds the million-point YouTube positions from WebGL tick 16, all 2,852,734 links and the 961 × 541 CSS-pixel camera at zoom 0.25. It varies the backing pixel ratio between 1 and 2 and the public `linkWidthScale` between 0.5, 1 and 2. The default width is 1 CSS pixel. Both real packages use the same links-only host pass as the fixed-layout comparison above.
+
+From the Lab directory, supply the sealed packages and the earlier drawing capture containing the verified pose. Run the geometry estimate outside the timed GPU sessions.
+
+```sh
+pnpm benchmark:link-width --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --drawing captures/graph-drawing-paired-m3-20261127 --output captures/link-width-replay
+node scripts/estimate-link-ribbon-coverage.mjs captures/graph-drawing-paired-m3-20261127 > captures/link-width-replay/ribbon-coverage.json
+node scripts/record-link-raster-timings.mjs captures/link-width-replay/result.json
+```
+
+For each link the estimate clips its projected centerline to the canvas and multiplies the on-screen length by the width of the strip the shader draws. At this camera the strip spans `max(linkWidthScale × pixelRatio, 1) + 1` backing pixels including the antialiasing edge. A half-width line at 1× reduces opacity while retaining the same footprint as the default width. Summing the areas counts overlapping links separately. The download includes lower and upper bounds obtained by clipping to an inset and an expanded viewport.
+
+Each fresh package session warms up four draws and times twelve. The second block reverses the engine, pixel-ratio and width order. At the original setting, a separate sequence rotates between the full links-only pass, the same pass restricted to the central 16 × 16 backing pixels, and a clear-only pass. The clear covers the entire canvas before the restriction is applied. The image check requires each of the 256 interior pixels to match the full drawing and every exterior pixel to match the clear. This measures how much elapsed time changes when the GPU has less screen area to process. Separating rasterization, fragment execution, blending and memory traffic would require hardware profiling.
+
+The native run is in `captures/graph-link-width-m3-20261127/`. All 24 sessions drew the same full position array and reported zero simulation steps. The capture contains 288 main draw samples, 144 diagnostic draws, 52 PNGs and the six geometric estimates in `ribbon-coverage.json`. The default-width 2× captures reproduced each engine's earlier links-only image byte for byte.
 
 ### Replay Lasso Selection at the same simulation ticks
 

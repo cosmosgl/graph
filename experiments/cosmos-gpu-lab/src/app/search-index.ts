@@ -212,6 +212,14 @@ function featureRows (): SearchEntry[] {
 
 const references = [
   {
+    key: 'performance',
+    title: 'WebGL and WebGPU performance',
+    kind: 'Report',
+    href: '#/performance',
+    mode: 'document' as const,
+    load: async (): Promise<string> => (await import('../docs/performance.md?raw')).default,
+  },
+  {
     key: 'roadmap',
     title: 'WebGPU migration',
     kind: 'Guide',

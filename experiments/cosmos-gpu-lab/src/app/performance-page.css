@@ -1,0 +1,20 @@
+.performance-report .prose { max-width: none; }
+.performance-report .prose h2 { margin: 1.5rem 0 0.4rem; }
+.performance-report .prose p { margin: 0 0 0.6rem; }
+.performance-report [data-doc-example] { margin: 0; }
+.performance-report label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; margin: 0 0.8rem 0.5rem 0; color: var(--text-secondary); }
+.performance-report select { background: var(--control-bg); color: var(--text-primary); border: 1px solid var(--control-border); border-radius: 4px; padding: 0.3rem; }
+.performance-report table.performance-chart { width: 100%; border-collapse: collapse; table-layout: auto; margin: 0; font-variant-numeric: tabular-nums; }
+.performance-report .performance-chart :is(th, td) {
+  padding: 0.2rem 0.4rem; border: 0; border-bottom: 1px solid var(--control-border); background: transparent; vertical-align: middle;
+}
+.performance-report .performance-chart th { font-weight: 400; text-align: left; }
+.performance-report .performance-chart thead th { color: var(--text-secondary); font-size: var(--type-meta); }
+.performance-report .performance-chart th:nth-last-child(-n+2),
+.performance-report .performance-chart td { width: 24%; text-align: right; }
+.performance-report .performance-chart tbody th { color: var(--text-primary); }
+.performance-track { display: block; height: 3px; background: var(--control-border); margin: 2px 0; }
+.performance-track i { display: block; height: 100%; }
+.performance-track .webgl { background: var(--text-secondary); }
+.performance-track .webgpu { background: var(--accent); }
+.performance-report [data-doc-example="downloads"] { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }

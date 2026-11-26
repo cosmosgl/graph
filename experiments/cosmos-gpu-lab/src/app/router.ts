@@ -2,6 +2,7 @@ export type AppRoute =
   | { kind: 'home' }
   | { kind: 'architecture' }
   | { kind: 'roadmap'; section?: string }
+  | { kind: 'performance'; section?: string }
   | { kind: 'validation-workflow' }
   | { kind: 'numerical-research' }
   | { kind: 'vocabulary'; termId?: string }
@@ -30,6 +31,7 @@ export function readRoute (): AppRoute {
     return { kind: 'home' }
   }
   if (segments[0] === 'roadmap') return { kind: 'roadmap', section: currentSection() ?? undefined }
+  if (segments[0] === 'performance') return { kind: 'performance', section: currentSection() ?? undefined }
   if (segments[0] === 'architecture') return { kind: 'architecture' }
   if (segments[0] === 'validation-workflow') return { kind: 'validation-workflow' }
   if (segments[0] === 'numerical-research') return { kind: 'numerical-research' }
@@ -44,6 +46,12 @@ export function readRoute (): AppRoute {
   }
 
   const experimentId = decodeURIComponent(segments.join('/'))
+  const timingBookmark = experimentId === 'production-forces' && /^doc-(package|draw)-timings(?:-|$)/.exec(currentSection() ?? '')
+  if (timingBookmark) {
+    const section = /measures|measurements/.test(currentSection() ?? '') ? 'measurements' : timingBookmark[1] === 'package' ? 'frames' : 'drawing'
+    window.history.replaceState(window.history.state, '', `#/performance?section=${section}`)
+    return { kind: 'performance', section }
+  }
   if (experimentId === 'integrated-webgpu' && ['run-results', 'run-diagnostics'].includes(currentSection() ?? '')) {
     return { kind: 'experiment', experimentId: 'integrated-webgpu-benchmarks' }
   }

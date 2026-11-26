@@ -1,6 +1,6 @@
 On Apple M3, the million-point wait for selected IDs and 1,000 label coordinates rose from **267 to 400 ms** in two ordinary WebGPU replays. Releasing the same four drags at the same simulation ticks gave **167.8 and 167.2 ms** on those builds. Most of the early-layout wait came from a frame already drawing 2.85 million links. Reducing that drawing work cut early readback from **290.5 to 247.1 ms** and release-to-feedback time from **843.5 to 531.3 ms** in fixed-tick timing runs.
 
-For the cost of drawing and simulation on the same YouTube graphs, see the [packaged frame timings](#/production-forces?section=doc-package-timings).
+For the cost of drawing and simulation on the same YouTube graphs, see the [performance report](#/performance?section=frames).
 
 ## Workload
 
