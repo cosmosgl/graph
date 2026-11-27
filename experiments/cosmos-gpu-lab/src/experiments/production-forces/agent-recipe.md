@@ -50,6 +50,8 @@ Keep the full topology, weights, pins and camera in all four configurations. Com
 
 The zero-strength control measures work the engine still schedules. In WebGL, the presence of links schedules the incoming and outgoing spring passes even with zero spring strength. The many-body pass and position updates also still run. Restoring positions invalidates WebGL's collision resources, so the normal hub step can include rebuilding them. Compare elapsed whole steps across settings. The earlier frame benchmark measures an evolving layout over successive ticks.
 
+The M3 run in `captures/graph-force-m3-20261128/` contains 32 sessions from harness `fb789da2` and the sealed `c418e90a` packages. Each session starts a freshly seeded graph, discards two warm-up steps and records twelve. The packages advance their random sampling within a session. The report downloads include the pre- and post-step hashes, counts of moved points, submit times and completion times for all 384 samples. The chart averages the two session medians or the two session p95s. With twelve samples, each session's nearest-rank p95 is its slowest sample.
+
 ### Time point and link drawing at a fixed layout
 
 The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.

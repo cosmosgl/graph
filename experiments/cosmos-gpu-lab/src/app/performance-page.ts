@@ -1,5 +1,6 @@
 import source from '../docs/performance.md?raw'
 import framesUrl from '../experiments/production-forces/package-timings.json?url&no-inline'
+import forcesUrl from '../experiments/production-forces/force-timings.json?url&no-inline'
 import drawingUrl from '../experiments/production-forces/draw-timings.json?url&no-inline'
 import rasterUrl from '../experiments/production-forces/link-raster-timings.json?url&no-inline'
 import { renderMarkdown } from './markdown'
@@ -14,7 +15,7 @@ type Session = { engine: Engine; workload: string; summary: Record<string, Summa
 type Report = { workloads: Array<{ id: string; title: string }>; runs: Session[] }
 type LinkCase = { dpr: number; widthScale: number }
 type LinkReport = { cases: LinkCase[]; runs: Array<LinkCase & { engine: Engine; summary: Summary }> }
-type Row = { workload: string; webgl: number | null; webgpu: number | null }
+type Row = { label: string; webgl: number | null; webgpu: number | null }
 
 const engines = ['webgl', 'webgpu'] as const
 const engineNames = { webgl: 'WebGL', webgpu: 'WebGPU' }
@@ -72,7 +73,7 @@ function groupedBars (caption: string, rows: Row[]): HTMLElement {
     const group = document.createElement('div')
     group.className = 'perf-bar-group'
     const workload = document.createElement('dt')
-    workload.textContent = row.workload
+    workload.textContent = row.label
     const bars = document.createElement('dd')
     for (const engine of engines) {
       const value = row[engine]
@@ -102,20 +103,21 @@ function groupedBars (caption: string, rows: Row[]): HTMLElement {
   return chart
 }
 
-function workloadRows (report: Report, metric: string, stat: Stat): Row[] {
-  return report.workloads.map(({ id, title }) => {
-    const entries = report.runs.filter(run => run.workload === id)
-    const mean = (engine: Engine): number | null => pairedMean(entries.filter(s => s.engine === engine).map(s => s.summary[metric]), stat)
-    return { workload: title, webgl: mean('webgl'), webgpu: mean('webgpu') }
-  })
+function timingRow (label: string, sessions: Session[], metric: string, stat: Stat): Row {
+  const mean = (engine: Engine): number | null => pairedMean(sessions.filter(s => s.engine === engine).map(s => s.summary[metric]), stat)
+  return { label, webgl: mean('webgl'), webgpu: mean('webgpu') }
 }
 
-function workloadChart (slot: HTMLElement, report: Report, name: string, options: Record<string, string>, stat: () => Stat): () => void {
+function workloadRows (report: Report, metric: string, stat: Stat): Row[] {
+  return report.workloads.map(({ id, title }) => timingRow(title, report.runs.filter(run => run.workload === id), metric, stat))
+}
+
+function selectedChart (slot: HTMLElement, name: string, options: Record<string, string>, rows: (value: string) => Row[]): () => void {
   const picker = field(name, options)
   const input = picker.querySelector('select')!
   const region = document.createElement('div')
   const update = (): void => {
-    region.replaceChildren(groupedBars(options[input.value], workloadRows(report, input.value, stat())))
+    region.replaceChildren(groupedBars(options[input.value], rows(input.value)))
   }
   input.addEventListener('change', update)
   slot.append(picker, region)
@@ -123,7 +125,9 @@ function workloadChart (slot: HTMLElement, report: Report, name: string, options
 }
 
 export async function renderPerformancePage (host: HTMLElement): Promise<void> {
-  const [frames, drawing, raster] = await Promise.all([readReport<Report>(framesUrl), readReport<Report>(drawingUrl), readReport<LinkReport>(rasterUrl)])
+  const [frames, forces, drawing, raster] = await Promise.all([
+    readReport<Report>(framesUrl), readReport<Report>(forcesUrl), readReport<Report>(drawingUrl), readReport<LinkReport>(rasterUrl),
+  ])
   const statistic = field('Statistic', { p50: 'Median', p95: '95th percentile' })
   const input = statistic.querySelector('select')!
   const stat = (): Stat => input.value as Stat
@@ -134,15 +138,23 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
     linkTerms: false,
     examples: {
       frames: slot => {
-        updates.push(workloadChart(slot, frames, 'Frame measurement', {
+        updates.push(selectedChart(slot, 'Frame measurement', {
           movingCompleted: 'Moving frame interval', step: 'Step only', draw: 'Draw only', stepAndDraw: 'Step and draw',
-        }, stat))
+        }, metric => workloadRows(frames, metric, stat())))
         slot.prepend(statistic)
       },
+      forces: slot => {
+        const graphs = Object.fromEntries(forces.workloads.map(({ id, title }) => [id, title]))
+        const settings = { normal: 'Normal settings', off: 'All strengths zero', repulsion: 'Repulsion only', springs: 'Link springs only' }
+        updates.push(selectedChart(slot, 'Force benchmark graph', graphs, id => {
+          const sessions = forces.runs.filter(run => run.workload === id)
+          return Object.entries(settings).map(([metric, label]) => timingRow(label, sessions, metric, stat()))
+        }))
+      },
       drawing: slot => {
-        updates.push(workloadChart(slot, drawing, 'Draw', {
+        updates.push(selectedChart(slot, 'Draw', {
           both: 'Points and links', points: 'Points only', links: 'Links only', owned: 'Ordinary paused frame',
-        }, stat))
+        }, metric => workloadRows(drawing, metric, stat())))
       },
       links: slot => {
         updates.push(() => {
@@ -156,7 +168,8 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
       },
       downloads: slot => {
         for (const [title, url, filename] of [
-          ['Frames', framesUrl, 'package-timings'], ['Drawing', drawingUrl, 'draw-timings'], ['Link width', rasterUrl, 'link-raster-timings'],
+          ['Frames', framesUrl, 'package-timings'], ['Forces', forcesUrl, 'force-timings'],
+          ['Drawing', drawingUrl, 'draw-timings'], ['Link width', rasterUrl, 'link-raster-timings'],
         ]) {
           const link = document.createElement('a'); link.textContent = `${title} JSON`; link.href = url; link.download = `cosmos-${filename}.json`
           slot.append(link)

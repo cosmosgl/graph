@@ -4,7 +4,7 @@ The GPU Lab, its experiments and its comparison previews stay on `experiment/cos
 
 Both built packages passed the million-point dense and hub layout checks on Apple M3. Two WebGL controls provide a baseline at nine fixed ticks. With all eight forces active, the largest RMS position difference was under 0.256% of the WebGL layout radius, against a 5% budget. Both topologies retained their communities through tick 100. After correcting the fractional mouse position, 39 of 999,999 live points in each fixture differed by more than one backing pixel on the first step. With candidate `c418e90a`, all 288 trusted clicks returned the requested target or background. On both topologies the first WebGPU click at fixed tick 58 was visible in 14.6–16.1 ms and met the relative allowance in both engine orders. With simulation running, the first WebGPU click took 184–230 ms across the four paired trials. The reference varied too much for a relative live-speed verdict. Both packages released their tracked GPU allocations. [Timing and controls](#/production-forces?section=doc-scale-timing)
 
-Compare simulation, drawing and the cost of link width on M3 in the [WebGL and WebGPU performance report](#/performance).
+Compare moving frames, force settings, drawing and the cost of link width on M3 in the [WebGL and WebGPU performance report](#/performance).
 
 ## Current focus
 
