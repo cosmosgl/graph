@@ -23,54 +23,47 @@
   border-radius: 4px;
   padding: 0.3rem;
 }
-.performance-report table.perf-pairs {
-  width: 100%;
-  table-layout: fixed;
+.perf-bars {
+  /* Leave room for a value label even when a bar reaches the end of the axis. */
+  --bar-label-space: 5.25rem;
+  margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.performance-report .perf-pairs :is(th, td) {
-  padding: 0.35rem 0;
-  border: 0;
-  background: transparent;
-  vertical-align: middle;
-  font-weight: 400;
+.performance-report .perf-bars dl { max-width: none; margin: 0; }
+.perf-bar-header, .perf-bar-group {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  align-items: center;
+  gap: 0 1rem;
 }
-.perf-pairs thead { border-bottom: 1px solid var(--control-border); }
-.performance-report .perf-pairs thead th { color: var(--text-secondary); font-size: var(--type-meta); }
-.perf-pairs th[scope="row"], .perf-pairs thead th:first-child { width: 35%; }
-.performance-report .perf-pairs .perf-plot-cell { padding-inline: 0.65rem 0.8rem; }
-.performance-report .perf-pairs :is(.perf-key, .perf-time) { width: 5rem; text-align: right; white-space: nowrap; }
-.performance-report .perf-key::before, .perf-dot { display: inline-block; border-radius: 50%; }
-.performance-report .perf-key::before { content: ''; margin-inline-end: 0.35rem; vertical-align: 0.02em; }
-.perf-key-webgl::before, .perf-dot[data-engine="webgl"] {
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--perf-webgl);
+.perf-bar-header {
+  margin-bottom: 0.3rem;
+  padding-block: 0.4rem;
+  border-bottom: 1px solid var(--control-border);
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
 }
-.perf-key-webgpu::before, .perf-dot[data-engine="webgpu"] { width: 6px; height: 6px; background: var(--perf-webgpu); }
-.perf-pair-axis, .perf-pair-scale { display: block; margin-inline: 5px; }
-.perf-pair-axis { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; }
-.perf-pair-axis::after { content: ''; order: 1; flex: 1; border-top: 1px solid var(--control-border); }
-.perf-pair-axis span:last-child { order: 2; }
-.perf-pair-scale { position: relative; height: 1.15rem; }
-.perf-dot, .perf-gap { position: absolute; top: 50%; }
-.perf-dot { transform: translate(-50%, -50%); }
-.perf-gap { height: 1px; transform: translateY(-50%); background: var(--text-secondary); }
-.perf-time[data-engine="webgpu"] { color: var(--perf-webgpu); }
-.performance-report [data-doc-example="downloads"] { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+.perf-bar-legend { display: flex; gap: 1rem; }
+.perf-bar-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.perf-bar-legend span::before { content: ''; width: 12px; height: 5px; background: var(--bar-color); }
+.perf-bars [data-engine="webgl"] { --bar-color: var(--perf-webgl); }
+.perf-bars [data-engine="webgpu"] { --bar-color: var(--perf-webgpu); }
+.perf-bar-axis, .perf-bar-group dd { margin: 0 var(--bar-label-space) 0 0; }
+.perf-bar-axis { display: flex; align-items: center; gap: 0.5rem; }
+.perf-bar-axis::after { content: ''; order: 1; flex: 1; border-top: 1px solid var(--control-border); }
+.perf-bar-axis span:last-child { order: 2; }
+.perf-bar-group { padding-block: 0.35rem; }
+.perf-bar-row { display: flex; align-items: center; gap: 0.45rem; min-height: 1.3rem; }
+.perf-bar-fill { flex: none; height: 7px; background: var(--bar-color); }
+.perf-bar-value { flex: none; font-size: var(--type-meta); white-space: nowrap; }
 
 @container (max-width: 480px) {
-  .perf-pairs :is(tbody, thead) { display: block; }
-  .perf-pairs tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 4.6rem 4.6rem;
-    align-items: baseline;
-  }
-  .perf-pairs tr > * { grid-row: 1; }
-  .performance-report .perf-pairs :is(th, td, .perf-key, .perf-time) { width: auto; padding-block: 0; }
-  .performance-report .perf-pairs .perf-plot-cell { grid-area: 2 / 1 / 3 / -1; padding: 0; }
-  .perf-pairs .perf-pair-scale { height: 1rem; }
-  .perf-pairs thead { padding-block-end: 0.3rem; }
-  .perf-pairs tbody tr { padding-top: 0.5rem; }
-  .perf-pairs .perf-time { justify-self: end; }
+  .perf-bar-header, .perf-bar-group { grid-template-columns: 1fr; }
+  .perf-bar-header { row-gap: 0.3rem; }
+  .perf-bar-group { row-gap: 0.2rem; padding-block: 0.45rem; }
 }
+
+.performance-report .perf-key::before { display: inline-block; border-radius: 50%; content: ''; margin-inline-end: 0.35rem; vertical-align: 0.02em; }
+.perf-key-webgl::before { width: 10px; height: 10px; border: 1.5px solid var(--perf-webgl); }
+.perf-key-webgpu::before { width: 6px; height: 6px; background: var(--perf-webgpu); }
+.performance-report [data-doc-example="downloads"] { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }

@@ -17,6 +17,7 @@ type LinkReport = { cases: LinkCase[]; runs: Array<LinkCase & { engine: Engine; 
 type Row = { workload: string; webgl: number | null; webgpu: number | null }
 
 const engines = ['webgl', 'webgpu'] as const
+const engineNames = { webgl: 'WebGL', webgpu: 'WebGPU' }
 
 async function readReport<T> (url: string): Promise<T> {
   const response = await fetch(url)
@@ -39,78 +40,66 @@ function pairedMean (summaries: Summary[], stat: Stat): number | null {
   return (summaries[0][stat] + summaries[1][stat]) / 2
 }
 
-function pairPlot (row: Row, maximum: number): HTMLElement {
-  const scale = document.createElement('span')
-  scale.className = 'perf-pair-scale'
-  if (row.webgl !== null && row.webgpu !== null) {
-    const gap = document.createElement('span')
-    gap.className = 'perf-gap'
-    gap.style.left = `${Math.min(row.webgl, row.webgpu) / maximum * 100}%`
-    gap.style.width = `${Math.abs(row.webgl - row.webgpu) / maximum * 100}%`
-    scale.append(gap)
-  }
-  for (const engine of engines) {
-    const value = row[engine]
-    if (value === null) continue
-    const dot = document.createElement('span')
-    dot.className = 'perf-dot'
-    dot.dataset.engine = engine
-    dot.style.left = `${value / maximum * 100}%`
-    scale.append(dot)
-  }
-  return scale
-}
-
-function pairTable (caption: string, rows: Row[]): HTMLTableElement {
+function groupedBars (caption: string, rows: Row[]): HTMLElement {
   const maximum = timeCeiling(rows.flatMap(row => [row.webgl, row.webgpu]))
-  const table = document.createElement('table')
-  table.className = 'perf-pairs'
-  table.setAttribute('aria-label', `${caption} in milliseconds`)
-  const head = table.createTHead().insertRow()
-  const graphHeader = document.createElement('th')
-  graphHeader.scope = 'col'
-  graphHeader.textContent = 'Graph'
-  head.append(graphHeader)
-  const axisCell = document.createElement('th')
-  axisCell.scope = 'col'
-  axisCell.className = 'perf-plot-cell'
-  axisCell.setAttribute('aria-hidden', 'true')
-  const axis = document.createElement('span')
-  axis.className = 'perf-pair-axis'
+  const chart = document.createElement('figure')
+  chart.className = 'perf-bars'
+  chart.dataset.axisMax = String(maximum)
+  chart.setAttribute('aria-label', `${caption} in milliseconds`)
+
+  const header = document.createElement('div')
+  header.className = 'perf-bar-header'
+  header.setAttribute('aria-hidden', 'true')
+  const legend = document.createElement('div')
+  legend.className = 'perf-bar-legend'
+  for (const engine of engines) {
+    const key = document.createElement('span')
+    key.dataset.engine = engine
+    key.textContent = engineNames[engine]
+    legend.append(key)
+  }
+  const axis = document.createElement('div')
+  axis.className = 'perf-bar-axis'
   for (const tick of ['0', `${formatMs(maximum)} ms`]) {
     const label = document.createElement('span')
     label.textContent = tick
     axis.append(label)
   }
-  axisCell.append(axis)
-  head.append(axisCell)
-  for (const engine of engines) {
-    const key = document.createElement('th')
-    key.scope = 'col'
-    key.className = `perf-key perf-key-${engine}`
-    key.textContent = engine === 'webgl' ? 'WebGL' : 'WebGPU'
-    head.append(key)
-  }
-  const body = table.createTBody()
+  header.append(legend, axis)
+
+  const groups = document.createElement('dl')
   for (const row of rows) {
-    const tr = body.insertRow()
-    const name = document.createElement('th')
-    name.scope = 'row'
-    name.textContent = row.workload
-    tr.append(name)
-    const plot = tr.insertCell()
-    plot.className = 'perf-plot-cell'
-    plot.setAttribute('aria-hidden', 'true')
-    plot.append(pairPlot(row, maximum))
+    const group = document.createElement('div')
+    group.className = 'perf-bar-group'
+    const workload = document.createElement('dt')
+    workload.textContent = row.workload
+    const bars = document.createElement('dd')
     for (const engine of engines) {
       const value = row[engine]
-      const cell = tr.insertCell()
-      cell.className = 'perf-time'
-      cell.dataset.engine = engine
-      cell.textContent = value === null ? 'No pair' : formatMs(value)
+      const bar = document.createElement('div')
+      bar.className = 'perf-bar-row'
+      bar.dataset.engine = engine
+      const name = document.createElement('span')
+      name.className = 'visually-hidden'
+      name.textContent = `${engineNames[engine]} `
+      bar.append(name)
+      if (value !== null) {
+        const fill = document.createElement('span')
+        fill.className = 'perf-bar-fill'
+        fill.style.width = `${value / maximum * 100}%`
+        bar.append(fill)
+      }
+      const time = document.createElement('span')
+      time.className = 'perf-bar-value'
+      time.textContent = value === null ? 'No pair' : `${formatMs(value)} ms`
+      bar.append(time)
+      bars.append(bar)
     }
+    group.append(workload, bars)
+    groups.append(group)
   }
-  return table
+  chart.append(header, groups)
+  return chart
 }
 
 function workloadRows (report: Report, metric: string, stat: Stat): Row[] {
@@ -126,7 +115,7 @@ function workloadChart (slot: HTMLElement, report: Report, name: string, options
   const input = picker.querySelector('select')!
   const region = document.createElement('div')
   const update = (): void => {
-    region.replaceChildren(pairTable(options[input.value], workloadRows(report, input.value, stat())))
+    region.replaceChildren(groupedBars(options[input.value], workloadRows(report, input.value, stat())))
   }
   input.addEventListener('change', update)
   slot.append(picker, region)
