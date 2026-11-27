@@ -3,6 +3,8 @@ import framesUrl from '../experiments/production-forces/package-timings.json?url
 import drawingUrl from '../experiments/production-forces/draw-timings.json?url&no-inline'
 import rasterUrl from '../experiments/production-forces/link-raster-timings.json?url&no-inline'
 import { renderMarkdown } from './markdown'
+import { formatMs, timeCeiling } from './performance-chart-scale'
+import { renderWidthPlot } from './performance-width-plot'
 import './performance-page.css'
 
 type Engine = 'webgl' | 'webgpu'
@@ -12,10 +14,9 @@ type Session = { engine: Engine; workload: string; summary: Record<string, Summa
 type Report = { workloads: Array<{ id: string; title: string }>; runs: Session[] }
 type LinkCase = { dpr: number; widthScale: number }
 type LinkReport = { cases: LinkCase[]; runs: Array<LinkCase & { engine: Engine; summary: Summary }> }
-type Row = { labels: string[]; webgl: number | null; webgpu: number | null }
+type Row = { workload: string; webgl: number | null; webgpu: number | null }
 
 const engines = ['webgl', 'webgpu'] as const
-const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
 
 async function readReport<T> (url: string): Promise<T> {
   const response = await fetch(url)
@@ -38,29 +39,75 @@ function pairedMean (summaries: Summary[], stat: Stat): number | null {
   return (summaries[0][stat] + summaries[1][stat]) / 2
 }
 
-function chart (caption: string, columns: string[], rows: Row[]): HTMLTableElement {
-  const table = document.createElement('table')
-  table.className = 'performance-chart'
-  table.setAttribute('aria-label', caption)
-  const head = table.createTHead().insertRow()
-  for (const name of [...columns, 'WebGL (ms)', 'WebGPU (ms)']) {
-    const th = document.createElement('th'); th.scope = 'col'; th.textContent = name; head.append(th)
+function pairPlot (row: Row, maximum: number): HTMLElement {
+  const scale = document.createElement('span')
+  scale.className = 'perf-pair-scale'
+  if (row.webgl !== null && row.webgpu !== null) {
+    const gap = document.createElement('span')
+    gap.className = 'perf-gap'
+    gap.style.left = `${Math.min(row.webgl, row.webgpu) / maximum * 100}%`
+    gap.style.width = `${Math.abs(row.webgl - row.webgpu) / maximum * 100}%`
+    scale.append(gap)
   }
-  const maximum = Math.max(1, ...rows.flatMap(row => engines.map(engine => row[engine] ?? 0)))
+  for (const engine of engines) {
+    const value = row[engine]
+    if (value === null) continue
+    const dot = document.createElement('span')
+    dot.className = 'perf-dot'
+    dot.dataset.engine = engine
+    dot.style.left = `${value / maximum * 100}%`
+    scale.append(dot)
+  }
+  return scale
+}
+
+function pairTable (caption: string, rows: Row[]): HTMLTableElement {
+  const maximum = timeCeiling(rows.flatMap(row => [row.webgl, row.webgpu]))
+  const table = document.createElement('table')
+  table.className = 'perf-pairs'
+  table.setAttribute('aria-label', `${caption} in milliseconds`)
+  const head = table.createTHead().insertRow()
+  const graphHeader = document.createElement('th')
+  graphHeader.scope = 'col'
+  graphHeader.textContent = 'Graph'
+  head.append(graphHeader)
+  const axisCell = document.createElement('th')
+  axisCell.scope = 'col'
+  axisCell.className = 'perf-plot-cell'
+  axisCell.setAttribute('aria-hidden', 'true')
+  const axis = document.createElement('span')
+  axis.className = 'perf-pair-axis'
+  for (const tick of ['0', `${formatMs(maximum)} ms`]) {
+    const label = document.createElement('span')
+    label.textContent = tick
+    axis.append(label)
+  }
+  axisCell.append(axis)
+  head.append(axisCell)
+  for (const engine of engines) {
+    const key = document.createElement('th')
+    key.scope = 'col'
+    key.className = `perf-key perf-key-${engine}`
+    key.textContent = engine === 'webgl' ? 'WebGL' : 'WebGPU'
+    head.append(key)
+  }
   const body = table.createTBody()
   for (const row of rows) {
     const tr = body.insertRow()
-    for (const text of row.labels) {
-      const th = document.createElement('th'); th.scope = 'row'; th.textContent = text; tr.append(th)
-    }
+    const name = document.createElement('th')
+    name.scope = 'row'
+    name.textContent = row.workload
+    tr.append(name)
+    const plot = tr.insertCell()
+    plot.className = 'perf-plot-cell'
+    plot.setAttribute('aria-hidden', 'true')
+    plot.append(pairPlot(row, maximum))
     for (const engine of engines) {
       const value = row[engine]
       const cell = tr.insertCell()
-      cell.textContent = value === null ? 'No pair' : format.format(value)
-      if (value === null) continue
-      const track = document.createElement('span'); track.className = 'performance-track'; track.setAttribute('aria-hidden', 'true')
-      const bar = document.createElement('i'); bar.className = engine; bar.style.width = `${value / maximum * 100}%`
-      track.append(bar); cell.append(track)
+      cell.className = 'perf-time'
+      cell.dataset.engine = engine
+      cell.textContent = value === null ? 'No pair' : formatMs(value)
     }
   }
   return table
@@ -70,7 +117,7 @@ function workloadRows (report: Report, metric: string, stat: Stat): Row[] {
   return report.workloads.map(({ id, title }) => {
     const entries = report.runs.filter(run => run.workload === id)
     const mean = (engine: Engine): number | null => pairedMean(entries.filter(s => s.engine === engine).map(s => s.summary[metric]), stat)
-    return { labels: [title], webgl: mean('webgl'), webgpu: mean('webgpu') }
+    return { workload: title, webgl: mean('webgl'), webgpu: mean('webgpu') }
   })
 }
 
@@ -79,7 +126,7 @@ function workloadChart (slot: HTMLElement, report: Report, name: string, options
   const input = picker.querySelector('select')!
   const region = document.createElement('div')
   const update = (): void => {
-    region.replaceChildren(chart(options[input.value], ['Graph'], workloadRows(report, input.value, stat())))
+    region.replaceChildren(pairTable(options[input.value], workloadRows(report, input.value, stat())))
   }
   input.addEventListener('change', update)
   slot.append(picker, region)
@@ -113,9 +160,9 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
           const rows = raster.cases.map(({ dpr, widthScale }) => {
             const matches = raster.runs.filter(run => run.dpr === dpr && run.widthScale === widthScale)
             const mean = (engine: Engine): number | null => pairedMean(matches.filter(r => r.engine === engine).map(r => r.summary), stat())
-            return { labels: [`${dpr}×`, `${widthScale}×`], webgl: mean('webgl'), webgpu: mean('webgpu') }
+            return { dpr, widthScale, webgl: mean('webgl'), webgpu: mean('webgpu') }
           })
-          slot.replaceChildren(chart('YouTube links by pixel ratio and link width', ['Pixel ratio', 'Link width'], rows))
+          slot.replaceChildren(renderWidthPlot(rows))
         })
       },
       downloads: slot => {

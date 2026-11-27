@@ -1,20 +1,76 @@
-.performance-report .prose { max-width: none; }
-.performance-report .prose h2 { margin: 1.5rem 0 0.4rem; }
-.performance-report .prose p { margin: 0 0 0.6rem; }
-.performance-report [data-doc-example] { margin: 0; }
-.performance-report label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; margin: 0 0.8rem 0.5rem 0; color: var(--text-secondary); }
-.performance-report select { background: var(--control-bg); color: var(--text-primary); border: 1px solid var(--control-border); border-radius: 4px; padding: 0.3rem; }
-.performance-report table.performance-chart { width: 100%; border-collapse: collapse; table-layout: auto; margin: 0; font-variant-numeric: tabular-nums; }
-.performance-report .performance-chart :is(th, td) {
-  padding: 0.2rem 0.4rem; border: 0; border-bottom: 1px solid var(--control-border); background: transparent; vertical-align: middle;
+.reading-document:has(> .performance-report) { max-width: 680px; }
+.performance-report {
+  --perf-webgl: var(--text-secondary);
+  --perf-webgpu: var(--accent);
+  container-type: inline-size;
 }
-.performance-report .performance-chart th { font-weight: 400; text-align: left; }
-.performance-report .performance-chart thead th { color: var(--text-secondary); font-size: var(--type-meta); }
-.performance-report .performance-chart th:nth-last-child(-n+2),
-.performance-report .performance-chart td { width: 24%; text-align: right; }
-.performance-report .performance-chart tbody th { color: var(--text-primary); }
-.performance-track { display: block; height: 3px; background: var(--control-border); margin: 2px 0; }
-.performance-track i { display: block; height: 100%; }
-.performance-track .webgl { background: var(--text-secondary); }
-.performance-track .webgpu { background: var(--accent); }
+.performance-report .prose { max-width: none; }
+.performance-report .prose h2 { margin: 1.8rem 0 0.4rem; }
+.performance-report .prose p { margin: 0 0 0.8rem; }
+.performance-report [data-doc-example] { margin: 0; }
+.performance-report label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0.8rem 0.6rem 0;
+  color: var(--text-secondary);
+}
+.performance-report select {
+  background: var(--control-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  padding: 0.3rem;
+}
+.performance-report table.perf-pairs {
+  width: 100%;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.performance-report .perf-pairs :is(th, td) {
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  vertical-align: middle;
+  font-weight: 400;
+}
+.perf-pairs thead { border-bottom: 1px solid var(--control-border); }
+.performance-report .perf-pairs thead th { color: var(--text-secondary); font-size: var(--type-meta); }
+.perf-pairs th[scope="row"], .perf-pairs thead th:first-child { width: 35%; }
+.performance-report .perf-pairs .perf-plot-cell { padding-inline: 0.65rem 0.8rem; }
+.performance-report .perf-pairs :is(.perf-key, .perf-time) { width: 5rem; text-align: right; white-space: nowrap; }
+.performance-report .perf-key::before, .perf-dot { display: inline-block; border-radius: 50%; }
+.performance-report .perf-key::before { content: ''; margin-inline-end: 0.35rem; vertical-align: 0.02em; }
+.perf-key-webgl::before, .perf-dot[data-engine="webgl"] {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--perf-webgl);
+}
+.perf-key-webgpu::before, .perf-dot[data-engine="webgpu"] { width: 6px; height: 6px; background: var(--perf-webgpu); }
+.perf-pair-axis, .perf-pair-scale { display: block; margin-inline: 5px; }
+.perf-pair-axis { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; }
+.perf-pair-axis::after { content: ''; order: 1; flex: 1; border-top: 1px solid var(--control-border); }
+.perf-pair-axis span:last-child { order: 2; }
+.perf-pair-scale { position: relative; height: 1.15rem; }
+.perf-dot, .perf-gap { position: absolute; top: 50%; }
+.perf-dot { transform: translate(-50%, -50%); }
+.perf-gap { height: 1px; transform: translateY(-50%); background: var(--text-secondary); }
+.perf-time[data-engine="webgpu"] { color: var(--perf-webgpu); }
 .performance-report [data-doc-example="downloads"] { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+
+@container (max-width: 480px) {
+  .perf-pairs :is(tbody, thead) { display: block; }
+  .perf-pairs tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 4.6rem 4.6rem;
+    align-items: baseline;
+  }
+  .perf-pairs tr > * { grid-row: 1; }
+  .performance-report .perf-pairs :is(th, td, .perf-key, .perf-time) { width: auto; padding-block: 0; }
+  .performance-report .perf-pairs .perf-plot-cell { grid-area: 2 / 1 / 3 / -1; padding: 0; }
+  .perf-pairs .perf-pair-scale { height: 1rem; }
+  .perf-pairs thead { padding-block-end: 0.3rem; }
+  .perf-pairs tbody tr { padding-top: 0.5rem; }
+  .perf-pairs .perf-time { justify-self: end; }
+}
