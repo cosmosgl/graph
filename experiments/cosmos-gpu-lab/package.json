@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test:gpu": "vitest run --config vitest.config.ts",
     "benchmark:graph-frames": "node scripts/graph-frame-benchmark.mjs",
+    "benchmark:graph-forces": "node scripts/graph-force-benchmark.mjs",
     "benchmark:graph-drawing": "node scripts/graph-drawing-benchmark.mjs",
     "benchmark:link-width": "node scripts/graph-link-width-benchmark.mjs",
     "benchmark:packaged-forces": "node scripts/packaged-force-benchmark.mjs",

@@ -20,7 +20,7 @@ export async function drawingAssetHashes(site) {
   return hashes
 }
 
-export async function serveDrawingSite(output, site) {
+export async function serveDrawingSite(output, site, pageName = 'graph-drawing-benchmark.html') {
   const server = createServer(async (req, res) => {
     try {
       const name = new URL(req.url, 'http://localhost').pathname
@@ -32,11 +32,13 @@ export async function serveDrawingSite(output, site) {
     } catch { if (!res.headersSent) res.writeHead(404); res.end() }
   })
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
-  const url = 'http://127.0.0.1:' + server.address().port + '/graph-drawing-benchmark.html'
+  const url = 'http://127.0.0.1:' + server.address().port + '/' + pageName
   return { url, close: async () => new Promise(resolve => server.close(resolve)) }
 }
 
-export async function withDrawingBrowser(url, viewport, entry, action) {
+export async function withDrawingBrowser(url, viewport, entry, action, lifecycle = {
+  ready: () => typeof window.openDrawing === 'function', dispose: () => window.disposeDrawing(),
+}) {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, timeout: 20000 })
   const timeout = setTimeout(() => browser.close().catch(() => {}), 240000)
   try {
@@ -49,9 +51,9 @@ export async function withDrawingBrowser(url, viewport, entry, action) {
     page.on('console', m => { if (m.type() === 'error') entry.errors.push(m.text()) })
     await page.bringToFront()
     await page.goto(url)
-    await page.waitForFunction(() => typeof window.openDrawing === 'function')
+    await page.waitForFunction(lifecycle.ready)
     await action(page)
-    await page.evaluate(() => window.disposeDrawing())
+    await page.evaluate(lifecycle.dispose)
     assert.deepEqual(entry.errors, [], 'Unexpected browser errors')
   } finally { clearTimeout(timeout); await browser.close() }
 }

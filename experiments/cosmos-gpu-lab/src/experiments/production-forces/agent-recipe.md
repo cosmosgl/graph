@@ -37,6 +37,19 @@ Use `--workload lasso-22500`, for example, for a focused replay. Add `--resume` 
 
 The published block is in `captures/graph-frame-paired-m3-20261127/`. It contains 60 canvas captures, 240 timings for each manual operation, 640 simulation callback intervals and 636 intervals between observed GPU completions. The two WebGL runs on the smaller YouTube graph and one WebGL hub run account for the four coalesced intervals. All 20 automatic runs reached tick 36. The separate story replay in `captures/lasso-timing-kZzjbQ/` measured the settled layout at ticks 241–264. It followed a dev-server disconnect in `captures/lasso-timing-2a1nfI/`. The five-workload report uses only the frozen-site block above.
 
+### Time a simulation step with different force settings
+
+The [force benchmark](#/performance?section=forces) uses the same sealed packages and million-point hubs and YouTube fixtures as the frame study. From the Lab directory, run in foreground Chrome on the native M3.
+
+```sh
+pnpm benchmark:graph-forces --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/graph-force-replay
+node scripts/record-force-timings.mjs captures/graph-force-replay/result.json
+```
+
+Keep the full topology, weights, pins and camera in all four configurations. Compare normal settings, all strengths zero, repulsion alone and springs alone. Each sample starts from the fixture's original coordinates with the simulation reheated to alpha 1. Verify the pre-step coordinates against the frame study, drain queued work, then time one public `graph.step()` through completion. Perform coordinate reads, motion checks and any drawing outside that interval. Reverse the engine order in the second block and retain individual session results, including empty-fence timings.
+
+The zero-strength control measures work the engine still schedules. In WebGL, the presence of links schedules the incoming and outgoing spring passes even with zero spring strength. The many-body pass and position updates also still run. Restoring positions invalidates WebGL's collision resources, so the normal hub step can include rebuilding them. Compare elapsed whole steps across settings. The earlier frame benchmark measures an evolving layout over successive ticks.
+
 ### Time point and link drawing at a fixed layout
 
 The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.
