@@ -4,7 +4,75 @@ import { RenderKernel } from '@luma.gl/graph'
 import { expect, it, vi } from 'vitest'
 import { createDefaultConfig } from '../../../src/config'
 import { GraphData, PointShape } from '../../../src/modules/GraphData'
+import { Graph } from '../src'
+import { PointerCandidates } from '../src/pointer-candidates'
 import { GraphRenderer, type GraphView } from '../src/renderer'
+
+it.each([5, 65536])('picks the visible part of a point at each viewport edge with %i slots', async count => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:128px;height:128px'
+  document.body.append(host)
+  let report!: (hit: string) => void
+  const graph = new Graph(host, {
+    spaceSize: 128,
+    pixelRatio: 1,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    enableSimulation: false,
+    enableRenderLoop: false,
+    backgroundColor: '#000',
+    pointDefaultSize: 32,
+    pointDefaultColor: '#f00',
+    linkDefaultColor: '#0f0',
+    linkDefaultWidth: 6,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    onPointClick: (id): void => report(`point ${id}`),
+    onLinkClick: (id): void => report(`link ${id}`),
+    onBackgroundClick: (): void => report('background'),
+  })
+  const scan = vi.spyOn(PointerCandidates.prototype, 'select')
+  try {
+    await graph.ready
+    // Screen y increases downwards. Point 4's square overlaps the top-left
+    // corner, but its circle has no sample inside the viewport.
+    const xy = new Float32Array(count * 2).fill(NaN)
+    xy.set([-4, 64, 132, 64, 64, 132, 64, -4, -12, 140])
+    graph.setPointPositions(xy, true)
+    graph.setLinks(Float32Array.of(0, 1, 2, 3))
+    graph.render(0, 0)
+    graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
+    const canvas = host.querySelector('canvas')!
+    const { left, top } = canvas.getBoundingClientRect()
+    function click (x: number, y: number): Promise<string> {
+      return new Promise(resolve => {
+        report = resolve
+        canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, view: window, clientX: left + x, clientY: top + y }))
+      })
+    }
+
+    for (const pixelRatio of [1, 2]) {
+      for (const renderLinks of [false, true]) {
+        graph.setConfigPartial({ pixelRatio, renderLinks })
+        graph.renderOneFrame()
+        const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!
+        copy.drawImage(canvas, 0, 0)
+        for (const [id, x, y] of [[0, 2, 64], [1, 126, 64], [2, 64, 2], [3, 64, 126]] as const) {
+          expect([...copy.getImageData(x * pixelRatio, y * pixelRatio, 1, 1).data]).toEqual([255, 0, 0, 255])
+          expect(await click(x, y)).toBe(`point ${id}`)
+        }
+        expect(await click(32, 64)).toBe(renderLinks ? 'link 0' : 'background')
+        expect(await click(64, 32)).toBe(renderLinks ? 'link 1' : 'background')
+        expect(await click(2, 2)).toBe('background')
+      }
+    }
+    expect(scan.mock.calls.length > 0).toBe(count === 65536)
+  } finally {
+    scan.mockRestore()
+    graph.destroy()
+    host.remove()
+  }
+}, 120000)
 
 it('picks the original foreground IDs from a compact list, including scattered, coincident and moving candidates', async () => {
   const errors: string[] = []

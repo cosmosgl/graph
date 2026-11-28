@@ -19,13 +19,14 @@ fn pointerSprite(vertex: u32, instance: u32) -> PickSprite {
   if (cssDiameter <= 0.0) { return out; }
   let normalized = (live.xy - params.pointViewport.xy) * (2.0 / params.pointViewport.zw);
   let ndc = normalized * params.pointProjection.xy + params.pointProjection.zw;
-  if (any(abs(ndc) > vec2f(1))) { return out; }
   // region.xy is the window's lower-left texel; region.zw is the virtual pick-buffer size.
-  let center = (ndc * 0.5 + 0.5) * params.region.zw;
+  let center = (ndc * 0.5 + 0.5) * params.region.zw - params.region.xy;
   let radius = max(cssDiameter * (params.region.z / params.pointViewport.z) * 0.5, 1.0);
+  // A sprite centered outside the viewport can still cover texels in the pick window.
+  if (any(center + radius < vec2f(0)) || any(center - radius > vec2f(pickWindowSize))) { return out; }
   let corners = array<vec2f,4>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(1,1));
   out.local = corners[vertex];
-  let pixel = (center - params.region.xy) + out.local * radius;
+  let pixel = center + out.local * radius;
   out.position = vec4f(pixel * (2.0 / pickWindowSize) - 1.0, 0, 1);
   out.index = i;
   return out;
