@@ -61,7 +61,7 @@ function checkMotion(before, after, mode, pins, incident, expectedAbsent) {
     rmsDelta: Math.sqrt(squaredSum / (before.length / 2 - absent)), maxDelta: Math.sqrt(maxSquared) }
 }
 
-async function open({ engine, workload, viewport, mode, warmup, count, collision, ticksPerTrajectory }) {
+async function open({ engine, workload, viewport, mode, warmup, count, collision, ticksPerTrajectory, profile = false }) {
   check(!navigator.userAgent.includes('HeadlessChrome') && !hidden && devicePixelRatio === viewport.dpr, 'Expected foreground Chrome at the requested DPR')
   const [kind, n] = workload.split('-')
   const pointCount = Number(n)
@@ -70,6 +70,9 @@ async function open({ engine, workload, viewport, mode, warmup, count, collision
   host.style.width = viewport.width + 'px'
   host.style.height = viewport.height + 'px'
   const Graph = await loadGraphPackage(engine, document, './' + engine + '.js')
+  const probe = profile ? window.collisionProfile : undefined
+  check(!profile || probe, 'Missing collision profiler')
+  probe?.enableTimestamps(window.luma)
   const collisionStudy = collision !== undefined
   if (collisionStudy) {
     check(kind === 'hubs' && [0, 1].includes(collision) && ticksPerTrajectory === 8, 'Unexpected collision study configuration')
@@ -84,6 +87,7 @@ async function open({ engine, workload, viewport, mode, warmup, count, collision
   const graph = new Graph(host, { ...config, onSimulationTick(alpha) { ticks++; afterAlpha = alpha } })
   await graph.ready
   const device = graph.simulation.device
+  probe?.attach(device)
   const waiter = completion(device)
   device.lost.then(() => { if (!disposed) lost = true })
   window.disposeForceBenchmark = () => { disposed = true; waiter.close(); graph.destroy() }
@@ -131,11 +135,13 @@ async function open({ engine, workload, viewport, mode, warmup, count, collision
   }
   async function step(tick) {
     const previous = ticks
+    probe?.begin(tick)
     const start = performance.now()
     graph.step()
     const submitMs = performance.now() - start
     await waiter.wait()
     const ms = performance.now() - start
+    probe?.end()
     health()
     check(ticks === previous + 1 && Math.abs(afterAlpha - expectedAfterAlpha ** tick) < 1e-10, 'Step or cooling mismatch: ' + afterAlpha)
     return { tick, ms, submitMs, afterAlpha }
@@ -163,9 +169,14 @@ async function open({ engine, workload, viewport, mode, warmup, count, collision
     const radii = Float32Array.from(sizes, size => size / 2 + graph.config.simulationCollisionPadding)
     window.measureCollisionBenchmark = async () => {
       const emptyFence = await emptyFences()
-      const result = await measureCollisionSeries({ reset, step, positions, snapshot, warmup, count, ticksPerTrajectory, radii, pins })
+      const result = await measureCollisionSeries({ reset, step, positions, snapshot, warmup, count, ticksPerTrajectory, radii, pins, probe })
       check(ticks === (1 + warmup + count) * ticksPerTrajectory, 'Collision series advanced unexpected ticks')
       const validation = { poseHash, initialAlpha, expectedAfterAlpha, verifiedSteps: ticks, camera: camera(), check: result.check }
+      if (probe) {
+        const manifest = probe.manifest()
+        probe.destroy()
+        return { samples: result.samples, trajectories: result.trajectories, emptyFence, validation, probe: manifest }
+      }
       return { samples: result.samples, trajectories: result.trajectories, emptyFence, validation }
     }
   } else {

@@ -49,6 +49,7 @@ export async function withDrawingBrowser(url, viewport, entry, action, lifecycle
     const page = await browser.newPage({ viewport: { width: viewport.width + 24, height: viewport.height + 32 }, deviceScaleFactor: viewport.dpr })
     page.on('pageerror', error => entry.errors.push(String(error)))
     page.on('console', m => { if (m.type() === 'error') entry.errors.push(m.text()) })
+    if (lifecycle.init) await lifecycle.init(page)
     await page.bringToFront()
     await page.goto(url)
     await page.waitForFunction(lifecycle.ready)

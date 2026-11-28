@@ -69,6 +69,19 @@ The M3 capture in `captures/graph-collision-m3-20261128/` used harness `0a1b9226
 
 Each session ran a separate seeded trajectory for layout checks. At ticks 1 and 8 it checked all positions, all 15,386 pins and the absent slot. It recorded 241 free-point probes and counted overlaps by sampling every 61st later endpoint against all earlier candidates. Reversing engine order gave identical probe positions for each engine and setting. With collision enabled, the tick-8 sample contained fewer overlapping pairs in both engines.
 
+### Profile WebGPU collision stages on the hub graph
+
+Use the [WebGPU collision stages](#/performance?section=webgpu-collision-stages) to locate the GPU work behind the hub collision result. From the Lab directory, run foreground Chrome on a native M3 with the sealed packages from the force study.
+
+```sh
+pnpm benchmark:collision-stages --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/hub-collision-profile-replay
+node scripts/record-collision-profile.mjs captures/hub-collision-profile-replay/result.json
+```
+
+The normal collision-on and collision-off sessions establish whole-step elapsed time with the original compute pass. Two additional collision-on sessions split the pass at the same stage boundaries. One records GPU timestamps and the other controls for the cost of splitting. Keep the initial coordinates, cooling, full topology, repulsion, springs and eight-step trajectory from the on/off study. Alternate session order and verify that profiling reproduces the control layout before interpreting stage times.
+
+Identify the collision pipelines by their shader source and entry points. Grid construction clears bucket heads and links points into those buckets. Slot selection chooses up to eight candidates per bucket. Contact resolution tests candidates from neighboring cells and computes the correction for each point. The next dispatch applies that correction to positions. Read timestamp results after the eight timed steps.
+
 ### Time point and link drawing at a fixed layout
 
 The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.

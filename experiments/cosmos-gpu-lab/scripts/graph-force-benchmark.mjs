@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import { cpus } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { build } from 'vite'
 import { checkNativeGpu } from '../../../scripts/qualification-adapter.mjs'
@@ -13,14 +13,17 @@ const lab = fileURLToPath(new URL('../', import.meta.url))
 const { values } = parseArgs({ options: {
   output: { type: 'string' }, bundles: { type: 'string' }, resume: { type: 'boolean' },
   smoke: { type: 'boolean' }, workload: { type: 'string' }, collision: { type: 'boolean' },
+  'collision-profile': { type: 'boolean' },
 } })
 assert.ok(values.output && values.bundles, 'Supply --bundles <sealed packages> and --output <fresh directory>')
 const output = resolve(values.output)
 const site = join(output, 'site')
 const bundleDir = resolve(values.bundles)
-const engines = ['webgl', 'webgpu']
-const collisionStudy = Boolean(values.collision)
-const modes = collisionStudy ? ['on', 'off'] : ['normal', 'off', 'repulsion', 'springs']
+const packages = ['webgl', 'webgpu']
+const profile = Boolean(values['collision-profile'])
+const engines = profile ? ['webgpu'] : packages
+const collisionStudy = profile || Boolean(values.collision)
+const modes = profile ? ['off', 'on', 'split', 'timestamp'] : collisionStudy ? ['on', 'off'] : ['normal', 'off', 'repulsion', 'springs']
 const workloads = collisionStudy ? ['hubs-1000000'] : ['youtube-1000000', 'hubs-1000000']
 const selected = values.workload ? values.workload.split(',') : workloads
 assert.ok(selected.length && selected.every(id => workloads.includes(id)) && new Set(selected).size === selected.length)
@@ -32,17 +35,21 @@ const orders = smoke ? [engines] : [engines, engines.toReversed()]
 const protocol = { workloads: selected, modes, smoke, orders, warmup: smoke ? 1 : 2, count: smoke ? 2 : 12, viewport,
   modeOrders: [modes, modes.toReversed()], startTick: 0, initialAlpha: 1, cpu }
 if (collisionStudy) protocol.ticksPerTrajectory = 8
+if (profile) protocol.profile = true
 const reference = JSON.parse(await readFile(join(lab, 'src/experiments/production-forces/package-timings.json')))
 const seal = JSON.parse(await readFile(join(bundleDir, 'source.json')))
 assert.equal(seal.source, reference.packageRevision)
 const bundles = {}
-for (const engine of engines) {
+for (const engine of packages) {
   bundles[engine] = await sha256(join(bundleDir, engine + '.js'))
   assert.equal(bundles[engine], seal.sha256[engine + '.js'])
   assert.equal(bundles[engine], reference.packages[engine].sha256, 'Require original frame-study packages')
 }
 const hostSha256 = await sha256(fileURLToPath(new URL('./graph-drawing-host.mjs', import.meta.url)))
 const runnerSha256 = await sha256(fileURLToPath(import.meta.url))
+const probePath = new URL('./collision-timestamp-probe.mjs', import.meta.url)
+const frozenProbe = join(output, 'collision-timestamp-probe.mjs')
+const probeSha256 = profile ? await sha256(fileURLToPath(probePath)) : undefined
 const pageName = 'graph-force-benchmark.html'
 const save = (name, data) => saveDrawingRecord(output, name, data)
 let capture
@@ -53,20 +60,26 @@ if (values.resume) {
   assert.equal(capture.packageRevision, seal.source)
   assert.equal(capture.manifest.runnerSha256, runnerSha256, 'Runner has changed. Start a new capture.')
   assert.equal(capture.manifest.hostSha256, hostSha256)
+  assert.equal(capture.manifest.probeSha256, probeSha256)
+  if (profile) assert.equal(await sha256(frozenProbe), probeSha256)
   assert.deepEqual(capture.manifest.assets, await drawingAssetHashes(site))
 } else {
   await mkdir(dirname(output), { recursive: true })
   await mkdir(output)
   const source = await captureBenchmarkSource(resolve(lab, '../..'), lab, output)
+  if (profile) {
+    await copyFile(probePath, frozenProbe)
+    assert.equal(await sha256(frozenProbe), probeSha256)
+  }
   await build({ configFile: false, root: lab, base: './', logLevel: 'warn', build: {
     assetsInlineLimit: 0, outDir: site, rollupOptions: { input: join(lab, pageName) },
   } })
-  for (const engine of engines) await copyFile(join(bundleDir, engine + '.js'), join(site, engine + '.js'))
+  for (const engine of packages) await copyFile(join(bundleDir, engine + '.js'), join(site, engine + '.js'))
   const assets = await drawingAssetHashes(site)
-  for (const engine of engines) assert.equal(assets[engine + '.js'], bundles[engine])
+  for (const engine of packages) assert.equal(assets[engine + '.js'], bundles[engine])
   assert.ok(Object.values(assets).includes(reference.workloads.find(w => w.id === 'youtube-1000000').hashes.source))
   capture = { source, bundles, packageRevision: seal.source, runs: [],
-    manifest: { protocol, runnerSha256, hostSha256, assets, node: process.version, command: process.argv.slice(2), started: new Date().toISOString() } }
+    manifest: { protocol, runnerSha256, hostSha256, probeSha256, assets, node: process.version, command: process.argv.slice(2), started: new Date().toISOString() } }
   await save('result', capture)
 }
 
@@ -78,9 +91,14 @@ async function measure(workload, block, engine, mode) {
   const ref = reference.workloads.find(row => row.id === workload)
   const entry = { workload, block, engine, mode, started: new Date().toISOString(), status: 'failed', errors: [] }
   let stage = 'initializing graph'
+  const instrument = profile && ['timestamp', 'split'].includes(mode)
+  const hooks = instrument ? { ...lifecycle, init: async page => {
+    const { installCollisionTimestamps } = await import(pathToFileURL(frozenProbe))
+    await page.addInitScript(installCollisionTimestamps, mode)
+  } } : lifecycle
   try {
     await withDrawingBrowser(url, viewport, entry, async page => {
-      const settings = collisionStudy ? { collision: Number(mode === 'on'), ticksPerTrajectory: protocol.ticksPerTrajectory } : { mode }
+      const settings = collisionStudy ? { collision: Number(mode !== 'off'), ticksPerTrajectory: protocol.ticksPerTrajectory, profile: instrument } : { mode }
       const metadata = await page.evaluate(args => window.openForceBenchmark(args), {
         workload, engine, ...settings, viewport, warmup: protocol.warmup, count: protocol.count,
       })
@@ -106,6 +124,17 @@ async function measure(workload, block, engine, mode) {
           assert.equal(sample.tick, index % protocol.ticksPerTrajectory + 1)
           assert.equal(sample.round, Math.floor(index / protocol.ticksPerTrajectory) + 1)
           assert.ok(Number.isFinite(sample.ms) && sample.ms >= sample.submitMs && sample.submitMs >= 0)
+          if (mode === 'timestamp') {
+            assert.ok(['grid', 'slots', 'contacts', 'integration', 'other', 'span'].every(key => Number.isFinite(sample[key]) && sample[key] >= 0))
+            assert.ok(sample.span > 0, 'Missing GPU step timestamps')
+          }
+        }
+        if (profile && mode !== 'off') {
+          const control = capture.runs.find(r => r.status === 'complete' && r.mode === 'on')
+          if (control) {
+            assert.deepEqual(entry.validation.check, control.validation.check, 'Profiler changed the seeded control trajectory')
+            assert.deepEqual(entry.trajectories, control.trajectories, 'Profiler changed a measured trajectory')
+          }
         }
         return
       }
@@ -119,7 +148,7 @@ async function measure(workload, block, engine, mode) {
         assert.equal(sample.absent, workload === 'hubs-1000000' ? 1 : 0)
         assert.ok(mode === 'off' ? sample.moved === 0 : sample.moved > 0, 'Unexpected motion for ' + mode)
       }
-    }, lifecycle)
+    }, hooks)
     entry.status = 'complete'
   } catch (cause) {
     entry.errors.push(stage + ': ' + String(cause))
