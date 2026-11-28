@@ -2,6 +2,7 @@ import { prepareGraphWorkload } from '../src/experiments/performance-lab/workloa
 import { arrayHash } from '../src/experiments/production-graph-api/youtube-oracle.ts'
 import { loadGraphPackage } from '../src/experiments/viewer-comparison/production-bundle.ts'
 import { completion } from './graph-frame-completion.mjs'
+import { measureCollisionSeries } from './graph-collision-series.mjs'
 
 const forceKeys = [
   'simulationGravity', 'simulationCenter', 'simulationLinkSpring', 'simulationRepulsion',
@@ -60,7 +61,7 @@ function checkMotion(before, after, mode, pins, incident, expectedAbsent) {
     rmsDelta: Math.sqrt(squaredSum / (before.length / 2 - absent)), maxDelta: Math.sqrt(maxSquared) }
 }
 
-async function open({ engine, workload, viewport, mode, warmup, count }) {
+async function open({ engine, workload, viewport, mode, warmup, count, collision, ticksPerTrajectory }) {
   check(!navigator.userAgent.includes('HeadlessChrome') && !hidden && devicePixelRatio === viewport.dpr, 'Expected foreground Chrome at the requested DPR')
   const [kind, n] = workload.split('-')
   const pointCount = Number(n)
@@ -69,7 +70,13 @@ async function open({ engine, workload, viewport, mode, warmup, count }) {
   host.style.width = viewport.width + 'px'
   host.style.height = viewport.height + 'px'
   const Graph = await loadGraphPackage(engine, document, './' + engine + '.js')
-  const config = { ...fixture.config, ...forceOverrides(mode), enableRenderLoop: false, pixelRatio: viewport.dpr }
+  const collisionStudy = collision !== undefined
+  if (collisionStudy) {
+    check(kind === 'hubs' && [0, 1].includes(collision) && ticksPerTrajectory === 8, 'Unexpected collision study configuration')
+    check(fixture.config.simulationCollision === 1, 'Expected normal hub collision strength')
+  }
+  const overrides = collisionStudy ? { simulationCollision: collision } : forceOverrides(mode)
+  const config = { ...fixture.config, ...overrides, enableRenderLoop: false, pixelRatio: viewport.dpr }
   let ticks = 0
   let afterAlpha
   let lost = false
@@ -109,42 +116,70 @@ async function open({ engine, workload, viewport, mode, warmup, count }) {
   }
   const initialAlpha = 1
   const expectedAfterAlpha = 0.001 ** (1 / graph.config.simulationDecay)
-  window.measureForceBenchmark = async () => {
+  async function reset() {
+    const ticksBeforeReset = ticks
+    graph.setPointPositions(before, true)
+    graph.render(initialAlpha, 0)
+    await waiter.wait()
+    const beforeHash = await arrayHash(await positions())
+    check(beforeHash === poseHash && !graph.isSimulationRunning && ticks === ticksBeforeReset, 'Failed to restore the exact pre-step state')
+    check(graph.graph.linksNumber === fixture.linkCount && graph.graph.inputLinks === inputLinks, 'Topology changed before step')
+    camera()
+    await waiter.wait()
+    health()
+    return beforeHash
+  }
+  async function step(tick) {
+    const previous = ticks
+    const start = performance.now()
+    graph.step()
+    const submitMs = performance.now() - start
+    await waiter.wait()
+    const ms = performance.now() - start
+    health()
+    check(ticks === previous + 1 && Math.abs(afterAlpha - expectedAfterAlpha ** tick) < 1e-10, 'Step or cooling mismatch: ' + afterAlpha)
+    return { tick, ms, submitMs, afterAlpha }
+  }
+  async function emptyFences() {
     const samples = []
-    const emptyFence = []
     await waiter.wait()
     for (let i = 0; i < 4; i++) {
       const start = performance.now()
       await waiter.wait()
-      emptyFence.push({ ms: performance.now() - start, submitMs: 0 })
+      samples.push({ ms: performance.now() - start, submitMs: 0 })
     }
-    for (let i = 0; i < warmup + count; i++) {
-      // Both real engines use per-force velocity scratch. Restore the full XY
-      // and alpha before each step, including warmups, with no animation.
-      graph.setPointPositions(before, true)
-      graph.render(initialAlpha, 0)
-      await waiter.wait()
-      const beforeHash = await arrayHash(await positions())
-      check(beforeHash === poseHash && !graph.isSimulationRunning && ticks === i, 'Failed to restore the exact pre-step state')
-      check(graph.graph.linksNumber === fixture.linkCount && graph.graph.inputLinks === inputLinks, 'Topology changed before step')
-      camera()
-      await waiter.wait()
-      health()
-      const start = performance.now()
-      graph.step()
-      const submitMs = performance.now() - start
-      await waiter.wait()
-      const ms = performance.now() - start
-      health()
-      check(ticks === i + 1 && Math.abs(afterAlpha - expectedAfterAlpha) < 1e-10, 'Step or cooling mismatch: ' + afterAlpha)
-      const after = await positions()
-      const motion = checkMotion(before, after, mode, pins, incident, kind === 'hubs' ? 1 : 0)
-      const afterHash = await arrayHash(after)
-      if (i >= warmup) {
-        samples.push({ round: i - warmup + 1, tick: 1, ms, submitMs, beforeHash, afterAlpha, afterHash, ...motion })
+    return samples
+  }
+  async function snapshot(xy) {
+    const motion = checkMotion(before, xy, collisionStudy ? 'normal' : mode, pins, incident, kind === 'hubs' ? 1 : 0)
+    return { afterHash: await arrayHash(xy), ...motion }
+  }
+
+  if (collisionStudy) {
+    const sizes = graph.graph.inputPointSizes
+    check(sizes?.length === pointCount && await arrayHash(sizes) === fixture.hashes.sizes, 'Unexpected collision point sizes')
+    check(forces.simulationCollision === collision && forces.simulationRepulsion === fixture.config.simulationRepulsion &&
+      forces.simulationLinkSpring === fixture.config.simulationLinkSpring, 'Collision comparison changed another force')
+    const radii = Float32Array.from(sizes, size => size / 2 + graph.config.simulationCollisionPadding)
+    window.measureCollisionBenchmark = async () => {
+      const emptyFence = await emptyFences()
+      const result = await measureCollisionSeries({ reset, step, positions, snapshot, warmup, count, ticksPerTrajectory, radii, pins })
+      check(ticks === (1 + warmup + count) * ticksPerTrajectory, 'Collision series advanced unexpected ticks')
+      const validation = { poseHash, initialAlpha, expectedAfterAlpha, verifiedSteps: ticks, camera: camera(), check: result.check }
+      return { samples: result.samples, trajectories: result.trajectories, emptyFence, validation }
+    }
+  } else {
+    window.measureForceBenchmark = async () => {
+      const samples = []
+      const emptyFence = await emptyFences()
+      for (let i = 0; i < warmup + count; i++) {
+        const beforeHash = await reset()
+        const duration = await step(1)
+        const result = await snapshot(await positions())
+        if (i >= warmup) samples.push({ round: i - warmup + 1, ...duration, beforeHash, ...result })
       }
+      return { samples, emptyFence, validation: { poseHash, initialAlpha, expectedAfterAlpha, measured: samples.length, verifiedSteps: ticks, camera: camera() } }
     }
-    return { samples, emptyFence, validation: { poseHash, initialAlpha, expectedAfterAlpha, measured: samples.length, verifiedSteps: ticks, camera: camera() } }
   }
   return { adapter: device.info, luma: window.luma.VERSION, pointCount, linkCount: fixture.linkCount,
     hashes: fixture.hashes, config, forces, poseHash, initialAlpha, viewport, camera: camera() }

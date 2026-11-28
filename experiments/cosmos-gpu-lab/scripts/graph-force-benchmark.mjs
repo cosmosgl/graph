@@ -12,15 +12,16 @@ import { drawingAssetHashes, saveDrawingRecord, serveDrawingSite, withDrawingBro
 const lab = fileURLToPath(new URL('../', import.meta.url))
 const { values } = parseArgs({ options: {
   output: { type: 'string' }, bundles: { type: 'string' }, resume: { type: 'boolean' },
-  smoke: { type: 'boolean' }, workload: { type: 'string' },
+  smoke: { type: 'boolean' }, workload: { type: 'string' }, collision: { type: 'boolean' },
 } })
 assert.ok(values.output && values.bundles, 'Supply --bundles <sealed packages> and --output <fresh directory>')
 const output = resolve(values.output)
 const site = join(output, 'site')
 const bundleDir = resolve(values.bundles)
 const engines = ['webgl', 'webgpu']
-const modes = ['normal', 'off', 'repulsion', 'springs']
-const workloads = ['youtube-1000000', 'hubs-1000000']
+const collisionStudy = Boolean(values.collision)
+const modes = collisionStudy ? ['on', 'off'] : ['normal', 'off', 'repulsion', 'springs']
+const workloads = collisionStudy ? ['hubs-1000000'] : ['youtube-1000000', 'hubs-1000000']
 const selected = values.workload ? values.workload.split(',') : workloads
 assert.ok(selected.length && selected.every(id => workloads.includes(id)) && new Set(selected).size === selected.length)
 const cpu = cpus()[0].model
@@ -30,6 +31,7 @@ const smoke = Boolean(values.smoke)
 const orders = smoke ? [engines] : [engines, engines.toReversed()]
 const protocol = { workloads: selected, modes, smoke, orders, warmup: smoke ? 1 : 2, count: smoke ? 2 : 12, viewport,
   modeOrders: [modes, modes.toReversed()], startTick: 0, initialAlpha: 1, cpu }
+if (collisionStudy) protocol.ticksPerTrajectory = 8
 const reference = JSON.parse(await readFile(join(lab, 'src/experiments/production-forces/package-timings.json')))
 const seal = JSON.parse(await readFile(join(bundleDir, 'source.json')))
 assert.equal(seal.source, reference.packageRevision)
@@ -78,8 +80,9 @@ async function measure(workload, block, engine, mode) {
   let stage = 'initializing graph'
   try {
     await withDrawingBrowser(url, viewport, entry, async page => {
+      const settings = collisionStudy ? { collision: Number(mode === 'on'), ticksPerTrajectory: protocol.ticksPerTrajectory } : { mode }
       const metadata = await page.evaluate(args => window.openForceBenchmark(args), {
-        workload, engine, mode, viewport, warmup: protocol.warmup, count: protocol.count,
+        workload, engine, ...settings, viewport, warmup: protocol.warmup, count: protocol.count,
       })
       Object.assign(entry, metadata)
       checkNativeGpu(entry.adapter, engine, 'apple')
@@ -91,10 +94,22 @@ async function measure(workload, block, engine, mode) {
       assert.equal(entry.poseHash, ref.hashes.positions)
       assert.equal(entry.initialAlpha, 1)
       stage = 'timing and checking steps'
-      const result = await page.evaluate(() => window.measureForceBenchmark())
+      const result = await page.evaluate(collision => collision ? window.measureCollisionBenchmark() : window.measureForceBenchmark(), collisionStudy)
       Object.assign(entry, result)
-      assert.equal(entry.samples.length, protocol.count)
       assert.equal(entry.validation.poseHash, entry.poseHash)
+      if (collisionStudy) {
+        assert.equal(entry.forces.simulationCollision, settings.collision)
+        assert.ok(entry.forces.simulationRepulsion > 0 && entry.forces.simulationLinkSpring > 0)
+        assert.equal(entry.samples.length, protocol.count * protocol.ticksPerTrajectory)
+        assert.equal(entry.trajectories.length, protocol.count)
+        for (const [index, sample] of entry.samples.entries()) {
+          assert.equal(sample.tick, index % protocol.ticksPerTrajectory + 1)
+          assert.equal(sample.round, Math.floor(index / protocol.ticksPerTrajectory) + 1)
+          assert.ok(Number.isFinite(sample.ms) && sample.ms >= sample.submitMs && sample.submitMs >= 0)
+        }
+        return
+      }
+      assert.equal(entry.samples.length, protocol.count)
       assert.equal(entry.validation.measured, protocol.count)
       for (const sample of entry.samples) {
         assert.equal(sample.tick, 1)

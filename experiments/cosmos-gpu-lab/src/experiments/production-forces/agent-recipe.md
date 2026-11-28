@@ -52,6 +52,19 @@ The zero-strength control measures work the engine still schedules. In WebGL, th
 
 The M3 run in `captures/graph-force-m3-20261128/` contains 32 sessions from harness `fb789da2` and the sealed `c418e90a` packages. Each session starts a freshly seeded graph, discards two warm-up steps and records twelve. The packages advance their random sampling within a session. The report downloads include the pre- and post-step hashes, counts of moved points, submit times and completion times for all 384 samples. The chart averages the two session medians or the two session p95s. With twelve samples, each session's nearest-rank p95 is its slowest sample.
 
+### Compare hub steps with collision enabled and disabled
+
+The [collision timings](#/performance?section=collision) use the same sealed packages, hub fixture and initial positions as the force study. Use foreground Chrome on the M3 with other GPU work stopped. From the Lab directory:
+
+```sh
+pnpm benchmark:graph-collision --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/hub-collision-replay
+node scripts/record-collision-timings.mjs captures/hub-collision-replay/result.json
+```
+
+Keep repulsion at 0.5 and springs at 0.45, with all 999,990 links present. Compare `simulationCollision` at 0 and 1, leaving its iteration count at one and padding at 0.5. For each trajectory restore the original million-point positions and reheat to alpha 1. Time eight successive public steps through GPU completion. Keep both drawing and position reads outside the timed trajectory. Reverse engine and setting order in the second block.
+
+Tick 1 includes any setup the package defers until the first step after restoring positions. Ticks 2–8 continue from the previous step. The collision setting also makes springs respect the contact distance between their endpoints. The on/off difference measures the effect on the complete step as the two layouts evolve.
+
 ### Time point and link drawing at a fixed layout
 
 The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.
