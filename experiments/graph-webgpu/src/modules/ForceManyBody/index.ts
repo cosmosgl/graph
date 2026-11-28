@@ -1,11 +1,12 @@
-import type { Buffer, ComputePass, Device } from '@luma.gl/core'
+import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
 import type { Kernel } from '@luma.gl/graph'
 import { isRepulsionSampleCount, type GraphConfigInterface } from '@/graph/config'
 import { ALL_PAIRS_MAX_POINTS, MIN_AUTO_SLOTS, getAffordableSlotCount, usesPreciseFarField } from '@/graph/modules/ForceManyBody/settings'
 import type { Store } from '@/graph/modules/Store'
 import { getFinestGridSize, getNearFieldSlotCount } from '@/graph/modules/Shared/cell-slots'
 import type { resourceScope } from '../Shared/resource-scope'
-import { kernel, upload } from '../Shared/compute'
+import { kernel } from '../Shared/compute'
+import type { SimulationUpload } from '../../simulation-upload'
 import direct from './force-direct.wgsl?raw'
 import { createNearField } from './near-field'
 import { createOccupancyMeasurement } from './occupancy'
@@ -49,23 +50,14 @@ export class ForceManyBody {
     return this.store.kickSpan / this.width
   }
 
-  public updateSamples (): void {
-    // The reference consumes two samples for every slot of its square position texture
-    // before assigning the spring rest lengths. Keep seeded layouts reproducible,
-    // including for non-square point counts and for a later re-enable of repulsion.
-    const textureSlots = Math.ceil(Math.sqrt(this.count)) ** 2
+  public stageSamples (batch: SimulationUpload): void {
     const jitter = new Float32Array(this.count * 2)
-    const sample = this.store.getRandomFloatGenerator(-1, 1)
-    for (let i = 0; i < textureSlots; i++) {
-      const x = sample() * 0.00001
-      const y = sample() * 0.00001
-      if (i < this.count) {
-        jitter[2 * i] = x
-        jitter[2 * i + 1] = y
-      }
-    }
-    if (this.samples) this.samples.write(jitter)
-    else this.samples = upload(this.device, jitter)
+    const next = this.device.createBuffer({ byteLength: jitter.byteLength, usage: Buffer.STORAGE | Buffer.COPY_DST })
+    batch.replace(this.samples, next, buffer => { this.samples = buffer })
+    batch.fillAfterAllocation(() => {
+      this.fillSamples(jitter)
+      next.write(jitter)
+    })
   }
 
   public prepare (config: GraphConfigInterface, measureOccupancy: boolean): void {
@@ -125,5 +117,21 @@ export class ForceManyBody {
     this.near = undefined
     this.grid = undefined
     this.occupancy = undefined
+  }
+
+  private fillSamples (jitter: Float32Array): void {
+    // The reference consumes two samples for every slot of its square position texture
+    // before assigning the spring rest lengths. Keep seeded layouts reproducible,
+    // including for non-square point counts and for a later re-enable of repulsion.
+    const textureSlots = Math.ceil(Math.sqrt(this.count)) ** 2
+    const sample = this.store.getRandomFloatGenerator(-1, 1)
+    for (let i = 0; i < textureSlots; i++) {
+      const x = sample() * 0.00001
+      const y = sample() * 0.00001
+      if (i < this.count) {
+        jitter[2 * i] = x
+        jitter[2 * i + 1] = y
+      }
+    }
   }
 }

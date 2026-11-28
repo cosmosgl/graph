@@ -70,11 +70,11 @@ export class Graph {
     this.simulation = new GraphSimulation(undefined, devicePromise, this.config, canvas, {
       onDeviceLost: (): void => this.destroy(),
       onPositionEdit: (id, record): void => this.positionTransition?.edit(id, record),
-      onDataApplied: (pointListChanged): void => {
+      onDataApplied: (positionsOrTopologyChanged): void => {
         this.hasStyleUpload = this.shouldUpdateAllStyles = true
         // The public simulation can apply data directly, before Graph.render().
         this.area?.invalidateFootprints()
-        if (pointListChanged) this.revision++
+        if (positionsOrTopologyChanged) this.invalidateQueries()
       },
     })
     this.graph = this.simulation.data
@@ -130,40 +130,41 @@ export class Graph {
       const pointSizes = this.transition.isPendingFor(TransitionProperty.PointSizes)
       const linkWidths = this.transition.isPendingFor(TransitionProperty.LinkWidths)
       const oldSource = this.getPointPositionBuffer()
-      if (!newPositions && this.transition.isPending && this.transition.isActiveFor(TransitionProperty.Positions) && oldSource) {
-        if (this.positionTransition?.write(oldSource, 1)) this.simulation.markPositionsChanged()
-      }
       const from = animate && newPositions && oldSource ? copyPositions(oldSource) : undefined
+      const finishPositions = !newPositions && this.transition.isPending && this.transition.isActiveFor(TransitionProperty.Positions)
       const partial = this.hasRendered && !this.shouldUpdateAllStyles
       const linkTopologyOnly = partial && !this.transition.isActive && !this.transition.isPending && this.simulation.hasOnlyLinkTopologyUpdate
       let pointStylesOnly = false
       let linkWidthsOnly = false
       try {
-        const count = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
-        this.renderer!.withStyleCapacityCheck(count, animate && this.transition.progress < 1, prepare => {
-          let styles: ReturnType<NonNullable<typeof prepare>> | undefined
+        const pointCount = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
+        const linkCount = Math.floor((this.graph.inputLinks?.length ?? 0) / 2)
+        this.renderer!.withStyleCapacityCheck(pointCount, linkCount, animate && this.transition.progress < 1, prepare => {
+          const upload = (pointsOnly = false, widthsOnly = false): void => {
+            const styles = widthsOnly || linkTopologyOnly ? undefined : prepare?.(pointsOnly)
+            this.renderer!.update({
+              pointChannels: pointsOnly ? { colors: pointColors, sizes: pointSizes } : undefined,
+              linkWidthsOnly: widthsOnly,
+              linkTopologyOnly,
+              animate,
+              previousProgress: this.transition.progress,
+              animatePointSizes: pointSizes,
+              animateLinkWidths: linkWidths,
+              continueTransition: this.transition.isActive && !this.transition.isPending,
+            }, styles)
+          }
           if (partial && (pointColors || pointSizes) && !linkWidths) {
-            const validate = prepare && ((): void => { styles = prepare(true) })
-            pointStylesOnly = this.simulation.applyPointStyleUpdate(pointColors, pointSizes, alpha, validate)
+            pointStylesOnly = this.simulation.applyPointStyleUpdate(pointColors, pointSizes, alpha, () => upload(true))
           } else if (partial && linkWidths && !pointColors && !pointSizes) {
-            linkWidthsOnly = this.simulation.applyLinkWidthUpdate(alpha)
+            linkWidthsOnly = this.simulation.applyLinkWidthUpdate(alpha, () => upload(false, true))
           }
-          if (!pointStylesOnly && !linkWidthsOnly) {
-            if (prepare && !linkTopologyOnly) this.simulation.applyValidatedData(alpha, () => { styles = prepare(false) })
-            else this.simulation.applyData(alpha)
-          }
-          this.renderer?.update({
-            pointChannels: pointStylesOnly ? { colors: pointColors, sizes: pointSizes } : undefined,
-            linkWidthsOnly,
-            linkTopologyOnly,
-            animate,
-            previousProgress: this.transition.progress,
-            animatePointSizes: pointSizes,
-            animateLinkWidths: linkWidths,
-            continueTransition: this.transition.isActive && !this.transition.isPending,
-          }, styles)
+          if (!pointStylesOnly && !linkWidthsOnly) this.simulation.applyValidatedData(alpha, upload)
         })
         const target = this.getPointPositionBuffer()
+        // A style interruption snaps the old position target only once its own update succeeds.
+        if (finishPositions && target && target.buffer === oldSource?.buffer && this.positionTransition?.write(target, 1)) {
+          this.simulation.markPositionsChanged()
+        }
         if (from && target) {
           this.positionTransition ??= new PositionTransition(target.device)
           this.positionTransition.begin(from, target)
@@ -203,9 +204,12 @@ export class Graph {
   /** Upload already processed channels and request a redraw. Call render() to ingest pending setters. */
   public create (): void {
     this.whenReady(() => {
-      this.simulation.uploadResolvedData()
-      if (this.hasStyleUpload) {
-        this.renderer?.update({ continueTransition: this.transition.isActive })
+      this.renderer!.withStyleCapacityCheck(this.graph.pointsNumber ?? 0, this.graph.linksNumber ?? 0, false, prepare => {
+        const upload = (): void => this.renderer!.update({ continueTransition: this.transition.isActive }, prepare?.(false))
+        if (!this.simulation.uploadResolvedData(upload)) {
+          if (!this.hasStyleUpload) return
+          upload()
+        }
         this.hasStyleUpload = false
         this.hasRendered = !!this.graph.pointsNumber
         this.hasHoverSceneChanged = true
@@ -213,7 +217,7 @@ export class Graph {
         this.area?.invalidateFootprints()
         this.labels?.invalidate()
         if (!this.hasRendered) this.clearHover()
-      }
+      })
       this.requestFrame()
     })
   }
@@ -289,17 +293,13 @@ export class Graph {
 
   public setPointPositions (positions: Float32Array, dontRescale?: boolean): void {
     this.queueStyleData(() => {
-      this.invalidateQueries()
       this.simulation.setPointPositions(positions, dontRescale)
       this.transition.queue(TransitionProperty.Positions)
     })
   }
 
   public setLinks (links: Float32Array): void {
-    this.queueStyleData(() => {
-      this.invalidateQueries()
-      this.simulation.setLinks(links)
-    }, false)
+    this.queueStyleData(() => this.simulation.setLinks(links), false)
   }
 
   public setPointPosition (id: number, x: number, y: number): void { this.setPointPositionsByIndices([id], [x, y]) }
@@ -692,8 +692,6 @@ export class Graph {
     this.fitRequest++
     this.tracker?.setIndices(this.tracker.indices)
     this.labels?.invalidate()
-    // A setter queues data. Keep the displayed hover until render applies it and
-    // the next pick identifies what now occupies the same screen location.
     this.hoverRequest++
   }
 

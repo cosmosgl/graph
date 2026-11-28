@@ -13,6 +13,7 @@ import { ForceMouse } from './modules/ForceMouse'
 import { Clusters } from './modules/Clusters'
 import { resourceScope } from './modules/Shared/resource-scope'
 import { kernel, type Decl, upload, workgroupGrid, type WorkgroupGrid } from './modules/Shared/compute'
+import type { SimulationUpload } from './simulation-upload'
 import gather from './modules/Shared/gather-positions.wgsl?raw'
 import bounds from './modules/Shared/bounds.wgsl?raw'
 import integration from './modules/Shared/integrate-positions.wgsl?raw'
@@ -49,12 +50,13 @@ export interface SimulationState {
   count: number;
   positions: [Buffer, Buffer];
   current(): Buffer;
-  updateSamples(): void;
+  stagePositions(packed: Float32Array, batch: SimulationUpload): void;
+  stageSamples(batch: SimulationUpload): void;
   restartOccupancyMeasurement(): void;
-  updateTopology(data: GraphData): void;
-  updateSizes(data: GraphData): void;
-  updateClusters(data: GraphData): void;
-  updateAttractors(data: GraphData): void;
+  stageTopology(data: GraphData, batch: SimulationUpload): void;
+  updateSizes(data: GraphData, batch?: SimulationUpload): void;
+  stageClusters(data: GraphData, batch: SimulationUpload): void;
+  stageAttractors(data: GraphData, batch: SimulationUpload): void;
   readClusters(): Promise<number[]>;
   readBounds(): Promise<Float32Array>;
   applyPointer(config: GraphConfigInterface, x: number, y: number): void;
@@ -141,29 +143,37 @@ export function createState (device: Device, packed: Float32Array, store: Store,
       count,
       positions,
       current: (): Buffer => positions[current],
-      updateSamples: () => manyBody.updateSamples(),
+      stagePositions (packed, batch): void {
+        // Integration overwrites every slot in its destination. Reuse that idle
+        // buffer for the replacement and publish it only after all channels fit.
+        const target = current === 0 ? 1 : 0
+        positions[target].write(packed)
+        batch.onCommit(() => { current = target })
+      },
+      stageSamples: batch => manyBody.stageSamples(batch),
       restartOccupancyMeasurement: () => manyBody.restartOccupancyMeasurement(),
-      updateTopology: data => links.updateTopology(data),
-      updateSizes (data: GraphData): void {
+      stageTopology: (data, batch) => links.stageTopology(data, batch),
+      updateSizes (data, batch): void {
         // Size collision cells from resolved diameters so an unused default preserves the neighbor samples.
-        maxSize = 0
+        let largest = 0
         const values = Float32Array.from({ length: count }, (_, i) => {
           const size = data.getResolvedPointSize(i)
-          maxSize = Math.max(size, maxSize)
+          largest = Math.max(size, largest)
           return size
         })
-        if (sizes) sizes.write(values)
-        else sizes = upload(device, values)
+        if (batch) {
+          batch.replace(sizes, upload(device, values), next => { sizes = next; maxSize = largest })
+        } else {
+          if (sizes) sizes.write(values)
+          else sizes = upload(device, values)
+          maxSize = largest
+        }
       },
-      updateClusters (data: GraphData): void {
-        const next = Clusters.create(device, data)
-        clusters?.destroy()
-        clusters = next
+      stageClusters (data, batch): void {
+        batch.replace(clusters, Clusters.create(device, data), next => { clusters = next })
       },
-      updateAttractors (data: GraphData): void {
-        const next = ForceAttractor.create(device, data)
-        attractors?.destroy()
-        attractors = next
+      stageAttractors (data, batch): void {
+        batch.replace(attractors, ForceAttractor.create(device, data), next => { attractors = next })
       },
       async readClusters (): Promise<number[]> {
         const source = clusters

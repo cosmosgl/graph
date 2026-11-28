@@ -9,6 +9,8 @@ import { PointTrackerImpl, type PointTracker } from './modules/Points/point-trac
 import { assertStorageSize, upload, workgroupGrid } from './modules/Shared/compute'
 import { positionScales, unpackPositions, writePosition } from './simulation-data'
 import { asFloats, createPrograms, createState, type Programs, type SimulationState } from './simulation-kernels'
+import { ForceLink } from './modules/ForceLink'
+import { SimulationUpload } from './simulation-upload'
 
 /** Borrowed storage on the simulation device: four float32s per slot, [worldX, worldY, pinned, absent].
  * An absent slot may keep its last finite XY during a visual exit. Use its absence flag for membership.
@@ -23,10 +25,11 @@ export interface PointPositionBuffer {
 
 // GraphData resolves channels by replacing references. Keep the pending input
 // references available for a corrected retry while restoring the displayed model.
-function resolveData (data: GraphData, update: () => void, validate?: () => void): void {
-  if (!validate) { update(); return }
+function withPendingData (data: GraphData, apply: () => void): void {
   const previous = { ...data }
-  try { update(); validate() } catch (error) {
+  try { apply() } catch (error) {
+    // On the first apply some resolved properties do not yet exist.
+    for (const key of Object.keys(data)) if (!Object.hasOwn(previous, key)) Reflect.deleteProperty(data, key)
     Object.assign(data, previous)
     throw error
   }
@@ -83,7 +86,7 @@ function watchLoss (device: Device, listener: () => void): () => void {
 interface SimulationHost {
   onDeviceLost(): void;
   onPositionEdit(index: number, record: Float32Array): void;
-  onDataApplied?(pointListChanged: boolean): void;
+  onDataApplied?(positionsOrTopologyChanged: boolean): void;
 }
 
 enum DataUpload {
@@ -299,17 +302,22 @@ export class GraphSimulation {
   }
 
   /** @internal Apply point paint and footprints without walking link data. A direct simulation setter can still require a full update. */
-  public applyPointStyleUpdate (colors: boolean, sizes: boolean, alpha?: number, validate?: () => void): boolean {
+  public applyPointStyleUpdate (colors: boolean, sizes: boolean, alpha?: number, beforeCommit?: () => void): boolean {
     if (this.pendingUpdates && !(sizes && this.pendingUpdates === DataUpload.Sizes)) return false
-    resolveData(this.data, () => {
+    withPendingData(this.data, () => {
       if (colors) this.data.updatePointColor()
       if (sizes) {
         this.data.updatePointSize()
         this.data.updatePointImageSizes()
       }
-    }, validate)
+      const batch = new SimulationUpload()
+      try {
+        if (sizes && this.config.enableSimulation) this.state?.updateSizes(this.data, batch)
+        beforeCommit?.()
+        batch.commit()
+      } catch (error) { batch.discard(); throw error }
+    })
     if (sizes) {
-      if (this.config.enableSimulation) this.state?.updateSizes(this.data)
       this.pendingUpdates &= ~DataUpload.Sizes
       this.pendingCreates &= ~DataUpload.Sizes
     }
@@ -318,9 +326,12 @@ export class GraphSimulation {
   }
 
   /** @internal A width edit affects drawing only. Any simulation setter queued alongside it still needs a full data update. */
-  public applyLinkWidthUpdate (alpha?: number): boolean {
+  public applyLinkWidthUpdate (alpha?: number, beforeCommit?: () => void): boolean {
     if (this.pendingUpdates) return false
-    this.data.updateLinkWidth()
+    withPendingData(this.data, () => {
+      this.data.updateLinkWidth()
+      beforeCommit?.()
+    })
     if (alpha !== undefined) this.store.alpha = alpha
     return true
   }
@@ -329,30 +340,33 @@ export class GraphSimulation {
     this.applyValidatedData(alpha)
   }
 
-  /** @internal A Graph sharing this model validates a compact style before the GPU channels become visible. */
-  public applyValidatedData (alpha?: number, validate?: () => void): void {
-    if (this.defer(() => this.applyValidatedData(alpha, validate))) return
+  /** @internal A Graph sharing this model can prepare its renderer before publishing simulation data. */
+  public applyValidatedData (alpha?: number, beforeCommit?: () => void): void {
+    if (this.defer(() => this.applyValidatedData(alpha, beforeCommit))) return
     // Reject an unsupported replacement before GraphData resolves its parallel
     // channels. Keep the displayed model and GPU positions together on failure.
     const nextCount = Math.floor((this.data.inputPointPositions?.length ?? 0) / 2)
     assertStorageSize(this.device!, nextCount * 16, 'Point position buffer')
-    resolveData(this.data, () => this.data.update(), validate)
-    this.uploadChannels(this.pendingUpdates)
+    withPendingData(this.data, () => {
+      this.data.update()
+      this.uploadChannels(this.pendingUpdates, beforeCommit)
+    })
     this.pendingUpdates = this.pendingCreates = 0
     this.shouldSkipRescale = false
     if (alpha !== undefined) this.store.alpha = alpha
   }
 
   /** @internal Upload channels requested by setters from the already processed model. */
-  public uploadResolvedData (): void {
-    if (!this.isReady || !this.pendingCreates) return
-    this.uploadChannels(this.pendingCreates)
+  public uploadResolvedData (beforeCommit?: () => void): boolean {
+    if (!this.isReady || !this.pendingCreates) return false
+    this.uploadChannels(this.pendingCreates, beforeCommit)
     // When create() ran after a setter, render() must still apply its unresolved
     // input. An already uploaded position array must not rewind later GPU motion.
     if ((this.pendingCreates & DataUpload.Positions) && this.data.pointPositions === this.data.inputPointPositions) {
       this.pendingUpdates &= ~DataUpload.Positions
     }
     this.pendingCreates = 0
+    return true
   }
 
   public getPointPositionBuffer (): PointPositionBuffer | undefined {
@@ -544,16 +558,18 @@ export class GraphSimulation {
   }
 
   private queueUpload (channels: DataUpload): void {
-    if (channels & (DataUpload.Positions | DataUpload.Clusters)) this.invalidateCentroids()
     this.pendingUpdates |= channels
     this.pendingCreates |= channels
   }
 
-  private uploadChannels (channels: number): void {
+  private uploadChannels (channels: number, beforeCommit?: () => void): void {
     let next = this.state
     const count = this.data.targetPointsNumber
     const resize = count !== (next?.count ?? 0)
     const reset = !!(channels & DataUpload.Positions) || resize
+    const topology = resize || !!(channels & DataUpload.Topology)
+    if (this.config.enableSimulation && topology) ForceLink.checkCapacity(this.device!, this.data)
+    const batch = new SimulationUpload()
     let absent: Uint8Array | undefined
     try {
       if (reset) {
@@ -561,7 +577,7 @@ export class GraphSimulation {
         const xy = this.data.pointPositions ?? new Float32Array()
         const rescale = !this.shouldSkipRescale && (this.config.rescalePositions ?? !this.config.enableSimulation)
         const scales = rescale ? positionScales(xy, this.store) : {}
-        if (!this.shouldSkipRescale) { this.scaleX = scales.x; this.scaleY = scales.y }
+        if (!this.shouldSkipRescale) batch.onCommit(() => { this.scaleX = scales.x; this.scaleY = scales.y })
         const packed = new Float32Array(count * 4)
         for (let i = 0; i < count; i++) {
           const x = xy[i * 2]!; const y = xy[i * 2 + 1]!
@@ -573,25 +589,27 @@ export class GraphSimulation {
           }
         }
         if (resize) next = count ? createState(this.device!, packed, this.store, this.programs!) : undefined
-        else if (next) for (const pos of next.positions) pos.write(packed)
+        else next?.stagePositions(packed, batch)
       }
       if (this.config.enableSimulation) {
-        if (resize || (channels & DataUpload.Samples)) next?.updateSamples()
-        if (resize || (channels & DataUpload.Topology)) next?.updateTopology(this.data)
-        if (resize || (channels & DataUpload.Attractors)) next?.updateAttractors(this.data)
-        if (resize || (channels & DataUpload.Sizes)) next?.updateSizes(this.data)
+        if (resize || (channels & DataUpload.Samples)) next?.stageSamples(batch)
+        if (topology) next?.stageTopology(this.data, batch)
+        if (resize || (channels & DataUpload.Attractors)) next?.stageAttractors(this.data, batch)
+        if (resize || (channels & DataUpload.Sizes)) next?.updateSizes(this.data, batch)
       }
-      if (resize || (channels & DataUpload.Clusters)) next?.updateClusters(this.data)
+      if (resize || (channels & DataUpload.Clusters)) next?.stageClusters(this.data, batch)
+      beforeCommit?.()
+      batch.commit()
     } catch (error) {
+      batch.discard()
       if (next !== this.state) next?.destroy()
       throw error
     }
     if (resize) { this.state?.destroy(); this.state = next; this.countGeneration++ }
-    let pointListChanged = false
     if (reset) {
       const previous = this.absentSlots
       this.absentSlots = absent
-      pointListChanged = resize || previous?.length !== absent?.length || !!absent?.some((byte, i) => byte !== previous?.[i])
+      const pointListChanged = resize || previous?.length !== absent?.length || !!absent?.some((byte, i) => byte !== previous?.[i])
       if (pointListChanged) {
         const present = (id: number): boolean => id < count && !((absent?.[id >>> 3] ?? 0) & (1 << (id & 7)))
         for (const tracker of this.trackers) tracker.pointListChanged(present)
@@ -601,7 +619,7 @@ export class GraphSimulation {
       this.version++
       this.invalidateCentroids()
     }
-    this.host?.onDataApplied?.(pointListChanged)
+    this.host?.onDataApplied?.(reset || topology)
   }
 
   private invalidateCentroids (): void {

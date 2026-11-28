@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest'
-import { luma } from '@luma.gl/core'
+import { type Device, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Graph, GraphSimulation } from '@cosmos.gl/graph'
+
+function limitStorageTo128Bytes (device: Device): void {
+  Object.defineProperty(device, 'limits', { value: Object.create(device.limits, { maxStorageBufferBindingSize: { value: 128 } }) })
+}
 
 it('preserves the last row through static queries, enabling every force, a pointer kick and a later pause', async () => {
   const count = 97 * 256 + 1
@@ -106,7 +110,7 @@ it('reports the granted binding size on a borrowed device and accepts a smaller 
     await simulation.ready
     expect(simulation.device).toBe(device)
     expect(simulation.ownsDevice).toBe(false)
-    Object.defineProperty(device, 'limits', { value: Object.create(device.limits, { maxStorageBufferBindingSize: { value: 128 } }) })
+    limitStorageTo128Bytes(device)
     const initial = Float32Array.of(1, 2, 3, 4)
     simulation.setPointPositions(initial, true)
     simulation.applyData()
@@ -121,6 +125,144 @@ it('reports the granted binding size on a borrowed device and accepts a smaller 
     simulation.applyData()
     expect(await simulation.getBoundsAsync()).toEqual([5, 6, 7, 8])
   } finally { simulation.destroy(); device.destroy() }
+})
+
+it('keeps an empty simulation empty after its first spring upload is rejected', async () => {
+  const simulation = new GraphSimulation()
+  try {
+    await simulation.ready
+    limitStorageTo128Bytes(simulation.device!)
+    const positions = Float32Array.of(1, 2, 3, 4)
+    const tracker = simulation.trackPoints([0, 1])
+    simulation.setPointPositions(positions, true)
+    simulation.setLinks(Float32Array.from({ length: 18 }, (_, i) => i % 2))
+    expect(() => simulation.applyData()).toThrow(/144 bytes.*128/)
+    expect(simulation.data.pointsNumber).toBeUndefined()
+    expect(simulation.data.linksNumber).toBeUndefined()
+    expect(simulation.data.targetPointsNumber).toBe(0)
+    expect(simulation.getPointPositionBuffer()).toBeUndefined()
+    expect(await simulation.getPointPositionsAsync()).toHaveLength(0)
+    expect(await tracker.positionsAsync()).toEqual(new Map())
+
+    simulation.setLinks(Float32Array.of(0, 1))
+    simulation.applyData()
+    expect(simulation.data.linksNumber).toBe(1)
+    expect(await simulation.getPointPositionsAsync()).toEqual(positions)
+    expect(await tracker.positionsAsync()).toEqual(new Map([[0, [1, 2]], [1, [3, 4]]]))
+  } finally { simulation.destroy() }
+})
+
+function rejectAllocation (
+  device: Device, apply: () => void, matches: (props: Parameters<Device['createBuffer']>[0]) => boolean, occurrence = 1
+): void {
+  const allocate = device.createBuffer.bind(device)
+  let matchingAllocations = 0
+  const allocations = vi.spyOn(device, 'createBuffer').mockImplementation(props => {
+    if (matches(props) && ++matchingAllocations === occurrence) throw new Error('injected allocation failure')
+    return allocate(props)
+  })
+  try {
+    expect(apply).toThrow('injected allocation failure')
+    for (const allocation of allocations.mock.results) {
+      if (allocation.type === 'return') expect(allocation.value.destroyed).toBe(true)
+    }
+  } finally { allocations.mockRestore() }
+}
+
+it.each([
+  { entry: 'applyData', points: 2, links: 9, bytes: 144 },
+  { entry: 'applyData', points: 3, links: 9, bytes: 144 },
+  { entry: 'applyData', points: 2, links: 7, bytes: 112, injectFailure: true },
+  { entry: 'render', points: 3, links: 5, bytes: 160 },
+  { entry: 'render', points: 3, links: 3, bytes: 96, injectFailure: true },
+])('preserves the applied graph when $entry rejects $links links with $points proposed points', async ({ entry, points, links, bytes, injectFailure }) => {
+  const initial = Float32Array.of(1, 2, 3, 4)
+  const initialLinks = Float32Array.of(0, 1)
+  const replacement = Float32Array.of(11, 12, 13, 14, 15, 16).subarray(0, 2 * points)
+  const validLinks = Float32Array.of(1, 0, 0, points - 1)
+  const config = {
+    rescalePositions: false,
+    enableRenderLoop: false,
+    randomSeed: 'rejected-update',
+    simulationGravity: 0,
+    simulationCenter: 0,
+    simulationRepulsion: 0,
+  }
+  const run = async (rejectFirst: boolean): Promise<Float32Array> => {
+    const graph = entry === 'render' ? new Graph(null, config) : undefined
+    const simulation = graph?.simulation ?? new GraphSimulation(config)
+    const api = graph ?? simulation
+    const apply = (): void => {
+      if (graph) graph.render(1, 0)
+      else simulation.applyData(1)
+    }
+    try {
+      await api.ready
+      const device = simulation.device!
+      limitStorageTo128Bytes(device)
+      const initialAllocations = injectFailure && rejectFirst ? vi.spyOn(device, 'createBuffer') : undefined
+      api.setPointPositions(initial, true)
+      api.setLinks(initialLinks)
+      apply()
+      const live = initialAllocations?.mock.results.flatMap(result =>
+        result.type === 'return' && !result.value.destroyed ? [result.value] : [])
+      initialAllocations?.mockRestore()
+      const source = api.getPointPositionBuffer()!
+      const indices = [0, 1, 2]
+      graph?.trackPointPositionsByIndices(indices)
+      const tracker = graph
+        ? {
+          positions: () => graph.getTrackedPointPositionsMap(),
+          positionsAsync: () => graph.getTrackedPointPositionsMapAsync(),
+        }
+        : simulation.trackPoints(indices)
+      const tracked = new Map([[0, [1, 2]], [1, [3, 4]]])
+      expect(await tracker.positionsAsync()).toEqual(tracked)
+
+      api.setPointPositions(replacement, true)
+      if (rejectFirst) {
+        // Nine springs need 144 bytes per direction. Five fit, but their drawing records need 160 bytes.
+        api.setLinks(Float32Array.from({ length: 2 * links }, (_, i) => i % 2))
+        const pending = tracker.positionsAsync()
+        if (injectFailure && graph) rejectAllocation(device, apply, props => 'id' in props && props.id === 'cosmos-link-style')
+        else if (injectFailure) rejectAllocation(device, apply, props => props.byteLength === bytes, 2)
+        else expect(apply).toThrow(new RegExp(`${bytes} bytes.*128`))
+        for (const buffer of live ?? []) expect(buffer.destroyed).toBe(false)
+        expect(simulation.data.pointsNumber).toBe(2)
+        expect(simulation.data.linksNumber).toBe(1)
+        expect(simulation.data.pointPositions).toEqual(initial)
+        expect(simulation.data.links).toEqual(initialLinks)
+        const retained = api.getPointPositionBuffer()!
+        expect(retained.buffer).toBe(source.buffer)
+        expect(retained.buffer.destroyed).toBe(false)
+        expect(retained.count).toBe(source.count)
+        expect(retained.version).toBe(source.version)
+        expect(tracker.positions()).toEqual(tracked)
+        expect(await pending).toEqual(tracked)
+        expect(await tracker.positionsAsync()).toEqual(tracked)
+        expect(await api.getPointPositionsAsync()).toEqual(initial)
+      }
+
+      // Correct only the links: the uncommitted positions must still be available for retry.
+      api.setLinks(validLinks)
+      apply()
+      expect(simulation.data.pointsNumber).toBe(points)
+      expect(simulation.data.linksNumber).toBe(2)
+      expect(simulation.data.links).toEqual(validLinks)
+      const next = api.getPointPositionBuffer()!
+      expect(next.count).toBe(points)
+      expect(next.version).toBe(source.version + 1)
+      expect(await api.getPointPositionsAsync()).toEqual(replacement)
+      const restored = new Map([[0, [11, 12]], [1, [13, 14]]])
+      if (points === 3) restored.set(2, [15, 16])
+      expect(await tracker.positionsAsync()).toEqual(restored)
+
+      api.step()
+      return await api.getPointPositionsAsync()
+    } finally { api.destroy() }
+  }
+  // Rejection must not consume the seeded draws that set spring rest lengths.
+  expect(await run(true)).toEqual(await run(false))
 })
 
 it('retargets the displayed position on a later dispatch row during a transition', async () => {

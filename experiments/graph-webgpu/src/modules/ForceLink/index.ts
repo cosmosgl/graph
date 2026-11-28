@@ -4,11 +4,13 @@ import type { GraphConfigInterface } from '@/graph/config'
 import type { GraphData, LinksByPoint } from '@/graph/modules/GraphData'
 import type { Store } from '@/graph/modules/Store'
 import { resourceScope } from '../Shared/resource-scope'
-import { kernel, upload, workgroupGrid, type WorkgroupGrid } from '../Shared/compute'
+import { assertStorageSize, kernel, upload, workgroupGrid, type WorkgroupGrid } from '../Shared/compute'
+import type { SimulationUpload } from '../../simulation-upload'
 import source from './force-link.wgsl?raw'
 
 type Scope = ReturnType<typeof resourceScope>
 type Direction = {offsets: Buffer; edges: Buffer}
+const springStride = 4
 
 export function createSpringKernel (device: Device, scope: Scope): Kernel {
   const read = 'read-only-storage'
@@ -17,8 +19,7 @@ export function createSpringKernel (device: Device, scope: Scope): Kernel {
 }
 
 /** CSR order, degrees, per-link weights and defaults come from the public graph data model. */
-function springEdges (group: LinksByPoint, data: GraphData, sampleDistance: () => number): Uint32Array {
-  const edges = new Uint32Array(group.neighbors.length * 4)
+function packSpringEdges (edges: Uint32Array, group: LinksByPoint, data: GraphData, sampleDistance: () => number): void {
   const props = new Float32Array(edges.buffer)
   const degrees = data.degree!
   for (let i = 0; i < group.offsets.length - 1; i++) {
@@ -29,13 +30,13 @@ function springEdges (group: LinksByPoint, data: GraphData, sampleDistance: () =
       if (strength === undefined || !Number.isFinite(strength) || strength < 0) {
         strength = 1 / Math.max(1, Math.min(degree, otherDegree))
       }
-      edges[4 * j] = other
-      props[4 * j + 1] = otherDegree / (degree + otherDegree)
-      props[4 * j + 2] = Math.sqrt(strength)
-      props[4 * j + 3] = sampleDistance()
+      const at = springStride * j
+      edges[at] = other
+      props[at + 1] = otherDegree / (degree + otherDegree)
+      props[at + 2] = Math.sqrt(strength)
+      props[at + 3] = sampleDistance()
     }
   }
-  return edges
 }
 
 export class ForceLink {
@@ -55,26 +56,37 @@ export class ForceLink {
     this.params = scope.own(upload(device, new Float32Array(12), Buffer.UNIFORM))
   }
 
-  public updateTopology (data: GraphData): void {
+  public static checkCapacity (device: Device, data: GraphData): void {
+    // Both directions contain exactly the links whose two endpoints exist.
+    const group = data.linksBySource
+    if (!group?.neighbors.length) return
+    assertStorageSize(device, group.offsets.byteLength, 'Spring offset buffer')
+    assertStorageSize(device, group.neighbors.length * springStride * Uint32Array.BYTES_PER_ELEMENT, 'Spring edge buffer')
+  }
+
+  public stageTopology (data: GraphData, batch: SimulationUpload): void {
     const next = resourceScope()
     const directions: Direction[] = []
+    batch.replace(this.topology, next, topology => { this.topology = topology; this.directions = directions })
+    const linkCount = data.linksBySource?.neighbors.length ?? 0
+    if (!linkCount) return
+    // writeBuffer copies its input, so both directions can use the same scratch array.
+    const records = new Uint32Array(linkCount * springStride)
     // Both directions consume one seeded sequence in CSR order. Resolve the
     // sampler for this update so a later seed change applies to the next batch.
     const sampleDistance = this.store.getRandomFloatGenerator(0, 1)
-    try {
-      for (const group of [data.linksBySource, data.linksByTarget]) {
-        if (!group?.neighbors.length) continue
-        directions.push({
-          offsets: next.own(upload(this.device, group.offsets)),
-          edges: next.own(upload(this.device, springEdges(group, data, sampleDistance))),
-        })
-      }
-      this.topology.destroy()
-      this.topology = next
-      this.directions = directions
-    } catch (error) {
-      next.destroy()
-      throw error
+    for (const group of [data.linksBySource, data.linksByTarget]) {
+      if (!group?.neighbors.length) continue
+      const offsets = next.own(upload(this.device, group.offsets))
+      const edges = next.own(this.device.createBuffer({
+        byteLength: records.byteLength,
+        usage: Buffer.STORAGE | Buffer.COPY_DST,
+      }))
+      directions.push({ offsets, edges })
+      batch.fillAfterAllocation(() => {
+        packSpringEdges(records, group, data, sampleDistance)
+        edges.write(records)
+      })
     }
   }
 

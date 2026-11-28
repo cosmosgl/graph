@@ -10,6 +10,7 @@ import { PICKING_WINDOW_SIZE } from '../../../src/modules/Points/picking-constan
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '../../../src/modules/Points/picking-utils'
 import { focusedPointRingOpacity, hoveredPointRingOpacity } from '../../../src/variables'
 import { Lines } from './modules/Lines'
+import { assertStorageSize, storageLimit } from './modules/Shared/compute'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
 import { hasOnlyDefaultPointStyles, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
 import { estimateOpaqueArea } from './modules/Points/occlusion'
@@ -208,25 +209,25 @@ export class GraphRenderer {
     }
   }
 
-  /** Over the dense limit, validate the resolved table before the simulation publishes data or uploads GPU state. */
+  /** Check draw records before the simulation commits. A large styled graph needs its resolved point table to know whether it fits. */
   public withStyleCapacityCheck (
-    count: number, interrupted: boolean, apply: (prepare?: (pointsOnly: boolean) => ReturnType<Points['pack']>) => void
+    pointCount: number, linkCount: number, interrupted: boolean, apply: (prepare?: (pointsOnly: boolean) => ReturnType<Points['pack']>) => void
   ): void {
-    const limit = this.device.limits.maxStorageBufferBindingSize
+    this.lines.validateCapacity(linkCount)
+    assertStorageSize(this.device, pointStride * Float32Array.BYTES_PER_ELEMENT, 'cosmos-point-style')
+    const limit = storageLimit(this.device)
     if (interrupted && this.previous?.points && this.pointBuffer && this.pointCount * pointStride * 4 > limit) {
       // The displayed source of the next animation can have more exceptions than either endpoint.
       interruptedPointTable(this.styleIds.get(this.previous.points), this.styleIds.get(this.pointBuffer), this.previous.pointCount, this.pointCount, limit)
     }
-    if (count * pointStride * 4 <= limit || hasOnlyDefaultPointStyles(this.data, this.config)) {
-      apply()
-      return
-    }
-    this.points.withAtlas(this.data.inputImageData, () => apply(pointsOnly => this.packPointStyles(pointsOnly)))
+    const prepare = pointCount * pointStride * 4 > limit && !hasOnlyDefaultPointStyles(this.data, this.config)
+      ? (pointsOnly: boolean): ReturnType<Points['pack']> => this.packPointStyles(pointsOnly)
+      : undefined
+    this.points.withAtlas(this.data.inputImageData, () => apply(prepare))
   }
 
   /** Upload changed channels after the data model has resolved the pending setters. */
   public update (options: StyleUpdate = {}, prepared?: ReturnType<Points['pack']>): void {
-    this.revision++
     const sameCounts = this.lines.count === (this.data.linksNumber ?? 0) && this.pointCount === (this.data.pointsNumber ?? 0)
     const widthsOnly = !!options.linkWidthsOnly && !!this.lines.buffer && sameCounts
     const pointChannels = this.pointCount && this.pointBuffer && this.highlightMask && sameCounts ? options.pointChannels : undefined
@@ -257,6 +258,7 @@ export class GraphRenderer {
       this.releasePrevious()
       this.previous = previous
     }
+    this.revision++
   }
 
   public getPointSize (index: number, progress: number): number {
@@ -448,6 +450,8 @@ export class GraphRenderer {
     const oldPointTarget = previous?.points === this.pointBuffer ? undefined : this.pointBuffer
     let pointBuffer: Buffer | undefined
     let orderBuffer: Buffer | undefined
+    // Keep the displayed styles intact if a later point or link allocation fails.
+    const writes: Array<() => void> = []
     try {
       if (pointsOnly && this.order === order && wasCompact === !!ids) orderBuffer = this.orderBuffer!
       else {
@@ -457,11 +461,12 @@ export class GraphRenderer {
           orderAndMask.set(order)
           orderAndMask.set(mask.words, order.length)
         }
-        orderBuffer = updateStyleBuffer(this.device, this.orderBuffer, orderAndMask, 'cosmos-point-order', 4)
+        orderBuffer = updateStyleBuffer(this.device, this.orderBuffer, orderAndMask, 'cosmos-point-order', 4, writes)
       }
       const reusable = ids && oldPointTarget?.byteLength !== attributes.byteLength ? undefined : oldPointTarget
-      pointBuffer = updateStyleBuffer(this.device, reusable, attributes, 'cosmos-point-style', pointStride * 4)
+      pointBuffer = updateStyleBuffer(this.device, reusable, attributes, 'cosmos-point-style', pointStride * 4, writes)
       if (!pointsOnly) this.lines.update(data, config, !!previous && previous.links === this.lines.buffer)
+      for (const write of writes) write()
     } catch (error) {
       if (pointBuffer !== this.pointBuffer) pointBuffer?.destroy()
       if (orderBuffer !== this.orderBuffer) orderBuffer?.destroy()

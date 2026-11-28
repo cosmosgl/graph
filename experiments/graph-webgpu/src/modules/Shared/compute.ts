@@ -11,8 +11,12 @@ export function workgroupGrid (groupCount: number, maxPerDimension: number): Wor
   return { x: Math.ceil(groupCount / y), y }
 }
 
+export function storageLimit (device: Device): number {
+  return Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize)
+}
+
 export function assertStorageSize (device: Device, bytes: number, name: string): void {
-  const limit = Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize)
+  const limit = storageLimit(device)
   if (bytes > limit) throw new RangeError(`${name} requires ${bytes} bytes of storage (device limit ${limit}).`)
 }
 

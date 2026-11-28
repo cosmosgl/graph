@@ -2,7 +2,7 @@ import { Buffer, type Device, type ShaderLayout } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
 import records from './style-records.wgsl?raw'
 import { interruptedPointTable, pointStride, readPointStyle } from './modules/Points/style-table'
-import { workgroupGrid } from './modules/Shared/compute'
+import { storageLimit, workgroupGrid } from './modules/Shared/compute'
 import freeze from './modules/Points/freeze-styles.wgsl?raw'
 
 export type StyleKind = 'Point' | 'Link'
@@ -47,7 +47,7 @@ export class StyleTransition {
   ): Buffer {
     const previousIds = tables.get(prior); const nextIds = tables.get(next)
     if (!previousIds && !nextIds) return this.freeze('Point', prior, next, time, fromCount, toCount, animateMetric)
-    const { ids, mixShared } = interruptedPointTable(previousIds, nextIds, fromCount, toCount, this.device.limits.maxStorageBufferBindingSize)
+    const { ids, mixShared } = interruptedPointTable(previousIds, nextIds, fromCount, toCount, storageLimit(this.device))
     const physicalCount = ids ? ids.length + 1 : toCount
     this.compactPoints ??= new Kernel(this.device, {
       id: 'cosmos-freeze-shared-point-styles',

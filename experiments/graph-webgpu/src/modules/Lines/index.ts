@@ -3,6 +3,7 @@ import { Kernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '@/graph/config'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { updateStyleBuffer } from '../Shared/style-buffer'
+import { assertStorageSize } from '../Shared/compute'
 import { captureSizes, type SizeValues } from '../../size-transition'
 import records from '../../style-records.wgsl?raw'
 import updateWidths from './update-widths.wgsl?raw'
@@ -52,6 +53,10 @@ export class Lines {
   private widthKernel?: Kernel
 
   public constructor (private readonly device: Device, private readonly trackSizes: boolean) {}
+
+  public validateCapacity (count: number): void {
+    assertStorageSize(this.device, Math.max(1, count) * linkStride * Float32Array.BYTES_PER_ELEMENT, 'cosmos-link-style')
+  }
 
   public update (data: GraphData, config: GraphConfigInterface, retainPrevious: boolean): void {
     const { edges, hasOnlySolidLinks, uniformRgb } = packLinks(data, config)

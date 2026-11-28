@@ -5,6 +5,7 @@ import { getRgbaColor, isNumber, rgbToBrightness } from '@/graph/helper'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { createAtlasDataFromImageData } from '@/graph/modules/Points/atlas-utils'
 import records from '../../style-records.wgsl?raw'
+import { storageLimit } from '../Shared/compute'
 import { PointHighlightMask } from './highlights'
 import updateStyles from './update-styles.wgsl?raw'
 import { packPointStyles, pointStride, type PointStyleTable } from './style-table'
@@ -88,7 +89,7 @@ export class Points {
     const ring = outlineColor(config.outlinedPointRingColor)
 
     const tryShared = preferCompact || hasOnlyDefaultPointStyles(data, config)
-    const table = packPointStyles(pointCount, this.device.limits.maxStorageBufferBindingSize, tryShared, (i, attributes, at, dense) => {
+    const table = packPointStyles(pointCount, storageLimit(this.device), tryShared, (i, attributes, at, dense) => {
       attributes[at + 19] = writeFill(data, i, attributes, at)
       const isGreyed = dense && mask.isGreyed(i)
       const imageIndex = data.pointImageIndices?.[i] ?? -1
