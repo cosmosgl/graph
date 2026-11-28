@@ -183,14 +183,17 @@ it.each([
   const config = {
     rescalePositions: false,
     enableRenderLoop: false,
-    randomSeed: 'rejected-update',
     simulationGravity: 0,
     simulationCenter: 0,
     simulationRepulsion: 0,
+    // Keep the endpoints farther apart than the sampled rest length. The
+    // spring's short-distance clamp would otherwise hide a changed seed.
+    simulationLinkDistance: 1,
   }
-  const run = async (rejectFirst: boolean): Promise<Float32Array> => {
-    const graph = entry === 'render' ? new Graph(null, config) : undefined
-    const simulation = graph?.simulation ?? new GraphSimulation(config)
+  const run = async (rejectFirst: boolean, randomSeed = 'rejected-update'): Promise<Float32Array> => {
+    const settings = { ...config, randomSeed }
+    const graph = entry === 'render' ? new Graph(null, settings) : undefined
+    const simulation = graph?.simulation ?? new GraphSimulation(settings)
     const api = graph ?? simulation
     const apply = (): void => {
       if (graph) graph.render(1, 0)
@@ -262,7 +265,9 @@ it.each([
     } finally { api.destroy() }
   }
   // Rejection must not consume the seeded draws that set spring rest lengths.
-  expect(await run(true)).toEqual(await run(false))
+  const clean = await run(false)
+  expect(await run(true)).toEqual(clean)
+  if (entry === 'applyData' && points === 2 && !injectFailure) expect(await run(false, 'different-seed')).not.toEqual(clean)
 })
 
 it('retargets the displayed position on a later dispatch row during a transition', async () => {
