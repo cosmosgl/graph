@@ -47,7 +47,8 @@
 .perf-bar-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .perf-bar-legend span::before { content: ''; width: 12px; height: 5px; background: var(--bar-color); }
 .perf-bars [data-engine="webgl"] { --bar-color: var(--perf-webgl); }
-.perf-bars [data-engine="webgpu"] { --bar-color: var(--perf-webgpu); }
+.perf-bars :is([data-engine="webgpu"], [data-phase="later"]) { --bar-color: var(--perf-webgpu); }
+.perf-bars [data-phase="first"] { --bar-color: color-mix(in srgb, var(--perf-webgpu) 65%, transparent); }
 .perf-bar-axis, .perf-bar-group dd { margin: 0 var(--bar-label-space) 0 0; }
 .perf-bar-axis { display: flex; align-items: center; gap: 0.5rem; }
 .perf-bar-axis::after { content: ''; order: 1; flex: 1; border-top: 1px solid var(--control-border); }

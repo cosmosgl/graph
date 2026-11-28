@@ -2,6 +2,7 @@ import source from '../docs/performance.md?raw'
 import framesUrl from '../experiments/production-forces/package-timings.json?url&no-inline'
 import forcesUrl from '../experiments/production-forces/force-timings.json?url&no-inline'
 import collisionUrl from '../experiments/production-forces/collision-timings.json?url&no-inline'
+import collisionProfileUrl from '../experiments/production-forces/collision-profile.json?url&no-inline'
 import drawingUrl from '../experiments/production-forces/draw-timings.json?url&no-inline'
 import rasterUrl from '../experiments/production-forces/link-raster-timings.json?url&no-inline'
 import { renderMarkdown } from './markdown'
@@ -15,12 +16,22 @@ type Summary = { n: number; p50: number; p95: number }
 type Session = { engine: Engine; summary: Record<string, Summary> }
 type Report = { workloads: Array<{ id: string; title: string }>; runs: Array<Session & { workload: string }> }
 type CollisionReport = { runs: Array<Session & { mode: 'off' | 'on' }> }
+type ProfilePhase = 'first' | 'later'
+type ProfileStage = 'grid' | 'slots' | 'contacts' | 'integration'
+type ProfileReport = { runs: Array<{ mode: string; summary: Record<ProfilePhase, Record<ProfileStage, Summary>> }> }
 type LinkCase = { dpr: number; widthScale: number }
 type LinkReport = { cases: LinkCase[]; runs: Array<LinkCase & { engine: Engine; summary: Summary }> }
-type Row = { label: string; webgl: number | null; webgpu: number | null }
+type BarRow<Key extends string> = { label: string } & Record<Key, number | null>
+type Row = BarRow<Engine>
 
-const engines = ['webgl', 'webgpu'] as const
 const engineNames = { webgl: 'WebGL', webgpu: 'WebGPU' }
+const fractionalMs = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+
+function formatStageMs (value: number): string {
+  if (value >= 1) return formatMs(value)
+  if (value > 0 && value < 0.005) return '<0.01'
+  return fractionalMs.format(value)
+}
 
 async function readReport<T> (url: string): Promise<T> {
   const response = await fetch(url)
@@ -43,8 +54,11 @@ function pairedMean (summaries: Summary[], stat: Stat): number | null {
   return (summaries[0][stat] + summaries[1][stat]) / 2
 }
 
-function groupedBars (caption: string, rows: Row[]): HTMLElement {
-  const maximum = timeCeiling(rows.flatMap(row => [row.webgl, row.webgpu]))
+function groupedBars<Key extends string> (
+  caption: string, rows: BarRow<Key>[], series: Record<Key, string>, dimension: 'engine' | 'phase', formatValue = formatMs
+): HTMLElement {
+  const keys = Object.keys(series) as Key[]
+  const maximum = timeCeiling(rows.flatMap(row => keys.map(key => row[key])))
   const chart = document.createElement('figure')
   chart.className = 'perf-bars'
   chart.dataset.axisMax = String(maximum)
@@ -55,11 +69,11 @@ function groupedBars (caption: string, rows: Row[]): HTMLElement {
   header.setAttribute('aria-hidden', 'true')
   const legend = document.createElement('div')
   legend.className = 'perf-bar-legend'
-  for (const engine of engines) {
-    const key = document.createElement('span')
-    key.dataset.engine = engine
-    key.textContent = engineNames[engine]
-    legend.append(key)
+  for (const key of keys) {
+    const item = document.createElement('span')
+    item.dataset[dimension] = key
+    item.textContent = series[key]
+    legend.append(item)
   }
   const axis = document.createElement('div')
   axis.className = 'perf-bar-axis'
@@ -77,14 +91,14 @@ function groupedBars (caption: string, rows: Row[]): HTMLElement {
     const workload = document.createElement('dt')
     workload.textContent = row.label
     const bars = document.createElement('dd')
-    for (const engine of engines) {
-      const value = row[engine]
+    for (const key of keys) {
+      const value = row[key]
       const bar = document.createElement('div')
       bar.className = 'perf-bar-row'
-      bar.dataset.engine = engine
+      bar.dataset[dimension] = key
       const name = document.createElement('span')
       name.className = 'visually-hidden'
-      name.textContent = `${engineNames[engine]} `
+      name.textContent = `${series[key]} `
       bar.append(name)
       if (value !== null) {
         const fill = document.createElement('span')
@@ -94,7 +108,7 @@ function groupedBars (caption: string, rows: Row[]): HTMLElement {
       }
       const time = document.createElement('span')
       time.className = 'perf-bar-value'
-      time.textContent = value === null ? 'No pair' : `${formatMs(value)} ms`
+      time.textContent = value === null ? 'No pair' : `${formatValue(value)} ms`
       bar.append(time)
       bars.append(bar)
     }
@@ -119,7 +133,7 @@ function selectedChart (slot: HTMLElement, name: string, options: Record<string,
   const input = picker.querySelector('select')!
   const region = document.createElement('div')
   const update = (): void => {
-    region.replaceChildren(groupedBars(options[input.value], rows(input.value)))
+    region.replaceChildren(groupedBars(options[input.value], rows(input.value), engineNames, 'engine'))
   }
   input.addEventListener('change', update)
   slot.append(picker, region)
@@ -127,9 +141,9 @@ function selectedChart (slot: HTMLElement, name: string, options: Record<string,
 }
 
 export async function renderPerformancePage (host: HTMLElement): Promise<void> {
-  const [frames, forces, collision, drawing, raster] = await Promise.all([
+  const [frames, forces, collision, profile, drawing, raster] = await Promise.all([
     readReport<Report>(framesUrl), readReport<Report>(forcesUrl), readReport<CollisionReport>(collisionUrl),
-    readReport<Report>(drawingUrl), readReport<LinkReport>(rasterUrl),
+    readReport<ProfileReport>(collisionProfileUrl), readReport<Report>(drawingUrl), readReport<LinkReport>(rasterUrl),
   ])
   const statistic = field('Statistic', { p50: 'Median', p95: '95th percentile' })
   const input = statistic.querySelector('select')!
@@ -163,6 +177,20 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
             timingRow(`${phase} · collision ${mode}`, collision.runs.filter(run => run.mode === mode), metric, stat())))
         }))
       },
+      collisionStages: slot => {
+        const measured = profile.runs.filter(run => run.mode === 'timestamp')
+        const stages: Array<[ProfileStage, string]> = [
+          ['grid', 'Grid construction'], ['slots', 'Slot selection'], ['contacts', 'Contact resolution'], ['integration', 'Apply position corrections'],
+        ]
+        updates.push(() => {
+          const rows = stages.map(([stage, label]) => {
+            const mean = (phase: ProfilePhase): number | null => pairedMean(measured.map(run => run.summary[phase][stage]), stat())
+            return { label, first: mean('first'), later: mean('later') }
+          })
+          const phases = { first: 'First step', later: 'Ticks 2–8' }
+          slot.replaceChildren(groupedBars<ProfilePhase>('WebGPU collision stage durations', rows, phases, 'phase', formatStageMs))
+        })
+      },
       drawing: slot => {
         updates.push(selectedChart(slot, 'Draw', {
           both: 'Points and links', points: 'Points only', links: 'Links only', owned: 'Ordinary paused frame',
@@ -181,7 +209,8 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
       downloads: slot => {
         for (const [title, url, filename] of [
           ['Frames', framesUrl, 'package-timings'], ['Forces', forcesUrl, 'force-timings'],
-          ['Collision', collisionUrl, 'collision-timings'], ['Drawing', drawingUrl, 'draw-timings'], ['Link width', rasterUrl, 'link-raster-timings'],
+          ['Collision', collisionUrl, 'collision-timings'], ['Collision stages', collisionProfileUrl, 'collision-profile'],
+          ['Drawing', drawingUrl, 'draw-timings'], ['Link width', rasterUrl, 'link-raster-timings'],
         ]) {
           const link = document.createElement('a'); link.textContent = `${title} JSON`; link.href = url; link.download = `cosmos-${filename}.json`
           slot.append(link)

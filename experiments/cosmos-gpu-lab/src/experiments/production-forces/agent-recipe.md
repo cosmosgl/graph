@@ -82,6 +82,8 @@ The normal collision-on and collision-off sessions establish whole-step elapsed 
 
 Identify the collision pipelines by their shader source and entry points. Grid construction clears bucket heads and links points into those buckets. Slot selection chooses up to eight candidates per bucket. Contact resolution tests candidates from neighboring cells and computes the correction for each point. The next dispatch applies that correction to positions. Read timestamp results after the eight timed steps.
 
+The M3 capture in `captures/hub-collision-profile-m3-20261128/` used harness `bb4876f9` and the sealed `c418e90a` package. Run the four modes in forward and reverse order. Discard two warm-up trajectories and record twelve in each session. The download contains all 768 elapsed step times, including 192 steps with GPU timestamps. Calculate each step's collision total by adding its four stage durations before computing percentiles. For the contact share, divide contacts by this total within each step, take each session's median, then average the two medians. Full-position hashes at ticks 1 and 8 and the final positions of every recorded trajectory matched the corresponding uninstrumented control.
+
 ### Time point and link drawing at a fixed layout
 
 The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.

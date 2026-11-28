@@ -28,6 +28,16 @@ The first-step bars summarize 12 resets per session. The later-step bars summari
 collision
 ```
 
+## WebGPU collision stages
+
+On the million-point hub graph, contact resolution took a median **83.2 ms on the first step and 83.8 ms across ticks 2–8**. It used **98% of the GPU time in the four collision stages**. For each free point, this stage checks up to eight candidates in each of nine neighboring cells. Building the grid, selecting those candidates and applying the position corrections each took less than 1 ms.
+
+GPU timestamps measure each stage inside the same step. They advanced in increments of about 0.066 ms in this run. Timing the whole step from CPU submission through GPU completion gave 140.1 ms across ticks 2–8 with the original compute pass, 141.2 ms with the pass split at stage boundaries, and 141.6 ms with the timestamps enabled. The original pass took 54.8 ms with collision off.
+
+```example
+collisionStages
+```
+
 ## Drawing
 
 On YouTube, the median draw time for links alone was **327 ms on WebGL and 224 ms on WebGPU**. The points took about 8 and 9 ms. In dense communities, WebGPU drew links faster and points slower. Drawing both took about 40 ms on either engine, even though the links changed just 13 pixels under the points.
@@ -46,7 +56,7 @@ links
 
 ## Measurements
 
-Each value averages the selected statistic from two sessions run in opposite engine orders. Each force configuration has 12 timed steps per session, so its 95th percentile is the slowest step in that session. Moving frames measure the interval between observed GPU completions. The drawing tests hold every point at its WebGL tick-16 position and time the draw through GPU completion. The JSON files include every sample and both package hashes.
+The charts average the selected statistic from two sessions. The paired WebGL and WebGPU runs reverse engine order. The WebGPU stage profile reverses the order of its four measurement modes. Each force configuration has 12 timed steps per session, so its 95th percentile is the slowest step in that session. Moving frames measure the interval between observed GPU completions. The drawing tests hold every point at its WebGL tick-16 position and time the draw through GPU completion. The JSON files include every sample and both package hashes.
 
 ```example
 downloads
