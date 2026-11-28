@@ -7,7 +7,7 @@ import { GraphData } from '../../../src/modules/GraphData'
 import { ALPHA_MIN, Store } from '../../../src/modules/Store'
 import { PointTrackerImpl, type PointTracker } from './modules/Points/point-tracker'
 import { assertStorageSize, upload, workgroupGrid } from './modules/Shared/compute'
-import { positionScales, unpackPositions, writePosition } from './simulation-data'
+import { positionScales, unpackPositions, writePosition, type PositionScales } from './simulation-data'
 import { asFloats, createPrograms, createState, type Programs, type SimulationState } from './simulation-kernels'
 import { ForceLink } from './modules/ForceLink'
 import { SimulationUpload } from './simulation-upload'
@@ -107,6 +107,7 @@ export class GraphSimulation {
   public isReady = false
   public scaleX?: (value: number) => number
   public scaleY?: (value: number) => number
+  private bulkPositionScales: PositionScales = {}
   private readonly shouldDestroyDevice: boolean
   private isDestroyed = false
   private forgetLoss?: () => void
@@ -341,7 +342,7 @@ export class GraphSimulation {
   }
 
   /** @internal A Graph sharing this model can prepare its renderer before publishing simulation data. */
-  public applyValidatedData (alpha?: number, beforeCommit?: () => void): void {
+  public applyValidatedData (alpha?: number, beforeCommit?: (scales: PositionScales) => void): void {
     if (this.defer(() => this.applyValidatedData(alpha, beforeCommit))) return
     // Reject an unsupported replacement before GraphData resolves its parallel
     // channels. Keep the displayed model and GPU positions together on failure.
@@ -549,6 +550,7 @@ export class GraphSimulation {
     for (const tracker of this.trackers) tracker.destroy()
     this.absentSlots = undefined
     this.scaleX = this.scaleY = undefined
+    this.bulkPositionScales = {}
     this.state?.destroy()
     this.state = undefined
     this.programs?.destroy()
@@ -562,7 +564,7 @@ export class GraphSimulation {
     this.pendingCreates |= channels
   }
 
-  private uploadChannels (channels: number, beforeCommit?: () => void): void {
+  private uploadChannels (channels: number, beforeCommit?: (scales: PositionScales) => void): void {
     let next = this.state
     const count = this.data.targetPointsNumber
     const resize = count !== (next?.count ?? 0)
@@ -571,13 +573,19 @@ export class GraphSimulation {
     if (this.config.enableSimulation && topology) ForceLink.checkCapacity(this.device!, this.data)
     const batch = new SimulationUpload()
     let absent: Uint8Array | undefined
+    let scales = this.bulkPositionScales
     try {
       if (reset) {
         assertStorageSize(this.device!, count * 16, 'Point position buffer')
         const xy = this.data.pointPositions ?? new Float32Array()
         const rescale = !this.shouldSkipRescale && (this.config.rescalePositions ?? !this.config.enableSimulation)
-        const scales = rescale ? positionScales(xy, this.store) : {}
-        if (!this.shouldSkipRescale) batch.onCommit(() => { this.scaleX = scales.x; this.scaleY = scales.y })
+        scales = rescale ? positionScales(xy, this.store) : {}
+        batch.onCommit(() => {
+          // dontRescale preserves the public scale getters from the previous layout.
+          // Camera fits need the transform actually used for this upload.
+          this.bulkPositionScales = scales
+          if (!this.shouldSkipRescale) { this.scaleX = scales.x; this.scaleY = scales.y }
+        })
         const packed = new Float32Array(count * 4)
         for (let i = 0; i < count; i++) {
           const x = xy[i * 2]!; const y = xy[i * 2 + 1]!
@@ -598,7 +606,7 @@ export class GraphSimulation {
         if (resize || (channels & DataUpload.Sizes)) next?.updateSizes(this.data, batch)
       }
       if (resize || (channels & DataUpload.Clusters)) next?.stageClusters(this.data, batch)
-      beforeCommit?.()
+      beforeCommit?.(scales)
       batch.commit()
     } catch (error) {
       batch.discard()

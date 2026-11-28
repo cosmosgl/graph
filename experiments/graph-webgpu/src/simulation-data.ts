@@ -1,11 +1,25 @@
 import type { Store } from '../../../src/modules/Store'
 import { toFiniteCoordinate } from '../../../src/modules/Points/position-utils'
 
-/** The WebGL initial-layout rule, evaluated without writing into caller-owned arrays. */
-export function positionScales (xy: Float32Array, store: Store): {
+export interface PositionScales {
   x?: (value: number) => number;
   y?: (value: number) => number;
-} {
+}
+
+/** Freeze the submitted layout before the caller can reuse its input or move a single point. */
+export function captureFitTargets (xy: Float32Array, { x, y }: PositionScales): Float32Array {
+  const targets = xy.slice()
+  if (x && y) {
+    for (let i = 0; i < targets.length; i += 2) {
+      targets[i] = x(targets[i]!)
+      targets[i + 1] = y(targets[i + 1]!)
+    }
+  }
+  return targets
+}
+
+/** The WebGL initial-layout rule, evaluated without writing into caller-owned arrays. */
+export function positionScales (xy: Float32Array, store: Store): PositionScales {
   let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity
   for (let i = 0; i < xy.length; i += 2) {
     const x = xy[i]!; const y = xy[i + 1]!

@@ -13,6 +13,7 @@ import { isPointAbsent, sanitizeHtml } from '@/graph/helper'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import { defaultConfigValues } from '@/graph/variables'
 import { GraphSimulation, type PointPositionBuffer } from './simulation'
+import { captureFitTargets } from './simulation-data'
 import { GraphRenderer, type GraphDrawOptions, type GraphView } from './renderer'
 import { bindPressPicking } from './press-picking'
 import { AreaSelection, type Area, type Pair } from './modules/Points/area-selection'
@@ -131,6 +132,7 @@ export class Graph {
       const linkWidths = this.transition.isPendingFor(TransitionProperty.LinkWidths)
       const oldSource = this.getPointPositionBuffer()
       const from = animate && newPositions && oldSource ? copyPositions(oldSource) : undefined
+      let fitTargets: Float32Array | undefined
       const finishPositions = !newPositions && this.transition.isPending && this.transition.isActiveFor(TransitionProperty.Positions)
       const partial = this.hasRendered && !this.shouldUpdateAllStyles
       const linkTopologyOnly = partial && !this.transition.isActive && !this.transition.isPending && this.simulation.hasOnlyLinkTopologyUpdate
@@ -158,16 +160,21 @@ export class Graph {
           } else if (partial && linkWidths && !pointColors && !pointSizes) {
             linkWidthsOnly = this.simulation.applyLinkWidthUpdate(alpha, () => upload(false, true))
           }
-          if (!pointStylesOnly && !linkWidthsOnly) this.simulation.applyValidatedData(alpha, upload)
+          if (!pointStylesOnly && !linkWidthsOnly) {
+            this.simulation.applyValidatedData(alpha, scales => {
+              if (from && this.graph.pointPositions) fitTargets = captureFitTargets(this.graph.pointPositions, scales)
+              upload()
+            })
+          }
         })
         const target = this.getPointPositionBuffer()
         // A style interruption snaps the old position target only once its own update succeeds.
         if (finishPositions && target && target.buffer === oldSource?.buffer && this.positionTransition?.write(target, 1)) {
           this.simulation.markPositionsChanged()
         }
-        if (from && target) {
+        if (from && target && fitTargets) {
           this.positionTransition ??= new PositionTransition(target.device)
-          this.positionTransition.begin(from, target)
+          this.positionTransition.begin(from, target, fitTargets)
           this.simulation.pause()
         } else {
           from?.destroy()
@@ -430,11 +437,11 @@ export class Graph {
   }
 
   public fitView (duration = 250, padding = 0.1, enableSimulation = true): void {
-    this.fitResult(() => this.simulation.getBoundsAsync(), duration, padding, enableSimulation)
+    this.fitResult(undefined, duration, padding, enableSimulation)
   }
 
   public fitViewByPointIndices (ids: number[], duration = 250, padding = 0.1, enableSimulation = true): void {
-    this.fitResult(() => this.simulation.getPointPositionsByIndicesAsync(ids), duration, padding, enableSimulation)
+    this.fitResult(ids, duration, padding, enableSimulation)
   }
 
   public fitViewByPointPositions (xy: number[], duration = 250, padding = 0.1, enableSimulation = true): void {
@@ -777,8 +784,14 @@ export class Graph {
     else selection.call(this.camera.behavior.transform, transform)
   }
 
-  private fitResult (read: () => Promise<Float32Array | number[] | undefined>, duration: number, padding: number, enableSimulation: boolean): void {
-    this.readViewPositions(read, enableSimulation, xy => this.applyView(this.camera.getTransform(xy, undefined, padding), duration))
+  private fitResult (ids: readonly number[] | undefined, duration: number, padding: number, enableSimulation: boolean): void {
+    this.readViewPositions(() => {
+      if (this.transition.isActiveFor(TransitionProperty.Positions)) {
+        const targets = this.positionTransition?.positionsForFit(ids)
+        if (targets) return Promise.resolve(targets)
+      }
+      return ids ? this.simulation.getPointPositionsByIndicesAsync(ids) : this.simulation.getBoundsAsync()
+    }, enableSimulation, xy => this.applyView(this.camera.getTransform(xy, undefined, padding), duration))
   }
 
   private readViewPositions (

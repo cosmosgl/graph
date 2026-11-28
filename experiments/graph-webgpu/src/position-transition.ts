@@ -48,6 +48,8 @@ export class PositionTransition {
   private readonly uniform: Buffer
   private previous?: Buffer
   private target?: Buffer
+  // A sparse edit moves the animated point immediately. Fits still frame the bulk layout.
+  private fitTargets?: Float32Array
 
   public constructor (private readonly device: Device) {
     this.kernel = new Kernel(device, {
@@ -67,10 +69,23 @@ export class PositionTransition {
   /** Borrowed by the renderer for the prior absence of each slot. */
   public get source (): Buffer | undefined { return this.previous }
 
-  public begin (previous: Buffer, live: PointPositionBuffer): void {
+  public begin (previous: Buffer, live: PointPositionBuffer, fitTargets: Float32Array): void {
     this.clear()
     this.previous = previous
     this.target = copyPositions(live)
+    this.fitTargets = fitTargets
+  }
+
+  public positionsForFit (indices?: readonly number[]): Float32Array | undefined {
+    const xy = this.fitTargets
+    if (!xy || !indices) return xy
+    const subset = new Float32Array(indices.length * 2)
+    for (const [i, id] of indices.entries()) {
+      const offset = Number.isInteger(id) ? 2 * id : NaN
+      subset[2 * i] = xy[offset] ?? NaN
+      subset[2 * i + 1] = xy[offset + 1] ?? NaN
+    }
+    return subset
   }
 
   /** Snap the edited slot while the other points continue toward their destinations. */
@@ -105,6 +120,7 @@ export class PositionTransition {
     this.previous?.destroy()
     this.target?.destroy()
     this.previous = this.target = undefined
+    this.fitTargets = undefined
   }
 
   public destroy (): void {
