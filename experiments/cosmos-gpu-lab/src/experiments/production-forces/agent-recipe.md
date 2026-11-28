@@ -54,7 +54,7 @@ The M3 run in `captures/graph-force-m3-20261128/` contains 32 sessions from harn
 
 ### Compare hub steps with collision enabled and disabled
 
-The [collision timings](#/performance?section=collision) use the same sealed packages, hub fixture and initial positions as the force study. Use foreground Chrome on the M3 with other GPU work stopped. From the Lab directory:
+The [collision timings](#/performance?section=collision) use the same sealed packages, hub fixture and initial positions as the force study. Run these commands from the Lab directory in foreground Chrome on the M3 with other GPU work stopped.
 
 ```sh
 pnpm benchmark:graph-collision --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/hub-collision-replay
@@ -63,7 +63,11 @@ node scripts/record-collision-timings.mjs captures/hub-collision-replay/result.j
 
 Keep repulsion at 0.5 and springs at 0.45, with all 999,990 links present. Compare `simulationCollision` at 0 and 1, leaving its iteration count at one and padding at 0.5. For each trajectory restore the original million-point positions and reheat to alpha 1. Time eight successive public steps through GPU completion. Keep both drawing and position reads outside the timed trajectory. Reverse engine and setting order in the second block.
 
-Tick 1 includes any setup the package defers until the first step after restoring positions. Ticks 2–8 continue from the previous step. The collision setting also makes springs respect the contact distance between their endpoints. The on/off difference measures the effect on the complete step as the two layouts evolve.
+Tick 1 includes any setup the package defers until the first step after restoring positions. Ticks 2–8 continue from the previous step. With collision enabled, springs also check the contact distance between their endpoints. The hub fixture's rest length of 14 already exceeds that distance. The on/off difference measures the effect on the complete step as the two layouts evolve.
+
+The M3 capture in `captures/graph-collision-m3-20261128/` used harness `0a1b9226` and the sealed `c418e90a` packages. Each of eight sessions discarded two warm-up trajectories and timed twelve. Each session supplies twelve tick-1 times and 84 later-step times. The report averages the two session medians or the two session p95s for each setting. It also exposes all 768 individual step times.
+
+Each session ran a separate seeded trajectory for layout checks. At ticks 1 and 8 it checked all positions, all 15,386 pins and the absent slot. It recorded 241 free-point probes and counted overlaps by sampling every 61st later endpoint against all earlier candidates. Reversing engine order gave identical probe positions for each engine and setting. With collision enabled, the tick-8 sample contained fewer overlapping pairs in both engines.
 
 ### Time point and link drawing at a fixed layout
 

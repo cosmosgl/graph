@@ -16,6 +16,18 @@ Each bar times the first step after restoring the original positions and reheati
 forces
 ```
 
+## Collision
+
+On the million-point hub graph, enabling collision raised the median WebGPU step from **28.2 to 114.6 ms** just after reset. Across ticks 2–8 it raised the median from **54.8 to 139.6 ms**. The gap between the medians stayed near 85 ms after the first step.
+
+Both packages keep repulsion and link springs enabled. Only the collision strength changes, between 0 and 1. Each series starts from the same positions at full heat and runs eight consecutive steps. Collision also makes springs check endpoint radii. The configured rest length of 14 already exceeds the contact distance in this graph. Layouts can follow different paths after tick 1.
+
+The first-step bars summarize 12 resets per session. The later-step bars summarize the 84 steps at ticks 2–8 in each session. Choose a single tick to compare its 12 samples per session. Each timing ends when the GPU completes the step.
+
+```example
+collision
+```
+
 ## Drawing
 
 On YouTube, the median draw time for links alone was **327 ms on WebGL and 224 ms on WebGPU**. The points took about 8 and 9 ms. In dense communities, WebGPU drew links faster and points slower. Drawing both took about 40 ms on either engine, even though the links changed just 13 pixels under the points.

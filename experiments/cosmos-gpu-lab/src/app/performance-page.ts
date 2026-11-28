@@ -1,6 +1,7 @@
 import source from '../docs/performance.md?raw'
 import framesUrl from '../experiments/production-forces/package-timings.json?url&no-inline'
 import forcesUrl from '../experiments/production-forces/force-timings.json?url&no-inline'
+import collisionUrl from '../experiments/production-forces/collision-timings.json?url&no-inline'
 import drawingUrl from '../experiments/production-forces/draw-timings.json?url&no-inline'
 import rasterUrl from '../experiments/production-forces/link-raster-timings.json?url&no-inline'
 import { renderMarkdown } from './markdown'
@@ -11,8 +12,9 @@ import './performance-page.css'
 type Engine = 'webgl' | 'webgpu'
 type Stat = 'p50' | 'p95'
 type Summary = { n: number; p50: number; p95: number }
-type Session = { engine: Engine; workload: string; summary: Record<string, Summary> }
-type Report = { workloads: Array<{ id: string; title: string }>; runs: Session[] }
+type Session = { engine: Engine; summary: Record<string, Summary> }
+type Report = { workloads: Array<{ id: string; title: string }>; runs: Array<Session & { workload: string }> }
+type CollisionReport = { runs: Array<Session & { mode: 'off' | 'on' }> }
 type LinkCase = { dpr: number; widthScale: number }
 type LinkReport = { cases: LinkCase[]; runs: Array<LinkCase & { engine: Engine; summary: Summary }> }
 type Row = { label: string; webgl: number | null; webgpu: number | null }
@@ -125,8 +127,9 @@ function selectedChart (slot: HTMLElement, name: string, options: Record<string,
 }
 
 export async function renderPerformancePage (host: HTMLElement): Promise<void> {
-  const [frames, forces, drawing, raster] = await Promise.all([
-    readReport<Report>(framesUrl), readReport<Report>(forcesUrl), readReport<Report>(drawingUrl), readReport<LinkReport>(rasterUrl),
+  const [frames, forces, collision, drawing, raster] = await Promise.all([
+    readReport<Report>(framesUrl), readReport<Report>(forcesUrl), readReport<CollisionReport>(collisionUrl),
+    readReport<Report>(drawingUrl), readReport<LinkReport>(rasterUrl),
   ])
   const statistic = field('Statistic', { p50: 'Median', p95: '95th percentile' })
   const input = statistic.querySelector('select')!
@@ -151,6 +154,15 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
           return Object.entries(settings).map(([metric, label]) => timingRow(label, sessions, metric, stat()))
         }))
       },
+      collision: slot => {
+        const steps = { tick1: 'Tick 1 after reset', later: 'Ticks 2–8' }
+        const ticks = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`tick${i + 1}`, `Tick ${i + 1}`]))
+        updates.push(selectedChart(slot, 'Simulation steps', { overview: 'First and later steps', ...ticks }, selected => {
+          const phases = selected === 'overview' ? steps : { [selected]: ticks[selected] }
+          return Object.entries(phases).flatMap(([metric, phase]) => (['off', 'on'] as const).map(mode =>
+            timingRow(`${phase} · collision ${mode}`, collision.runs.filter(run => run.mode === mode), metric, stat())))
+        }))
+      },
       drawing: slot => {
         updates.push(selectedChart(slot, 'Draw', {
           both: 'Points and links', points: 'Points only', links: 'Links only', owned: 'Ordinary paused frame',
@@ -169,7 +181,7 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
       downloads: slot => {
         for (const [title, url, filename] of [
           ['Frames', framesUrl, 'package-timings'], ['Forces', forcesUrl, 'force-timings'],
-          ['Drawing', drawingUrl, 'draw-timings'], ['Link width', rasterUrl, 'link-raster-timings'],
+          ['Collision', collisionUrl, 'collision-timings'], ['Drawing', drawingUrl, 'draw-timings'], ['Link width', rasterUrl, 'link-raster-timings'],
         ]) {
           const link = document.createElement('a'); link.textContent = `${title} JSON`; link.href = url; link.download = `cosmos-${filename}.json`
           slot.append(link)
