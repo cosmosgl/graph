@@ -1,6 +1,6 @@
 // The canvas and host passes use the graph projection. Link picking crops it to one CSS texel.
 struct Params {
-  camera: vec4f,           // CSS translation, scale, DPR
+  camera: vec4f,           // CSS position of the world origin, scale, DPR
   region: vec4f,           // top-left and size of the target in backing pixels
   point: vec4f,            // size scale, scale on zoom, point pick alpha, link pick offset
   link: vec4f,             // width scale, scale on zoom, global opacity, blend
@@ -90,7 +90,8 @@ fn currentLink(i: u32) -> Link {
 }
 
 fn screen(world: vec2f) -> vec2f {
-  return (world * vec2f(params.camera.z, -params.camera.z) + params.camera.xy) * params.camera.w;
+  let offset = (world - params.pointViewport.xy) * vec2f(params.camera.z, -params.camera.z);
+  return (offset + params.camera.xy) * params.camera.w;
 }
 
 fn clip(pixel: vec2f) -> vec4f {

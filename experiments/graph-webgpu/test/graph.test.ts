@@ -461,6 +461,56 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it.each([1, 2])('draws and picks a focused point at its tracked screen position at high zoom, DPR %i', async pixelRatio => {
+    const origin = 1048576
+    const clicks: number[] = []
+    const { graph, host, cleanup } = mountedGraph({
+      spaceSize: 2 * origin,
+      pixelRatio,
+      enableSimulation: false,
+      backgroundColor: '#000',
+      pointDefaultSize: 4,
+      pointDefaultColor: '#f00',
+      linkDefaultColor: '#00f',
+      linkDefaultWidth: 2,
+      linkVisibilityMinTransparency: 1,
+      focusedPointIndex: 0,
+      focusedPointRingColor: '#0f0',
+      onPointClick: id => { clicks.push(id) },
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(origin, origin, origin - 256, origin), true)
+      graph.setLinks(Float32Array.of(1, 0))
+      graph.render(0, 0)
+      graph.trackPointPositionsByIndices([0])
+      const position = (await graph.getTrackedPointPositionsMapAsync())!.get(0)!
+      const zoom = 1024
+      graph.setViewTransform({ k: zoom, x: 163 - 160 * zoom, y: 103 - 100 * zoom }, [320, 200])
+      const [x, y] = graph.spaceToScreenPosition(position)
+      expect([x, y]).toEqual([163, 103])
+
+      graph.renderOneFrame()
+      const pixel = canvasPixelReader(host)
+      const cx = x * pixelRatio
+      const cy = y * pixelRatio
+      expect(pixel(cx, cy)).toEqual([255, 0, 0, 255])
+      // At this zoom the point is 20 CSS pixels wide. Sample the green
+      // focus ring 12 CSS pixels from the center on both axes.
+      const radius = 12 * pixelRatio
+      for (const [dx, dy] of [[radius, 0], [-radius - 1, 0], [0, radius], [0, -radius - 1]] as const) {
+        expect(pixel(cx + dx, cy + dy)[1]).toBeGreaterThan(50)
+      }
+      // The thin blue link arrives from the left and ends under the red point.
+      expect(pixel(cx - 16 * pixelRatio, cy)).toEqual([0, 0, 255, 255])
+      expect(pixel(cx + 16 * pixelRatio, cy)).toEqual([0, 0, 0, 255])
+      const canvas = host.querySelector('canvas')!
+      const { left, top } = canvas.getBoundingClientRect()
+      canvas.dispatchEvent(new MouseEvent('click', { clientX: left + x, clientY: top + y, bubbles: true }))
+      await expect.poll(() => clicks).toEqual([0])
+    } finally { cleanup() }
+  })
+
   it('selects and tracks the points in the captured view, discarding requests invalidated by replacement', async () => {
     const { graph, cleanup } = mountedGraph()
     try {

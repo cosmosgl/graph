@@ -598,8 +598,11 @@ export class GraphRenderer {
     const picking = !!options.picking || !!linkPickPixel
     const c = this.config
     const segments = c.curvedLinks ? Math.max(1, Math.round(c.curvedLinkSegments)) : 1
+    const [originX, originY] = view.pointProjection?.origin ?? [0, 0]
+    // Center the camera translation before converting to float32. Sprites can then
+    // zoom relative to the origin and keep their fractional edges in pixel space.
     const params = new Float32Array([
-      view.x, view.y, view.scale, view.pixelRatio, ...region,
+      view.x + originX * view.scale, view.y - originY * view.scale, view.scale, view.pixelRatio, ...region,
       c.pointSizeScale, +c.scalePointsOnZoom, options.picking?.alpha ?? 1, options.picking?.linkIndexOffset ?? 0,
       c.linkWidthScale, +c.scaleLinksOnZoom, c.linkOpacity, +c.linkBlending,
       segments, c.curvedLinkWeight, c.curvedLinkControlPointDistance, 5,
@@ -611,7 +614,7 @@ export class GraphRenderer {
       this.previous ? Math.max(0, Math.min(1, view.styleProgress ?? 1)) : 1, this.previous?.points ? this.previous.pointCount : 0,
       this.previous?.links ? this.previous.linkCount : 0, 64,
       shadeDirection(c.pointDefaultStrokeColor), c.pointStrokeContrast, shadeDirection(c.outlinedPointRingColor), c.outlinedPointRingContrast,
-      view.pointProjection?.origin[0] ?? 0, view.pointProjection?.origin[1] ?? 0, view.width, view.height,
+      originX, originY, view.width, view.height,
       ...(view.pointProjection?.transform ?? [view.scale, view.scale, 2 * view.x / view.width - 1, 1 - 2 * view.y / view.height]),
       ...(linkPickPixel ?? [0, 0]), Number(this.previous?.animatePointSizes ?? false), Number(this.previous?.animateLinkWidths ?? false),
       ...(this.lines.uniformRgb ?? [0, 0, 0]), view.previousPositions ? view.styleProgress ?? 1 : 1,

@@ -17,7 +17,7 @@ fn conic(a: vec2f, b: vec2f, control: vec2f, t: f32, weight: f32) -> vec2f {
 }
 
 fn swiftWindowRow(worldY: f32, targetRatio: f32) -> f32 {
-  let screenY = -worldY * params.camera.z + params.camera.y;
+  let screenY = -(worldY - params.pointViewport.y) * params.camera.z + params.camera.y;
   return round(((params.pointViewport.w - screenY) * targetRatio - 0.5) * 16.0);
 }
 
@@ -85,9 +85,11 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
   out.index = index;
 
   let normal = normalize(vec2f(-tangent.y,tangent.x));
-  let world = point + normal * carrier * across;
-  let normalized = (world - params.pointViewport.xy) * (2.0 / params.pointViewport.zw);
-  var ndc = normalized * params.pointProjection.xy + params.pointProjection.zw;
+  // A thin ribbon can be narrower than the float spacing at its world position.
+  let normalized = (point - params.pointViewport.xy) * (2.0 / params.pointViewport.zw);
+  let centerNdc = normalized * params.pointProjection.xy + params.pointProjection.zw;
+  let widthNdc = carrier * (2.0 * params.pointProjection.xy / params.pointViewport.zw);
+  var ndc = centerNdc + normal * across * widthNdc;
   if (swiftShaderQuad && steps == 1.0 && delta.x == 0.0) {
     // Vertical strokes have horizontal caps. On a sample-center tie WebGL
     // includes the bottom row, while WebGPU includes the top. Move that cap
