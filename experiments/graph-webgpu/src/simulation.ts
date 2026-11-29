@@ -98,6 +98,12 @@ enum DataUpload {
   Attractors = 32,
 }
 
+// Canvas frames check before ticking. Hosts driving explicit steps check after
+// the tick callback, which may itself have paused or reheated the simulation.
+export function endIfCooled (simulation: GraphSimulation): void {
+  if (simulation.isSimulationRunning && simulation.store.alpha < ALPHA_MIN) simulation.end()
+}
+
 export class GraphSimulation {
   public readonly config: GraphConfigInterface
   public readonly data: GraphData
@@ -529,13 +535,12 @@ export class GraphSimulation {
     if (pointer) this.store.alpha = Math.max(0.1, this.store.alpha)
     this.store.simulationProgress = Math.sqrt(Math.min(1, ALPHA_MIN / this.store.alpha))
     this.config.onSimulationTick?.(this.store.alpha, this.store.hoveredPoint?.index, this.store.hoveredPoint?.position)
-    if (this.store.isSimulationRunning && this.store.alpha < ALPHA_MIN) this.end()
     return true
   }
 
   public step (): void {
     if (this.defer(() => this.step())) return
-    this.runSimulationStep(true)
+    if (this.runSimulationStep(true)) endIfCooled(this)
   }
 
   public destroy (): void {

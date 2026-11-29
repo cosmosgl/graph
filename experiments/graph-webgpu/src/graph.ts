@@ -12,7 +12,7 @@ import type { GraphData } from '@/graph/modules/GraphData'
 import { isPointAbsent, sanitizeHtml } from '@/graph/helper'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import { defaultConfigValues } from '@/graph/variables'
-import { GraphSimulation, type PointPositionBuffer } from './simulation'
+import { endIfCooled, GraphSimulation, type PointPositionBuffer } from './simulation'
 import { captureFitTargets } from './simulation-data'
 import { GraphRenderer, type GraphDrawOptions, type GraphView } from './renderer'
 import { bindPressPicking } from './press-picking'
@@ -242,6 +242,7 @@ export class Graph {
   public renderOneFrame (): void {
     if (!this.isReady) { this.whenReady(() => this.renderOneFrame()); return }
     if (!this.canvas || this.isDestroyed) return
+    if (this.hasRendered) endIfCooled(this.simulation)
     if (!this.isAutomaticFrame) {
       // ResizeObserver can run after the caller’s animation callback. Draw the
       // new backing size immediately and consume any already scheduled idle paint.
@@ -275,6 +276,7 @@ export class Graph {
 
   public start (alpha = 1): void {
     this.whenReady(() => {
+      if (!this.config.enableSimulation || !this.graph.pointsNumber) return
       this.interruptPositionTransition()
       this.simulation.start(alpha)
       this.requestFrame()
@@ -285,6 +287,7 @@ export class Graph {
   public pause (): void { this.whenReady(() => this.simulation.pause()) }
   public unpause (): void {
     this.whenReady(() => {
+      if (!this.config.enableSimulation || this.isSimulationRunning) return
       this.interruptPositionTransition()
       this.simulation.unpause()
       this.requestFrame()
@@ -293,7 +296,8 @@ export class Graph {
 
   public step (): void {
     this.whenReady(() => {
-      this.runSimulationStep(true)
+      if (!this.runSimulationStep(true)) return
+      if (!this.canvas || !this.config.enableRenderLoop) endIfCooled(this.simulation)
       this.requestFrame()
     })
   }
@@ -587,12 +591,12 @@ export class Graph {
     monitor?.end(performance.now())
   }
 
-  private runSimulationStep (forceExecution = false, measureOccupancy = false): void {
-    if (!this.hasRendered) return
+  private runSimulationStep (forceExecution = false, measureOccupancy = false): boolean {
+    if (!this.hasRendered) return false
     const simulateDuringZoom = this.camera.shouldEnableSimulationDuringZoomOverride ?? this.config.enableSimulationDuringZoom
     const blocked = this.transition.isActiveFor(TransitionProperty.Positions) || (this.camera.isRunning && !simulateDuringZoom)
     const pointer = this.config.enableRightClickRepulsion ? this.mouseRepulsion : undefined
-    this.simulation.runSimulationStep(forceExecution, pointer, blocked, measureOccupancy)
+    return this.simulation.runSimulationStep(forceExecution, pointer, blocked, measureOccupancy)
   }
 
   private queueStyleData (setter: () => void, updateAll = true): void {

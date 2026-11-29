@@ -24,6 +24,18 @@ const config: GraphConfig = {
 }
 const positions = (): Float32Array => new Float32Array([2000, 2048, 2096, 2048, NaN, NaN])
 
+function coolingConfig (events: string[]): GraphConfig {
+  return {
+    ...config,
+    simulationGravity: 0,
+    simulationCollision: 1,
+    simulationCollisionRadius: 12,
+    simulationDecay: 10,
+    onSimulationTick: () => events.push('tick'),
+    onSimulationEnd: () => events.push('end'),
+  }
+}
+
 function mountedGraph (overrides?: GraphConfig): { host: HTMLDivElement; graph: Graph; cleanup: () => void } {
   const host = document.createElement('div')
   host.style.cssText = 'width:320px;height:200px'
@@ -56,6 +68,89 @@ function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => num
 }
 
 describe('WebGPU Graph', () => {
+  it.each([
+    [0, false], [0.000999, false], [0.001, true], [0.001001, true],
+  ] as const)('checks heat %s before an ordinary frame', async (heat, runsTick) => {
+    const events: string[] = []
+    const { graph, cleanup } = mountedGraph(coolingConfig(events))
+    try {
+      await graph.ready
+      const before = Float32Array.of(80, 100, 90, 100)
+      const separated = Float32Array.of(73, 100, 97, 100)
+      graph.setPinnedPoints([])
+      graph.setPointPositions(before, true)
+      graph.render(heat, 0)
+      graph.start(heat)
+      graph.renderOneFrame()
+      expect(events).toEqual(runsTick ? ['tick'] : ['end'])
+      expect(graph.isSimulationRunning).toBe(runsTick)
+      expect(await graph.getPointPositionsAsync()).toEqual(runsTick ? separated : before)
+
+      // A tick crossing the floor ends on the next frame. Idle frames keep its last positions.
+      graph.renderOneFrame()
+      graph.renderOneFrame()
+      expect(events).toEqual(runsTick ? ['tick', 'end'] : ['end'])
+      expect(graph.isSimulationRunning).toBe(false)
+      expect(await graph.getPointPositionsAsync()).toEqual(runsTick ? separated : before)
+    } finally { cleanup() }
+  })
+
+  it.each(['manual canvas', 'automatic canvas', 'headless Graph', 'GraphSimulation'])('forces a cold step with %s', async driver => {
+    const events: string[] = []
+    const options = { ...coolingConfig(events), enableRenderLoop: driver !== 'manual canvas' }
+    const container = document.createElement('div')
+    container.style.cssText = 'width:120px;height:80px'
+    document.body.append(container)
+    const graph = driver === 'GraphSimulation' ? new GraphSimulation(options) : new Graph(driver === 'headless Graph' ? null : container, options)
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(80, 100, 90, 100), true)
+      if (graph instanceof Graph) graph.render(0, 0)
+      else graph.applyData(0)
+      graph.start(0)
+      graph.step()
+      expect(events).toEqual(driver === 'automatic canvas' ? ['tick'] : ['tick', 'end'])
+      if (graph instanceof Graph) graph.renderOneFrame()
+      expect(events).toEqual(['tick', 'end'])
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(73, 100, 97, 100))
+      graph.step()
+      expect(events).toEqual(['tick', 'end', 'tick'])
+      expect(graph.isSimulationRunning).toBe(false)
+    } finally { graph.destroy(); container.remove() }
+  })
+
+  it.each(['start', 'unpause'] as const)('preserves a position transition when %s is disabled', async method => {
+    const events: string[] = []
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      transitionEasing: TransitionEasing.Linear,
+      onTransitionStart: () => events.push('transition start'),
+      onTransitionEnd: interrupted => events.push(interrupted ? 'interrupted' : 'completed'),
+      onSimulationStart: () => events.push('simulation start'),
+      onSimulationUnpause: () => events.push('unpause'),
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(90, 100), true)
+      graph.render(0, 0)
+      let now = performance.now()
+      vi.spyOn(performance, 'now').mockImplementation(() => now)
+      graph.setPointPositions(Float32Array.of(110, 100), true)
+      graph.render(0, 1000)
+      for (const x of [90, 100]) {
+        graph.renderOneFrame()
+        graph[method]()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(x, 100))
+        expect(events).toEqual(['transition start'])
+        expect(graph.isSimulationRunning).toBe(false)
+        now += 500
+      }
+      graph.renderOneFrame()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(110, 100))
+      expect(events).toEqual(['transition start', 'completed'])
+    } finally { vi.restoreAllMocks(); cleanup() }
+  })
+
   it('paints a paused topology edit once and resumes automatic draws when unpaused', async () => {
     const onSimulationTick = vi.fn()
     const { graph, cleanup } = mountedGraph({ enableRenderLoop: true, onSimulationTick })
