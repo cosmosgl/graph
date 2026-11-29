@@ -63,6 +63,7 @@ export class Graph {
   private refreshHoverAfterDraw?: (sceneChanged: boolean) => void
   private hoveredPoint?: number
   private hoveredLink?: number
+  private pressPicking?: ReturnType<typeof bindPressPicking>
   private dragged?: { index: number; pinned: boolean; offset: Pair }
 
   public constructor (private readonly container: HTMLDivElement | null | undefined, config?: GraphConfig, devicePromise?: Promise<Device>) {
@@ -560,6 +561,7 @@ export class Graph {
     this.fpsMonitor?.destroy()
     this.fpsMonitor = undefined
     this.listeners.abort()
+    this.pressPicking = undefined
     this.refreshHoverAfterDraw = undefined
     if (this.canvas) select(this.canvas).interrupt().on('.zoom', null).on('.drag', null)
     this.area?.destroy()
@@ -587,6 +589,7 @@ export class Graph {
       if (positions && live && this.positionTransition?.write(live, this.transition.progress)) this.simulation.markPositionsChanged()
     }
     this.renderer?.draw(this.view())
+    this.pressPicking?.recordFrame()
     this.refreshHoverAfterDraw?.(refreshHover)
     monitor?.end(performance.now())
   }
@@ -709,6 +712,7 @@ export class Graph {
   }
 
   private invalidateQueries (): void {
+    this.pressPicking?.invalidate()
     this.revision++
     this.fitRequest++
     this.tracker?.setIndices(this.tracker.indices)
@@ -939,7 +943,7 @@ export class Graph {
     // A moving layout can draw again before the readback completes. Keep one
     // read in flight and sample the latest scene once when it finishes.
     const refreshHover = (): void => {
-      if (!cursor || this.drag.isActive || isPressPending() || this.isDestroyed) return
+      if (!cursor || this.drag.isActive || pressPicking.isPending || this.isDestroyed) return
       if (picking) { needsPick = true; lastHover = undefined; return }
       positionVersion = this.getPointPositionBuffer()?.version
       picking = true
@@ -1008,13 +1012,13 @@ export class Graph {
         if (lastHover.x === event.clientX - bounds.left && lastHover.y === event.clientY - bounds.top) return
       }
       this.hoverRequest++
-      if (!this.drag.isActive && !isPressPending()) {
+      if (!this.drag.isActive && !pressPicking.isPending) {
         pointerEvent = event
         refreshHover()
       }
     }, options)
     canvas.addEventListener('mouseleave', leave, options)
-    canvas.addEventListener('click', event => dispatch(event, 'click'), options)
+    canvas.addEventListener('click', event => pressPicking.afterRelease(() => dispatch(event, 'click')), options)
     canvas.addEventListener('contextmenu', event => {
       if (this.config.enableRightClickRepulsion) event.preventDefault()
       if (this.config.onContextMenu || this.config.onPointContextMenu || this.config.onLinkContextMenu || this.config.onBackgroundContextMenu) {
@@ -1032,7 +1036,7 @@ export class Graph {
       this.dragged = { index, pinned: this.isPointPinned(index), offset: [center[0] - mouse[0], center[1] - mouse[1]] }
       this.setPinnedPoint(index, true)
     }).on('drag.webgpu', event => {
-      if (this.dragged) {
+      if (this.dragged && pressPicking.canWritePoint) {
         const [x, y] = this.screenToSpacePosition([event.x, event.y])
         this.setPointPosition(this.dragged.index, x + this.dragged.offset[0], y + this.dragged.offset[1])
       }
@@ -1052,7 +1056,7 @@ export class Graph {
     })
     const node = select<HTMLCanvasElement, undefined>(canvas)
     node.call(behavior).call(this.camera.behavior)
-    const isPressPending = bindPressPicking(node, {
+    const pressPicking = bindPressPicking(node, {
       signal: this.listeners.signal,
       canDrag: event => this.config.enableDrag && !event.ctrlKey && (!('button' in event) || !event.button) &&
         !this.simulation.store.isSpaceKeyPressed && !this.transition.isActiveFor(TransitionProperty.Positions) &&
@@ -1065,9 +1069,11 @@ export class Graph {
         if (!hit) return null
         return hit.point !== undefined && hit.position ? { index: hit.point, position: hit.position } : undefined
       },
+      requestFrame: () => this.requestFrame(),
       setSubject: point => { this.simulation.store.hoveredPoint = point },
       onError: error => { if (!this.isDestroyed && !this.simulation.device?.isLost) console.error(error) },
     })
+    this.pressPicking = pressPicking
     canvas.style.touchAction = this.config.enableDrag || this.config.enableZoom ? 'none' : ''
   }
 }

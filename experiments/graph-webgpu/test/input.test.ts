@@ -1,6 +1,49 @@
 import { expect, it, vi } from 'vitest'
-import { Graph } from '../src'
+import { Graph, type GraphConfig } from '../src'
 import { GraphRenderer } from '../src/renderer'
+
+function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons?: number, target?: EventTarget) => void {
+  return (type, x, y, buttons = 0, target = canvas): void => {
+    const { left, top } = canvas.getBoundingClientRect()
+    target.dispatchEvent(new MouseEvent(type, {
+      view: window, bubbles: true, cancelable: true, buttons, detail: 1, clientX: left + x, clientY: top + y,
+    }))
+  }
+}
+
+function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph; destroy: () => void } {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:200px;height:120px'
+  document.body.append(host)
+  const graph = new Graph(host, {
+    enableDrag: true,
+    enableSimulation: false,
+    enableRenderLoop: false,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    spaceSize: 200,
+    pixelRatio: 1,
+    pointDefaultSize: 20,
+    transitionDuration: 0,
+    ...config,
+  })
+  graph.setPointPositions(Float32Array.of(60, 100, 140, 100))
+  graph.setPinnedPoints([0])
+  graph.render()
+  return { host, graph, destroy: (): void => { graph.destroy(); host.remove() } }
+}
+
+function holdNextPick (): { release: () => void; restore: () => void } {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  const realPick = GraphRenderer.prototype.pick
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick').mockImplementationOnce(async function (this: GraphRenderer, ...args) {
+    const hit = await realPick.apply(this, args)
+    await held
+    return hit
+  })
+  return { release, restore: (): void => { release(); pick.mockRestore() } }
+}
 
 it('coalesces stationary hover reads and drops superseded hits while the graph moves', async () => {
   const host = document.createElement('div')
@@ -143,10 +186,7 @@ it('resolves the pressed point, buffers early movement, preserves grab offset an
   try {
     await graph.ready
     const canvas = host.querySelector('canvas')!
-    const mouse = (type: string, x: number, y: number, buttons = 0, target: EventTarget = canvas): void => {
-      const { top, left } = canvas.getBoundingClientRect()
-      target.dispatchEvent(new MouseEvent(type, { view: window, bubbles: true, cancelable: true, buttons, clientX: left + x, clientY: top + y }))
-    }
+    const mouse = canvasMouse(canvas)
     // Prime the old hover on point 0. Press directly on point 1 with no intervening mousemove.
     mouse('mousemove', 60, 60)
     await expect.poll(() => onPointMouseOver.mock.calls[0]?.[0]).toBe(0)
@@ -198,6 +238,18 @@ it('resolves the pressed point, buffers early movement, preserves grab offset an
     expect(graph.isPointPinned(0)).toBe(false)
     expect(onDragEnd).toHaveBeenCalledTimes(2)
 
+    // Losing focus while a completed gesture is waiting for its pick cancels the replay.
+    mouse('mousedown', 92, 88, 1)
+    mouse('mousemove', 110, 80, 1, window)
+    mouse('mouseup', 110, 80, 0, window)
+    window.dispatchEvent(new Event('blur'))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    mouse('click', 92, 88)
+    await expect.poll(() => onPointClick).toHaveBeenCalledTimes(3)
+    expect(onDragStart).toHaveBeenCalledTimes(2)
+    expect(onDragEnd).toHaveBeenCalledTimes(2)
+    expect(graph.isPointPinned(0)).toBe(false)
+
     mouse('mousedown', 30, 20, 1)
     await expect.poll(() => onZoomStart).toHaveBeenCalledTimes(2)
     graph.destroy()
@@ -207,6 +259,106 @@ it('resolves the pressed point, buffers early movement, preserves grab offset an
   } finally {
     graph.destroy()
     host.remove()
+  }
+})
+
+it.each([
+  { subject: 'point', frames: 0, expectedPoint: [140, 100] },
+  { subject: 'point', frames: 1, expectedPoint: [150, 104], returnToStart: true },
+  { subject: 'background', frames: 0, expectedPoint: [140, 100] },
+])('replays a $subject gesture with $frames frames before its pick returns', async ({ subject, frames, expectedPoint, returnToStart }) => {
+  const events: string[] = []
+  const clicked = vi.fn()
+  const { graph, host, destroy } = dragScene({
+    onDragStart: (): void => { events.push('drag start') },
+    onDrag: (e): void => { events.push(`drag ${e.dx} ${e.dy}`) },
+    onDragEnd: (): void => { events.push('drag end') },
+    onZoomStart: (): void => { events.push('pan start') },
+    onZoom: (e): void => { events.push(`pan ${e.transform.x} ${e.transform.y}`) },
+    onZoomEnd: (): void => { events.push('pan end') },
+    onClick: clicked,
+  })
+  const pick = holdNextPick()
+  try {
+    await graph.ready
+    events.length = 0
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    // Grab four pixels to the right of point 1. The pan starts on empty space.
+    const [x, y]: [number, number] = subject === 'point' ? [144, 57] : [20, 30]
+    const [dx, dy]: [number, number] = returnToStart ? [0, 0] : [23, -20]
+    mouse('mousedown', x, y, 1)
+    mouse('mousemove', x + 10, y - 4, 1, window)
+    // WebGL samples a dragged point on render. Both moves still report callbacks.
+    if (frames) graph.renderOneFrame()
+    mouse('mousemove', x + dx, y + dy, 1, window)
+    mouse('mouseup', x + dx, y + dy, 0, window)
+    mouse('click', x + dx, y + dy, 0)
+
+    // A fresh tap arrives before readback, at point 0's position after the gesture.
+    // For a pan, this pixel is empty until the camera moves.
+    const center: [number, number] = subject === 'point' ? [60, 60] : [83, 40]
+    mouse('mousedown', ...center, 1)
+    mouse('mouseup', ...center, 0, window)
+    mouse('click', ...center, 0)
+    expect(events).toEqual([])
+    pick.release()
+
+    const expected = subject === 'point'
+      ? ['drag start', 'drag 10 -4', `drag ${dx - 10} ${dy + 4}`, 'drag end']
+      : ['pan start', 'pan 10 -4', 'pan 23 -20', 'pan end']
+    await expect.poll(() => events).toEqual(expected)
+    expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, ...expectedPoint))
+    expect(graph.isPointPinned(0)).toBe(true)
+    expect(graph.isPointPinned(1)).toBe(false)
+    expect(graph.spaceToScreenPosition([60, 100])).toEqual(center)
+    await expect.poll(() => clicked.mock.calls.map(([id]) => id)).toEqual([0])
+    expect(events).toEqual(expected)
+  } finally {
+    pick.restore()
+    destroy()
+  }
+})
+
+it('finishes a released gesture after the other canvas releases its live point drag', async () => {
+  const events: string[] = []
+  const first = dragScene({
+    onDragStart: (): void => { events.push('first start') },
+    onDrag: (): void => { events.push('first move') },
+    onDragEnd: (): void => { events.push('first end') },
+  })
+  const second = dragScene({
+    onDragStart: (): void => { events.push('second start') },
+    onDrag: (): void => { events.push('second move') },
+    onDragEnd: (): void => { events.push('second end') },
+  })
+  const pick = holdNextPick()
+  const firstRead = vi.spyOn(first.graph.simulation, 'getPointPositionsByIndicesAsync')
+  try {
+    await Promise.all([first.graph.ready, second.graph.ready])
+    const a = canvasMouse(first.host.querySelector('canvas')!)
+    const b = canvasMouse(second.host.querySelector('canvas')!)
+    a('mousedown', 140, 60, 1)
+    a('mousemove', 150, 57, 1, window)
+    a('mouseup', 150, 57, 0, window)
+    b('mousedown', 140, 60, 1)
+    await expect.poll(() => second.graph.isPointPinned(1)).toBe(true)
+    pick.release()
+    // Both readbacks for the first hit have finished while the second canvas owns the window listeners.
+    await expect.poll(() => firstRead).toHaveBeenCalled()
+    await firstRead.mock.results[0]!.value
+    await new Promise(resolve => setTimeout(resolve, 0))
+    b('mousemove', 151, 55, 1, window)
+    b('mouseup', 151, 55, 0, window)
+    await expect.poll(() => events).toEqual(['second start', 'second move', 'second end', 'first start', 'first move', 'first end'])
+    expect(second.graph.isPointPinned(1)).toBe(false)
+    expect(await second.graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 151, 105))
+    expect(first.graph.isPointPinned(1)).toBe(false)
+    expect(await first.graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
+  } finally {
+    firstRead.mockRestore()
+    pick.restore()
+    second.destroy()
+    first.destroy()
   }
 })
 
