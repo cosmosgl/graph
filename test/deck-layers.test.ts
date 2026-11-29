@@ -1103,7 +1103,7 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
-  it('drags a point: pins on start, moves it to the pointer through cosmos\'s view, releases on end', async () => {
+  it.each([true, false])('pins and moves a point, then honors unpinOnDragEnd=%s on drop', async unpinOnDragEnd => {
     let graph: Graph | undefined
     const dragEnd = vi.fn()
     const { deck, container } = await createDeck([
@@ -1116,6 +1116,7 @@ describe('CosmosGraphLayer', () => {
         pickable: true,
         enablePointDrag: true,
         dragReheatAlpha: null,
+        unpinOnDragEnd,
         onPointDragEnd: dragEnd,
       }),
     ])
@@ -1124,7 +1125,7 @@ describe('CosmosGraphLayer', () => {
       const info = deck.pickObject({ ...CENTER, radius: 2 }) as PickingInfo
       const layer = info.layer as CosmosGraphLayer
       expect(layer.onDragStart(info, {})).toBe(true)
-      expect(graph!.graph.inputPinnedPoints).toContain(0)
+      expect(graph!.isPointPinned(0)).toBe(true)
 
       // The pointer at (150, 70) is space (1050, 1030) under this view: y up
       expect(layer.onDrag({ ...info, x: 150, y: 70 }, {})).toBe(true)
@@ -1133,7 +1134,7 @@ describe('CosmosGraphLayer', () => {
       expect(positions[1]).toBeCloseTo(1030, 2)
 
       expect(layer.onDragEnd({ ...info, x: 150, y: 70 }, {})).toBe(true)
-      expect(graph!.graph.inputPinnedPoints ?? []).not.toContain(0)
+      expect(graph!.isPointPinned(0)).toBe(!unpinOnDragEnd)
       expect(dragEnd).toHaveBeenCalledTimes(1)
 
       // Off a point, a drag is the view's
@@ -1141,6 +1142,122 @@ describe('CosmosGraphLayer', () => {
     } finally {
       deck.finalize()
       container.remove()
+    }
+  })
+
+  it('releases successive drag pins before destroying a layer-owned graph', async () => {
+    const onPointDragEnd = vi.fn()
+    const layer = new CosmosGraphLayer({
+      id: 'graph',
+      points: { length: 3, initialPositions: POSITIONS },
+      config: STATIC,
+      pickable: true,
+      enablePointDrag: true,
+      dragReheatAlpha: null,
+      onPointDragEnd,
+    })
+    const { deck, container } = await createDeck([layer])
+    try {
+      await waitUntil(() => deck.pickObject(CENTER) !== null, 'the first pick')
+      const first = deck.pickObject(CENTER) as PickingInfo
+      const second = deck.pickObject(worldToScreen(1050, 1000)) as PickingInfo
+      expect(second.index).toBe(1)
+      const graph = layer.state.graph!
+      expect(layer.onDragStart(first, {})).toBe(true)
+      expect(graph.isPointPinned(0)).toBe(true)
+      expect(layer.onDragStart(second, {})).toBe(true)
+      expect.soft(graph.isPointPinned(0)).toBe(false)
+      expect(graph.isPointPinned(1)).toBe(true)
+      let pinnedAtDestroy: boolean | undefined
+      const destroy = graph.destroy.bind(graph)
+      vi.spyOn(graph, 'destroy').mockImplementation(() => {
+        pinnedAtDestroy = graph.isPointPinned(1)
+        destroy()
+      })
+      deck.setProps({ layers: [] })
+      await waitUntil(() => layer.lifecycle.startsWith('Finalized'), 'owned graph removal')
+      expect(pinnedAtDestroy).toBe(false)
+      expect(onPointDragEnd).not.toHaveBeenCalled()
+    } finally {
+      deck.finalize()
+      container.remove()
+    }
+  })
+
+  it.each([
+    { release: 'removal', wasPinned: false },
+    { release: 'removal', wasPinned: true },
+    { release: 'swap', wasPinned: false },
+    { release: 'swap', wasPinned: true },
+  ])('cancels a drag on $release and restores the original pin ($wasPinned)', async ({ release, wasPinned }) => {
+    const { deck, container, devicePromise } = createDeckDevice()
+    const original = new Graph(null, STATIC, devicePromise)
+    const replacement = release === 'swap' ? new Graph(null, STATIC, devicePromise) : undefined
+    const replacementPositions = new Float32Array([980, 1040, 970, 1020])
+    const onPointDrag = vi.fn()
+    const onPointDragEnd = vi.fn()
+    const layerFor = (graph: Graph): CosmosGraphLayer => new CosmosGraphLayer({
+      id: 'graph',
+      graph,
+      pickable: true,
+      enablePointDrag: true,
+      dragReheatAlpha: null,
+      // Completing the original gesture normally would leave the opposite pin state.
+      unpinOnDragEnd: wasPinned,
+      onPointDrag,
+      onPointDragEnd,
+    })
+    try {
+      await Promise.all([original.ready, replacement?.ready])
+      original.setPointPositions(POSITIONS)
+      original.setPinnedPoints(wasPinned ? [0, 1] : [1])
+      original.render()
+      const layer = layerFor(original)
+      deck.setProps({ layers: [layer] })
+      await waitUntil(() => deck.pickObject(CENTER) !== null, 'the original point')
+      const info = deck.pickObject(CENTER) as PickingInfo
+      expect(info.index).toBe(0)
+      expect(layer.onDragStart(info, {})).toBe(true)
+      expect(original.isPointPinned(0)).toBe(true)
+      expect(layer.onDrag(info, { offsetCenter: { x: 120, y: 110 } })).toBe(true)
+      const draggedPositions = original.getPointPositionsArray()
+      expect(draggedPositions.slice(0, 2)).toEqual(new Float32Array([1020, 990]))
+      expect(onPointDrag).toHaveBeenCalledTimes(1)
+      onPointDrag.mockClear()
+
+      if (replacement) {
+        replacement.setPointPositions(replacementPositions)
+        replacement.setPinnedPoints([0, 1])
+        replacement.render()
+        const next = layerFor(replacement)
+        deck.setProps({ layers: [next] })
+        await waitUntil(() => next.isLoaded, 'the replacement graph')
+      } else {
+        deck.setProps({ layers: [] })
+        await waitUntil(() => layer.lifecycle.startsWith('Finalized'), 'removal during drag')
+      }
+
+      expect.soft(original.isPointPinned(0)).toBe(wasPinned)
+      expect(original.isPointPinned(1)).toBe(true)
+      expect(original.getPointPositionsArray()).toEqual(draggedPositions)
+      // Deck can deliver the old pick and layer descriptor with a late gesture event.
+      const event = { offsetCenter: { x: 150, y: 70 }, stopImmediatePropagation: vi.fn() }
+      expect.soft(layer.onDrag(info, event)).toBe(false)
+      if (replacement) expect.soft(replacement.getPointPositionsArray()).toEqual(replacementPositions)
+      expect.soft(layer.onDragEnd(info, event)).toBe(false)
+      expect(original.getPointPositionsArray()).toEqual(draggedPositions)
+      if (replacement) {
+        expect.soft(replacement.isPointPinned(0)).toBe(true)
+        expect(replacement.isPointPinned(1)).toBe(true)
+      }
+      expect(event.stopImmediatePropagation).not.toHaveBeenCalled()
+      expect(onPointDrag).not.toHaveBeenCalled()
+      expect(onPointDragEnd).not.toHaveBeenCalled()
+    } finally {
+      deck.finalize()
+      container.remove()
+      original.destroy()
+      replacement?.destroy()
     }
   })
 

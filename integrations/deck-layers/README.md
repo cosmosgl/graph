@@ -96,6 +96,8 @@ new CosmosGraphLayer({
   grab, moved with the pointer, released per `unpinOnDragEnd`; `dragReheatAlpha` restarts the
   simulation at a low alpha so the graph responds around the moving point. View panning is
   suppressed only while a point is grabbed. Works on a map as well.
+  Removing the layer or replacing its graph during a drag leaves the point at its last
+  dragged position and restores the pin state it had when grabbed.
 - **Not yet**: a headless `Graph` applies data changes at once, so `transitions` and the
   transition keys of `config` have no effect; a host-driven transition clock is the next step.
 

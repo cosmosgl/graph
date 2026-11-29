@@ -209,7 +209,8 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    */
   dragReheatAlpha?: number | null;
   /**
-   * Release the point on drag end; `false` keeps it pinned where dropped.
+   * Release the point on drop. `false` keeps it pinned where dropped.
+   * Removing the layer or swapping its graph mid-drag restores the original pin state.
    * @default true
    */
   unpinOnDragEnd?: boolean;
@@ -543,7 +544,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     /** The view was found unsupported and said so; said once. */
     viewWarned?: boolean;
     linksWarned?: boolean;
-    draggedPointIndex: number | null;
+    drag: { graph: Graph; index: number; wasPinned: boolean } | null;
     /**
      * This layer's last auto-highlight write was a hover. Several layers may draw one
      * graph, and the hover lives on the graph: only the layer holding it clears it.
@@ -572,7 +573,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
       pointCount: 0,
       linkCount: 0,
       keptLinks: null,
-      draggedPointIndex: null,
+      drag: null,
       holdsHover: false,
       // Step the simulation exactly once per animation frame, independent of
       // draw passes (draw runs per viewport)
@@ -697,8 +698,9 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     const picked = info as CosmosGraphPickingInfo
     if (!enablePointDrag || !graph || picked.elementType !== 'point' || info.index < 0) return false
 
+    this._cancelDrag()
     // A direct field write: per-gesture state must not re-run the layer's update
-    this.state.draggedPointIndex = info.index
+    this.state.drag = { graph, index: info.index, wasPinned: graph.isPointPinned(info.index) }
     graph.setPinnedPoint(info.index, true)
     if (dragReheatAlpha !== null) graph.start(dragReheatAlpha)
     // A grabbed point must not also pan the view
@@ -708,12 +710,12 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   public onDrag (info: PickingInfo, event: DragGestureEvent): boolean {
-    const { graph, draggedPointIndex } = this.state
-    if (!graph || draggedPointIndex === null) return false
+    const { drag } = this.state
+    if (!drag) return false
 
     const picked = dragPickingInfo(info, event)
-    const position = this._dragPosition(graph, picked)
-    if (position) graph.setPointPosition(draggedPointIndex, position[0], position[1])
+    const position = this._dragPosition(drag.graph, picked)
+    if (position) drag.graph.setPointPosition(drag.index, position[0], position[1])
     event.stopImmediatePropagation?.()
     // Repaint even when the simulation is settled and the ticker is idle
     ;(this.getCurrentLayer() ?? this).setNeedsRedraw()
@@ -722,11 +724,11 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   public onDragEnd (info: PickingInfo, event: DragGestureEvent): boolean {
-    const { graph, draggedPointIndex } = this.state
-    if (!graph || draggedPointIndex === null) return false
+    const { drag } = this.state
+    if (!drag) return false
 
-    if (this.props.unpinOnDragEnd) graph.setPinnedPoint(draggedPointIndex, false)
-    this.state.draggedPointIndex = null
+    this.state.drag = null
+    if (this.props.unpinOnDragEnd) drag.graph.setPinnedPoint(drag.index, false)
     event.stopImmediatePropagation?.()
     this.props.onPointDragEnd?.(dragPickingInfo(info, event))
     return true
@@ -828,6 +830,13 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     return [(info.x - viewport.x - view.originX) / view.k, (view.originY - (info.y - viewport.y)) / view.k]
   }
 
+  private _cancelDrag (): void {
+    const { drag } = this.state
+    if (!drag) return
+    this.state.drag = null
+    drag.graph.setPinnedPoint(drag.index, drag.wasPinned)
+  }
+
   /** Adopts the provided graph, or creates a headless one on deck's device when `provided` is `null`. */
   private _attachGraph (provided: Graph | null): void {
     const { device } = this.context
@@ -878,10 +887,11 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   /**
-   * Destroys a layer-created graph; a provided one is left to the application, without
-   * the hover this layer put on it. deck sends no leave to a layer it removes.
+   * Releases this layer's drag and hover before returning a provided graph to the
+   * application or destroying an owned graph. Deck can detach a layer mid-gesture.
    */
   private _releaseGraph (): void {
+    this._cancelDrag()
     const { graph, providedGraph, holdsHover } = this.state
     if (graph && providedGraph) {
       if (holdsHover) {
