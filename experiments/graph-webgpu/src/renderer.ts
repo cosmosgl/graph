@@ -107,6 +107,7 @@ const layout: ShaderLayout = {
     { name: 'previousPoints', type: 'read-only-storage', group: 0, location: 7 },
     { name: 'previousLinks', type: 'read-only-storage', group: 0, location: 8 },
     { name: 'previousPositions', type: 'read-only-storage', group: 0, location: 9 },
+    { name: 'atlasCoords', type: 'texture', sampleType: 'unfilterable-float', viewDimension: '2d', group: 0, location: 11 },
   ],
 }
 
@@ -207,6 +208,17 @@ export class GraphRenderer {
       this.destroy()
       throw e
     }
+  }
+
+  public setImageData (images: ImageData[]): boolean {
+    // Keep the accepted list stable if the caller edits and resubmits the same array.
+    const submitted = images.slice()
+    const previousCount = this.points.imageCount
+    if (!this.points.replaceAtlas(submitted)) return false
+    this.data.inputImageData = submitted
+    if (submitted.length !== previousCount) this.opaquePointArea = estimateOpaqueArea(this.data)
+    this.revision++
+    return true
   }
 
   /** Check draw records before the simulation commits. A large styled graph needs its resolved point table to know whether it fits. */
@@ -417,7 +429,7 @@ export class GraphRenderer {
         Math.ceil(count / 128) > this.device.limits.maxComputeWorkgroupsPerDimension) return undefined
     this.pointerCandidates ??= new PointerCandidates(this.device)
     this.pointerCandidates.select(c, view, projection, region, pixel, points, links,
-      position.buffer, this.pointBuffer, this.orderBuffer, this.lines.buffer, this.recordCount(this.pointBuffer))
+      position.buffer, this.pointBuffer, this.orderBuffer, this.lines.buffer, this.recordCount(this.pointBuffer), this.points.imageCount)
     return this.pointerCandidates
   }
 
@@ -592,7 +604,8 @@ export class GraphRenderer {
       candidates, position = this.positionSource(),
     }: EncodeOptions
   ): void {
-    if (!position || !this.pointCount || !this.pointBuffer || !this.orderBuffer || !this.lines.buffer || !this.points.atlas) return
+    if (!position || !this.pointCount || !this.pointBuffer || !this.orderBuffer || !this.lines.buffer ||
+        !this.points.atlas || !this.points.atlasCoordsTexture) return
     const picking = !!options.picking || !!linkPickPixel
     const c = this.config
     const segments = c.curvedLinks ? Math.max(1, Math.round(c.curvedLinkSegments)) : 1
@@ -618,7 +631,9 @@ export class GraphRenderer {
       fragmentOffset?.[0] ?? region[0], fragmentOffset?.[1] ?? region[1],
       0, 0, 0, 0, 0, 0,
     ])
-    new Uint32Array(params.buffer).set([this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount], 82)
+    new Uint32Array(params.buffer).set([
+      this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount, this.points.imageCount,
+    ], 82)
     uniforms.write(params)
     const bindings = {
       params: uniforms,
@@ -627,6 +642,7 @@ export class GraphRenderer {
       links: this.lines.buffer,
       pointOrder: this.orderBuffer,
       atlas: this.points.atlas,
+      atlasCoords: this.points.atlasCoordsTexture,
       previousPoints: this.previous?.points ?? this.pointBuffer,
       previousLinks: this.previous?.links ?? this.lines.buffer,
       previousPositions: view.previousPositions ?? position.buffer,

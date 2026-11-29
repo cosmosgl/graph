@@ -144,6 +144,12 @@ it('picks the original foreground IDs from a compact list, including scattered, 
     await check(255, 113, { kind: 'point', index: 6 })
     expect(indirect).toHaveBeenCalledTimes(14)
 
+    // At 20 CSS pixels the pick window reaches the image but clears the 12 px shape.
+    renderer.setImageData([])
+    await check(124, 118, null)
+    renderer.setImageData([new ImageData(1, 1)])
+    await check(124, 118, { kind: 'point', index: 5 })
+
     // A caller can update the borrowed live buffer without sending Cosmos an invalidation.
     live.write(Float32Array.of(86, 85, 0, 0), 31 * 16)
     await check(42, 70, { kind: 'point', index: 32 })

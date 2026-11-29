@@ -25,6 +25,7 @@ struct Params {
   fragmentOffset: vec2f,  // convert framebuffer pixels to graph-view pixels, including crops and host subviewports
   pointRecords: vec2u,     // physical current/previous records; zero selects dense point IDs
   pointMaskOffset: u32,    // compact styles keep the highlight bitmap after the draw order
+  imageCount: u32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -37,6 +38,7 @@ struct Params {
 @group(0) @binding(7) var<storage, read> previousPoints: array<Point>;
 @group(0) @binding(8) var<storage, read> previousLinks: array<Link>;
 @group(0) @binding(9) var<storage, read> previousPositions: array<vec4f>;
+@group(0) @binding(11) var atlasCoords: texture_2d<f32>;
 
 // Forces, queries and picking use current absence. Only drawing blends the two states.
 fn visualPresence(i: u32, absent: f32) -> f32 {
@@ -71,7 +73,8 @@ fn targetPoint(i: u32) -> Point {
 }
 
 fn currentPoint(i: u32, presence: f32) -> Point {
-  let next = applyPresence(targetPoint(i), presence);
+  var next = applyPresence(targetPoint(i), presence);
+  next.metrics.w = imageDiameter(next, params.imageCount);
   if (params.transition.x >= 1.0 || i >= u32(params.transition.y)) { return next; }
   // The selection is live. Apply it to both raw fills at the current frame.
   var previous = readPreviousPoint(i, params.pointRecords.y);

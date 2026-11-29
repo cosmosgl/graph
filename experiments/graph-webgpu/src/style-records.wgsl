@@ -4,11 +4,15 @@ struct Point {
   stroke: vec4f,
   ring: vec4f,             // negative alpha when there is no outline
   effects: vec4f,           // opacity, greyed flag, brightness of grey mix, default-channel mask (RGBA, size)
-  uv: vec4f,               // atlas bounds, negative for a missing image
+  imageIndex: f32,         // index into the currently submitted atlas, -1 for no image
 }
 struct Link {
   geometry: vec4f,         // point indices, width, pattern + 4 for arrowheads
   color: vec4f,
+}
+
+fn imageDiameter(p: Point, imageCount: u32) -> f32 {
+  return select(0.0, p.metrics.w, p.imageIndex >= 0.0 && u32(p.imageIndex) < imageCount);
 }
 
 // Interpolate the continuous channels. Shape, glyph and edge membership switch to the new

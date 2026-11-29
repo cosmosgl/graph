@@ -59,12 +59,14 @@ export function hasOnlyDefaultPointStyles (data: GraphData, config: GraphConfigI
 }
 
 export class Points {
-  public atlas?: Texture
   private styleKernel?: Kernel
-  private images?: ImageData[]
-  private atlasCoords?: Float32Array
+  private imageAtlas?: { pixels: Texture; coords: Texture; bounds?: Float32Array; images?: ImageData[] }
 
   public constructor (private readonly device: Device) {}
+
+  public get atlas (): Texture | undefined { return this.imageAtlas?.pixels }
+  public get atlasCoordsTexture (): Texture | undefined { return this.imageAtlas?.coords }
+  public get imageCount (): number { return this.imageAtlas?.images?.length ?? 0 }
 
   public pack (
     data: GraphData, config: GraphConfigInterface, background: Rgba, preferCompact: boolean,
@@ -93,7 +95,6 @@ export class Points {
       attributes[at + 19] = writeFill(data, i, attributes, at)
       const isGreyed = dense && mask.isGreyed(i)
       const imageIndex = data.pointImageIndices?.[i] ?? -1
-      const imageValid = this.hasImage(imageIndex)
       const size = data.pointSizes?.[i]
       const defaultSize = !isNumber(size)
       attributes[at + 4] = defaultSize ? config.pointDefaultSize : size!
@@ -101,17 +102,14 @@ export class Points {
       attributes[at + 5] = data.pointShapes?.[i] ?? Number(config.pointDefaultShape)
       const width = data.pointStrokeWidths?.[i]
       attributes[at + 6] = Number.isFinite(width) ? width as number : config.pointDefaultStrokeWidth
-      attributes[at + 7] = imageValid ? data.pointImageSizes?.[i] ?? 0 : 0
+      attributes[at + 7] = imageIndex >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
       copyColor(attributes, at + 8, data.pointStrokeColors, i, stroke)
       if (outlined.has(i)) copyColor(attributes, at + 12, data.inputPointRingColors, i, ring)
       else attributes.set(noColor, at + 12)
       attributes[at + 16] = isGreyed ? config.pointGreyoutOpacity ?? config.pointOpacity : config.pointOpacity
       attributes[at + 17] = Number(isGreyed)
       attributes[at + 18] = grey
-      if (imageValid && this.atlasCoords) {
-        const start = imageIndex * 4
-        for (let ch = 0; ch < 4; ch++) attributes[at + 20 + ch] = this.atlasCoords[start + ch] as number
-      } else attributes.fill(0, at + 20, at + 24)
+      attributes[at + 20] = imageIndex
     })
     return { ...table, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), greyExitColor }
   }
@@ -138,7 +136,7 @@ export class Points {
         const size = data.pointSizes?.[i]
         const fromDefault = !isNumber(size)
         edits[at] = fromDefault ? config.pointDefaultSize : size!
-        edits[at + 1] = this.hasImage(data.pointImageIndices?.[i] ?? -1) ? data.pointImageSizes?.[i] ?? 0 : 0
+        edits[at + 1] = (data.pointImageIndices?.[i] ?? -1) >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
         edits[at + 2] = fromDefault ? 16 : 0
       }
     }
@@ -178,42 +176,45 @@ export class Points {
 
   public destroy (): void {
     this.styleKernel?.destroy()
-    this.atlas?.destroy()
+    this.imageAtlas?.pixels.destroy()
+    this.imageAtlas?.coords.destroy()
   }
 
   public withAtlas (images: ImageData[] | undefined, upload: () => void): void {
-    if (images === this.images && this.atlas) { upload(); return }
+    if (this.imageAtlas && images === this.imageAtlas.images) { upload(); return }
+    if (!this.replaceAtlas(images, upload)) throw new Error('Failed to create atlas from image data')
+  }
+
+  public replaceAtlas (images: ImageData[] | undefined, upload?: () => void): boolean {
     const packed = images?.length ? createAtlasDataFromImageData(images, this.device.limits.maxTextureDimension2D) : undefined
+    if (images?.length && !packed) return false
+    const previous = this.imageAtlas
+    const bounds = packed?.atlasCoords
+    let coords = previous?.coords
     const size = packed?.atlasSize ?? 1
-    const atlas = this.device.createTexture({
+    const pixels = this.device.createTexture({
       id: 'cosmos-image-atlas',
       width: size,
       height: size,
       format: 'rgba8unorm',
     })
     try {
-      atlas.copyImageData({ data: packed?.atlasData ?? new Uint8Array(4), bytesPerRow: size * 4 })
-    } catch (e) {
-      atlas.destroy()
-      throw e
-    }
-    const oldAtlas = this.atlas
-    const oldCoords = this.atlasCoords
-    const oldImages = this.images
-    this.atlas = atlas
-    this.atlasCoords = packed?.atlasCoords
-    this.images = images
-    try { upload() } catch (error) {
-      this.atlas = oldAtlas
-      this.atlasCoords = oldCoords
-      this.images = oldImages
-      atlas.destroy()
+      pixels.copyImageData({ data: packed?.atlasData ?? new Uint8Array(4), bytesPerRow: size * 4 })
+      if (!coords || bounds?.length !== previous?.bounds?.length || bounds?.some((value, i) => value !== previous?.bounds?.[i])) {
+        const width = packed?.atlasCoordsSize ?? 1
+        coords = this.device.createTexture({ id: 'cosmos-image-coordinates', width, height: width, format: 'rgba32float' })
+        coords.copyImageData({ data: bounds ?? new Float32Array(4), bytesPerRow: width * 16 })
+      }
+      this.imageAtlas = { images, pixels, coords, bounds }
+      upload?.()
+    } catch (error) {
+      this.imageAtlas = previous
+      pixels.destroy()
+      if (coords !== previous?.coords) coords?.destroy()
       throw error
     }
-    oldAtlas?.destroy()
-  }
-
-  private hasImage (index: number): boolean {
-    return index >= 0 && index < (this.images?.length ?? 0) && !!this.atlasCoords
+    previous?.pixels.destroy()
+    if (coords !== previous?.coords) previous?.coords.destroy()
+    return true
   }
 }

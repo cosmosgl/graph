@@ -151,13 +151,18 @@ fn shadePoint(input: Sprite) -> vec4f {
   }
   var imageAlpha = 0.0;
   if (input.sizes.y > 0.0 && all(abs(offset) <= vec2f(input.sizes.y * 0.5))) {
-    let halfTexel = 0.5 / vec2f(textureDimensions(atlas));
-    let uv = mix(p.uv.xy,p.uv.zw,offset / input.sizes.y + vec2f(0.5));
-    let image = textureSampleLevel(atlas, atlasSampler, clamp(uv, p.uv.xy + halfTexel, p.uv.zw - halfTexel), 0.0);
-    let imageRgb = select(image.rgb, mix(image.rgb,vec3f(p.effects.z),0.65),p.effects.y > 0.0);
-    color = mix(color, imageRgb, image.a);
-    alpha = max(alpha, image.a);
-    imageAlpha = image.a;
+    let index = u32(p.imageIndex);
+    let width = textureDimensions(atlasCoords).x;
+    let bounds = textureLoad(atlasCoords, vec2u(index % width, index / width), 0);
+    if (bounds.x >= 0.0) {
+      let halfTexel = 0.5 / vec2f(textureDimensions(atlas));
+      let uv = mix(bounds.xy,bounds.zw,offset / input.sizes.y + vec2f(0.5));
+      let image = textureSampleLevel(atlas, atlasSampler, clamp(uv, bounds.xy + halfTexel, bounds.zw - halfTexel), 0.0);
+      let imageRgb = select(image.rgb, mix(image.rgb,vec3f(p.effects.z),0.65),p.effects.y > 0.0);
+      color = mix(color, imageRgb, image.a);
+      alpha = max(alpha, image.a);
+      imageAlpha = image.a;
+    }
   }
   alpha *= p.effects.x;
   if (params.modes.x > 0.0) {

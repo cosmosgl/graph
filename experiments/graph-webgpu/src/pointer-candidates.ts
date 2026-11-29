@@ -46,7 +46,7 @@ export class PointerCandidates {
 
   public select (config: GraphConfigInterface, view: GraphView, projection: NonNullable<GraphView['pointProjection']>,
     region: readonly number[], pixel: readonly number[], pointCount: number, linkCount: number,
-    positions: Buffer, points: Buffer, order: Buffer, links: Buffer, pointRecords = 0): void {
+    positions: Buffer, points: Buffer, order: Buffer, links: Buffer, pointRecords: number, imageCount: number): void {
     const groups = Math.ceil(Math.max(pointCount, linkCount) / 128)
     this.blocks = this.reserve(this.blocks, groups * 48, 'cosmos-pick-blocks')
     this.points = this.reserve(this.points, pointCount * 4, 'cosmos-pick-points')
@@ -59,7 +59,7 @@ export class PointerCandidates {
       ...pixel, config.pointSizeScale, config.linkWidthScale * (config.scaleLinksOnZoom ? zoom : fixed),
       Math.max(1, 2 * config.linkArrowsSizeScale), extraWidth / 2 + 1 / view.pixelRatio,
       config.scalePointsOnZoom ? zoom : fixed, Math.max(Math.abs(projection.transform[0]), Math.abs(projection.transform[1])) / zoom])
-    new Uint32Array(values.buffer).set([pointCount, linkCount, PICKING_WINDOW_SIZE, groups, pointRecords], 20)
+    new Uint32Array(values.buffer).set([pointCount, linkCount, PICKING_WINDOW_SIZE, groups, pointRecords, imageCount], 20)
     this.params.write(values)
     const pass = this.device.beginComputePass({})
     try {

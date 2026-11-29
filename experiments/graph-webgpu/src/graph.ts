@@ -359,7 +359,17 @@ export class Graph {
     this.queueStyleData(() => { this.graph.inputLinkColors = value; this.transition.queue(TransitionProperty.LinkColors) })
   }
 
-  public setImageData (value: ImageData[]): void { this.queueStyleData(() => { this.graph.inputImageData = value }) }
+  public setImageData (images: ImageData[]): void {
+    this.whenReady(() => {
+      const previousCount = this.graph.inputImageData?.length ?? 0
+      if (!this.renderer!.setImageData(images)) return
+      if (images.length !== previousCount) this.area?.invalidateFootprints()
+      this.hasHoverSceneChanged = true
+      this.hoverRequest++
+      this.requestFrame()
+    })
+  }
+
   public setPointImageIndices (value: Float32Array): void { this.queueStyleData(() => { this.graph.inputPointImageIndices = value }) }
   public setPointImageSizes (value: Float32Array): void { this.queueStyleData(() => { this.graph.inputPointImageSizes = value }) }
   public setLinkStyles (value: Float32Array): void { this.queueStyleData(() => { this.graph.inputLinkStyles = value }) }

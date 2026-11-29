@@ -5,6 +5,7 @@ import { Kernel } from '@luma.gl/graph'
 import { describe, expect, it, vi } from 'vitest'
 import { Graph, GraphSimulation, PointShape, TransitionEasing, type GraphConfig } from '../src'
 import { Lines } from '../src/modules/Lines'
+import { Points } from '../src/modules/Points'
 import { GraphRenderer } from '../src/renderer'
 import { AreaSelection } from '../src/modules/Points/area-selection'
 import { StyleTransition } from '../src/style-transition'
@@ -43,6 +44,15 @@ async function expectBorrowedDeviceUsable (device: Device): Promise<void> {
     buffer.write(bytes)
     expect(await buffer.readAsync()).toEqual(bytes)
   } finally { buffer.destroy() }
+}
+
+function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => number[] {
+  const canvas = host.querySelector('canvas')!
+  const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!
+  return (x, y) => {
+    copy.drawImage(canvas, 0, 0)
+    return Array.from(copy.getImageData(x, y, 1, 1).data)
+  }
 }
 
 describe('WebGPU Graph', () => {
@@ -590,6 +600,97 @@ describe('WebGPU Graph', () => {
       graph.render(undefined, 0)
       expect(graph.getPointSizes()[3]).toBe(12)
     } finally { cleanup() }
+  })
+
+  it('refreshes edited image pixels when the same array is resubmitted', async () => {
+    const { host, graph, cleanup } = mountedGraph({ enableSimulation: false })
+    try {
+      await graph.ready
+      const image = new ImageData(Uint8ClampedArray.of(255, 0, 0, 255), 1, 1)
+      const images = [image]
+      graph.setImageData(images)
+      graph.setPointImageIndices(Float32Array.of(0, -1, -1))
+      graph.setPointImageSizes(Float32Array.of(16, 0, 0))
+      graph.render(0, 0)
+
+      const pixel = canvasPixelReader(host)
+      const center = graph.spaceToScreenPosition([2000, 2048])
+      expect(pixel(...center)).toEqual([255, 0, 0, 255])
+
+      image.data.set([0, 255, 0, 255])
+      const pack = vi.spyOn(Points.prototype, 'pack')
+      const links = vi.spyOn(Lines.prototype, 'update')
+      graph.setPointShapes(Float32Array.of(PointShape.None, PointShape.Circle, PointShape.Circle))
+      graph.render(0, 0)
+      expect(pixel(...center)).toEqual([255, 0, 0, 255])
+      expect(pack).toHaveBeenCalled()
+      expect(links).toHaveBeenCalled()
+      pack.mockClear()
+      links.mockClear()
+
+      graph.setImageData(images)
+      image.data.set([0, 0, 255, 255])
+      graph.renderOneFrame()
+      expect(pixel(...center)).toEqual([0, 255, 0, 255])
+      expect(pack).not.toHaveBeenCalled()
+      expect(links).not.toHaveBeenCalled()
+      graph.render(0, 0)
+      expect(pixel(...center)).toEqual([0, 255, 0, 255])
+    } finally { vi.restoreAllMocks(); cleanup() }
+  })
+
+  it('updates image coordinates and footprints only when a replacement atlas is accepted', async () => {
+    const { host, graph, cleanup } = mountedGraph({
+      enableSimulation: false, backgroundColor: '#000', pointDefaultColor: '#000', outlinedPointIndices: [0], outlinedPointRingColor: '#f00',
+    })
+    try {
+      await graph.ready
+      const images = [new ImageData(Uint8ClampedArray.of(255, 0, 0, 255), 1, 1)]
+      graph.setImageData(images)
+      graph.setPointImageIndices(Float32Array.of(0, 1, -1))
+      graph.setPointImageSizes(Float32Array.of(32, 32, 0))
+      graph.render(0, 0)
+      const pixel = canvasPixelReader(host)
+      const [first, y] = graph.spaceToScreenPosition([2000, 2048])
+      const [second] = graph.spaceToScreenPosition([2096, 2048])
+      const edge = (): Promise<number[] | null> => graph.findPointsInRectAsync([[second + 10, y], [second + 11, y + 1]])
+      expect(await edge()).toEqual([])
+      const ring = pixel(first - 20, y)
+      expect(ring[0]).toBeGreaterThan(200)
+      expect(ring.slice(1)).toEqual([0, 0, 255])
+      const pack = vi.spyOn(Points.prototype, 'pack')
+      const links = vi.spyOn(Lines.prototype, 'update')
+      graph.setPointRingColors(Float32Array.of(0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0))
+
+      // Adding a second image changes the first image's UVs and makes index 1 drawable.
+      images.push(new ImageData(Uint8ClampedArray.of(0, 255, 0, 255, 0, 255, 0, 255), 2, 1))
+      graph.setImageData(images)
+      graph.renderOneFrame()
+      expect(pixel(first + 10, y)).toEqual([255, 0, 0, 255])
+      expect(pixel(second + 10, y)).toEqual([0, 255, 0, 255])
+      expect(pixel(first - 20, y)).toEqual(ring)
+      expect(pack).not.toHaveBeenCalled()
+      expect(links).not.toHaveBeenCalled()
+      expect(graph.getPointRadiusByIndex(1)).toBe(32)
+      expect(await edge()).toEqual([1])
+      graph.render(0, 0)
+      expect(pixel(first - 20, y)).toEqual([0, 0, ring[0], 255])
+
+      // Browser ImageData constructors reject zero dimensions. Simulate an unpackable input.
+      const invalid = { width: 0, height: 0, data: new Uint8ClampedArray() } as ImageData
+      graph.setImageData([invalid])
+      graph.renderOneFrame()
+      expect(pixel(second + 10, y)).toEqual([0, 255, 0, 255])
+      expect(graph.getPointRadiusByIndex(1)).toBe(32)
+      expect(await edge()).toEqual([1])
+
+      images.length = 0
+      graph.setImageData(images)
+      graph.renderOneFrame()
+      expect(pixel(second + 10, y)).toEqual([0, 0, 0, 255])
+      expect(graph.getPointRadiusByIndex(1)).toBe(12)
+      expect(await edge()).toEqual([])
+    } finally { vi.restoreAllMocks(); cleanup() }
   })
 
   it('keeps explicit size and color channels while fading default color channels in a sparse slot', async () => {
