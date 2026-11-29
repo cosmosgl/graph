@@ -103,6 +103,38 @@ it('draws live GPU positions, preserves overlap order and picks a curved stroke 
   } finally { scene.destroy() }
 })
 
+it.each(['explicit', 'default'])('bounds live uniform buffers across sequential frames on %s encoders', async kind => {
+  const scene = await createScene()
+  const { device, framebuffer, renderer, view } = scene
+  const allocations = vi.spyOn(device, 'createBuffer')
+  const uniforms = (): Buffer[] => allocations.mock.results.flatMap(result =>
+    result.type === 'return' && (result.value.usage & Buffer.UNIFORM) ? [result.value] : [])
+  const liveCount = (): number => uniforms().filter(buffer => !buffer.destroyed).length
+  async function drawFrames (count: number, pan: boolean): Promise<void> {
+    for (let i = 0; i < count; i++) {
+      const encoder = kind === 'explicit' ? device.createCommandEncoder() : device.commandEncoder
+      const pass = encoder.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
+      try { renderer.drawToRenderPass(pass, { ...view, x: pan ? i : 0 }) } finally { pass.end() }
+      device.submit(kind === 'explicit' ? encoder.finish() : undefined)
+    }
+    const fence = device.createFence()
+    try { await fence.signaled } finally { fence.destroy() }
+  }
+  try {
+    await drawFrames(8, false)
+    const warmCount = liveCount()
+    const warmAllocations = uniforms().length
+    await drawFrames(256, false)
+    expect(uniforms()).toHaveLength(warmAllocations)
+    await drawFrames(256, true)
+    expect(liveCount()).toBeLessThanOrEqual(warmCount)
+    expect(uniforms().length - warmAllocations).toBeLessThan(32)
+    renderer.destroy()
+    expect(liveCount()).toBe(0)
+    expect(scene.errors).toEqual([])
+  } finally { allocations.mockRestore(); scene.destroy() }
+})
+
 it('uses the nearest occupied circle sample for pointer picks before considering the link under the cursor', async () => {
   const config = createDefaultConfig()
   const scene = await createScene(config)

@@ -1,7 +1,8 @@
 import {
-  Buffer, Texture, type CommandEncoder, type Device, type Framebuffer, type RenderPass, type ShaderLayout,
+  Buffer, Texture, type Device, type Framebuffer, type RenderPass, type ShaderLayout,
   type TextureFormatColor, type TextureFormatDepthStencil, type VertexArray,
 } from '@luma.gl/core'
+import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '../../../src/config'
 import { getRgbaColor } from '../../../src/helper'
@@ -18,6 +19,7 @@ import { interruptedPointTable, readPointStyle } from './modules/Points/style-ta
 import { PointHighlightPass, PointHighlightMask } from './modules/Points/highlights'
 import { StyleTransition } from './style-transition'
 import { captureSizes, displayedSize, type SizeValues } from './size-transition'
+import { HostViewUniforms } from './host-view-uniforms'
 import { PointerCandidates } from './pointer-candidates'
 import records from './style-records.wgsl?raw'
 import common from './draw-common.wgsl?raw'
@@ -86,7 +88,7 @@ type StyleUpdate = {
 }
 type EncodeOptions = {
   draw?: GraphDrawOptions;
-  uniforms?: Buffer;
+  hostPass?: boolean;
   linkPickPixel?: [number, number];
   fragmentOffset?: readonly [number, number];
   coverLinks?: boolean;
@@ -124,6 +126,7 @@ const pointerShader = [`const pickWindowSize = ${PICKING_WINDOW_SIZE}.0;`, recor
 const noColor: Rgba = [0, 0, 0, -1]
 const transparent: Rgba = [0, 0, 0, 0]
 const pickBytesPerRow = 256 // WebGPU aligns rows in a texture-to-buffer copy.
+const viewUniformBytes = 22 * 16
 
 /** The first nine rows encode the point window. The last row holds the link directly under the pointer. */
 function readPointerPick (bytes: Uint8Array, window: PickingWindow): GraphPick | null {
@@ -172,9 +175,7 @@ export class GraphRenderer {
   private hoverRing: Rgba = transparent
   private focusRing: Rgba = transparent
   private kernels = new Map<string, RenderKernel>()
-  private hostEncoder?: CommandEncoder
-  private hostUniforms: Buffer[] = []
-  private nextHostUniform = 0
+  private readonly hostUniforms: HostViewUniforms
 
   public constructor (
     private device: Device,
@@ -186,6 +187,7 @@ export class GraphRenderer {
     this.points = new Points(device)
     this.lines = new Lines(device, !!options.trackSizes)
     this.highlightPass = new PointHighlightPass(device)
+    this.hostUniforms = new HostViewUniforms(device as WebGPUDevice, viewUniformBytes)
     // Native WebGL point sprites use different subpixel rules on these adapters.
     // Specialize the WGSL once for this device, including host draws and picking.
     this.pointSource = [
@@ -196,7 +198,7 @@ export class GraphRenderer {
     this.linkSource = `const swiftShaderQuad = ${device.info.gpuArchitecture === 'swiftshader'};\n${linkShader}`
     this.interpolation = new StyleTransition(device)
     try {
-      this.uniforms = device.createBuffer({ id: 'cosmos-view', byteLength: 22 * 16, usage: Buffer.UNIFORM | Buffer.COPY_DST })
+      this.uniforms = device.createBuffer({ id: 'cosmos-view', byteLength: viewUniformBytes, usage: Buffer.UNIFORM | Buffer.COPY_DST })
       this.vertices = device.createVertexArray({ shaderLayout: layout, bufferLayout: [] })
       this.pickTexture = device.createTexture({
         id: 'cosmos-pick', width: PICKING_WINDOW_SIZE, height: PICKING_WINDOW_SIZE + 1, format: 'rgba8unorm', usage: Texture.RENDER | Texture.COPY_SRC,
@@ -318,20 +320,9 @@ export class GraphRenderer {
     const framebuffer = pass.props.framebuffer ?? this.device.canvasContext?.getCurrentFramebuffer()
     if (!framebuffer) throw new Error('The host pass requires a framebuffer or a canvas context')
 
-    // Each draw before the host submits needs its own uniform snapshot. Queue writes to the
-    // same buffer would otherwise overwrite the first camera or pick ID with the second.
-    const encoder = this.device.commandEncoder
-    if (this.hostEncoder !== encoder) {
-      this.hostEncoder = encoder
-      this.nextHostUniform = 0
-    }
-    const index = this.nextHostUniform++
-    const uniforms = this.hostUniforms[index] ??= this.device.createBuffer({
-      id: 'cosmos-host-view', byteLength: this.uniforms.byteLength, usage: Buffer.UNIFORM | Buffer.COPY_DST,
-    })
     const viewport = pass.getParameters().viewport
     this.encode(pass, framebuffer, view, [0, 0, view.width * view.pixelRatio, view.height * view.pixelRatio], {
-      uniforms, draw: options, fragmentOffset: viewport && [-viewport[0], -viewport[1]],
+      hostPass: true, draw: options, fragmentOffset: viewport && [-viewport[0], -viewport[1]],
     })
   }
 
@@ -409,9 +400,7 @@ export class GraphRenderer {
     this.lines.destroy()
     this.orderBuffer?.destroy()
     this.pointSizes = 0
-    this.hostUniforms.forEach(buffer => buffer.destroy())
-    this.hostUniforms.length = 0
-    this.hostEncoder = undefined
+    this.hostUniforms.destroy()
     this.uniforms?.destroy()
     this.vertices?.destroy()
   }
@@ -600,7 +589,7 @@ export class GraphRenderer {
   private encode (
     pass: RenderPass, framebuffer: Framebuffer, view: GraphView, region: [number, number, number, number],
     {
-      uniforms = this.uniforms, draw: options = {}, linkPickPixel, fragmentOffset, coverLinks = false, coverPoints = false,
+      hostPass = false, draw: options = {}, linkPickPixel, fragmentOffset, coverLinks = false, coverPoints = false,
       candidates, position = this.positionSource(),
     }: EncodeOptions
   ): void {
@@ -634,9 +623,9 @@ export class GraphRenderer {
     new Uint32Array(params.buffer).set([
       this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount, this.points.imageCount,
     ], 82)
-    uniforms.write(params)
+    if (!hostPass) this.uniforms.write(params)
     const bindings = {
-      params: uniforms,
+      params: hostPass ? this.hostUniforms.bind(params) : this.uniforms,
       positions: position.buffer,
       points: this.pointBuffer,
       links: this.lines.buffer,
