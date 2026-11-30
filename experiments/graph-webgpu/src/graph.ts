@@ -12,6 +12,7 @@ import type { GraphData } from '@/graph/modules/GraphData'
 import { isPointAbsent, sanitizeHtml } from '@/graph/helper'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import { defaultConfigValues } from '@/graph/variables'
+import { clientToCanvasPosition, getCanvasPointerPosition } from './canvas-pointer'
 import { endIfCooled, GraphSimulation, type PointPositionBuffer } from './simulation'
 import { captureFitTargets } from './simulation-data'
 import { GraphRenderer, type GraphDrawOptions, type GraphView } from './renderer'
@@ -63,6 +64,7 @@ export class Graph {
   private refreshHoverAfterDraw?: (sceneChanged: boolean) => void
   private hoveredPoint?: number
   private hoveredLink?: number
+  private shouldSuppressNextClick = false
   private pressPicking?: ReturnType<typeof bindPressPicking>
   private dragged?: { index: number; pinned: boolean; offset: Pair }
 
@@ -97,6 +99,7 @@ export class Graph {
         attached.style.height = '100%'
         if (attached.parentElement !== container) container.appendChild(attached)
         this.resize()
+        this.updateLinkHoveringEnabled()
         this.bindInput(attached)
         this.observer = new ResizeObserver(() => this.resize())
         this.observer.observe(attached)
@@ -742,6 +745,7 @@ export class Graph {
       // The next area query reads its mode directly. Rebuilding styles here
       // would discard a size transition's displayed value when changing modes.
       if (!reset && keys.length === 1 && keys[0] === 'pointSelectionMode') return
+      if (this.canvas) this.updateLinkHoveringEnabled()
       this.hasHoverSceneChanged = true
       this.hoverRequest++
       if (!reset && this.hasRendered && keys.length === 1 && keys[0] === 'highlightedPointIndices') {
@@ -779,7 +783,8 @@ export class Graph {
       const defaultsOnly = !reset && this.hasRendered && !this.shouldUpdateAllStyles && keys.length > 0 &&
         keys.every(key => key === 'pointDefaultColor' || key === 'pointDefaultSize')
       const pointChannels = defaultsOnly ? { colors: keys.includes('pointDefaultColor'), sizes: keys.includes('pointDefaultSize') } : undefined
-      this.renderer?.update({ pointChannels, continueTransition: this.transition.isActive })
+      const preservePendingPicks = !reset && keys.length === 1 && keys[0] === 'backgroundColor' && !this.hasStyleUpload && !this.shouldUpdateAllStyles
+      this.renderer?.update({ pointChannels, continueTransition: this.transition.isActive, preservePendingPicks })
       if (!pointChannels || pointChannels.sizes) this.area?.invalidateFootprints()
       if (previous.pixelRatio !== this.config.pixelRatio) this.resize()
       if (!this.config.enableRenderLoop && this.frame) {
@@ -863,23 +868,33 @@ export class Graph {
     return this.labels.sample(source, this.view(), spacing || fallback, links ? this.graph.links : undefined, bend, this.graph.pointRenderOrder)
   }
 
+  private updateLinkHoveringEnabled (): void {
+    const { store } = this.simulation
+    store.updateLinkHoveringEnabled(this.config)
+    if (!store.isLinkHoveringEnabled && this.hoveredLink !== undefined) {
+      this.hoveredLink = undefined
+      if (this.canvas && this.hoveredPoint === undefined) this.canvas.style.cursor = ''
+    }
+  }
+
   private clearHover (event?: MouseEvent): void {
     this.hoverRequest++
     this.applyHover({}, event)
   }
 
-  private async pickAt (clientX: number, clientY: number): Promise<PointerHit | null> {
-    const canvas = this.canvas
-    if (!this.renderer || !canvas || !this.hasRendered || this.isDestroyed) return null
+  private async pickAt (pointer: Pair): Promise<PointerHit | null> {
+    if (!this.renderer || !this.canvas || this.isDestroyed || this.simulation.device?.isLost) return null
+    if (!this.hasRendered) return {}
     const revision = this.revision
     const valid = (): boolean => !this.isDestroyed && !this.simulation.device?.isLost && revision === this.revision
-    const bounds = canvas.getBoundingClientRect()
+    // A submitted pick keeps its link eligibility if the callbacks change during readback.
+    const pickLinks = this.simulation.store.isLinkHoveringEnabled
     const view = this.view()
     // Only the pointer's own hover changes the link index used by canvas events.
     // A host hover affects the visible and borrowed-pass draws.
     view.hoveredLink = this.hoveredLink
-    const hit = await this.renderer.pick(clientX - bounds.left, clientY - bounds.top, view)
-    if (!valid()) return null
+    const hit = await this.renderer.pick(...pointer, view, pickLinks)
+    if (!valid() || hit === undefined) return null
     const point = hit?.kind === 'point' ? hit.index : undefined
     const link = hit?.kind === 'link' ? hit.index : undefined
     let position: Pair | undefined
@@ -912,28 +927,41 @@ export class Graph {
     this.requestFrame()
   }
 
-  private async hit (event: MouseEvent, action: 'click' | 'context'): Promise<void> {
-    const hit = await this.pickAt(event.clientX, event.clientY)
+  private onClick (event: MouseEvent): void {
+    if (this.shouldSuppressNextClick) {
+      this.shouldSuppressNextClick = false
+      return
+    }
+    if (!this.canvas) return
+    const pointer = getCanvasPointerPosition(this.canvas, event)
+    this.pressPicking?.afterRelease(() => {
+      this.pickAt(pointer).then(hit => {
+        if (!hit) return
+        const { point, link, position } = hit
+        this.config.onClick?.(point, position, event)
+        if (point !== undefined && position) this.config.onPointClick?.(point, position, event)
+        else if (link !== undefined) this.config.onLinkClick?.(link, event)
+        else this.config.onBackgroundClick?.(event)
+      }).catch(error => this.reportReadError(error))
+    })
+  }
+
+  private async onContextMenu (event: MouseEvent): Promise<void> {
+    event.preventDefault()
+    this.shouldSuppressNextClick = true
+    const { canvas, config } = this
+    if (!canvas || !(config.onContextMenu || config.onPointContextMenu || config.onLinkContextMenu || config.onBackgroundContextMenu)) return
+    const hit = await this.pickAt(getCanvasPointerPosition(canvas, event))
     if (!hit) return
     const { point, link, position } = hit
-    if (action === 'click') {
-      this.config.onClick?.(point, position, event)
-      if (point !== undefined && position) this.config.onPointClick?.(point, position, event)
-      else if (link !== undefined) this.config.onLinkClick?.(link, event)
-      else this.config.onBackgroundClick?.(event)
-    } else {
-      this.config.onContextMenu?.(point, position, event)
-      if (point !== undefined && position) this.config.onPointContextMenu?.(point, position, event)
-      else if (link !== undefined) this.config.onLinkContextMenu?.(link, event)
-      else this.config.onBackgroundContextMenu?.(event)
-    }
+    config.onContextMenu?.(point, position, event)
+    if (point !== undefined && position) config.onPointContextMenu?.(point, position, event)
+    else if (link !== undefined) config.onLinkContextMenu?.(link, event)
+    else config.onBackgroundContextMenu?.(event)
   }
 
   private bindInput (canvas: HTMLCanvasElement): void {
     const options = { signal: this.listeners.signal }
-    const dispatch = (event: MouseEvent, action: 'click' | 'context'): void => {
-      this.hit(event, action).catch(error => this.reportReadError(error))
-    }
     let cursor: MouseEvent | undefined
     let pointerEvent: MouseEvent | undefined
     let positionVersion: number | undefined
@@ -942,7 +970,7 @@ export class Graph {
     let needsPick = false
     // A moving layout can draw again before the readback completes. Keep one
     // read in flight and sample the latest scene once when it finishes.
-    const refreshHover = (): void => {
+    const refreshHover = (pointer?: Pair): void => {
       if (!cursor || this.drag.isActive || pressPicking.isPending || this.isDestroyed) return
       if (picking) { needsPick = true; lastHover = undefined; return }
       positionVersion = this.getPointPositionBuffer()?.version
@@ -951,9 +979,9 @@ export class Graph {
       const token = this.hoverRequest
       const event = pointerEvent
       pointerEvent = undefined
-      const bounds = canvas.getBoundingClientRect()
-      lastHover = { request: token, x: cursor.clientX - bounds.left, y: cursor.clientY - bounds.top, link: this.hoveredLink }
-      this.pickAt(cursor.clientX, cursor.clientY).then(hit => {
+      const local = pointer ?? clientToCanvasPosition(canvas, cursor)
+      lastHover = { request: token, x: local[0], y: local[1], link: this.hoveredLink }
+      this.pickAt(local).then(hit => {
         if (hit && token === this.hoverRequest) this.applyHover(hit, event)
         else lastHover = undefined
       }).catch(error => {
@@ -976,14 +1004,13 @@ export class Graph {
         this.mouseRepulsion = undefined
         return
       }
-      if (pointer) this.mouseRepulsion = this.screenToSpacePosition([event.offsetX, event.offsetY])
-      else {
-        const bounds = canvas.getBoundingClientRect()
-        this.mouseRepulsion = this.screenToSpacePosition([event.clientX - bounds.left, event.clientY - bounds.top])
-      }
+      this.mouseRepulsion = this.screenToSpacePosition(getCanvasPointerPosition(canvas, event))
       this.requestFrame()
     }
-    canvas.addEventListener('pointerdown', updateMouseRepulsion, options)
+    canvas.addEventListener('pointerdown', event => {
+      if (event.isPrimary) this.shouldSuppressNextClick = false
+      updateMouseRepulsion(event)
+    }, options)
     canvas.addEventListener('pointermove', updateMouseRepulsion, options)
     canvas.addEventListener('mousedown', updateMouseRepulsion, options)
     window.addEventListener('pointerup', event => { if (event.isPrimary && !(event.buttons & 2)) this.mouseRepulsion = undefined }, options)
@@ -1001,6 +1028,7 @@ export class Graph {
     canvas.addEventListener('mousemove', event => {
       updateMouseRepulsion(event)
       cursor = event
+      const local = getCanvasPointerPosition(canvas, event)
       const hovered = this.simulation.store.hoveredPoint
       this.config.onMouseMove?.(hovered?.index, hovered?.position, event)
       // A browser can repeat mousemove at the click location. Keep delivering
@@ -1008,23 +1036,18 @@ export class Graph {
       // read. Clicks and presses still perform their own current-position pick.
       if (lastHover && lastHover.request === this.hoverRequest && lastHover.link === this.hoveredLink &&
         !this.hasHoverSceneChanged && !this.transition.isActive && positionVersion === this.getPointPositionBuffer()?.version) {
-        const bounds = canvas.getBoundingClientRect()
-        if (lastHover.x === event.clientX - bounds.left && lastHover.y === event.clientY - bounds.top) return
+        if (lastHover.x === local[0] && lastHover.y === local[1]) return
       }
       this.hoverRequest++
       if (!this.drag.isActive && !pressPicking.isPending) {
         pointerEvent = event
-        refreshHover()
+        refreshHover(local)
       }
     }, options)
     canvas.addEventListener('mouseleave', leave, options)
-    canvas.addEventListener('click', event => pressPicking.afterRelease(() => dispatch(event, 'click')), options)
+    canvas.addEventListener('click', event => this.onClick(event), options)
     canvas.addEventListener('contextmenu', event => {
-      if (this.config.enableRightClickRepulsion) event.preventDefault()
-      if (this.config.onContextMenu || this.config.onPointContextMenu || this.config.onLinkContextMenu || this.config.onBackgroundContextMenu) {
-        event.preventDefault()
-        dispatch(event, 'context')
-      }
+      this.onContextMenu(event).catch(error => this.reportReadError(error))
     }, options)
     const behavior = this.drag.behavior.container(canvas)
     behavior.filter(event => this.config.enableDrag && !event.ctrlKey && !event.button)
@@ -1061,11 +1084,11 @@ export class Graph {
       canDrag: event => this.config.enableDrag && !event.ctrlKey && (!('button' in event) || !event.button) &&
         !this.simulation.store.isSpaceKeyPressed && !this.transition.isActiveFor(TransitionProperty.Positions) &&
         !this.transition.isActiveFor(TransitionProperty.PointSizes),
-      pick: async (clientX, clientY) => {
+      pick: async pointer => {
         pointerEvent = undefined
         needsPick = false
         this.hoverRequest++
-        const hit = await this.pickAt(clientX, clientY)
+        const hit = await this.pickAt(pointer)
         if (!hit) return null
         return hit.point !== undefined && hit.position ? { index: hit.point, position: hit.position } : undefined
       },

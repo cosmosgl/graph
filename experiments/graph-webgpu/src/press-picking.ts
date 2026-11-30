@@ -1,5 +1,6 @@
 import { select, type Selection } from 'd3-selection'
 import type { Hovered } from '../../../src/modules/Store'
+import { getCanvasPointerPosition } from './canvas-pointer'
 
 type Node = Selection<HTMLCanvasElement, undefined, null, undefined>
 type Press = MouseEvent | TouchEvent
@@ -9,7 +10,7 @@ interface PressOptions {
   signal: AbortSignal;
   canDrag: (event: Press) => boolean;
   /** undefined means background. null means the device or dataset changed while resolving. */
-  pick: (clientX: number, clientY: number) => Promise<Hovered | undefined | null>;
+  pick: (position: [number, number]) => Promise<Hovered | undefined | null>;
   setSubject: (point: Hovered) => void;
   requestFrame: () => void;
   onError: (error: unknown) => void;
@@ -96,6 +97,7 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
     }
     const location = touch ? event.touches[0] : event
     if (!location) return
+    const position = getCanvasPointerPosition(canvas, location)
     const touchId = 'identifier' in location ? location.identifier : undefined
     const press: Pending = { moves: [], listeners: new AbortController() }
     const version = generation
@@ -132,7 +134,7 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
 
     // A second press can arrive before the first drag moves the camera or point.
     const pick = (): Promise<Hovered | undefined | null> | null =>
-      version === generation && (pending === press || press.end) ? options.pick(location.clientX, location.clientY) : null
+      version === generation && (pending === press || press.end) ? options.pick(position) : null
     const result = lastRelease ? lastRelease.then(pick) : pick()
     const finished = Promise.resolve(result).then(async point => {
       if (point === null) {

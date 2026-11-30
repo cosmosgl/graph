@@ -86,6 +86,7 @@ type StyleUpdate = {
   linkWidthsOnly?: boolean;
   linkTopologyOnly?: boolean;
   pointChannels?: PointChannels;
+  preservePendingPicks?: boolean;
 }
 type EncodeOptions = {
   draw?: GraphDrawOptions;
@@ -168,7 +169,7 @@ export class GraphRenderer {
   private previous?: PreviousStyles
   private interpolation: StyleTransition
   private pointCount = 0
-  private revision = 0
+  private pickRevision = 0
   private isDisposed = false
   private transparentBackground: Rgba = transparent
   private greyExitColor: Rgba = transparent
@@ -220,7 +221,7 @@ export class GraphRenderer {
     if (!this.points.replaceAtlas(submitted)) return false
     this.data.inputImageData = submitted
     if (submitted.length !== previousCount) this.opaquePointArea = estimateOpaqueArea(this.data)
-    this.revision++
+    this.pickRevision++
     return true
   }
 
@@ -273,7 +274,7 @@ export class GraphRenderer {
       this.releasePrevious()
       this.previous = previous
     }
-    this.revision++
+    if (!options.preservePendingPicks) this.pickRevision++
   }
 
   public getPointSize (index: number, progress: number): number {
@@ -287,7 +288,7 @@ export class GraphRenderer {
   }
 
   public updatePointHighlights (): void {
-    this.revision++
+    this.pickRevision++
     if (!this.pointBuffer || !this.orderBuffer || !this.highlightMask || !this.order) return
     const mask = new PointHighlightMask(this.pointCount, this.config.highlightedPointIndices)
     const changes = mask.changesFrom(this.highlightMask)
@@ -354,9 +355,11 @@ export class GraphRenderer {
     if ((view.styleProgress ?? 1) >= 1) this.releasePrevious()
   }
 
-  public async pick (xCss: number, yCss: number, view: GraphView): Promise<GraphPick | null> {
-    if (this.isDisposed || !this.pointCount || xCss < 0 || yCss < 0 || xCss >= view.width || yCss >= view.height) return null
-    const revision = this.revision
+  /** Null is an empty sample. An invalidated read resolves to undefined. */
+  public async pick (xCss: number, yCss: number, view: GraphView, pickLinks = true): Promise<GraphPick | null | undefined> {
+    if (this.isDisposed || this.device.isLost) return undefined
+    if (!this.pointCount || xCss < 0 || yCss < 0 || xCss >= view.width || yCss >= view.height) return null
+    const revision = this.pickRevision
     const { width, height } = getPickingBufferSize(view.width, view.height)
     const window = getPickingWindow(width, height, xCss, view.height - yCss, view.width, view.height)
     const framebuffer = this.pickFramebuffer
@@ -365,9 +368,11 @@ export class GraphRenderer {
     const linkPixel: [number, number] = [Math.floor(xCss), Math.max(0, Math.ceil(yCss) - 1)]
     const region: [number, number, number, number] = [window.x, window.y, width, height]
     const position = this.positionSource()
-    const candidates = this.findPointerCandidates(view, region, linkPixel, position)
+    const candidates = this.findPointerCandidates(view, region, linkPixel, pickLinks, position)
     const pass = this.device.beginRenderPass({ framebuffer, clearColor: transparent, clearDepth: false, clearStencil: false })
-    try { this.encode(pass, framebuffer, view, region, { linkPickPixel: linkPixel, candidates, position }) } finally { pass.end() }
+    try {
+      this.encode(pass, framebuffer, view, region, { draw: { links: pickLinks }, linkPickPixel: linkPixel, candidates, position })
+    } finally { pass.end() }
     // Take one snapshot of both passes before another query can overwrite the target.
     const staging = this.device.createBuffer({
       id: 'cosmos-pick-read', byteLength: pickBytesPerRow * framebuffer.height, usage: Buffer.COPY_DST | Buffer.COPY_SRC,
@@ -378,7 +383,7 @@ export class GraphRenderer {
       })
       this.device.submit()
       const bytes = await staging.readAsync()
-      if (this.isDisposed || revision !== this.revision) return null
+      if (this.isDisposed || this.device.isLost || revision !== this.pickRevision) return undefined
       return readPointerPick(bytes, window)
     } finally { staging.destroy() }
   }
@@ -407,11 +412,11 @@ export class GraphRenderer {
   }
 
   private findPointerCandidates (view: GraphView, region: [number, number, number, number], pixel: [number, number],
-    position?: PositionSource): PointerCandidates | undefined {
+    pickLinks: boolean, position?: PositionSource): PointerCandidates | undefined {
     const c = this.config
     const projection = view.pointProjection
     const points = Math.min(this.pointCount, position?.pointCount ?? 0)
-    const links = c.renderLinks ? this.lines.count : 0
+    const links = pickLinks && c.renderLinks ? this.lines.count : 0
     const count = Math.max(points, links)
     // Transition bounds and curved ribbons stay with the ordinary raster pass.
     if (count < 65536 || count > 0xffffff || (links > 0 && (c.curvedLinks || !c.linkBlending)) || this.previous || view.previousPositions ||

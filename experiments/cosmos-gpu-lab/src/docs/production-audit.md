@@ -1,9 +1,8 @@
 # WebGPU production audit
 
 **Hold stable 4.0.** The private candidate draws and simulates production-sized graphs on Apple M3.
-Preserve point clicks when the background color changes during GPU readback and verify the ordinary
-production packages before a `next` prerelease. Stable also needs the remaining interaction, dependency
-and support decisions below.
+Verify the ordinary production packages before a `next` prerelease. Stable also needs the remaining
+interaction, dependency and support decisions below.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -87,10 +86,11 @@ and devices.
   replay](#/production-graph-api?section=try-curved-link-image-crossing)
 - **Hover, clicks and press arbitration complete after GPU readback.** WebGPU coalesces hover requests
   while a pick is in flight and rechecks the latest scene, including a stationary cursor over moving
-  points. Clicks use their own pick. An asynchronous press can accumulate motion before a result
-  arrives, so the candidate remembers the press coordinates and replays eligible drag motion. This keeps
-  the input thread responsive without relying on a stale hovered ID. Callback timing can differ when
-  applications depend on immediate delivery. [Stationary hover
+  points. A background-only repaint preserves a submitted pick. A canceled pick skips callbacks,
+  while a genuine miss dispatches to background. Standalone link picking uses the same four callback
+  options as WebGL. An asynchronous press can accumulate motion before a result arrives, so the
+  candidate remembers the press coordinates and replays eligible drag motion. Callback timing can
+  differ when applications depend on immediate delivery. [Stationary hover
   replay](#/production-graph-api?section=try-stationary-hover) · [Click latency
   study](#/performance?section=moving-click-latency)
 - **Fit and zoom by point can complete asynchronously.** When the target depends on GPU positions, the
@@ -202,14 +202,6 @@ and devices.
 
 ### Stable release blockers
 
-- **A paint-only edit can turn a pending point click into a background click.** A DOM click listener
-  changed only `backgroundColor` after the Graph handler. The candidate sent the click to background.
-  The control without the later listener returned point 0, as did WebGL with the listener. The renderer
-  currently returns the same result for a stale read and a real miss. Preserve the distinction through
-  dispatch and check a point and a true background click while a read is outstanding. [Renderer readback
-  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/renderer.ts#L356-L383)
-  · [Click dispatch
-  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L871-L929)
 - **Touch and pen input.** The WebGL canvas synthesizes a context menu after a stationary long press and
   suppresses the following click. The candidate depends on native `contextmenu`. The candidate also
   wires `onMouseMove` to `mousemove`, while WebGL dispatches primary pointer movement, including touch
@@ -219,14 +211,6 @@ and devices.
   handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L2340-L2388)
   · [WebGPU pointer
   handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L1001-L1028)
-- **Standalone link interaction with no link callbacks.** A visible link midpoint went to
-  `onBackgroundClick` under WebGL when all four link callbacks were unset. WebGPU picked the link and
-  the click reached no callback. Link hover can also change paint under that configuration. Check
-  background dispatch and absence of incidental link highlight, then enable each link callback and
-  verify the intended link ID. Keep Deck picking independent of standalone callbacks. [WebGL callback
-  gate](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/modules/Store/index.ts#L413-L417)
-  · [WebGPU click
-  dispatch](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L915-L929)
 - **Zoom callback lifecycle.** At initialization the paired WebGL run emitted `onZoomStart`, `onZoom`
   and `onZoomEnd` while the candidate emitted none. A standalone `setViewTransform()` emitted all three
   on the candidate and none on WebGL. Cover initialization with default and explicit zoom, a silent host

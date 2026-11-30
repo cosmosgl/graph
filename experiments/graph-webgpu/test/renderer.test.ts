@@ -423,7 +423,7 @@ it('applies a highlight to the displayed style and invalidates a pick from the p
     const pendingPick = renderer.pick(16, 32, halfway)
     config.highlightedPointIndices = [2]
     renderer.updatePointHighlights()
-    expect(await pendingPick).toBeNull()
+    expect(await pendingPick).toBeUndefined()
     renderer.draw(halfway, framebuffer)
     expect(await readPixel(32, 64)).toEqual([128, 128, 128, 255])
     expect(await readPixel(160, 64)).toEqual([0, 255, 0, 255])
