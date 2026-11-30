@@ -40,7 +40,7 @@ At 512 dense points with one collision pass, WebGL fails one whole-tick coordina
 
 With four passes, WebGL fails 148 whole-tick components at tick 1. WebGPU fails **3 whole-tick position components at tick 2**, with maximum error **0.16552734375**. All its local stage gates pass. Repeating that tick with the **strict collision kernel** still fails the whole-tick gate; the collision-native arithmetic is not the sole cause.
 
-The first local discrepancy in that WebGPU tick is the center reduction: the Y sum differs by **0.125**, and the center-stage positions differ by **0.000244140625**, a [one-ULP](#/vocabulary/ulp) step near 2,048. Subsequent forces and collision passes amplify the changed intermediate state.
+That WebGPU tick first differs in the center reduction. The Y sum differs by **0.125**, and the center-stage positions differ by **0.000244140625**, one representable float32 step (one ULP) near 2,048. Subsequent forces and collision passes amplify the changed intermediate state.
 
 A targeted native diagnostic replaces **only the post-center GPU positions** with the CPU center-stage output, keeping the same force settings and every remaining GPU stage. The whole tick then passes for both collision kernels. This localizes the observed sensitivity to the center intermediate in this fixture. It is a diagnostic replay with a CPU upload, **not a resident-path fix or a proposed production fallback**.
 

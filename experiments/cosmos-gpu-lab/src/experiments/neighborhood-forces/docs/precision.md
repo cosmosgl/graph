@@ -10,9 +10,11 @@ scope: Dense 65,536-point local force cases; unchanged tolerance, compensated su
 Follow-up: [reducing the cost of this fix](#/neighborhood-forces?section=doc-precision-cost) compares
 the preserved fixed baseline with a chunked traversal optimization.
 
-**The five historical failures came from long float32 force sums.** A deeper check also found a
-one-ULP cutoff classification difference. The current kernel fixes both without changing the force
-formula, radius, CPU reference arithmetic or any acceptance threshold.
+**The five historical failures came from long float32 force sums.** A deeper check found a pair
+whose GPU squared distance was one representable float32 step above the CPU result, or one unit in
+the last place (ULP). The GPU result landed exactly at the cutoff, which excluded the pair. The
+current kernel fixes both issues while preserving the force formula, radius, CPU reference
+arithmetic and acceptance thresholds.
 
 On the native Apple / Metal 3 adapter, the final fixed kernel passed **12/12 dense initial-state runs**
 and **3/3 evolved-state checks**. Each check covered **1,148 points**: the union of the original 128

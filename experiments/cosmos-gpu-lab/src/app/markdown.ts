@@ -3,13 +3,10 @@ import { readResultChart, renderResultChart } from '../runtime/result-chart'
 import { presentDocumentTables } from '../runtime/result-tables'
 import { renderFlow } from './flow'
 import { highlightGlsl, highlightWgsl } from './syntax-highlight'
-import { linkVocabularyTerms } from './vocabulary'
 import { addSectionNavigation } from './sections'
 import { readEvidenceSource, evidenceSourceNote } from './evidence-source'
 
 type MarkdownOptions = {
-  linkTerms?: boolean;
-  excludedTermIds?: string[];
   examples?: Record<string, (host: HTMLElement) => void>;
   sectionNavigation?: boolean | 'permalinks';
   headingLevelOffset?: number;
@@ -91,9 +88,6 @@ export function renderMarkdown (
     else article.prepend(evidenceSourceNote(evidence))
   }
   if (options.omitTitle && article.firstElementChild?.matches('h1')) article.firstElementChild.remove()
-  if (options.linkTerms !== false) {
-    linkVocabularyTerms(host, new Set(options.excludedTermIds))
-  }
   for (const element of host.querySelectorAll<HTMLElement>('[data-doc-example]')) {
     examples[element.dataset.docExample!](element)
   }

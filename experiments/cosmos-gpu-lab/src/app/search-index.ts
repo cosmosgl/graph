@@ -6,7 +6,6 @@ import { experiments } from './registry'
 import { caseEvidencePages, findingSection, liveCaseSection, startingCase } from './experiment-route'
 import { experimentHref, experimentSectionHref, roadmapHref } from './router'
 import { headingSlug } from './sections'
-import { vocabularyTerms } from './vocabulary'
 import { readinessFor } from './readiness'
 import type { CaseReadiness } from './readiness/types'
 
@@ -78,7 +77,7 @@ function headingsFor (tokens: Token[]): Heading[] {
 
 type DocumentOptions = {
   key: string; title: string; kind: string; context: string; baseHref: string;
-  mode: 'article' | 'document' | 'vocabulary';
+  mode: 'article' | 'document';
   experimentId?: string; caseId?: string; pageId?: string;
 }
 
@@ -90,7 +89,7 @@ export function indexMarkdown (source: string, options: DocumentOptions): Search
   const entries: SearchEntry[] = []
   let current: SearchEntry | undefined; let excludedLevel: number | undefined
   let tableHeader = false; let tableCell = -1; let tableColumns: Set<number> | undefined
-  let lastDocumentSlug: string | undefined; let lastVocabulary: string | undefined
+  let lastDocumentSlug: string | undefined
   const start = (heading?: Heading): void => {
     let href = options.baseHref
     if (heading && heading.level >= 2) {
@@ -99,10 +98,6 @@ export function indexMarkdown (source: string, options: DocumentOptions): Search
       } else if (options.mode === 'document') {
         lastDocumentSlug = heading.documentSlug ?? lastDocumentSlug
         if (lastDocumentSlug) href = `${options.baseHref}?section=${encodeURIComponent(lastDocumentSlug)}`
-      } else if (options.mode === 'vocabulary') {
-        if (heading.level === 3) lastVocabulary = vocabularyTerms.find(term => term.heading === heading.title)?.id
-        else if (heading.level === 2) lastVocabulary = undefined
-        if (lastVocabulary) href = `#/vocabulary/${encodeURIComponent(lastVocabulary)}`
       }
     }
     current = { ...options, key: options.key, heading: heading?.level === 1 ? '' : heading?.title ?? '', text: '', href }
@@ -250,14 +245,6 @@ const references = [
     href: '#/architecture',
     mode: 'document' as const,
     load: async (): Promise<string> => (await import('../docs/architecture.md?raw')).default,
-  },
-  {
-    key: 'vocabulary',
-    title: 'Vocabulary',
-    kind: 'Reference',
-    href: '#/vocabulary',
-    mode: 'vocabulary' as const,
-    load: async (): Promise<string> => (await import('../docs/vocabulary.md?raw')).default,
   },
   {
     key: 'reduction',

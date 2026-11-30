@@ -21,8 +21,8 @@ retry or tolerance change was used to obtain a pass.
 | Post-timing forces and unchanged positions | 9/9 pass | 9/9 pass |
 
 The largest recorded WebGL force difference was approximately `2.38e-6`.
-Its largest position/trajectory difference was `0.000244140625`, one float32
-[ULP](#/vocabulary/ulp) around 2,048 in the translated case. It passes the
+Its largest position/trajectory difference was `0.000244140625`, one representable
+float32 step (one ULP) near 2,048 in the translated case. It passes the
 **unchanged** absolute-plus-relative gate; a large coordinate has a larger
 relative allowance. Zero measured WebGPU difference applies only to checked
 rows, not every possible input or unsampled tick.

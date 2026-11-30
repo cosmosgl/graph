@@ -89,7 +89,7 @@ Residual overlap also remains. Cooled chain maximum penetration is CPU **0.601**
 
 At tick **5**, alpha **0.9120108393559097**, the native WebGPU path fails **two whole-tick coordinates**, maximum error **0.1319580078125**. Every local stage gate passes.
 
-Gravity, corrected center, exact repulsion and both spring stages have **zero local force and position error** at that tick. The first difference appears in the first collision pass: force error **0.00000286102294921875**, followed by a [one-ULP](#/vocabulary/ulp) position difference of **0.000244140625**. Subsequent collision passes amplify the changed intermediate state. This is distinct from the earlier float32 center-tree failure.
+Gravity, corrected center, exact repulsion and both spring stages have **zero local force and position error** at that tick. The first collision pass introduces a force error of **0.00000286102294921875**, followed by a position difference of **0.000244140625**, one representable float32 step (one ULP). Subsequent collision passes amplify the changed intermediate state. This is distinct from the earlier float32 center-tree failure.
 
 The native regression reconstructs this native trajectory’s input to tick 5, then compares native and strict collision kernels from **that same frozen input and alpha**. Switching only to the strict collision kernel makes the complete tick pass the unchanged gates. No CPU intermediate is substituted. This supports a focused collision-arithmetic investigation; it does not establish a whole independently evolving strict trajectory or justify adopting that kernel’s cost as production policy.
 

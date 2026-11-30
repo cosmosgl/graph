@@ -38,8 +38,9 @@ For 8,192 clustered points, precise quality, eight samples, tick 1, the selected
 | Running sum within this level | 53 | 3.81e−5 |
 
 These are exact-value differences, **not** counts of tolerance failures. The full force has positive and negative
-contributions; cancellation can leave a small component whose original error budget is also small. A few ULPs in many
-intermediate operations can then exceed that budget. The 128×128 row is cumulative: it also includes earlier levels.
+contributions; cancellation can leave a small component whose original error budget is also small. Differences of a
+few representable float32 steps (ULPs) in many intermediate operations can then exceed that budget. The 128×128 row
+also includes earlier levels.
 
 The first observed arithmetic difference is `dx² + dy²`. The CPU rounds each square before addition. GPU `dot` may
 use a fused multiply-add. Division and normalization have their own rounding behavior; WGSL allows reassociation and

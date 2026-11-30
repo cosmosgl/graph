@@ -23,8 +23,9 @@ Point 2031 has two neighbors in that directional gather. Its x position nearly c
 | Spring force x | 44.36819076538086 | 44.368194580078125 |
 | Integrated x | 0.030742645263671875 | 0.0307464599609375 |
 
-The force differs by one ULP. The position error is **3.814697e−6**, exceeding the unchanged component budget
-of **2.614929e−6**. The force and whole-tick checks pass; the intermediate spring-position check catches the error.
+The force differs by one representable float32 step (one ULP). The position error is **3.814697e−6**,
+exceeding the unchanged component budget of **2.614929e−6**. The force and whole-tick checks pass;
+the intermediate spring-position check catches the error.
 Alpha is 0.5370317963702526, uploaded as float32. Rounded integration alone cannot recover a force already rounded differently.
 
 ## Isolate with identical inputs

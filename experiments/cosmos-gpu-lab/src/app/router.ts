@@ -5,7 +5,6 @@ export type AppRoute =
   | { kind: 'performance'; section?: string }
   | { kind: 'validation-workflow' }
   | { kind: 'numerical-research' }
-  | { kind: 'vocabulary'; termId?: string }
   | { kind: 'concept'; conceptId: string }
   | { kind: 'experiment'; experimentId: string }
 
@@ -15,6 +14,19 @@ export function currentSection (): string | null {
 
 export function articleSectionId (pageId: string, section?: string): string {
   return `doc-${pageId}${section ? `-${section}` : ''}`
+}
+
+export function architectureHref (): string {
+  return '#/architecture'
+}
+
+export function conceptHref (conceptId: string): string {
+  return `#/concepts/${encodeURIComponent(conceptId)}`
+}
+
+export function experimentHref (experimentId: string, pageId?: string, section?: string): string {
+  const root = `#/${encodeURIComponent(experimentId)}`
+  return pageId ? `${root}?section=${encodeURIComponent(articleSectionId(pageId, section))}` : root
 }
 
 export function readRoute (): AppRoute {
@@ -35,11 +47,18 @@ export function readRoute (): AppRoute {
   if (segments[0] === 'architecture') return { kind: 'architecture' }
   if (segments[0] === 'validation-workflow') return { kind: 'validation-workflow' }
   if (segments[0] === 'numerical-research') return { kind: 'numerical-research' }
+  // Send bookmarks to the retired glossary to the relevant Lab reference.
   if (segments[0] === 'vocabulary') {
-    return {
-      kind: 'vocabulary',
-      termId: segments[1] ? decodeURIComponent(segments[1]) : undefined,
+    if (segments[1] === 'ulp') {
+      window.history.replaceState(window.history.state, '', experimentHref('neighborhood-forces', 'precision'))
+      return { kind: 'experiment', experimentId: 'neighborhood-forces' }
     }
+    if (segments[1] === 'reduction') {
+      window.history.replaceState(window.history.state, '', conceptHref('reduction'))
+      return { kind: 'concept', conceptId: 'reduction' }
+    }
+    window.history.replaceState(window.history.state, '', architectureHref())
+    return { kind: 'architecture' }
   }
   if (segments[0] === 'concepts' && segments[1]) {
     return { kind: 'concept', conceptId: decodeURIComponent(segments[1]) }
@@ -60,23 +79,6 @@ export function readRoute (): AppRoute {
     return { kind: 'experiment', experimentId: 'selection' }
   }
   return { kind: 'experiment', experimentId }
-}
-
-export function vocabularyHref (): string {
-  return '#/vocabulary'
-}
-
-export function architectureHref (): string {
-  return '#/architecture'
-}
-
-export function conceptHref (conceptId: string): string {
-  return `#/concepts/${encodeURIComponent(conceptId)}`
-}
-
-export function experimentHref (experimentId: string, pageId?: string, section?: string): string {
-  const root = `#/${encodeURIComponent(experimentId)}`
-  return pageId ? `${root}?section=${encodeURIComponent(articleSectionId(pageId, section))}` : root
 }
 
 export function experimentSectionHref (experimentId: string, section?: string | null): string {

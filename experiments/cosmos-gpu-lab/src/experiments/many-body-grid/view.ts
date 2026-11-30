@@ -295,7 +295,8 @@ export async function createGridExperiment (host: HTMLElement, options: {
           .map(({ label, check }) => `<tr><td>${label}</td><td>${check.forces.failures} / ${num(check.forces.maxError)}</td>
             <td>${check.positions.failures} / ${num(check.positions.maxError)}</td></tr>`).join('')
         target.innerHTML = `<section class="visible-section"><h3 class="visible-section-heading">Centroid and far-field comparison · tick ${tick}</h3>
-          <p class="demo-note">Same input, bounds, samples and unchanged CPU reference. Only WebGPU centroid and far-field arithmetic differ.</p>
+          <p class="demo-note">Same input, bounds, samples and unchanged CPU reference. Only WebGPU centroid and far-field arithmetic differ.
+            ULP distance counts the steps between representable float32 values.</p>
           <table><thead><tr><th>WebGPU variant</th><th>Force failures / max error</th><th>Position failures / max error</th></tr></thead>
           <tbody>${comparisonRows}</tbody></table>
           ${candidates.map(({ label, result: r }) => `<h3>${label}: ${r.storedPassed ? 'Pass' : 'Mismatch'}</h3>

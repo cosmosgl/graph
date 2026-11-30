@@ -60,7 +60,8 @@ resolve the startup failure: these are same-input comparisons driven by the CPU 
 
 ## What the centroid readback tells us
 
-At 8,192 dense points, **265 stored centroid components differ from correctly rounded CPU division**, by at most one ULP.
+At 8,192 dense points, **265 stored centroid components differ from correctly rounded CPU division**, by at most
+one representable float32 step (one ULP) at the magnitude of each value.
 At 16,384 dense points, the count is 301, again at most one ULP. The uniform 8,192-point fixture has 1,474 differing
 components but passes its force checks: sensitivity to rounding matters more than the number of differing centroids.
 

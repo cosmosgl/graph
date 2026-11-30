@@ -95,9 +95,10 @@ after the outgoing spring stage. Both backends produced these same values on the
 | Position error | 4.06057e−6 |
 | Allowed position error | 3.38756e−6 |
 
-The force differs by one ULP and passes its relative-error budget. Multiplying by friction and adding the starting
-position nearly cancels two much larger numbers. The small final coordinate has a much smaller relative-error
-allowance, so the propagated error fails its position check. The observed GPU result matches a single-rounded
+The force differs by one representable float32 step (one ULP) and passes its relative-error budget.
+Multiplying by friction and adding the starting position nearly cancels two much larger numbers.
+The small final coordinate has a much smaller relative-error allowance, so the propagated error fails its position check.
+The observed GPU result matches a single-rounded
 multiply-add of its captured force and position; this is consistent with fused arithmetic, not proof of compiler
 lowering. Even separately rounding the GPU force's product would leave an error of approximately 3.81470e−6 against
 the current CPU output, still outside this budget. Disabling fusion alone would therefore not fix this capture.

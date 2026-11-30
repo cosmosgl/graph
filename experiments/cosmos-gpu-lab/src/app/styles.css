@@ -233,7 +233,7 @@ h1 {
   gap: 7px;
 }
 
-button:not(.vocabulary-term-link),
+button,
 .button-link {
   display: inline-flex;
   align-items: center;
@@ -255,14 +255,14 @@ button:not(.vocabulary-term-link),
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-button:not(.vocabulary-term-link):hover:not(:disabled),
+button:hover:not(:disabled),
 .button-link:hover {
   color: var(--text-primary);
   background: #ffffff0b;
   border-color: var(--control-border);
 }
 
-button:not(.vocabulary-term-link):active:not(:disabled) {
+button:active:not(:disabled) {
   background: var(--accent-surface);
 }
 
@@ -1204,130 +1204,6 @@ button[data-action="play"][aria-pressed="true"] {
   text-underline-offset: 3px;
 }
 
-.prose .vocabulary-term-link {
-  display: inline;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: none;
-  font: inherit;
-  line-height: inherit;
-  text-align: inherit;
-  cursor: help;
-  text-decoration-line: underline;
-  text-decoration-color: var(--accent-muted);
-  text-decoration-style: dotted;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
-.prose .vocabulary-term-link:hover,
-.prose .vocabulary-term-link:focus-visible,
-.prose .vocabulary-term-link[aria-expanded="true"] {
-  color: var(--accent-hover);
-  text-decoration-style: solid;
-}
-
-.prose .vocabulary-term-link:focus-visible {
-  border-radius: 2px;
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.glossary-popover {
-  position: fixed;
-  z-index: 30;
-  display: block;
-  width: min(340px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
-  overflow-y: auto;
-  padding: 15px 16px 13px;
-  border: 1px solid #535b66;
-  border-radius: 7px;
-  color: var(--text-primary);
-  background: #292e36;
-  box-shadow: 0 16px 38px #080a0d66, 0 2px 7px #080a0d80;
-  font-size: var(--type-body);
-  line-height: 1.55;
-  text-align: left;
-}
-
-.glossary-popover::before {
-  position: absolute;
-  top: 0;
-  left: var(--glossary-anchor-x);
-  width: 9px;
-  height: 9px;
-  border-top: 1px solid #535b66;
-  border-left: 1px solid #535b66;
-  background: #292e36;
-  content: '';
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-.glossary-popover.place-above::before {
-  top: auto;
-  bottom: 0;
-  transform: translate(-50%, 50%) rotate(225deg);
-}
-
-.glossary-popover-title,
-.glossary-popover-summary,
-.glossary-popover-footer {
-  display: block;
-}
-
-.glossary-popover-title {
-  margin-bottom: 5px;
-  color: var(--text-primary);
-  font-size: var(--type-body);
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-.glossary-popover-summary {
-  color: var(--text-secondary);
-}
-
-.glossary-popover-footer {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 11px;
-  padding-top: 10px;
-  border-top: 1px solid #414751;
-}
-
-.glossary-popover a {
-  color: var(--accent);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.glossary-popover a:hover,
-.glossary-popover a:focus-visible {
-  color: var(--accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.glossary-popover-hint {
-  flex: none;
-  color: var(--text-secondary);
-  font-size: var(--type-body);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.prose h3.vocabulary-target {
-  margin-left: -12px;
-  padding-left: 10px;
-  border-left: 2px solid var(--accent);
-  color: var(--text-primary);
-}
-
 .prose code,
 .empty-state code {
   padding: 2px 5px;
@@ -1904,11 +1780,11 @@ button[data-action="play"][aria-pressed="true"] {
   .reduction-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .run-primary-actions { gap: var(--space-2); margin: 0 0 var(--space-3); }
-.run-primary-actions > button:not(.vocabulary-term-link) {
+.run-primary-actions > button {
   min-height: 32px; padding: 5px 9px; white-space: normal;
 }
 @media (pointer: coarse) {
-  .run-primary-actions > button:not(.vocabulary-term-link) { min-height: 44px; }
+  .run-primary-actions > button { min-height: 44px; }
 }
 .run-layout .backend-panels { gap: var(--space-4); margin: 0; }
 .run-layout .run-visualization .backend-panels {

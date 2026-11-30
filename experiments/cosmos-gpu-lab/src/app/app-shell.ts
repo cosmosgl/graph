@@ -1,14 +1,12 @@
 import type { ExperimentCase, ExperimentDefinition } from '../runtime/experiment'
-import vocabularySource from '../docs/vocabulary.md?raw'
 import reductionSource from '../docs/reduction.md?raw'
 import reductionTreeUrl from '../docs/diagrams/reduction-tree.svg?url'
 import { createRetainedRun } from '../runtime/retained-run'
 import { disposeDocumentTables } from '../runtime/result-tables'
 import { experimentGroups, findExperiment } from './registry'
 import {
-  architectureHref, conceptHref, experimentHref, experimentSectionHref, readRoute, roadmapHref, vocabularyHref, currentSection,
+  architectureHref, conceptHref, experimentHref, experimentSectionHref, readRoute, roadmapHref, currentSection,
 } from './router'
-import { indexVocabularyTerms } from './vocabulary'
 import { scrollToSection } from './sections'
 import type { renderCaseFrame } from './case-page'
 import { experimentDestination, liveCaseSection, startingCase } from './experiment-route'
@@ -33,7 +31,7 @@ function renderHome (host: HTMLElement): void {
   host.innerHTML = `<header class="home-intro"><h1>Cosmos GPU Lab</h1>
     <p>Independent experiments exploring Cosmos rendering, simulation and WebGPU.</p></header>
     <nav class="home-references" aria-label="Lab references"><a href="#/validation-workflow">Validation workflow</a>
-      <a href="${architectureHref()}">Lab architecture</a><a href="${vocabularyHref()}">Vocabulary</a>
+      <a href="${architectureHref()}">Lab architecture</a>
       <a href="${conceptHref('reduction')}">Parallel reduction</a></nav>
     <section class="experiment-catalog" id="experiment-catalog" aria-labelledby="concepts-title">
       <header class="catalog-header"><h2 class="catalog-title" id="concepts-title">Core interactive concepts</h2>
@@ -291,7 +289,7 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
     const path = window.location.hash.split('?')[0] || '#/'
     previousPath = path
     const finish = (): void => {
-      if (version !== renderVersion || currentSection() || (route.kind === 'vocabulary' && route.termId)) return
+      if (version !== renderVersion || currentSection()) return
       window.scrollTo(0, route.kind === 'home' ? 0 : scrollPositions.get(path) ?? 0)
     }
     run.hide()
@@ -364,27 +362,6 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
       finish(); return
     }
 
-    if (route.kind === 'vocabulary') {
-      const stage = renderReferenceFrame(workspace, 'Vocabulary', 'WebGPU resources, commands, shaders and data structures used by Cosmos.')
-      try {
-        const renderer = await import('./markdown')
-        if (version !== renderVersion) return
-        renderer.renderMarkdown(stage, vocabularySource, {}, { omitTitle: true, linkTerms: false, sectionNavigation: false })
-        indexVocabularyTerms(stage)
-        if (route.termId) {
-          const target = document.getElementById(route.termId)
-          if (target && stage.contains(target)) {
-            target.classList.add('vocabulary-target')
-            target.scrollIntoView({ block: 'start' })
-          }
-        }
-      } catch (error) {
-        if (version !== renderVersion) return
-        renderFailure(stage, error)
-      }
-      finish(); return
-    }
-
     if (route.kind === 'concept') {
       if (route.conceptId !== 'reduction') {
         renderMissing(workspace, `concepts/${route.conceptId}`)
@@ -395,10 +372,7 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
         const renderer = await import('./markdown')
         if (version !== renderVersion) return
         const assets = Object.fromEntries([['diagrams/reduction-tree.svg', reductionTreeUrl]])
-        renderer.renderMarkdown(stage, reductionSource, assets, {
-          omitTitle: true,
-          excludedTermIds: ['reduction'],
-        })
+        renderer.renderMarkdown(stage, reductionSource, assets, { omitTitle: true })
         scrollToSection(stage, currentSection())
       } catch (error) {
         if (version !== renderVersion) return

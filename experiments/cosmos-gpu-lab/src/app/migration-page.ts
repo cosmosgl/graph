@@ -29,7 +29,6 @@ function addMigrationContents (article: HTMLElement): void {
 export function renderMigrationPage (host: HTMLElement): void {
   renderMarkdown(host, source, {}, {
     sectionNavigation: 'permalinks',
-    linkTerms: false,
     examples: {
       migrationFocus: renderCurrentFocus,
       youtubeMotion: slot => { slot.replaceWith(renderResultChart(youtubeMotionResult)) },

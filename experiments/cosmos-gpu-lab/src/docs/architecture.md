@@ -10,7 +10,7 @@ their explanations and their results. It lives in the private workspace package
       - WebGL backend + GLSL
       - WebGPU backend + WGSL
     - Documentation and reports
-      - Shared vocabulary and concept guides
+      - Shared concept guides
 
 ## 1. The shell manages navigation and lifecycle
 
@@ -21,7 +21,6 @@ their sections, and reference pages.
 #/architecture
 #/point-rendering
 #/center-mass?section=case-comparison
-#/vocabulary/invocation
 #/concepts/reduction
 ```
 
@@ -81,9 +80,8 @@ The coverage list and notes are visible on load. Old feature-inventory URLs focu
 section. Detailed measurements remain in the linked experiments.
 
 Long Markdown pages gain duplicate-safe heading IDs, route-preserving section links and a contents
-rail, with a visible short contents list above the article on smaller screens. The vocabulary has
-its own term navigation. Live experiments share expanded configuration, visualization,
-results and diagnostics regions. The visualization comes first on
+rail, with a visible short contents list above the article on smaller screens. Live experiments
+share expanded configuration, visualization, results and diagnostics regions. The visualization comes first on
 narrow screens. Wide screens place the two beside
 each other. A session summary reports actual checks, failures and unchecked scope. Arithmetic, cooling and validation settings stay in Configuration;
 primary actions stay with the visualization, while isolation, replay, precision and timing actions stay
@@ -214,12 +212,11 @@ The shared renderer provides:
 
 - GLSL and WGSL syntax highlighting.
 - Plain-text flow fences for sequences and fork/join comparisons; SVG figures where geometry matters.
-- Links and quick vocabulary previews.
-- Shared concept explanations, such as [parallel reduction](#/concepts/reduction).
+- Links to related experiments and concept guides, including [parallel reduction](#/concepts/reduction).
 
-Markdown is rendered with raw HTML disabled. Flow labels are escaped text in semantic lists, so
-quick vocabulary definitions work inside the steps. Source-controlled SVG figures are loaded as
-images, with alternative text describing their meaning.
+Markdown is rendered with raw HTML disabled. Flow labels are escaped text in semantic lists.
+Source-controlled SVG figures are loaded as images, with alternative text describing their
+meaning. Explain technical terms where they first help the reader understand an experiment.
 
 Commit concise Markdown findings with the environment, workload, implementation variant,
 methodology and a small results table. Machine-specific numbers are observations, not portable
@@ -242,8 +239,7 @@ for the precise boundaries and comparison limits.
 
 The current “simulation” benchmark measures center-mass reduction, not the entire Cosmos
 force simulation. Interactive validation and documented findings also do not imply that every GPU
-algorithm is covered by an automated regression test. Browser tests cover flow-label escaping and keyboard-accessible vocabulary previews as part
-of the repository's Vitest suite. Neighborhood forces
+algorithm is covered by an automated regression test. Neighborhood forces
 adds CPU and WebGPU regression cases, including borrowed grid buffers; its dedicated `test:gpu`
 command requires a WebGPU adapter.
 

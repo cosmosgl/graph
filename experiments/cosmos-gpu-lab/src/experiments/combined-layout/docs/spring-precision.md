@@ -19,8 +19,8 @@ their cost and adds narrower alternatives; none is a production recommendation.
 ## Why integration alone is insufficient
 
 For point 965 in the initial 2,048-point star, the captured x coordinate is −38.9498176574707. The GPU spring force
-is 45.7416877746582, one ULP below the CPU force of 45.74169158935547. After multiplication by float32 friction
-(approximately 0.85), adding the displacement almost cancels the original coordinate.
+is 45.7416877746582, one representable float32 step (one ULP) below the CPU force of 45.74169158935547.
+After multiplication by float32 friction (approximately 0.85), adding the displacement almost cancels the original coordinate.
 
 ```flow
 Spring force · A one-ULP difference passes the force budget

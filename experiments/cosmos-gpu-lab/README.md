@@ -245,7 +245,7 @@ fixtures needed to reproduce correctness bugs belong with tests, separately from
 - `cell-aggregation`: cached integer memberships and bounded sorting preserve source-index sums; occupancy,
   CPU gates, duplicate-baseline controls and normal-frame GPU timing expose gains and blocked cases.
 
-Reference pages cover the lab architecture, WebGPU vocabulary and parallel reduction.
+Reference pages cover the lab architecture and parallel reduction.
 
 ## Interactive documentation
 
@@ -723,7 +723,6 @@ does not reclassify historical findings.
 
 Use a `flow` fence for ordered steps. Each nonempty line is one step; ` · ` separates
 its name from optional detail. Labels are plain text (no inline HTML or Markdown).
-Vocabulary previews work just as they do in prose.
 
 ```flow
 Pass 0 · points → A

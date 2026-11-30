@@ -152,7 +152,6 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
   renderMarkdown(host, source, {}, {
     sectionNavigation: 'permalinks',
     tables: false,
-    linkTerms: false,
     examples: {
       frames: slot => {
         updates.push(selectedChart(slot, 'Frame measurement', {

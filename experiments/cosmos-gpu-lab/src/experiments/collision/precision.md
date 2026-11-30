@@ -13,7 +13,7 @@ Measured **12 November 2026**, Apple M3, Codex inline browser **Chromium 157**, 
 
 ## The counterexample and intervention
 
-The [original independent study](#/collision?section=doc-trajectories) found a cooled dense star failure at tick 5, alpha `0.9120108393559097`: two whole-tick coordinates failed, maximum error `0.1319580078125`. Gravity, corrected center, exact repulsion and both spring stages matched locally exactly. The first collision pass introduced a small force difference and a [one-ULP](#/vocabulary/ulp) position change; subsequent passes amplified it.
+The [original independent study](#/collision?section=doc-trajectories) found a cooled dense star failure at tick 5, alpha `0.9120108393559097`: two whole-tick coordinates failed, maximum error `0.1319580078125`. Gravity, corrected center, exact repulsion and both spring stages matched locally exactly. The first collision pass introduced a small force difference and moved the position by one representable float32 step (one ULP). Subsequent passes amplified the position difference.
 
 Reconstructing that native trajectory's input and replaying alternative kernels from the **same positions and alpha** gives:
 

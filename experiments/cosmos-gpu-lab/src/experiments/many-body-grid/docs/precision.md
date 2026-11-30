@@ -105,8 +105,8 @@ Kahan-style correction is not, by itself, a verified precision fix.
 ## What to do with this evidence
 
 The [separate centroid pass comparison](#/many-body-grid?section=doc-centroids) now tests the storage-boundary hypothesis.
-It does not fix the dense mismatch: GPU-stored centroid values can still differ from CPU division by one ULP, and the
-8,192-point dense case gets worse. Feeding those same stored values into the CPU model removes most, but not all,
+GPU-stored centroid values can still differ from CPU division by one representable float32 step (one ULP),
+and the 8,192-point dense case gets worse. Feeding those same stored values into the CPU model removes most, but not all,
 failures. The targeted integer-count correction now matches centroid bits exactly but leaves 2 force / 2 position failures at
 8,192 dense points on the M3. Keep the strict comparison as the guard and next probe the remaining individual force contributions.
 

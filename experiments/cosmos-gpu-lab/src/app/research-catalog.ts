@@ -150,7 +150,11 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
           description: 'Corrected baseline versus chunked traversal, with unchanged tolerance and paired GPU ' +
           'timing.',
         },
-        { page: 'precision', state: 'Supporting investigation', description: 'Long force sums and the one-ULP cutoff correction behind the dense fix.' },
+        {
+          page: 'precision',
+          state: 'Supporting investigation',
+          description: 'Rounding in long force sums and a squared distance that rounded onto the neighbor cutoff.',
+        },
         {
           page: 'batched-results',
           state: 'Historical baseline',

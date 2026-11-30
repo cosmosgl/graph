@@ -131,9 +131,10 @@ to relaxing precision, changing the cutoff or doing less simulation work.
 
 ## Regression coverage
 
-The browser GPU suite exercises both precision-fixed kernels on the captured one-ULP cutoff pair
-and nine dense cancellation targets across all grids. It also covers single-point, boundary and
-coincident positions, clusters, diagonal layouts, partial workgroups, reset and evolved states.
+The browser GPU suite exercises both precision-fixed kernels on the captured pair whose squared
+distances differed by one float32 step at the cutoff, plus nine dense cancellation targets across
+all grids. It also covers single-point, boundary and coincident positions, clusters, diagonal layouts,
+partial workgroups, reset and evolved states.
 Candidate-count averages match the baseline on those fixtures. The timing tests cover query decoding,
 batch normalization, rendering and validation gates; the comparison plan has a reproducibility check.
 

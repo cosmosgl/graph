@@ -7,11 +7,11 @@ the CPU.
 
 The production-friendly WebGPU baseline is a **hierarchical, multi-pass tree**:
 
-1. each invocation reads one or more input elements;
-2. each workgroup combines its values in workgroup memory;
-3. one partial result per workgroup is written to a storage buffer;
-4. another dispatch reduces those partials;
-5. the process repeats until one accumulator remains.
+1. Each invocation (one execution of the compute shader) reads one or more input elements.
+2. Each workgroup (a group of invocations) combines its values in shared memory.
+3. Each workgroup writes one partial result to a GPU storage buffer.
+4. Another dispatch launches workgroups to combine those partials.
+5. The process repeats until one accumulator remains.
 
 This is not just a workaround for missing floating-point atomics. It gives us bounded
 contention, contiguous reads, predictable memory use, and an explicit numerical order.
@@ -68,7 +68,8 @@ invocations participate, a useful mental model is `O(n / p + log p)`.
 
 ## 3. Why one dispatch is not enough
 
-Invocations in one workgroup can cooperate through workgroup memory and a barrier.
+Invocations in one workgroup can cooperate through shared memory and a barrier, which
+holds each invocation until the others reach the same point.
 Different workgroups cannot perform a device-wide barrier inside a dispatch. Their
 execution order is intentionally unspecified, and some workgroups may not even be
 resident at the same time.
@@ -81,7 +82,7 @@ N input accumulators
 Pass 0 · ceil(N / fan-in) partials
 Pass 1 · Fewer partials
 Repeat until pass k · One final accumulator
-Consume result · Simulation or rendering; optional readback
+Consume result · Use it on the GPU or copy it back to the CPU (readback)
 ```
 
 If a workgroup has `W` invocations and each invocation consumes `E` elements, the

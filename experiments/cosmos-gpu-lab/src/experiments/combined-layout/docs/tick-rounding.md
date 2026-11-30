@@ -23,8 +23,8 @@ the captured output bits. It then compares two references after each stage: a lo
 that stage's actual GPU input, and a composed reference that runs the uninterrupted CPU sequence from the
 original tick input. No shader instrumentation is needed for these stage boundaries.
 
-At point 43, gravity leaves x identical on CPU and GPU. Repulsion then produces an identical x force but a
-one-ULP position difference:
+At point 43, gravity leaves x identical on CPU and GPU. Repulsion produces the same x force on both,
+and the resulting positions differ by one representable float32 step (one ULP).
 
 | Quantity | CPU | Original WebGPU |
 | --- | ---: | ---: |
