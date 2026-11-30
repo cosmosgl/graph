@@ -1,9 +1,16 @@
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
 export const sha256 = async path => createHash('sha256').update(await readFile(path)).digest('hex')
+
+export function assertYoutubeFixtureAsset(assets, expectedHash, resume) {
+  assert.ok(Object.values(assets).includes(expectedHash), resume
+    ? 'Frozen site lacks the exact SNAP YouTube fixture. Prepare it and start a fresh capture.'
+    : 'Prepare the exact SNAP YouTube fixture before running.')
+}
 
 export async function captureBenchmarkSource(repo, lab, capture) {
   const git = args => execFileSync('git', args, { cwd: repo })

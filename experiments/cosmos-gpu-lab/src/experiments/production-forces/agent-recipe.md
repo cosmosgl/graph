@@ -24,7 +24,7 @@ VITE_LAB_FORCE_TIMING=1 LAB_NATIVE_VISIBLE=1 LAB_ARTIFACT_RUN=force-native-timin
 
 The [M3 frame timings](#/performance?section=frames) use the sealed WebGL reference and the WebGPU Graph standalone distribution from candidate `c418e90a`. Use the Lab checkout containing this runner, native Chrome on M3, and a fresh output directory. The runner serves a frozen site on its own port. Keep other GPU workloads outside the run.
 
-From the Lab directory, put the sealed package directory under `captures/`. It contains `webgl.js`, `webgpu.js` and the `source.json` with their expected SHA-256 digests. The run also needs the workspace distributions and `captures/fixtures/youtube-million.bin`. The [fixture recipe](#/million-graph?section=doc-production-envelope) describes how to prepare the binary from SNAP. The lasso generator runs once before any timing begins.
+From the Lab directory, put the sealed package directory under `captures/`. It contains `webgl.js`, `webgpu.js` and the `source.json` with their expected SHA-256 digests. The run also needs the workspace distributions. Runs that include a YouTube workload require `captures/fixtures/youtube-million.bin` from the [SNAP fixture recipe](#/million-graph?section=doc-production-envelope). The runner generates the mesh before timing when Lasso is selected.
 
 ```sh
 pnpm benchmark:graph-frames --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/graph-frame-replay
@@ -33,13 +33,13 @@ node scripts/record-package-timings.mjs captures/graph-frame-replay/result.json
 
 The first command records both engine orders for lasso, dense communities, hubs and two sizes of YouTube. Each engine opens a fresh page per mode and starts at the same camera with the same input arrays. The split page steps while paused, waits for completion, then draws and waits again. The combined page advances one tick and draws with a single completion wait. Both discard ticks 1–4 and record ticks 5–16. The automatic page uses the engine’s own render loop and observes completed work on animation frames through tick 36. The raw records include tick gaps if multiple submissions finish between observations. Screenshots and full position reads occur outside the timers.
 
-Use `--workload lasso-22500`, for example, for a focused replay. Add `--resume` to an existing output directory to reuse completed sessions after an interruption. It checks the original protocol, runner, bundles and frozen site. Individual attempt JSONs and final canvas PNGs stay in that directory. The second command updates the downloadable report only when all five graphs pass in both engine orders.
+Use `--workload lasso-22500`, for example, for a focused replay. Add `--resume` to an existing output directory to reuse completed sessions after an interruption. It checks the original protocol, runner, bundles and frozen site. Start a fresh capture if a requested workload needs a fixture missing from the frozen site. Individual attempt JSONs and final canvas PNGs stay in that directory. The second command updates the downloadable report only when all five graphs pass in both engine orders.
 
 The published block is in `captures/graph-frame-paired-m3-20261127/`. It contains 60 canvas captures, 240 timings for each manual operation, 640 simulation callback intervals and 636 intervals between observed GPU completions. The two WebGL runs on the smaller YouTube graph and one WebGL hub run account for the four coalesced intervals. All 20 automatic runs reached tick 36. The separate story replay in `captures/lasso-timing-kZzjbQ/` measured the settled layout at ticks 241–264. It followed a dev-server disconnect in `captures/lasso-timing-2a1nfI/`. The five-workload report uses only the frozen-site block above.
 
 ### Time a simulation step with different force settings
 
-The [force benchmark](#/performance?section=forces) uses the same sealed packages and million-point hubs and YouTube fixtures as the frame study. From the Lab directory, run in foreground Chrome on the native M3.
+The [force benchmark](#/performance?section=forces) uses the same sealed packages and million-point hubs and YouTube fixtures as the frame study. Use `--workload hubs-1000000` for a focused run with the locally generated hub fixture. From the Lab directory, run in foreground Chrome on the native M3.
 
 ```sh
 pnpm benchmark:graph-forces --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/graph-force-replay
@@ -86,7 +86,7 @@ The M3 capture in `captures/hub-collision-profile-m3-20261128/` used harness `bb
 
 ### Time point and link drawing at a fixed layout
 
-The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepared YouTube binary. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.
+The [fixed-tick drawing comparison](#/performance?section=drawing) uses the dense and YouTube million-point fixtures from the preceding study. From the Lab directory, use the same sealed bundles and prepare the YouTube binary when running the YouTube workload. Use `--workload dense-1000000` for a focused run with the locally generated dense fixture. Run the benchmark in foreground Chrome on the native M3, with other GPU workloads stopped.
 
 ```sh
 pnpm benchmark:graph-drawing --bundles captures/signed-graph-deck-c418e90a-7np86iv8 --output captures/graph-drawing-replay

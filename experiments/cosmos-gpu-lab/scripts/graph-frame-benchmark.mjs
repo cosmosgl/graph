@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { checkNativeGpu } from '../../../scripts/qualification-adapter.mjs'
-import { captureBenchmarkSource, sha256 } from './benchmark-source.mjs'
+import { assertYoutubeFixtureAsset, captureBenchmarkSource, sha256 } from './benchmark-source.mjs'
 import { prepareLassoBenchmarkFixture } from './benchmark-lasso-fixture.mjs'
 
 const lab = fileURLToPath(new URL('../', import.meta.url))
@@ -25,6 +25,8 @@ const bundleDir = resolve(values.bundles)
 const names = ['lasso-22500', 'dense-1000000', 'hubs-1000000', 'youtube-65536', 'youtube-1000000']
 const selected = values.workload ? values.workload.split(',') : names
 assert.ok(selected.length && selected.every(s => names.includes(s)), 'Choose --workload from ' + names.join(', '))
+const lassoFixtureFile = '__cosmos_benchmark_lasso.bin'
+const needsLasso = selected.includes('lasso-22500')
 const warmup = Number(values.warmup)
 const count = Number(values.samples)
 const movingCount = Number(values['moving-samples'])
@@ -76,19 +78,25 @@ if (values.resume) {
     assetsInlineLimit: 0, outDir: site, rollupOptions: { input: join(lab, 'graph-frame-benchmark.html') },
   } })
   for (const engine of orders[0]) await copyFile(join(bundleDir, engine + '.js'), join(site, engine + '.js'))
-  await writeFile(join(site, '__cosmos_benchmark_lasso.bin'), await prepareLassoBenchmarkFixture())
+  if (needsLasso) await writeFile(join(site, lassoFixtureFile), await prepareLassoBenchmarkFixture())
   const assets = await pageFiles()
   for (const engine of orders[0]) assert.equal(assets[engine + '.js'], bundles[engine])
-  const datasetDigest = '1b4f834c6acf374905934cc4fd65ded5ef8116fd73016db5e15ee8177da0f8b5'
-  assert.ok(Object.values(assets).includes(datasetDigest), 'Prepare the exact SNAP fixture before running')
   capture = {
     source, bundles, packageRevision: sourceManifest.source,
     manifest: { ...protocol, protocol, sourceManifest, assets, runnerSha256: await sha256(fileURLToPath(import.meta.url)),
       node: process.version, started: new Date().toISOString(), command: process.argv.slice(2) },
     runs: [],
   }
-  await save('result', capture)
 }
+if (values.resume && needsLasso) {
+  assert.ok(Object.hasOwn(capture.manifest.assets, lassoFixtureFile),
+    'Frozen site lacks the Lasso mesh. Start a fresh capture to generate it.')
+}
+if (selected.some(workload => workload.startsWith('youtube-'))) {
+  const datasetDigest = '1b4f834c6acf374905934cc4fd65ded5ef8116fd73016db5e15ee8177da0f8b5'
+  assertYoutubeFixtureAsset(capture.manifest.assets, datasetDigest, values.resume)
+}
+if (!values.resume) await save('result', capture)
 const server = createServer(async (request, response) => {
   try {
     const path = resolve(site, '.' + new URL(request.url, 'http://localhost').pathname)

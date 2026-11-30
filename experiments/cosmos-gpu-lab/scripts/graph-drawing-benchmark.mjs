@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util'
 import { drawingAssetHashes, saveDrawingRecord, serveDrawingSite, withDrawingBrowser } from './graph-drawing-host.mjs'
 import { build } from 'vite'
 import { checkNativeGpu } from '../../../scripts/qualification-adapter.mjs'
-import { captureBenchmarkSource, sha256 } from './benchmark-source.mjs'
+import { assertYoutubeFixtureAsset, captureBenchmarkSource, sha256 } from './benchmark-source.mjs'
 
 const lab = fileURLToPath(new URL('../', import.meta.url))
 const { values } = parseArgs({ options: {
@@ -59,13 +59,16 @@ if (values.resume) {
   } })
   for (const engine of orders[0]) await copyFile(join(bundleDir, engine + '.js'), join(site, engine + '.js'))
   const assets = await drawingAssetHashes(site)
-  assert.ok(Object.values(assets).includes(prior.workloads.find(w => w.id === 'youtube-1000000').hashes.source))
   for (const engine of orders[0]) assert.equal(assets[engine + '.js'], bundles[engine])
   capture = { source, bundles, packageRevision: sourceManifest.source,
     manifest: { protocol, assets, runnerSha256: await sha256(fileURLToPath(import.meta.url)), hostSha256: await sha256(hostPath),
       node: process.version, started: new Date().toISOString(), command: process.argv.slice(2) }, poses: {}, runs: [] }
-  await save('result', capture)
 }
+if (selected.includes('youtube-1000000')) {
+  const datasetDigest = prior.workloads.find(workload => workload.id === 'youtube-1000000').hashes.source
+  assertYoutubeFixtureAsset(capture.manifest.assets, datasetDigest, values.resume)
+}
+if (!values.resume) await save('result', capture)
 const server = await serveDrawingSite(output, site)
 console.log('Capture', output)
 
