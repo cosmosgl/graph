@@ -6,7 +6,7 @@ export function labBrowser () {
   if (process.env.LAB_SWIFTSHADER === '1') {
     args.push('--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader')
   }
-  const residentStudy = process.env.VITE_LAB_RESIDENT_INTERACTION === '1' || process.env.VITE_LAB_RESIDENT_REAL_GRAPH === '1' ||
+  const residentStudy = process.env.VITE_LAB_RESIDENT_INTERACTION === '1' ||
     process.env.VITE_LAB_MOTION_STYLES === '1' || process.env.VITE_LAB_RESIDENT_READBACK === '1'
   const provider = playwright({ launchOptions: {
     channel: 'chrome',

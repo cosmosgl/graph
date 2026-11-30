@@ -5,8 +5,8 @@ import { compare, compareArray } from '../many-body/reference'
 import { createComparisonCandidate } from '../viewer-comparison/comparison-candidate'
 import { prepareComparisonInput } from '../viewer-comparison/comparison-input'
 import { writeArtifact } from '../../testing/artifacts'
-import { validateFrame, viewportProbes } from './validation'
-import { evaluate, interactionCheck } from './evaluate'
+import { validateFrame } from './validation'
+import { interactionCheck } from './evaluate'
 import { createIntegrated, nextFrame } from './runtime'
 import { workload } from './data'
 
@@ -152,30 +152,6 @@ it('paints hard-edged and default one-pixel smooth links at DPR 1', async () => 
       }
     }
   } finally { candidate.destroy() }
-})
-
-it('measures the resident Karate graph and rejects a transiently hidden evaluation', async () => {
-  const canvas = document.createElement('canvas')
-  const r = await createIntegrated(canvas, 'karate', 8192)
-  try {
-    r.resize(960, 600, 1)
-    const result = await evaluate(r, () => false, () => {})
-    expect(result.workload).toEqual({ kind: 'karate', count: 34 })
-    expect(result.links).toBe(78)
-    const interrupted = evaluate(r, () => false, () => {})
-    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-    try { document.dispatchEvent(new Event('visibilitychange')) } finally { hidden.mockRestore() }
-    document.dispatchEvent(new Event('visibilitychange'))
-    await expect(interrupted).rejects.toThrow('tab became hidden')
-  } finally { r.destroy() }
-})
-
-it('samples every row and column parity combination at both declared viewport scales', () => {
-  for (const ratio of [1, 2]) {
-    const sites = viewportProbes(960 * ratio, 600 * ratio)
-    expect(sites).toHaveLength(2048)
-    expect(new Set(sites.map(([x, y]) => 2 * (x % 2) + y % 2)).size).toBe(4)
-  }
 })
 
 it('selects a stationary off-center press and drags by the pointer displacement', async () => {

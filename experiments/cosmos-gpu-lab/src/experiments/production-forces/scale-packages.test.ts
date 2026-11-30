@@ -122,8 +122,8 @@ function serializable (records: Checkpoint[]): (Omit<Checkpoint, 'xy'> & { xy: n
   return records.map(record => ({ ...record, xy: [...record.xy] }))
 }
 
-// Run with -t 'records two WebGL' before opening the candidate for a new fixture.
-it.each(topologies)('records two WebGL %s trajectories and isolated force contributions', async kind => {
+const collectReference = it.runIf(import.meta.env.VITE_LAB_SCALE_WEBGL_REFERENCE === '1')
+collectReference.each(topologies)('records two WebGL %s trajectories and isolated force contributions', async kind => {
   const fixture = scaleFixture(kind)
   const spec = await describe(fixture)
   expect(spec.metadata.pointCount).toBe(8192)

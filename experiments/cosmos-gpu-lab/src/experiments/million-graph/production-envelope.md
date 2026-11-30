@@ -31,29 +31,10 @@ the repository root to create the binary fixture. Its SHA-256 is
 The script checks the [source archive](https://snap.stanford.edu/data/bigdata/communities/com-youtube.ungraph.txt.gz)
 and prints the fixture hash and actual degree counts.
 
-To replay the first WebGPU real-graph run, use Four corners, Reduced drawing
-and the recorded browser scheduler. Record eight warmup ticks and 48
-steady intervals or stop after 45 seconds and retain partial frames.
-Time startup from the in-memory fixture, with download, digest and fixture
-construction outside the measurement. Read position invariants after timing.
-
-```sh
-LAB_NATIVE_VISIBLE=1 VITE_LAB_RESIDENT_REAL_GRAPH=1 \
-  pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/million-graph/resident-real-graph.test.ts
-```
-
-Use the Lab's source and capture variables for each replay.
-
-The first M3 run rendered the 1,000,000 points and 2,852,734 links in
-802 ms from in-memory input. Peak sampled GPU allocation was 260.2 MiB.
-The steady interval p95 was 51.9 ms, with just 1/48 intervals within 33 ms.
-All points moved and the final positions were finite. This native Chrome 157
-run used the Apple Metal 3 adapter and luma 10.0.0-alpha.15. The results are in
-`captures/resident-youtube-m3-20261120-040053/` with source archive SHA-256
-`df386359d7dc437273aaecad184f2ecf319f824e6f1b030caaf8489bf01cb9bf`.
-This initial run covers the simpler WebGPU draw, startup and steady motion.
-The packaged comparison checks moving selections and tracked label positions
-on the real graph. [Moving YouTube selection and labels](#/production-graph-api?section=doc-youtube-selection)
+The packaged comparisons measure frame timings, moving selections and tracked
+label positions on both YouTube graph sizes.
+[Packaged frame timings](#/performance?section=frames) ·
+[Moving YouTube selection and labels](#/production-graph-api?section=doc-youtube-selection)
 
 Retain the 8,192-point full-force community as a correctness control. Scale
 gravity, global centroid, repulsion, weighted springs, cluster attraction,

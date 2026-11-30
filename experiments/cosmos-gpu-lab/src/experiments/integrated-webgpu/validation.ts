@@ -1,5 +1,5 @@
 import type { Integrated } from './runtime'
-export function viewportProbes (width: number, height: number): [number, number][] {
+function viewportProbes (width: number, height: number): [number, number][] {
   let seed = 1097
   const coordinate = (extent: number): number => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0

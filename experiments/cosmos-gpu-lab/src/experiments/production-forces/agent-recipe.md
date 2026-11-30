@@ -139,7 +139,7 @@ Run the WebGL reference before examining the candidate whenever you change a sca
 ```sh
 pnpm run build
 pnpm --filter @cosmos.gl/graph-webgpu build
-LAB_ARTIFACT_RUN=dense-hub-reference pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-forces/scale-packages.test.ts -t 'records two WebGL'
+VITE_LAB_SCALE_WEBGL_REFERENCE=1 LAB_ARTIFACT_RUN=dense-hub-reference pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-forces/scale-packages.test.ts -t 'records two WebGL'
 LAB_ARTIFACT_RUN=dense-hub-native pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-forces/scale-packages.test.ts
 LAB_ARTIFACT_RUN=dense-hub-software LAB_SWIFTSHADER=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-forces/scale-packages.test.ts
 LAB_ARTIFACT_RUN=dense-hub-timing pnpm --filter @cosmos.gl/gpu-lab benchmark:packaged-forces

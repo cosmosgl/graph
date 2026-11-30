@@ -74,12 +74,14 @@ it.skipIf(!import.meta.env.LAB_RESIDENT_HIERARCHY_SCALE)('checks a large GPU hie
       targets.forEach((target, i) => result.set(data.subarray(target * 4, target * 4 + 4), i * 4))
       return result
     }
-    report.cpuForce = compareArray(select(output), select(expected.forces)); report.finite = output.every(Number.isFinite)
+    const cpuForce = compareArray(select(output), select(expected.forces))
+    report.cpuForce = cpuForce; report.finite = output.every(Number.isFinite)
     report.phase = 'GPU replay'; await writeArtifact('resident-hierarchy-scale', report)
     await execute()
     const [again, repeated] = await Promise.all([grid.readStructure(), readFloats(forces)])
     let squaredError = 0; let squaredForce = 0
     for (const [i, element] of output.entries()) { squaredError += (element - repeated[i]) ** 2; squaredForce += element ** 2 }
+    // Atomic index construction can change the order of floating-point sums between builds.
     report.replay = {
       aggregateComponents: differingBits(actual.aggregates, again.aggregates),
       slotComponents: differingBits(actual.slots, again.slots),
@@ -90,6 +92,9 @@ it.skipIf(!import.meta.env.LAB_RESIDENT_HIERARCHY_SCALE)('checks a large GPU hie
     }
     if (countMismatches || indexMismatches || duplicateIndices || report.missingIndices || report.structure.slotMismatches || !report.finite) {
       throw new Error('Large hierarchy failed its structural or finite-output checks')
+    }
+    if (!cpuForce.valid) {
+      throw new Error(`GPU forces exceeded the scalar tolerance in ${cpuForce.failures} sampled components (max error ${cpuForce.maxError})`)
     }
     report.status = 'complete'; report.phase = 'complete'
   } catch (error) { report.status = 'error'; report.error = String(error) } finally {
