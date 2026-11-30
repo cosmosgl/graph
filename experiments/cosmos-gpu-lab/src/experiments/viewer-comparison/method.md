@@ -1,7 +1,8 @@
 # Graph interaction comparison method
 
-This method reproduces the original pilot. For matched production timings
-with native loops, use the [migration benchmark](#/viewer-comparison?section=doc-migration-benchmark).
+This method reproduces the original pilot. Open the [prototype diagnostics](#/viewer-comparison?section=try-diagnostics)
+to replay the checks on this page. The later [prototype benchmark](#/viewer-comparison?section=doc-migration-benchmark)
+timed each viewer's own render loop in a separate session.
 
 The WebGL panel uses the unchanged workspace production `Graph` from its standalone UMD bundle with luma v9.
 It runs in a same-origin iframe so the two major luma versions have separate windows.

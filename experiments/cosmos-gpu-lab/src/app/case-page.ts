@@ -17,7 +17,7 @@ type CaseFrame = {
   recorded: HTMLElement;
   status: HTMLElement;
   retry: HTMLButtonElement;
-  openEvidence: (section: string) => Promise<string | undefined>;
+  openEvidence: (section: string | null) => Promise<string | undefined>;
   setLiveCase: (active: ExperimentCase) => void;
   onChooseCase: (choose: (item: ExperimentCase, control: HTMLElement) => void) => void;
 }
@@ -185,7 +185,7 @@ export async function renderEvidenceContent (
   presentDocumentTables(target)
 }
 
-function mountCaseEvidence (recorded: HTMLElement, experiment: ExperimentDefinition): (section: string) => Promise<string | undefined> {
+function mountCaseEvidence (recorded: HTMLElement, experiment: ExperimentDefinition): CaseFrame['openEvidence'] {
   const area = document.createElement('section'); area.className = 'case-evidence'
   type LoadEvidence = () => Promise<void>
   const documents = new Map<string, LoadEvidence>()
@@ -212,14 +212,23 @@ function mountCaseEvidence (recorded: HTMLElement, experiment: ExperimentDefinit
     documents.set(page.id, load)
     return load
   }
-  const primaryEvidence = experiment.initialEvidence === 'first-recorded' ? startingCase(experiment).recorded?.evidence[0]?.page : undefined
-  for (const page of caseEvidencePages(experiment)) {
-    if (page.kind === 'live-checks') continue
-    if (primaryEvidence && page.id !== primaryEvidence) continue
-    add(page)().catch(() => {})
+  const onRequest = experiment.initialEvidence === 'on-request'
+  if (!onRequest) {
+    const primaryEvidence = experiment.initialEvidence === 'first-recorded' ? startingCase(experiment).recorded?.evidence[0]?.page : undefined
+    for (const page of caseEvidencePages(experiment)) {
+      if (page.kind === 'live-checks') continue
+      if (primaryEvidence && page.id !== primaryEvidence) continue
+      add(page)().catch(() => {})
+    }
   }
   return async (section): Promise<string | undefined> => {
-    const page = evidencePageAt(experiment, section)
+    const page = section ? evidencePageAt(experiment, section) : undefined
+    if (onRequest && area.isConnected && (!page || !documents.has(page.id))) {
+      disposeDocumentTables(area)
+      area.remove()
+      area.replaceChildren()
+      documents.clear()
+    }
     if (!page || !isReaderPage(experiment, page)) return undefined
     if (page.kind === 'live-checks') return articleSectionId(page.id)
     await add(page)()
@@ -237,7 +246,7 @@ function mountComparison (
   if (howItWorks) {
     section.id = 'run-explanation'
     slot.dataset.pageExplanation = ''
-    const heading = document.createElement('h2'); heading.textContent = 'How it works'
+    const heading = document.createElement('h2'); heading.textContent = howItWorks.title ?? 'How it works'
     const content = document.createElement('div')
     renderMarkdown(content, howItWorks.summary, {}, { sectionNavigation: false, tables: false })
     unlinkOtherExperiments(content, experiment, howItWorks.relatedExperiments)
@@ -294,7 +303,7 @@ export function renderCaseFrame (host: HTMLElement, experiment: ExperimentDefini
   const liveCases = experiment.cases!.filter(candidate => candidate.kind !== 'recorded')
   const caseButtons = new Map<ExperimentCase, HTMLButtonElement>()
   let chooser: HTMLSelectElement | undefined
-  if (liveCases.length > 1) {
+  if (experiment.showCaseChooser !== false && liveCases.length > 1) {
     const labelText = experiment.caseChooserLabel ?? 'Case'
     if (demo) {
       const group = document.createElement('div'); group.className = 'case-chooser choice-control'

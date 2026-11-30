@@ -7,7 +7,7 @@ it('renders WebGL and WebGPU graphs through resize and data replacement', async 
   const original = window.location.href
   const base = document.createElement('base'); base.href = '/'; document.head.prepend(base)
   const host = document.createElement('div'); document.body.append(host)
-  window.history.replaceState(null, '', '#/viewer-comparison')
+  window.history.replaceState(null, '', '#/viewer-comparison?section=try-diagnostics')
   const shell = createAppShell(host)
   try {
     await vi.waitFor(() => {

@@ -18,24 +18,24 @@ function clickedPointLabel (id: number | undefined): string {
   return id !== undefined && id >= 0 ? `Clicked point ${id}` : 'No point clicked'
 }
 
-export async function createView (host: HTMLElement): Promise<ExperimentInstance> {
+export async function createView (host: HTMLElement, diagnostics = false): Promise<ExperimentInstance> {
   host.innerHTML = `<div class="controls">
     <button class="button-primary" data-action="run" data-run-action="primary">Run both</button>
     <button data-action="pause" data-run-action="primary">Pause both</button>
     <button data-action="fit" data-run-action="primary">Fit both</button></div>
     <p role="status" data-run-part="status">Loading the WebGL and WebGPU graphs…</p>
     <div data-run-part="visualization" class="viewer-comparison-panels" data-panels>
-      <section><h3>Production WebGL · luma v9</h3><div data-webgl style="height:320px;position:relative"></div><p data-gl-status></p></section>
-      <section><h3>Candidate WebGPU · luma v10</h3><canvas data-webgpu aria-label="Candidate WebGPU graph"
+      <section><h3>Production WebGL</h3><div data-webgl style="height:320px;position:relative"></div><p data-gl-status></p></section>
+      <section><h3>Lab WebGPU prototype</h3><canvas data-webgpu aria-label="Lab WebGPU prototype graph"
       style="display:block;height:320px;touch-action:none"></canvas><p data-gpu-status></p></section>
-    </div><p class="demo-note" data-run-part="visualization">Click a point to highlight it; drag a point while running. Pan empty space and scroll to zoom.
-    Production drag starts from its hover result; move over a point before dragging. Fit is deliberate, not automatic.</p>
-    ${typeof Element.prototype.moveBefore === 'function'
+    </div><p class="demo-note" data-run-part="visualization">Click a point to highlight it. While running, move over a point before dragging it.</p>
+    ${!diagnostics || typeof Element.prototype.moveBefore === 'function'
     ? ''
     : `<p class="demo-note" data-run-part="visualization" data-restart-note>On this browser, opening a reference restarts the graphs.
     Completed results stay in this tab; export JSON to keep them after closing it.</p>`}
-    <section data-run-part="results"><div data-results>No assessment yet.</div><div data-recovered-results></div></section>
-    <section data-run-part="diagnostics"><div class="controls">
+    ${diagnostics
+    ? `<section data-run-part="results"><div data-results>No assessment yet.</div><div data-recovered-results></div></section>
+    <section data-run-part="diagnostics"><p><a href="#/viewer-comparison">Back to the live demo</a></p><div class="controls">
     <button data-action="style">Toggle style A / B</button><button data-action="chain">Replace with 32-point chain</button>
     <button data-action="karate">Restore Karate Club</button><button data-action="resize">Toggle height 320 / 280</button>
     <button data-action="recreate">Destroy and recreate</button>
@@ -48,8 +48,9 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     <p>Paint checks use the same fixed positions in both panels and replace the current production layout.
     The recorded evidence describes the test conditions and limits.
     <a href="#/viewer-comparison?section=doc-migration-benchmark">Replay the prototype benchmark</a>.</p></section>`
+    : ''}`
   host.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.disabled = true })
-  const status = host.querySelector<HTMLElement>('[role=status]')!; const results = host.querySelector<HTMLElement>('[data-results]')!
+  const status = host.querySelector<HTMLElement>('[role=status]')!; const results = host.querySelector<HTMLElement>('[data-results]')
   const glHost = host.querySelector<HTMLDivElement>('[data-webgl]')!; const canvas = host.querySelector<HTMLCanvasElement>('canvas')!
   let gl!: Production; let gpu!: Integrated; let dead = false; let busy = false; let cancelled = false
   let failure = ''; let feedbackErrorCount = 0
@@ -64,13 +65,15 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     element.addEventListener('wheel', mark, { signal: interactionAbort.signal, passive: true })
   }
   watchInteraction(canvas)
-  mountRunLayout(host, () => ({
-    state: busy ? 'Evaluating' : playing ? 'Running' : 'Paused',
-    passed: `${records.filter(r => report(r).verdict === 'Pass').length} named checks`,
-    failed: failure || `${records.filter(r => report(r).verdict === 'Fail').length} failed checks`,
-    unchecked: 'Full compatibility and migration readiness',
-  }),
-  { experiment: 'viewer-comparison', devices: () => [gl?.info, gpu?.info].filter(Boolean) })
+  if (diagnostics) {
+    mountRunLayout(host, () => ({
+      state: busy ? 'Evaluating' : playing ? 'Running' : 'Paused',
+      passed: `${records.filter(r => report(r).verdict === 'Pass').length} named checks`,
+      failed: failure || `${records.filter(r => report(r).verdict === 'Fail').length} failed checks`,
+      unchecked: 'Full compatibility and migration readiness',
+    }),
+    { experiment: 'viewer-comparison', devices: () => [gl?.info, gpu?.info].filter(Boolean) })
+  } else mountRunLayout(host)
   const panel = glHost.parentElement!
   let width = Math.max(1, Math.floor(panel.getBoundingClientRect().width))
   glHost.style.width = `${width}px`; canvas.style.width = `${width}px`
@@ -87,10 +90,11 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
   }
   const record = (row: unknown): void => {
     records.push({ ...(row as Record<string, unknown>), viewport: [width, height, ratio] })
-    results.replaceChildren(resultTable(records))
+    results?.replaceChildren(resultTable(records))
   }
   const renderRecovered = (): void => {
-    const target = host.querySelector<HTMLElement>('[data-recovered-results]')!
+    const target = host.querySelector<HTMLElement>('[data-recovered-results]')
+    if (!target) return
     target.replaceChildren()
     if (!recovered.length) return
     const heading = document.createElement('h3'); heading.textContent = 'Earlier live sessions'; target.append(heading)
@@ -178,19 +182,24 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     host.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(b => { b.disabled = busy && b.dataset.action !== 'cancel' })
     glHost.style.pointerEvents = busy ? 'none' : 'auto'; canvas.style.pointerEvents = busy ? 'none' : 'auto'
     if (!dead) {
-      if (gl.errors.length > feedbackErrorCount) {
+      if (diagnostics && gl.errors.length > feedbackErrorCount) {
         record({ action: 'production feedback', error: gl.errors.slice(feedbackErrorCount).join('; ') }); feedbackErrorCount = gl.errors.length
       }
       if (!busy) {
-        status.textContent = `${playing ? 'Running' : 'Paused'} · ${scene} · style ${alternate ? 'B' : 'A'} · ` +
-        `${width} × ${height} CSS px per panel · DPR ${ratio}`
+        const playback = playing ? 'Running' : 'Paused'
+        status.textContent = failure || (diagnostics
+          ? `${playback} · ${scene} · style ${alternate ? 'B' : 'A'} · ${width} × ${height} CSS px per panel · DPR ${ratio}`
+          : playback)
       }
       const last = gl.feedback.at(-1)
-      host.querySelector<HTMLElement>('[data-gl-status]')!.textContent = `Tick ${gl.tick} · ` +
-        `${gl.graph.isSimulationRunning ? 'simulating' : 'paused / cooled'} · ${clickedPointLabel(gl.selected)} · ` +
-        `last ${last?.kind ?? 'input unchecked'} ${last?.ms.toFixed(1) ?? '—'} ms${gl.errors.length ? ' · feedback error' : ''}`
-      host.querySelector<HTMLElement>('[data-gpu-status]')!.textContent = `Tick ${gpu.tick} · ${clickedPointLabel(gpu.renderer.selected)} · ` +
-        `last ${gpu.feedback.at(-1)?.ms.toFixed(1) ?? 'unchecked'} ms`
+      const glPoint = `Tick ${gl.tick} · ${clickedPointLabel(gl.selected)}`
+      const gpuPoint = `Tick ${gpu.tick} · ${clickedPointLabel(gpu.renderer.selected)}`
+      host.querySelector<HTMLElement>('[data-gl-status]')!.textContent = glPoint + (diagnostics
+        ? ` · last ${last?.kind ?? 'input unchecked'} ${last?.ms.toFixed(1) ?? '—'} ms`
+        : '') + (gl.errors.length ? ' · feedback error' : '')
+      host.querySelector<HTMLElement>('[data-gpu-status]')!.textContent = gpuPoint + (diagnostics
+        ? ` · last ${gpu.feedback.at(-1)?.ms.toFixed(1) ?? 'unchecked'} ms`
+        : '')
     }
   }
   const syncViewport = async (): Promise<void> => {
@@ -328,6 +337,7 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     pause: (): void => { visible = false; playing = false; cancelled = true; pauseGeneration++; stopLoop(); gl.graph.pause(); gpu.pause() },
     resume: (): void => { if (!dead) { visible = true; requestViewport(); if (!viewportQueued) schedule() } },
     saveEvidence: (): SavedSession[] | undefined => {
+      if (!diagnostics) return undefined
       const changed = records.length || feedbackHistory.length || gl.feedback.length || gl.errors.length || gpu.feedback.length ||
         gl.tick || gpu.tick || scene !== 'karate' || alternate || gl.selected !== undefined || gpu.renderer.selected !== -1 || busy || interacted
       if (!changed && !recovered.length) return undefined

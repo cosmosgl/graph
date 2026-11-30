@@ -4,8 +4,8 @@ export const cases: ExperimentCase[] = [{
   id: 'compare-viewers',
   title: 'Compare clicks and drags in WebGL and WebGPU',
   kind: 'compare',
-  question: 'Does each graph highlight the point you click?',
-  description: 'Production WebGL and experimental WebGPU both start with the same 34-point Karate Club graph.',
+  question: 'Does each viewer highlight the same point on the 34-point Karate Club graph?',
+  description: 'Production WebGL and the Lab WebGPU prototype both start with the same 34-point Karate Club graph.',
   reference: 'Production WebGL with the same graph data, point styles and link styles.',
   acceptance: 'The live views are for exploration. Separate recorded checks cover frame intervals, picking and fixed-position pixels.',
   recorded: {
@@ -16,11 +16,22 @@ export const cases: ExperimentCase[] = [{
     scope: '34 points and 78 links, point interaction checks and two fixed-position color styles.',
     limits: 'The color result covers one device and two fresh styles. An earlier slow response to a click remains unexplained.',
     evidence: [
+      { label: 'Link-color evidence', page: 'link-color-evidence' },
       { label: 'Recorded prototype benchmark results', page: 'migration-results' },
       { label: 'Graph comparison findings', page: 'findings' },
       { label: 'Historical comparison method', page: 'method' },
     ],
   },
+}, {
+  id: 'diagnostics',
+  title: 'Replay prototype diagnostics',
+  kind: 'compare',
+  question: 'How did the prototype compare with production WebGL in the original paint and interaction checks?',
+  description: 'Replay the original same-geometry paint, update and host-driven frame checks, and export the results.',
+  reference: 'The workspace WebGL Graph and the Lab WebGPU prototype on the original fixtures.',
+  acceptance: 'Compare the reported pixels and point IDs with the historical method and its declared limits.',
+  evidence: [{ label: 'Historical comparison method', page: 'method' }],
+  recorded: null,
 }, {
   id: 'link-color-evidence',
   title: 'Investigate link-color differences',

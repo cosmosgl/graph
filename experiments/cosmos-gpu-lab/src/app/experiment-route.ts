@@ -37,6 +37,10 @@ export type ExperimentDestination = { href: string; section: string | null; live
 
 export function experimentDestination (experiment: ExperimentDefinition, requested: string | null): ExperimentDestination {
   let section = requested
+  if (experiment.id === 'viewer-comparison') {
+    if (section === 'case-comparison' || section === 'recorded-findings') section = 'run-explanation'
+    if (section === 'finding-link-color-evidence') section = 'doc-link-color-evidence'
+  }
   if (experiment.id === 'integrated-webgpu') {
     if (section === 'case-comparison') section = 'run-explanation'
     if (section === 'recorded-findings') section = 'doc-overview'
@@ -84,7 +88,10 @@ export function experimentDestination (experiment: ExperimentDefinition, request
   }
 
   const selectorCase = experiment.cases!.find(item => item.kind !== 'recorded' && section === liveCaseSection(item))
-  const liveCase = selectorCase ?? (!section && experiment.presentation === 'demo' ? startingCase(experiment) : undefined)
+  const previousViewerDiagnostic = experiment.id === 'viewer-comparison' && (section === 'run-results' || section === 'run-diagnostics')
+    ? experiment.cases!.find(item => item.id === 'diagnostics')
+    : undefined
+  const liveCase = selectorCase ?? previousViewerDiagnostic ?? (!section && experiment.presentation === 'demo' ? startingCase(experiment) : undefined)
   const href = experimentSectionHref(experiment.id, section)
   if (selectorCase) section = experiment.presentation === 'demo' ? null : 'case-live'
   return { href, liveCase, section }

@@ -1,13 +1,12 @@
-Use Viewer Comparison for the migration speed decision. The other examples
-measure a named part of the workload or replay an earlier experiment. Their
-original results and acceptance checks remain attached to those experiments.
-[Replay the prototype benchmark](#/viewer-comparison?section=doc-migration-benchmark)
+For the migration speed decision, use the [built-package performance report](#/performance)
+and the [packaged timing verdicts](#/production-forces?section=doc-scale-timing).
+The studies below describe the original Lab prototype and its diagnostics.
 
 ## Viewer and workflow measurements
 
 | Example | What the number measures | Use for migration |
 | --- | --- | --- |
-| [Viewer Comparison](#/viewer-comparison?section=doc-migration-benchmark) | The new benchmark observes each backend's native loop separately, with the same loaded graph, canvas and user workflows. | Use paired timings and the WebGL A/A margin. The original host-paced Karate timings and their pick-event mismatch are historical. |
+| [Viewer Comparison](#/viewer-comparison?section=doc-migration-benchmark) | The benchmark observed production WebGL and the Lab WebGPU prototype in separate sessions, with the same loaded graph, canvas and user workflows. | Historical paired timings with the WebGL repeatability margin. The earlier Karate test used host-driven frames and different pick events. |
 | [Million-point moving graph](#/million-graph?section=doc-interactive-study) | Historical synchronized WebGPU animation, pick feedback and tracked allocation for a simpler point and link renderer. | Use the new dense, hub and YouTube runs for the matched comparison. Keep the old optimization measurements tied to that renderer. |
 | [Integrated viewer](#/integrated-webgpu?section=doc-findings) | WebGPU browser intervals, feedback, pacing, and sometimes separate GPU stage durations for named graph shapes and configurations. | Keep the slow clicks and star result as evidence. Use the paired default-force runs for relative speed and retain the composed-force numbers as stress evidence. |
 | [Karate Club pilot](#/pilot-viewer?section=doc-latency-evidence) | Time through the next animation opportunity after drawing the highlight. Includes the original 100.4 ms stall and smaller/different replays. | Keep the original 50 ms check with those captures. The new click metric starts at the same trusted event on both backends and shows a common page marker. |

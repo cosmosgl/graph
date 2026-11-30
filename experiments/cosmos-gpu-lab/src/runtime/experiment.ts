@@ -70,10 +70,11 @@ export type ExperimentDefinition = {
   tags: string[];
   cases?: ExperimentCase[];
   caseChooserLabel?: string;
+  showCaseChooser?: boolean;
   presentation?: 'demo';
-  howItWorks?: false | { summary: string; relatedExperiments?: readonly string[]; figure?: (host: HTMLElement) => void };
+  howItWorks?: false | { title?: string; summary: string; relatedExperiments?: readonly string[]; figure?: (host: HTMLElement) => void };
   showPeerLinks?: boolean;
-  initialEvidence?: 'first-recorded';
+  initialEvidence?: 'first-recorded' | 'on-request';
   showRecordedSummary?: boolean;
   headerContent?: 'question-only';
   singlePage?: SinglePageCase;

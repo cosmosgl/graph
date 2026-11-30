@@ -239,11 +239,15 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
       async visit (destination: ExperimentDestination): Promise<void> {
         const request = ++focusRequest
         const { section } = destination
-        if (active.kind !== 'recorded') await openCase(destination.liveCase ?? active)
+        const evidence = experiment.initialEvidence === 'on-request' ? frame.openEvidence(section) : undefined
+        if (active.kind !== 'recorded') {
+          const ready = openCase(destination.liveCase ?? active)
+          if (!evidence || !section?.startsWith('doc-')) await ready
+        }
+        if (request !== focusRequest || !frame.stage.isConnected) return
+        const fallback = await (evidence ?? frame.openEvidence(section))
         if (request !== focusRequest || !frame.stage.isConnected) return
         if (!section) { window.scrollTo(0, 0); return }
-        const fallback = await frame.openEvidence(section)
-        if (request !== focusRequest || !frame.stage.isConnected) return
         const target = section === 'run-configuration' && !frame.slot.querySelector('#run-configuration:not(:empty)') ? 'case-live' : section
         if (!scrollToSection(workspace, target) && fallback) scrollToSection(workspace, fallback)
       },
