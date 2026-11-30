@@ -81,8 +81,7 @@ run differs.
 Before changing the fixture, count, seed or implementation, state the new
 question, inputs, reference and any agreed acceptance rule. Save a separate
 capture, explain how it differs from this replay and retain negative or incomplete
-results. Follow the Lab's [validation workflow](#/validation-workflow) and
-`experiments/cosmos-gpu-lab/AGENTS.md` for the full research contract.
+results. Follow the [Lab study guidelines](../../../AGENTS.md#running-studies).
 
 For a custom input, `model.ts` contains the fixtures and CPU sum models;
 `gpu.ts` exposes the diagnostic GPU paths. The existing `reproduction.test.ts`

@@ -22,7 +22,8 @@ to check whether the result holds in a fresh browser session.
 
 The timing results below compare WebGPU variants using the original pilot
 references. Migration performance at one million points requires paired
-production WebGL timings. [Performance rule](#/validation-workflow?section=performance-against-production-webgl)
+production WebGL timings.
+[How later paired timings were measured](#/performance?section=measurements)
 
 ## Native M3 findings
 

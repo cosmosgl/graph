@@ -1,6 +1,6 @@
 This diagnostic separates the intended force or sum from compatibility with an existing arithmetic
-path. It is a bounded investigation, not a new production acceptance gate. Follow the
-[validation workflow](#/validation-workflow) and [research report](#/numerical-research).
+path. It is a bounded investigation, not a new production acceptance gate. See the
+[numerical research report](#/numerical-research?section=bounded-precision-studies).
 
 ## Gravity comparison
 

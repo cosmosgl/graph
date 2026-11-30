@@ -55,7 +55,7 @@ Keep data validation, configuration defaults and camera math shared. The candida
 ### Move the feature stories onto WebGPU
 
 - **Data and layout.** Preserve indices, NaN absence, pins and force order through sparse edits, topology replacement, shrink and regrowth. Start with gravity, center, repulsion, weighted springs and cooling. Follow with mouse repulsion, clusters, attractors and collision. Check individual steps on small graphs and convergence on dense and hub graphs.
-- **Drawing and picking.** Start with circles and solid straight links, then add solid curves with the production click target. Work through shape, image, stroke, ring, gradient, pattern, arrow and depth-order stories. Check the foreground object at overlaps, thin objects at fractional zoom and both pixel ratios in the [visual acceptance rules](#/validation-workflow?section=first-migration-rules).
+- **Drawing and picking.** Start with circles and solid straight links, then add solid curves with the production click target. Work through shape, image, stroke, ring, gradient, pattern, arrow and depth-order stories. Check the foreground object at overlaps, thin objects at fractional zoom and both pixel ratios.
 - **Application behavior.** Run Quick Start, drag, pause/resume, Fit, resize, updates, transitions, callbacks, area selection and labels through the real story code. Define fresh async reads, any synchronous cache semantics and stale-result handling. Test releasing the pointer during a pick and replacing the graph during a selection.
 
 Review each feature against the WebGL preview. Record intentional public API changes, such as migrating a host from the position texture to a borrowed position buffer. Track remaining differences in the feature inventory.

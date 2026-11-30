@@ -3,7 +3,6 @@ export type AppRoute =
   | { kind: 'architecture' }
   | { kind: 'roadmap'; section?: string }
   | { kind: 'performance'; section?: string }
-  | { kind: 'validation-workflow' }
   | { kind: 'numerical-research' }
   | { kind: 'concept'; conceptId: string }
   | { kind: 'experiment'; experimentId: string }
@@ -29,6 +28,10 @@ export function experimentHref (experimentId: string, pageId?: string, section?:
   return pageId ? `${root}?section=${encodeURIComponent(articleSectionId(pageId, section))}` : root
 }
 
+export function roadmapHref (section?: string): string {
+  return section ? `#/roadmap?section=${encodeURIComponent(section)}` : '#/roadmap'
+}
+
 export function readRoute (): AppRoute {
   const segments = window.location.hash
     .split('?')[0]
@@ -45,7 +48,19 @@ export function readRoute (): AppRoute {
   if (segments[0] === 'roadmap') return { kind: 'roadmap', section: currentSection() ?? undefined }
   if (segments[0] === 'performance') return { kind: 'performance', section: currentSection() ?? undefined }
   if (segments[0] === 'architecture') return { kind: 'architecture' }
-  if (segments[0] === 'validation-workflow') return { kind: 'validation-workflow' }
+  // Send bookmarks to the retired Validation workflow to the comparison they describe.
+  if (segments[0] === 'validation-workflow') {
+    const oldSection = currentSection()
+    if (oldSection === 'performance-against-production-webgl') {
+      window.history.replaceState(window.history.state, '', '#/performance?section=measurements')
+      return { kind: 'performance', section: 'measurements' }
+    }
+    const section = oldSection === 'first-migration-rules' || oldSection === 'drawing-and-picking'
+      ? 'move-the-feature-stories-onto-webgpu'
+      : 'compare-the-built-packages-in-the-lab'
+    window.history.replaceState(window.history.state, '', roadmapHref(section))
+    return { kind: 'roadmap', section }
+  }
   if (segments[0] === 'numerical-research') return { kind: 'numerical-research' }
   // Send bookmarks to the retired glossary to the relevant Lab reference.
   if (segments[0] === 'vocabulary') {
@@ -83,8 +98,4 @@ export function readRoute (): AppRoute {
 
 export function experimentSectionHref (experimentId: string, section?: string | null): string {
   return section ? `${experimentHref(experimentId)}?section=${encodeURIComponent(section)}` : experimentHref(experimentId)
-}
-
-export function roadmapHref (section?: string): string {
-  return section ? `#/roadmap?section=${encodeURIComponent(section)}` : '#/roadmap'
 }

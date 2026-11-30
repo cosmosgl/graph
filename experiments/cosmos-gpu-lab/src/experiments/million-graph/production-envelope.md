@@ -75,7 +75,7 @@ of the three graphs. Use repeated production WebGL runs to set a
 meaningful slowdown limit for each workload and metric before judging the
 candidate. The default-force community runs meet the steady-motion margin.
 The full YouTube speed verdict is **Not assessed** because both WebGL runs
-stopped at moving selection. [Results](#/viewer-comparison?section=doc-migration-results) · [Performance rule](#/validation-workflow?section=performance-against-production-webgl)
+stopped at moving selection. [Results](#/viewer-comparison?section=doc-migration-results)
 
 | Area | Measure on both backends |
 | --- | --- |
@@ -93,8 +93,7 @@ the recorded outcomes against their stated checks. Keep the
 [68.2 and 100.4 ms pick stalls](#/pilot-viewer?section=doc-findings) visible
 in the new comparison.
 
-Use the [practical rendering rules](#/validation-workflow?section=first-migration-rules)
-of one backing pixel at boundaries and 2/255 channel error in interiors.
+This study allows one backing pixel at boundaries and 2/255 channel error in interiors.
 Point/link IDs, endpoints, weights, pinned positions and absent state must
 match exactly. Points and links must stay selectable by visible geometry and
 the declared overlap order.

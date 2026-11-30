@@ -423,8 +423,7 @@ ${contract.coverage}
 
 ${contract.limits}
 
-Use the [validation workflow](#/validation-workflow) to classify a difference and the
-[numerical research report](#/numerical-research) for the specification basis.
 Record backend, browser, device, inputs, checked population and raw failures with every finding.
+For the specification basis of precision checks, see the [numerical research report](#/numerical-research).
 `
 }

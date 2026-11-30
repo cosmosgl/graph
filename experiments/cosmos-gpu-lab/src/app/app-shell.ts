@@ -30,7 +30,7 @@ function requiredElement<T extends HTMLElement> (host: ParentNode, selector: str
 function renderHome (host: HTMLElement): void {
   host.innerHTML = `<header class="home-intro"><h1>Cosmos GPU Lab</h1>
     <p>Independent experiments exploring Cosmos rendering, simulation and WebGPU.</p></header>
-    <nav class="home-references" aria-label="Lab references"><a href="#/validation-workflow">Validation workflow</a>
+    <nav class="home-references" aria-label="Lab references">
       <a href="${architectureHref()}">Lab architecture</a>
       <a href="${conceptHref('reduction')}">Parallel reduction</a></nav>
     <section class="experiment-catalog" id="experiment-catalog" aria-labelledby="concepts-title">
@@ -306,13 +306,11 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
       return
     }
 
-    if (route.kind === 'validation-workflow' || route.kind === 'numerical-research') {
-      const title = route.kind === 'validation-workflow' ? 'Validation workflow' : 'Numerical research'
-      const stage = renderReferenceFrame(workspace, title, 'Behavior, numerical accuracy, compatibility, layout quality and cost.')
+    if (route.kind === 'numerical-research') {
+      const stage = renderReferenceFrame(workspace, 'Numerical research', 'Behavior, numerical accuracy, compatibility, layout quality and cost.')
       try {
         const [source, renderer] = await Promise.all([
-          route.kind === 'validation-workflow' ? import('../docs/validation-workflow.md?raw') : import('../docs/numerical-research.md?raw'),
-          import('./markdown'),
+          import('../docs/numerical-research.md?raw'), import('./markdown'),
         ])
         if (version !== renderVersion) return
         renderer.renderMarkdown(stage, source.default)

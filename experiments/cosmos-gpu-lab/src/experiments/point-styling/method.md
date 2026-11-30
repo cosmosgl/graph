@@ -9,9 +9,8 @@ scope: Pixel-distance hover/focus overlays pass CPU colors in 96/96 cases on M3 
 are integration inputs. Further fractional/polygon edge research, advanced
 styling and dense stored-alpha optimization are parked for this attempt, not
 resolved. Reopen if supported picking is incorrect/slow or those features enter
-scope. Historical rejections remain; review them before full approval. See
-[first-migration rules](#/validation-workflow?section=first-migration-rules) and
-[return conditions](#/roadmap?section=parked-investigations).
+scope. Historical rejections remain; review them before full approval.
+[Return conditions](#/roadmap?section=parked-investigations)
 
 Test paths and replay commands in this historical study use the [archived test suite at `08e5ff5d`](https://github.com/cosmosgl/graph/tree/08e5ff5dd3ffdd4ca970a7bd96f22d7d3778a468/experiments/cosmos-gpu-lab/src/experiments/point-styling).
 

@@ -223,14 +223,6 @@ const references = [
     load: async (): Promise<string> => (await import('../docs/roadmap.md?raw')).default,
   },
   {
-    key: 'validation-workflow',
-    title: 'Validation workflow',
-    kind: 'Guide',
-    href: '#/validation-workflow',
-    mode: 'document' as const,
-    load: async (): Promise<string> => (await import('../docs/validation-workflow.md?raw')).default,
-  },
-  {
     key: 'numerical-research',
     title: 'Numerical research',
     kind: 'Reference',

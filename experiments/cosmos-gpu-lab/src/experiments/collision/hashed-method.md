@@ -47,10 +47,13 @@ The isolated comparison covers 4,097–8,192 points, 32 slots and the two recipe
 above. One invocation selects slots per bucket, so a dense bucket can serialize
 selection even though each force evaluation examines at most 9 × 32 slots.
 
-Use `pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/collision/hashed-slots.test.ts`
-with a unique `LAB_ARTIFACT_RUN` and the source variables described in the
-[validation workflow](#/validation-workflow). The test stores raw counters, device
-identity and source identification in `captures/`.
+Replay this study from its recorded source snapshot or use the archived test suite at
+`08e5ff5d`. Run `pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/collision/hashed-slots.test.ts`
+with a unique `LAB_ARTIFACT_RUN`. Use the Lab README's **Recording reproducible source**
+steps to set `LAB_SOURCE_REVISION` to the tested commit, `LAB_WORKTREE_STATE` to
+`clean` or `modified`, and `LAB_SOURCE_SNAPSHOT` to the retained source location
+when using a snapshot.
+The test stores counters, device identity and source details in `captures/`.
 
 ## Normal tick
 
@@ -80,8 +83,8 @@ In each pair, subtract the median baseline GPU frame time from the median with
 collision. Report the median of those seven differences. Every recorded frame
 is compared with the CPU positions outside the timed interval.
 
-Set `LAB_NATIVE_VISIBLE=1 VITE_LAB_HASHED_COLLISION_COST=1` with the source
-variables above and run
+Use the same archived suite and source variables, including a nonempty
+`LAB_SOURCE_SNAPSHOT` for timing. Set `LAB_NATIVE_VISIBLE=1 VITE_LAB_HASHED_COLLISION_COST=1` and run
 `pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/collision/hashed-composition.test.ts`.
 The normal-tick test covers this single 8,192-point workload on M3. Larger
 counts and dense-bucket throughput remain open.

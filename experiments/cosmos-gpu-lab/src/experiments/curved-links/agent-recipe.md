@@ -6,7 +6,7 @@ Solid curves are in pilot scope with production padded picking. The studies belo
 - **Interactive sweep, pixel replay and JSON export:** use `5d3739267ab696b96fce2f01d52cc5725fd17d3a` for the last page before simplification. Use the same install/build steps, then `pnpm --filter @cosmos.gl/gpu-lab dev` and open `#/curved-links`. The solid sweep at this revision reproduced 28/64 on Chrome 157 (WebGL reported ANGLE Metal on Apple M3, WebGPU reported Apple).
 - The original runs used the environments recorded below. Keep the independent CPU expectations, original color controls and rejected cases when replaying them.
 
-Run the current frozen pilot checks with `pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/curved-links/pilot.test.ts`. They use the production padded target at DPR 1. The edge check compares occupied pixels and IDs in both directions on the sampled grid, allowing one horizontal or vertical pixel step, with the CPU and renderer pair checked separately. Moving curves and performance are untested. Dashed and dotted curves remain parked. Historical verdicts and replay instructions follow. See the [first-migration rules](#/validation-workflow?section=first-migration-rules).
+Run the current frozen pilot checks with `pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/curved-links/pilot.test.ts`. They use the production padded target at DPR 1. The edge check compares occupied pixels and IDs in both directions on the sampled grid, allowing one horizontal or vertical pixel step, with the CPU and renderer pair checked separately. Moving curves and performance are untested. Dashed and dotted curves remain parked. Historical verdicts and replay instructions follow.
 
 # Curved solid links: method and findings
 

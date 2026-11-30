@@ -1,7 +1,8 @@
 # GPU Lab research guide
 
-The Lab helps readers evaluate Cosmos's readiness for WebGPU. Follow the root contributor guide,
-use the [Lab README](README.md) for implementation details and the [validation workflow](src/docs/validation-workflow.md) for acceptance criteria.
+The Lab helps readers evaluate Cosmos's readiness for WebGPU. Follow the root contributor guide
+and use the [Lab README](README.md) for setup. Each experiment defines its acceptance criteria
+in its comparison contract.
 
 ## Commands and registration
 

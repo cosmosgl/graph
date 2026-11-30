@@ -76,9 +76,8 @@ failures even if a later local run differs.
 
 Before changing the workload, visual treatment or acceptance rules, state the
 new question, inputs, reference and agreed gates. Save a separate capture and
-explain how it differs from this focused replay. Follow the Lab's
-[validation workflow](#/validation-workflow) and
-`experiments/cosmos-gpu-lab/AGENTS.md`; retain negative and incomplete results.
+explain how it differs from this focused replay. Follow the
+[Lab study guidelines](../../../AGENTS.md#running-studies) and retain negative and incomplete results.
 
 ## Find where an interior color error appears
 

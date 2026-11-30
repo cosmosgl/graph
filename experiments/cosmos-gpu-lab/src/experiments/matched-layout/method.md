@@ -6,7 +6,7 @@ The live **Evidence by contract** summary and JSON schema v3 classify the existi
 **legacy compatibility**. Flags and diagnostic restoration are limited behavioral checks. Layout
 quality is **measured only**; independent mathematical accuracy and runtime performance are **not
 assessed** here. These labels preserve the original thresholds and failures. See the
-[validation workflow](#/validation-workflow) and [research report](#/numerical-research).
+[numerical research report](#/numerical-research?section=decisions-for-the-lab).
 
 The WebGL lane imports the production gravity, exact/hierarchical repulsion, springs and integration GLSL, hosted through luma v10. It is not the complete production `Graph` runtime. The WebGPU lane uses luma kernels with the strict arithmetic candidate, ordered cached-small aggregation and order-preserving hub prefetch. The scalar CPU reference reproduces float32 operation order independently.
 

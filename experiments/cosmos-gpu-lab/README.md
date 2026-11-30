@@ -48,9 +48,8 @@ to it restores its state; only one previous search run is kept. A browser that c
 without reloading it still uses the viewer's existing evidence-restoration fallback. Recorded findings remain
 readable if live setup fails.
 
-Use the **Validation workflow** (`#/validation-workflow`) and **Numerical research**
-(`#/numerical-research`) for reference roles, source-backed precision findings and acceptance policy.
-Each experiment explains the comparison reference and how to interpret the result below its live example.
+Each experiment defines its comparison reference, acceptance criteria and scope.
+See **Numerical research** (`#/numerical-research`) for the precision findings and specification context.
 Recorded scope and limits apply to the historical observation, not automatically to the current run.
 
 ## Run
@@ -193,12 +192,12 @@ Commit the knowledge: what was tested, why, the environment and implementation v
 limitations, and the exact controls or commands needed to reproduce the comparison. Timings vary across machines;
 they are local observations, not expected values for every GPU.
 
-Follow `src/docs/validation-workflow.md` when investigating a mismatch. Keep historical tolerances
-and failures; define any new accuracy/quality budget explicitly. Report behavior, mathematical
-accuracy, legacy compatibility, layout quality and cost separately, with **Not assessed** for
-missing checks or thresholds. Record existing WebGL issues as well as WebGPU issues. CPU prediction
-and validation readback stay outside timed work. The matched-layout JSON schema v3 includes its
-contract and separate evidence summary; older exports retain their original semantics.
+Keep historical tolerances and failures. Define any new accuracy or quality budget before
+evaluating a result. Report behavior, mathematical accuracy, legacy compatibility, layout quality
+and cost separately, with **Not assessed** for missing checks or thresholds. Record existing WebGL
+issues as well as WebGPU issues. CPU prediction and validation readback stay outside timed work.
+The matched-layout JSON schema v3 includes its contract and separate evidence summary. Older
+exports retain their original semantics.
 
 Keep **Export JSON** in benchmark demos for local analysis. Routine measurement JSON and ZIP archives stay outside
 Git; use the ignored `captures/` directory if you want to keep exports inside the lab folder. Small deterministic
@@ -356,8 +355,7 @@ the migration roadmap. Unregistered fences render as ordinary code blocks.
 
 ## WebGPU migration checks
 
-The suite exercises the [first migration slice](src/docs/validation-workflow.md).
-It checks the candidate's solver and topology, circle and solid-link rendering,
+The suite checks the candidate's solver and topology, circle and solid-link rendering,
 picking and navigation, data replacement, and GPU resource lifetimes. Run it on
 the local machine and record the actual Chrome version and adapter.
 

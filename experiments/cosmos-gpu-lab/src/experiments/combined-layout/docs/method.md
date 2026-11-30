@@ -39,8 +39,8 @@ The first, interval and final checkpoints have numerical verdicts; unvalidated t
 The alpha-1 probe restores original layouts and cooling, testing residual motion after apparent
 settling. Deterministic capture/replay retains the earliest discrepancies.
 
-The reference, acceptance rules, population and limits are listed below. The
-[validation workflow](#/validation-workflow) distinguishes compatibility from accuracy, quality and cost.
+The [validation contract](#/combined-layout?section=doc-validation-contract) gives the
+reference, acceptance rules, checked population and limits.
 
 ## Reproduction
 

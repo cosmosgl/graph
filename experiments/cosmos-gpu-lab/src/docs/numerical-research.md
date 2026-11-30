@@ -63,10 +63,9 @@ changes. Do not require every new algorithm to preserve an old reduction order o
 Accept an alternative only after its behavioral, numerical, quality and cost requirements are met.
 Language conformance alone is insufficient, and historical gate failures are never silently waived.
 
-Standardize the [validation contract](#/matched-layout?section=doc-validation-contract) in each example and
-follow the [validation workflow](#/validation-workflow). The matched comparison separates limited
-flag/restoration evidence, legacy compatibility and measured-only quality. It does not manufacture
-an independent mathematical accuracy verdict or a complete behavioral pass from those checks.
+Document each experiment's checks in its [validation contract](#/matched-layout?section=doc-validation-contract).
+The matched comparison reports flag and restoration checks, legacy compatibility and measured-only
+layout quality separately.
 
 ## Bounded precision studies
 
