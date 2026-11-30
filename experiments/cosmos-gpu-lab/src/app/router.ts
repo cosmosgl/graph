@@ -23,6 +23,10 @@ export function experimentHref (experimentId: string, pageId?: string, section?:
   return pageId ? `${root}?section=${encodeURIComponent(articleSectionId(pageId, section))}` : root
 }
 
+export function experimentSectionHref (experimentId: string, section?: string | null): string {
+  return section ? `${experimentHref(experimentId)}?section=${encodeURIComponent(section)}` : experimentHref(experimentId)
+}
+
 export function roadmapHref (section?: string): string {
   return section ? `#/roadmap?section=${encodeURIComponent(section)}` : '#/roadmap'
 }
@@ -80,9 +84,27 @@ export function readRoute (): AppRoute {
   }
 
   const experimentId = decodeURIComponent(segments.join('/'))
-  const timingBookmark = experimentId === 'production-forces' && /^doc-(package|draw)-timings(?:-|$)/.exec(currentSection() ?? '')
+  const bookmark = currentSection() ?? ''
+  if (experimentId === 'viewer-comparison' && /^doc-(?:migration-results|migration-benchmark|performance-audit)(?:-|$)/.test(bookmark)) {
+    if (bookmark === 'doc-migration-results-youtube-capacity' || bookmark === 'doc-migration-results-results-at-262-144-points') {
+      window.history.replaceState(window.history.state, '', experimentSectionHref('youtube-network', 'try-friendships-262k'))
+      return { kind: 'experiment', experimentId: 'youtube-network' }
+    }
+    if (/^doc-migration-results-(?:youtube-|box-selection-at-one-million-points$)/.test(bookmark)) {
+      window.history.replaceState(window.history.state, '', experimentHref('production-graph-api', 'youtube-selection'))
+      return { kind: 'experiment', experimentId: 'production-graph-api' }
+    }
+    if (/^doc-migration-results-(?:dense-communities|hub-communities)(?:-|$)/.test(bookmark)) {
+      window.history.replaceState(window.history.state, '', experimentHref('production-forces', 'scale-timing'))
+      return { kind: 'experiment', experimentId: 'production-forces' }
+    }
+    const section = bookmark.startsWith('doc-migration-results') ? 'frames' : 'measurements'
+    window.history.replaceState(window.history.state, '', `#/performance?section=${section}`)
+    return { kind: 'performance', section }
+  }
+  const timingBookmark = experimentId === 'production-forces' && /^doc-(package|draw)-timings(?:-|$)/.exec(bookmark)
   if (timingBookmark) {
-    const section = /measures|measurements/.test(currentSection() ?? '') ? 'measurements' : timingBookmark[1] === 'package' ? 'frames' : 'drawing'
+    const section = /measures|measurements/.test(bookmark) ? 'measurements' : timingBookmark[1] === 'package' ? 'frames' : 'drawing'
     window.history.replaceState(window.history.state, '', `#/performance?section=${section}`)
     return { kind: 'performance', section }
   }
@@ -94,8 +116,4 @@ export function readRoute (): AppRoute {
     return { kind: 'experiment', experimentId: 'selection' }
   }
   return { kind: 'experiment', experimentId }
-}
-
-export function experimentSectionHref (experimentId: string, section?: string | null): string {
-  return section ? `${experimentHref(experimentId)}?section=${encodeURIComponent(section)}` : experimentHref(experimentId)
 }

@@ -28,15 +28,7 @@ export const experiment = defineExperiment({
   create: async host => (await import('../viewer-comparison/large-comparison-view')).createLargeComparisonView(host, {
     kind: 'dense',
     title: 'Dense Communities',
-    benchmark: {
-      href: experimentHref('viewer-comparison', 'migration-results', 'dense-communities-1-000-000-points-999-990-edges'),
-      chart: {
-        title: 'Slow frames took less than half as long with WebGPU',
-        context: 'Steady frame p95 · One million points · Built WebGL Graph and Lab WebGPU prototype on Apple M3',
-        unit: 'ms',
-        bars: [['WebGL', 151.4], ['WebGPU', 67.0]],
-      },
-    },
+    benchmark: { href: experimentHref('production-forces', 'scale-timing') },
   }),
   pages: [{
     kind: 'markdown',

@@ -1,8 +1,7 @@
 # Moving graph interaction on M3
 
 These WebGPU-only experiments replay the original draw and scheduling options.
-The [matched benchmark](#/viewer-comparison?section=doc-migration-results)
-records production WebGL using identical inputs and production-style drawing.
+The [Performance report](#/performance) compares both built Graph packages.
 
 Can the GPU-resident million-point graph stay responsive while a person
 pans, zooms and picks points? Run the same Lab view with Four corners on the

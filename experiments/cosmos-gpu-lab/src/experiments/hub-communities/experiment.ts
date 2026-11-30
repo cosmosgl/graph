@@ -17,26 +17,18 @@ export const experiment = defineExperiment({
     reference: 'Production WebGL with the same starting positions, links, styles and camera.',
     acceptance: 'Start both simulations and watch the hub move. Use Fit to see all eight communities.',
     recorded: {
-      conclusion: 'Both viewers kept the hub visible. WebGPU had a shorter frame interval in the separate steady-motion confirmation.',
+      conclusion: 'Both viewers kept the hub visible as it moved away from the rightmost community.',
       date: '20 November 2026',
       environment: 'Apple M3, visible Chrome 157, production WebGL and experimental WebGPU.',
       scope: 'The million-point hub fixture with a moving hub and default forces.',
-      limits: 'The confirmation measured steady motion. The earlier full-workflow timing comparison was inconclusive.',
+      limits: 'The recorded benchmark ran each viewer separately.',
       evidence: [{ label: 'About the layout', page: 'layout' }],
     },
   }],
   create: async host => (await import('../viewer-comparison/large-comparison-view')).createLargeComparisonView(host, {
     kind: 'hubs',
     title: 'Hub Communities',
-    benchmark: {
-      href: experimentHref('viewer-comparison', 'migration-results', 'hub-communities-1-000-000-points-999-990-edges'),
-      chart: {
-        title: 'Slow frames took less than half as long with WebGPU',
-        context: 'Steady frame p95 · One million points · Built WebGL Graph and Lab WebGPU prototype on Apple M3',
-        unit: 'ms',
-        bars: [['WebGL', 151.7], ['WebGPU', 68.5]],
-      },
-    },
+    benchmark: { href: experimentHref('production-forces', 'scale-timing') },
   }),
   pages: [{
     kind: 'markdown',

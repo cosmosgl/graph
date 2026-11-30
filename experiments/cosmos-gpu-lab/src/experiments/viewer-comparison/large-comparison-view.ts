@@ -51,7 +51,7 @@ export function createLargeComparisonView (
   if (benchmark?.href) {
     const link = document.createElement('a')
     link.href = benchmark.href
-    link.textContent = 'Benchmark results'
+    link.textContent = 'Packaged benchmark results'
     const note = document.createElement('p')
     note.className = 'demo-note comparison-benchmark'
     note.append(link)

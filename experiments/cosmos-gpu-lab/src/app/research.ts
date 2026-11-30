@@ -22,10 +22,9 @@ const pointStylingResearch = Object.fromEntries(pointStylingCases.map(item => {
   const { conclusion, scope, environment, date, evidence: [primary] } = item.recorded
   const investigations: Investigation[] = [{ page: primary.page, state: 'Current evidence', description: scope }]
   if (item.id === 'shapes') {
-    investigations.push(
-      { page: 'method', state: 'Supporting investigation', description: 'Styling and picking matrix with retained visibility and coverage failures.' },
-      { page: 'transition-findings', state: 'Historical baseline', description: 'Isolated prototype position, fill, size and exit checkpoints on M3.' }
-    )
+    investigations.push({
+      page: 'transition-findings', state: 'Historical baseline', description: 'Isolated prototype position, fill, size and exit checkpoints on M3.',
+    })
   }
   return [id, {
     method: 'validation-contract',

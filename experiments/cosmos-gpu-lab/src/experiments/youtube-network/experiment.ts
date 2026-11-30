@@ -1,6 +1,5 @@
 import { experimentHref } from '../../app/router'
 import { defineExperiment } from '../../runtime/experiment'
-import type { ResultChart } from '../../runtime/result-chart'
 import { youtubeMotionResult } from './motion-result'
 
 const subsetId = 'friendships-262k'
@@ -11,12 +10,6 @@ const reference = 'Production WebGL with the same starting positions, links, sty
 const acceptance = 'Watch both layouts evolve, then pan or zoom to compare the same area.'
 const environment = 'Apple M3, visible Chrome 157, production WebGL and experimental WebGPU.'
 const evidence = [{ label: 'About the layout', page: 'layout' }]
-const subsetUpdateResult: ResultChart = {
-  title: 'A small point update finished sooner with WebGPU',
-  context: 'Time from a sparse position update to a completed frame · 262,144 points · Recorded on Apple M3',
-  unit: 'ms',
-  bars: [['WebGL', 795], ['WebGPU', 31.8]],
-}
 
 export const experiment = defineExperiment({
   id: 'youtube-network',
@@ -87,15 +80,11 @@ export const experiment = defineExperiment({
       })
     }
     const subset = caseId === subsetId
-    const section = subset ? 'youtube-capacity' : 'youtube-1-000-000-points-2-852-734-edges'
     return createLargeComparisonView(host, {
       kind: 'youtube',
       title,
       pointCount: subset ? 262144 : 1000000,
-      benchmark: {
-        href: experimentHref('viewer-comparison', 'migration-results', section),
-        chart: subset ? subsetUpdateResult : undefined,
-      },
+      benchmark: subset ? undefined : { href: experimentHref('production-graph-api', 'youtube-selection') },
     })
   },
   pages: [{

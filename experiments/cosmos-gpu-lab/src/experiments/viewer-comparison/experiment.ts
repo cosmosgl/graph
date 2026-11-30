@@ -2,7 +2,6 @@ import { defineExperiment } from '../../runtime/experiment'
 import { readStudyRecord } from '../../runtime/study-record'
 import recordedSummary from './recorded-summary.json'
 import { cases } from './cases'
-import { renderYoutubeCapacity } from './youtube-capacity-figure'
 export const experiment = defineExperiment({
   id: 'viewer-comparison',
   title: 'Graph interaction in WebGL and WebGPU',
@@ -20,7 +19,6 @@ export const experiment = defineExperiment({
       'cleared all 557 interior pixel mismatches across two fixed styles on Apple M3. ' +
       '[Link-color evidence](#/viewer-comparison?section=doc-link-color-evidence)\n\n' +
       'For current migration checks, [run the same application with both built Graph packages](#/production-graph-api).\n\n' +
-      '[Historical benchmark](#/viewer-comparison?section=doc-migration-results) · ' +
       '[Replay prototype diagnostics](#/viewer-comparison?section=try-diagnostics)',
     relatedExperiments: ['production-graph-api'],
   },
@@ -31,26 +29,6 @@ export const experiment = defineExperiment({
   },
   create: async (host, caseId) => (await import('./view')).createView(host, caseId === 'diagnostics'),
   pages: [
-    {
-      kind: 'markdown',
-      id: 'migration-results',
-      title: 'Recorded prototype benchmark results',
-      load: async (): Promise<string> => (await import('./benchmark-findings.md?raw')).default,
-      examples: { youtubeCapacity: renderYoutubeCapacity },
-    },
-    {
-      kind: 'markdown',
-      id: 'migration-benchmark',
-      title: 'Replay the prototype benchmark',
-      load: async (): Promise<string> => (await import('./benchmark-method.md?raw')).default,
-    },
-    {
-      kind: 'markdown',
-      id: 'performance-audit',
-      title: 'What each performance example measures',
-      relatedExperiments: ['production-forces'],
-      load: async (): Promise<string> => (await import('./performance-audit.md?raw')).default,
-    },
     {
       kind: 'markdown',
       id: 'link-color-evidence',

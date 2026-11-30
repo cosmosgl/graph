@@ -47,7 +47,7 @@ export async function createView (host: HTMLElement, diagnostics = false): Promi
     <button data-action="cancel">Cancel assessment</button><button data-action="export">Export JSON</button></div>
     <p>Paint checks use the same fixed positions in both panels and replace the current production layout.
     The recorded evidence describes the test conditions and limits.
-    <a href="#/viewer-comparison?section=doc-migration-benchmark">Replay the prototype benchmark</a>.</p></section>`
+    <a href="#/performance">See the packaged performance results</a>.</p></section>`
     : ''}`
   host.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.disabled = true })
   const status = host.querySelector<HTMLElement>('[role=status]')!; const results = host.querySelector<HTMLElement>('[data-results]')

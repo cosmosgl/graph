@@ -1,8 +1,8 @@
 # Graph interaction comparison method
 
 This method reproduces the original pilot. Open the [prototype diagnostics](#/viewer-comparison?section=try-diagnostics)
-to replay the checks on this page. The later [prototype benchmark](#/viewer-comparison?section=doc-migration-benchmark)
-timed each viewer's own render loop in a separate session.
+to replay the checks on this page. The [Performance report](#/performance)
+compares the built Graph packages.
 
 The WebGL panel uses the unchanged workspace production `Graph` from its standalone UMD bundle with luma v9.
 It runs in a same-origin iframe so the two major luma versions have separate windows.

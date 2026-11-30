@@ -2,6 +2,26 @@ import type { ExperimentCase, ExperimentDefinition, ExperimentPage } from '../ru
 import { caseEvidenceLinks } from '../runtime/experiment'
 import { articleSectionId, experimentSectionHref } from './router'
 
+const retiredForceTimingSections = [
+  'fresh-pointer-picking-at-one-million-points',
+  'direct-mapping-of-the-pointer-snapshot',
+  'dense-clicks-across-the-refresh-interval',
+  'clicks-while-the-signed-graphs-keep-moving',
+  'signed-million-point-packages-before-pointer-filtering',
+  'default-autonomous-graph',
+  'host-driven-frames-and-fixed-tick-input',
+  'earlier-8-192-slot-timing-blocks',
+  'what-the-frame-windows-measured',
+  'click-feedback-and-margins',
+  'reproduction',
+  'one-million-points',
+  'rechecking-full-replacements-and-resize',
+  'final-build-with-link-only-replacements',
+  'which-ticks-the-autonomous-trial-measured',
+  'a-matched-tick-and-an-empty-input-queue',
+  'packed-release-and-the-cost-of-an-idle-repaint',
+].map(section => articleSectionId('scale-timing', section))
+
 export function startingCase (experiment: ExperimentDefinition): ExperimentCase {
   const cases = experiment.cases!
   return cases.find(item => item.kind !== 'recorded') ?? cases[0]
@@ -49,6 +69,14 @@ export function experimentDestination (experiment: ExperimentDefinition, request
     if (evidence) section = articleSectionId(evidence.page, evidence.section)
   }
   if (experiment.id === 'integrated-webgpu-benchmarks' && section === 'run-diagnostics') section = 'benchmark-controls'
+  if (experiment.id === 'production-forces') {
+    if (section === 'doc-results-what-the-shimmer-fix-costs-on-m3' || section === 'doc-results-where-the-first-webgpu-step-spends-time') {
+      section = 'doc-results-lasso-selection-in-both-storybooks'
+    }
+    if (section === 'doc-results-native-runtime-at-8-192-slots' || retiredForceTimingSections.includes(section ?? '')) {
+      section = 'doc-scale-timing-first-click-feedback-on-the-capacity-build'
+    }
+  }
   if (experiment.id === 'scalable-reduction') {
     if (section === 'case-comparison' || /^doc-algorithm(?:-|$)/.test(section ?? '')) section = 'run-explanation'
     if (section === 'run-diagnostics') section = 'reduction-benchmark'
@@ -74,6 +102,9 @@ export function experimentDestination (experiment: ExperimentDefinition, request
     if (section === 'run-diagnostics') section = 'grid-benchmark'
   }
   if (experiment.id === 'point-rendering' && /^doc-(?:overview|limitations)(?:-|$)/.test(section ?? '')) section = 'doc-case-method'
+  if (experiment.id === 'point-shapes' && /^doc-method(?:-|$)/.test(section ?? '')) {
+    section = 'doc-shapes-evidence-one-device-pixel-boundary-check'
+  }
   if (experiment.id === 'point-shapes' && section === 'run-results') section = 'doc-automated-cases'
   if (experiment.id === 'point-shapes' && section === 'run-more-settings') section = 'run-configuration'
   if (experiment.id === 'selection' && /^doc-selection(?:-|$)/.test(section ?? '')) section = null

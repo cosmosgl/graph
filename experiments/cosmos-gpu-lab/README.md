@@ -12,10 +12,9 @@ For contributors porting an engine module, the audit maps its WebGL and WebGPU o
 
 The exploratory postprocessing and shader-hook proposals are in the contributor design note. [Rendering extension proposals](rendering-extensions.md)
 
-**Viewer Comparison** retains the matched prototype results and the
-[historical replay instructions](src/experiments/viewer-comparison/benchmark-method.md#replay-from-the-historical-revision).
-The [packaged force benchmark](src/experiments/production-forces/scale-timing.md)
-loads both built Graph packages.
+The [Performance report](src/docs/performance.md) compares frames, simulation
+and drawing in the built Graph packages. The [packaged force benchmark](src/experiments/production-forces/scale-method.md)
+also checks layouts, clicks and data updates on dense and hub graphs.
 
 Home features core interactive concepts by topic, with related demos linked beneath the cards.
 Benchmarks, migration checks and earlier milestones appear in a separate study directory. The header links to the catalog and migration page.
@@ -193,8 +192,7 @@ current performance. New JSON exports identify the GPU API implementation.
 
 Use a `result-chart` fence for a recorded comparison that fits in two bars. Include a plain-language
 title, the metric and workload in `context`, and two `[label, value]` pairs. Keep the source table and its
-scope nearby. Show phases in execution order when the sequence matters. See the rectangle
-selection example in the [benchmark findings](src/experiments/viewer-comparison/benchmark-findings.md).
+scope nearby. Show phases in execution order when the sequence matters.
 
 Commit the knowledge: what was tested, why, the environment and implementation variant, a small results table,
 limitations, and the exact controls or commands needed to reproduce the comparison. Timings vary across machines;
@@ -382,9 +380,7 @@ and its picking and rendering checks. Moving-style and large-graph checks use
 the opt-in flags and visible-browser settings in their recipes.
 
 Use [the packaged force benchmark](src/experiments/production-forces/scale-timing.md)
-to compare the built packages on the same graph workloads. The
-[historical prototype benchmark](src/experiments/viewer-comparison/benchmark-method.md)
-records the original fixtures and workload margins. The Node tests above check
+to compare the built packages on the same graph workloads. The Node tests above check
 when the timing comparator has enough evidence to issue a verdict.
 
 ### Connect an existing browser

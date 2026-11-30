@@ -370,17 +370,16 @@ export const graphsAndFoundations: Record<string, CaseReadiness> = {
     next: 'Repeat with the current center reduction',
   },
   'million-graph/moving-graph': {
-    badge: 'Community motion faster',
+    badge: 'Two layouts exercised',
     tone: 'review',
-    finding: 'The WebGPU prototype reduced steady frame p95 by about 55% on both million-point community fixtures.',
+    finding: 'The WebGPU prototype passed the camera, click ID and motion checks on both million-point community fixtures.',
     area: 'Integration',
-    status: 'Real-graph workflow open',
+    status: 'Prototype evidence',
     evidence: [
-      { tone: 'pass', text: 'Dense frame p95: 151.4 → 67.0 ms' },
-      { tone: 'pass', text: 'Hub frame p95: 151.7 → 68.5 ms' },
-      { tone: 'warn', text: 'WebGL moving selection failed on the full YouTube graph' },
+      { tone: 'pass', text: 'All 16 clicks at one million points returned the expected ID or background' },
+      { tone: 'info', text: 'Current performance is measured in the packaged comparison' },
     ],
-    next: 'Investigate the real-graph selection limit and retest variable click tails',
+    next: 'Compare moving-click feedback on the built Graph packages',
   },
   'million-graph/shared-repulsion': {
     badge: 'Frame cost varied',

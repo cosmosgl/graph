@@ -52,8 +52,8 @@ run used the Apple Metal 3 adapter and luma 10.0.0-alpha.15. The results are in
 `captures/resident-youtube-m3-20261120-040053/` with source archive SHA-256
 `df386359d7dc437273aaecad184f2ecf319f824e6f1b030caaf8489bf01cb9bf`.
 This initial run covers the simpler WebGPU draw, startup and steady motion.
-The later comparison uses production-matched styles and observes the
-moving selection failure in WebGL. [Matched results](#/viewer-comparison?section=doc-migration-results)
+The packaged comparison checks moving selections and tracked label positions
+on the real graph. [Moving YouTube selection and labels](#/production-graph-api?section=doc-youtube-selection)
 
 Retain the 8,192-point full-force community as a correctness control. Scale
 gravity, global centroid, repulsion, weighted springs, cluster attraction,
@@ -73,9 +73,8 @@ faint objects and overlapping point and link picks.
 Run the same data, settings and interactions on both backends for each
 of the three graphs. Use repeated production WebGL runs to set a
 meaningful slowdown limit for each workload and metric before judging the
-candidate. The default-force community runs meet the steady-motion margin.
-The full YouTube speed verdict is **Not assessed** because both WebGL runs
-stopped at moving selection. [Results](#/viewer-comparison?section=doc-migration-results)
+candidate. [Packaged force timings](#/production-forces?section=doc-scale-timing) ·
+[Moving YouTube selection and labels](#/production-graph-api?section=doc-youtube-selection)
 
 | Area | Measure on both backends |
 | --- | --- |

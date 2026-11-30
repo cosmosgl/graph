@@ -37,14 +37,8 @@ const evidencePages: ExperimentPage[] = [
   },
 ]
 
-// Point shapes also hosts the original shared studies for existing evidence links.
-const archivePages: ExperimentPage[] = [
-  {
-    kind: 'markdown',
-    id: 'method',
-    title: 'Original point styling and picking study',
-    load: async (): Promise<string> => (await import('./method.md?raw')).default,
-  },
+// Point shapes also hosts the shared point transition evidence.
+const transitionPages: ExperimentPage[] = [
   {
     kind: 'markdown',
     id: 'transition-method',
@@ -72,6 +66,6 @@ export const experiments = cases.map(item => defineExperiment({
     : (await import('./view')).createStylingView(host, item.id),
   pages: [
     ...evidencePages.filter(page => item.recorded.evidence.some(link => link.page === page.id)),
-    ...item.id === 'shapes' ? archivePages : [],
+    ...item.id === 'shapes' ? transitionPages : [],
   ],
 }))

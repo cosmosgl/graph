@@ -21,4 +21,5 @@ the edge and picks point 2. The padding lets the shader evaluate that pixel at t
 More than one device pixel from the outline, both renderers must pick exactly the point the CPU
 predicts, and each color and alpha channel must agree within 2/255. WebGPU must keep thin points
 visible, and fully transparent pixels must return background in both previews. Moving subpixel circles,
-other GPUs and exact polygon-edge ties still need testing. See circle rendering and picking in the [integrated graph](#/integrated-webgpu).
+other GPUs and exact polygon-edge ties still need testing. The overlay study records the remaining
+[polygon-mask failures](#/point-rings-greyout?section=doc-effects-evidence).

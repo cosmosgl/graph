@@ -17,7 +17,6 @@ export const cases: ExperimentCase[] = [{
     limits: 'The color result covers one device and two fresh styles. An earlier slow response to a click remains unexplained.',
     evidence: [
       { label: 'Link-color evidence', page: 'link-color-evidence' },
-      { label: 'Recorded prototype benchmark results', page: 'migration-results' },
       { label: 'Graph comparison findings', page: 'findings' },
       { label: 'Historical comparison method', page: 'method' },
     ],
