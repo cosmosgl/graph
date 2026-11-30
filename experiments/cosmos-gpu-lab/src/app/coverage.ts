@@ -49,15 +49,35 @@ export function parseCoverage (source: string): Coverage[] {
 
 export const coverage = parseCoverage(source)
 
+const groupSection = (name: string): string => `coverage-${headingSlug(name)}`
+const summarySection = 'coverage-summary'
+const forceOrderSection = 'force-order-is-part-of-the-behavior'
+const inventoryGroupAliases = new Map([
+  ['1-simulation-forces', groupSection('Simulation')],
+  ['2-point-rendering', groupSection('Points')],
+  ['3-link-rendering', groupSection('Links')],
+  ['4-rendering-support-and-interaction', groupSection('Interaction')],
+])
+const inventorySections = new Set([
+  summarySection,
+  forceOrderSection,
+  ...coverage.flatMap(row => [row.id, groupSection(row.group)]),
+])
+
+export function inventoryBookmarkSection (bookmark: string | null): string {
+  const section = bookmark ? inventoryGroupAliases.get(bookmark) ?? bookmark : ''
+  return inventorySections.has(section) ? section : 'feature-coverage'
+}
+
 export function renderCoverage (host: HTMLElement): void {
   const escape = markdown.utils.escapeHtml
   const groups = Array.from(new Set(coverage.map(row => row.group)), name => ({
     name: escape(name),
-    id: `coverage-${headingSlug(name)}`,
+    id: groupSection(name),
     rows: coverage.filter(row => row.group === name),
   }))
   host.innerHTML = `<div class="coverage-overview">
-    <p class="coverage-summary" id="coverage-summary"><strong>${coverage.length}</strong> tracked features</p>
+    <p class="coverage-summary" id="${summarySection}"><strong>${coverage.length}</strong> tracked features</p>
     <nav class="migration-jumps" aria-label="Coverage groups">${groups.map(group =>
     `<a href="${roadmapHref(group.id)}">${group.name} <span>${group.rows.length}</span></a>`).join('')}</nav>
   </div>`
@@ -73,8 +93,8 @@ export function renderCoverage (host: HTMLElement): void {
         <p class="coverage-baseline"><strong>Production WebGL</strong> · ${row.production}</p>
       </li>`).join('')}</ul>`
     if (group.id === 'coverage-simulation') {
-      section.insertAdjacentHTML('beforeend', `<aside class="coverage-force-order" aria-labelledby="force-order-is-part-of-the-behavior">
-        <h4 id="force-order-is-part-of-the-behavior">Force order</h4>
+      section.insertAdjacentHTML('beforeend', `<aside class="coverage-force-order" aria-labelledby="${forceOrderSection}">
+        <h4 id="${forceOrderSection}">Force order</h4>
         <p>Each enabled force uses the positions left by the previous one. A tick runs optional mouse
         repulsion, then gravity, center, many-body repulsion, incoming springs, outgoing springs, cluster attraction, per-point
         attractors and the configured collision passes before cooling. Mouse repulsion can also run while simulation is paused.</p>

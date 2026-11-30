@@ -252,7 +252,16 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
   }
 
   const render = async (): Promise<void> => {
-    const route = readRoute()
+    let route = readRoute()
+    if (route.kind === 'feature-inventory-bookmark') {
+      const hash = window.location.hash
+      const version = renderVersion
+      const { inventoryBookmarkSection } = await import('./coverage')
+      if (version !== renderVersion || hash !== window.location.hash) return
+      const section = inventoryBookmarkSection(route.section)
+      window.history.replaceState(window.history.state, '', roadmapHref(section))
+      route = { kind: 'roadmap', section }
+    }
     const brand = root.querySelector('.brand')!
     if (route.kind === 'home') brand.setAttribute('aria-current', 'page'); else brand.removeAttribute('aria-current')
     for (const link of root.querySelectorAll<HTMLAnchorElement>('[data-nav]')) {

@@ -1,6 +1,7 @@
 export type AppRoute =
   | { kind: 'home' }
   | { kind: 'roadmap'; section?: string }
+  | { kind: 'feature-inventory-bookmark'; section: string | null }
   | { kind: 'performance'; section?: string }
   | { kind: 'numerical-research' }
   | { kind: 'concept'; conceptId: string }
@@ -39,6 +40,7 @@ export function readRoute (): AppRoute {
     .filter(Boolean)
 
   if (segments.length === 0) return { kind: 'home' }
+  if (segments[0] === 'feature-inventory') return { kind: 'feature-inventory-bookmark', section: currentSection() }
   if (segments[0] === 'roadmap') {
     const section = currentSection() ?? undefined
     if (section === 'how-to-read-coverage') {
