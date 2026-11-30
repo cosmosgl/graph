@@ -231,14 +231,6 @@ const references = [
     load: async (): Promise<string> => (await import('../docs/numerical-research.md?raw')).default,
   },
   {
-    key: 'architecture',
-    title: 'Lab architecture',
-    kind: 'Reference',
-    href: '#/architecture',
-    mode: 'document' as const,
-    load: async (): Promise<string> => (await import('../docs/architecture.md?raw')).default,
-  },
-  {
     key: 'reduction',
     title: 'Parallel reduction',
     kind: 'Guide',

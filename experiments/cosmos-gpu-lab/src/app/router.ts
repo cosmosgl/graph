@@ -1,6 +1,5 @@
 export type AppRoute =
   | { kind: 'home' }
-  | { kind: 'architecture' }
   | { kind: 'roadmap'; section?: string }
   | { kind: 'performance'; section?: string }
   | { kind: 'numerical-research' }
@@ -13,10 +12,6 @@ export function currentSection (): string | null {
 
 export function articleSectionId (pageId: string, section?: string): string {
   return `doc-${pageId}${section ? `-${section}` : ''}`
-}
-
-export function architectureHref (): string {
-  return '#/architecture'
 }
 
 export function conceptHref (conceptId: string): string {
@@ -40,14 +35,8 @@ export function readRoute (): AppRoute {
     .filter(Boolean)
 
   if (segments.length === 0) return { kind: 'home' }
-  // Keep bookmarks to the retired guide and its numbered chapters useful.
-  if (segments[0] === 'learn') {
-    window.history.replaceState(window.history.state, '', '#/?section=experiment-catalog')
-    return { kind: 'home' }
-  }
   if (segments[0] === 'roadmap') return { kind: 'roadmap', section: currentSection() ?? undefined }
   if (segments[0] === 'performance') return { kind: 'performance', section: currentSection() ?? undefined }
-  if (segments[0] === 'architecture') return { kind: 'architecture' }
   // Send bookmarks to the retired Validation workflow to the comparison they describe.
   if (segments[0] === 'validation-workflow') {
     const oldSection = currentSection()
@@ -72,8 +61,11 @@ export function readRoute (): AppRoute {
       window.history.replaceState(window.history.state, '', conceptHref('reduction'))
       return { kind: 'concept', conceptId: 'reduction' }
     }
-    window.history.replaceState(window.history.state, '', architectureHref())
-    return { kind: 'architecture' }
+  }
+  // Send other bookmarks to retired reference pages to the experiment catalog.
+  if (['learn', 'architecture', 'vocabulary'].includes(segments[0])) {
+    window.history.replaceState(window.history.state, '', '#/?section=experiment-catalog')
+    return { kind: 'home' }
   }
   if (segments[0] === 'concepts' && segments[1]) {
     return { kind: 'concept', conceptId: decodeURIComponent(segments[1]) }

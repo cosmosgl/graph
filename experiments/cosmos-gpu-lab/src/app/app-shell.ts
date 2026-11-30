@@ -5,7 +5,7 @@ import { createRetainedRun } from '../runtime/retained-run'
 import { disposeDocumentTables } from '../runtime/result-tables'
 import { experimentGroups, findExperiment } from './registry'
 import {
-  architectureHref, conceptHref, experimentHref, experimentSectionHref, readRoute, roadmapHref, currentSection,
+  conceptHref, experimentHref, experimentSectionHref, readRoute, roadmapHref, currentSection,
 } from './router'
 import { scrollToSection } from './sections'
 import type { renderCaseFrame } from './case-page'
@@ -31,7 +31,6 @@ function renderHome (host: HTMLElement): void {
   host.innerHTML = `<header class="home-intro"><h1>Cosmos GPU Lab</h1>
     <p>Independent experiments exploring Cosmos rendering, simulation and WebGPU.</p></header>
     <nav class="home-references" aria-label="Lab references">
-      <a href="${architectureHref()}">Lab architecture</a>
       <a href="${conceptHref('reduction')}">Parallel reduction</a></nav>
     <section class="experiment-catalog" id="experiment-catalog" aria-labelledby="concepts-title">
       <header class="catalog-header"><h2 class="catalog-title" id="concepts-title">Core interactive concepts</h2>
@@ -341,22 +340,6 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
         await renderer.renderPerformancePage(stage)
         if (version === renderVersion) scrollToSection(workspace, route.section ?? null)
       } catch (error) { if (version === renderVersion) renderFailure(stage, error) }
-      finish(); return
-    }
-
-    if (route.kind === 'architecture') {
-      const stage = renderReferenceFrame(workspace, 'Lab architecture', 'How the Lab connects independent GPU experiments, explanations and results.')
-      try {
-        const [source, renderer] = await Promise.all([
-          import('../docs/architecture.md?raw'), import('./markdown'),
-        ])
-        if (version !== renderVersion) return
-        renderer.renderMarkdown(stage, source.default)
-        scrollToSection(stage, currentSection())
-      } catch (error) {
-        if (version !== renderVersion) return
-        renderFailure(stage, error)
-      }
       finish(); return
     }
 

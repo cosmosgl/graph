@@ -122,11 +122,17 @@ spatial-grid encodings independent of the presentation palette.
 
 Create `src/experiments/<id>/experiment.ts` and export an `ExperimentDefinition`. Vite discovers experiment manifests
 through `import.meta.glob`; the demo and documentation remain lazy-loaded.
-The registry validates each manifest and makes it available by route and in search. In `src/app/registry.ts`,
-use a topic’s `cards` for introductory concepts and `links` for related demos or migration studies.
+The [registry](src/app/registry.ts) validates manifests and builds the catalog.
+Use a topic’s `cards` for introductory concepts and `links` for related demos or migration studies.
 Unassigned experiments appear under Other studies. Update the migration page when a
 finding changes a production decision or the next priority. The feature inventory supplies the checklist and its
 search entries.
+
+The [app shell](src/app/app-shell.ts) mounts experiments and reference pages using the
+[hash router](src/app/router.ts). The [case page](src/app/case-page.ts) assembles the selected case
+and its evidence. [Retained run](src/runtime/retained-run.ts) manages the live instance through
+setup, retention and teardown. Each experiment’s view coordinates its controls and comparison,
+and each backend owns the GPU resources it creates.
 
 Add `ExperimentCase` entries and accept the selected case ID in `create` when cases use different live
 views. Use these fields to introduce the case.
@@ -244,7 +250,7 @@ fixtures needed to reproduce correctness bugs belong with tests, separately from
 - `cell-aggregation`: cached integer memberships and bounded sorting preserve source-index sums; occupancy,
   CPU gates, duplicate-baseline controls and normal-frame GPU timing expose gains and blocked cases.
 
-Reference pages cover the lab architecture and parallel reduction.
+The [Parallel reduction guide](src/docs/reduction.md) explains how Cosmos combines point data on the GPU.
 
 ## Interactive documentation
 
