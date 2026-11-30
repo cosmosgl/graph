@@ -783,7 +783,8 @@ export class Graph {
       const defaultsOnly = !reset && this.hasRendered && !this.shouldUpdateAllStyles && keys.length > 0 &&
         keys.every(key => key === 'pointDefaultColor' || key === 'pointDefaultSize')
       const pointChannels = defaultsOnly ? { colors: keys.includes('pointDefaultColor'), sizes: keys.includes('pointDefaultSize') } : undefined
-      const preservePendingPicks = !reset && keys.length === 1 && keys[0] === 'backgroundColor' && !this.hasStyleUpload && !this.shouldUpdateAllStyles
+      const colorOnly = keys.length === 1 && (keys[0] === 'backgroundColor' || keys[0] === 'pointDefaultColor')
+      const preservePendingPicks = !reset && colorOnly && !this.hasStyleUpload && !this.shouldUpdateAllStyles
       this.renderer?.update({ pointChannels, continueTransition: this.transition.isActive, preservePendingPicks })
       if (!pointChannels || pointChannels.sizes) this.area?.invalidateFootprints()
       if (previous.pixelRatio !== this.config.pixelRatio) this.resize()
