@@ -415,7 +415,7 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
       comparison: 'Resident simulation → shared positions → rendering and interaction → complete frame and feedback checks',
       method: 'method',
       evidence: 'host-ownership',
-      next: 'Run the packed Deck ownership and recovery checks on a second physical GPU when one becomes available.',
+      next: 'Verify drawing, picking and recovery under both Deck ownership modes in a clean app with the packed release candidates.',
       reproduce: 'Press Run, pause the layout, then select and drag a point.',
       investigations: [
         { page: 'host-ownership', state: 'Current evidence', description: 'Packed Graph and Deck ownership, shared drawing and recovery after device loss.' },
