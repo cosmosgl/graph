@@ -1,10 +1,10 @@
 # WebGPU production audit
 
-**Hold stable 4.0.** The private candidate draws and simulates production-sized graphs on Apple M3. A
-config change can still leave the graph partially updated, and two reproduced cases can turn a visible
-point hit into a background click. Fix the state and picking failures and verify the ordinary production
-packages before a `next` prerelease. Stable also needs the remaining interaction, dependency and support
-decisions below. [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
+**Hold stable 4.0.** The private candidate draws and simulates production-sized graphs on Apple M3. Two
+reproduced picking failures can turn a visible point hit into a background click. Fix those failures and
+verify the ordinary production packages before a `next` prerelease. Stable also needs the remaining
+interaction, dependency and support decisions below.
+[Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
 covers standalone and headless Graph, Deck-owned and app-owned Graph, all eight forces, point and link
@@ -177,9 +177,9 @@ and devices.
 - **Checked upload rejections preserve the previously applied graph.** The candidate stages simulation
   and paint replacements before committing them. When a preflight capacity check or synchronous
   allocation failure rejects a change, the previous positions, paint and picking remain coherent and the
-  caller can correct the pending inputs. The scope is the staged upload path. Config-triggered failures
-  and asynchronous GPU errors need separate qualification. The focused regressions are in
-  `experiments/graph-webgpu/test/simulation-capacity.test.ts`.
+  caller can correct the pending inputs. This guarantee covers the staged upload path. Native
+  asynchronous GPU errors need separate qualification. The focused regressions are in
+  `experiments/graph-webgpu/test/simulation-capacity.test.ts`. [Deferred config rebuilds](#deferred-findings)
 - **Style and topology edits can keep existing GPU records.** WebGPU patches supported point channels
   and link widths or rebuilds link records and adjacency on eligible topology changes. It avoids
   reuploading point paint and copying live positions, which makes repeated edits less expensive. The
@@ -193,16 +193,6 @@ and devices.
 
 ### Stable release blockers
 
-- **Config-triggered rebuilds can partially apply a rejected update.** With an injected 128-byte storage
-  grant, enabling simulation rejected a pending spring upload after setting `enableSimulation` to
-  `true`. Correcting the links and retrying left the simulation stopped. In a second case, changing
-  `spaceSize` with pending positions and links rejected the paint allocation after the CPU model and GPU
-  positions advanced. The renderer still held the old links. Preflight both simulation and paint before
-  publishing a config rebuild. Check unchanged config, positions, paint and callbacks after rejection,
-  then correct the input and verify the same call succeeds. Exercise both Graph and headless simulation
-  paths. Native GPU allocation and validation failures also need a check because they can surface
-  asynchronously. [Config rebuild
-  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L723-L782)
 - **Standalone coordinate conversion uses the container border box.** With a 200×120 canvas inside a
   container with 20 px padding and an 8 px border, both engines painted point 0 at canvas pixel (100,
   60). WebGPU reported (128, 88) and clicking the painted center selected background. Its backing width
@@ -287,6 +277,13 @@ and devices.
   mutability and exported host types, and carry over array layouts, units and lifecycle semantics for
   the shared API.
 
+## Deferred findings
+
+Config rebuild recovery is deferred until after stable 4.0. The enable-and-retry failure was reproduced
+in both engines with injected resource failures. The partially applied `spaceSize` change was reproduced
+in WebGPU. Reassess the deferral if a routine workload on a supported device reproduces either failure.
+The reproductions and follow-up criteria are in `experiments/cosmos-gpu-lab/deferred-findings.md`.
+
 ## Qualification evidence
 
 Deck recovery saved live positions, selection, camera, pins and cooling state and restored 65,536 points
@@ -309,9 +306,9 @@ coverage](#/roadmap?section=feature-coverage)
 - Candidate lint and typecheck passed, with four existing lint warnings. Lab lint and typecheck passed,
   with 40 existing lint warnings. The WebGL and WebGPU builds passed.
 - The candidate passed all 125 tests in headless Chrome and again on Chromium SwiftShader. The Lab
-  browser suite passed 204 checks and skipped 13 gated cases. Paired bundled probes reproduced the input,
-  resize and config rebuild differences above. The touch and pen probes dispatched primary DOM
-  `PointerEvent` objects to isolate graph handlers, so physical-device gestures still need replay.
+  browser suite passed 204 checks and skipped 13 gated cases. The bundled probes reproduced the input
+  and resize differences and the WebGPU config rebuild failures. The touch and pen probes dispatched
+  primary DOM `PointerEvent` objects to isolate graph handlers, so physical-device gestures still need replay.
 - A fresh strict install of the two rebuilt rehearsal archives resolved one luma core. The runtime
   dependency audit reported zero advisories. The browser-tested app matched the fresh app’s built files
   byte for byte. Native Chrome on Apple M3 passed standalone drawing and picking, both Deck ownership

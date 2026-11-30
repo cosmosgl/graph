@@ -12,6 +12,8 @@ investigations.
 The [WebGPU production audit](src/docs/production-audit.md) records release readiness and explains the deliberate
 behavior differences. In the Lab, open it from **Feature coverage** on the migration page.
 
+The [deferred findings](deferred-findings.md) record issues to revisit after stable 4.0.
+
 For contributors porting an engine module, the audit maps its WebGL and WebGPU owners and records the differences found through the public API. [Engine architecture audit](../graph-webgpu/architecture-audit.md)
 
 The exploratory postprocessing and shader-hook proposals are in the contributor design note. [Rendering extension proposals](rendering-extensions.md)
