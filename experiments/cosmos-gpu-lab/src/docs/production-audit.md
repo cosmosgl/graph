@@ -1,9 +1,9 @@
 # WebGPU production audit
 
-**Hold stable 4.0.** The private candidate draws and simulates production-sized graphs on Apple M3. Two
-reproduced picking failures can turn a visible point hit into a background click. Fix those failures and
-verify the ordinary production packages before a `next` prerelease. Stable also needs the remaining
-interaction, dependency and support decisions below.
+**Hold stable 4.0.** The private candidate draws and simulates production-sized graphs on Apple M3.
+Preserve point clicks when the background color changes during GPU readback and verify the ordinary
+production packages before a `next` prerelease. Stable also needs the remaining interaction, dependency
+and support decisions below.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -128,13 +128,14 @@ and devices.
 - **The WebGPU FPS monitor shows frame rate and CPU load.** It uses the existing monitor in CPU-only
   mode. The tooltip marks GPU timing unavailable because the WebGL timer would require a WebGL context
   on the canvas. [FPS monitor evidence](#/production-graph-api?section=doc-method)
-- **Canvas and Deck view state are supplied explicitly.** Standalone WebGPU sizes the backing canvas
-  from layout and the configured ratio before a first or manual draw, preventing a frame at the previous
-  size. The current box measurement has a parity bug on padded or bordered containers, described below.
-  Embedded drawing uses the host viewport and pixel ratio, keeps separate uniform data for each draw
-  until submission, and uses the Deck layer identifier in the pick blend constant. These choices make
-  multiple views and delayed host submission use the intended camera and pick encoding. [Resize, shared
-  timeline and ownership checks](#/integrated-webgpu?section=doc-host-ownership)
+- **Canvas and Deck view state are supplied explicitly.** Standalone WebGPU uses the canvas’s CSS size
+  for projection and picking, matching WebGL. It applies the configured pixel ratio to the drawing
+  buffer before a first or manual draw. In the padded-host replay, both engines report the point at
+  the visible center and return its ID on click. Embedded drawing uses the host viewport and pixel
+  ratio, keeps separate uniform data for each draw until submission, and uses the Deck layer identifier
+  in the pick blend constant. These choices make multiple views and delayed host submission use the
+  intended camera and pick encoding. [Resize, shared timeline and ownership
+  checks](#/integrated-webgpu?section=doc-host-ownership)
 
 ## Deliberate simulation and update differences
 
@@ -201,12 +202,6 @@ and devices.
 
 ### Stable release blockers
 
-- **Standalone coordinate conversion uses the container border box.** With a 200×120 canvas inside a
-  container with 20 px padding and an 8 px border, both engines painted point 0 at canvas pixel (100,
-  60). WebGPU reported (128, 88) and clicking the painted center selected background. Its backing width
-  was 256, compared with 200 on WebGL. Size and project using the actual canvas content box, then check
-  clicks and coordinate conversion through container padding, borders and resize. [Canvas resize
-  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L640-L657)
 - **A paint-only edit can turn a pending point click into a background click.** A DOM click listener
   changed only `backgroundColor` after the Graph handler. The candidate sent the click to background.
   The control without the later listener returned point 0, as did WebGL with the listener. The renderer

@@ -46,7 +46,7 @@ export class Graph {
   private positionTransition?: PositionTransition
   private frame = 0
   private isAutomaticFrame = false
-  private containerSize?: Pair
+  private canvasSize?: Pair
   private isFrameInFlight = false
   private pendingFeedbackReads = 0
   private hasRequestedAreaSinceDraw = false
@@ -99,7 +99,7 @@ export class Graph {
         this.resize()
         this.bindInput(attached)
         this.observer = new ResizeObserver(() => this.resize())
-        this.observer.observe(container)
+        this.observer.observe(attached)
         this.updateAttribution()
         if (this.config.showFPSMonitor) this.fpsMonitor = new FPSMonitor(null, container)
       }
@@ -638,20 +638,20 @@ export class Graph {
   }
 
   private resize (): void {
-    if (!this.canvas || !this.container || this.isDestroyed) return
-    const { width, height } = this.container.getBoundingClientRect()
-    const cssWidth = Math.max(1, Math.round(width))
-    const cssHeight = Math.max(1, Math.round(height))
+    const canvas = this.canvas
+    if (!canvas || this.isDestroyed) return
+    const cssWidth = Math.max(1, canvas.clientWidth)
+    const cssHeight = Math.max(1, canvas.clientHeight)
     const w = Math.max(1, Math.round(cssWidth * this.config.pixelRatio))
     const h = Math.max(1, Math.round(cssHeight * this.config.pixelRatio))
     const { store } = this.simulation
-    if (this.containerSize?.[0] === cssWidth && this.containerSize[1] === cssHeight && this.canvas.width === w && this.canvas.height === h) return
-    this.containerSize = [cssWidth, cssHeight]
+    if (this.canvasSize?.[0] === cssWidth && this.canvasSize[1] === cssHeight && canvas.width === w && canvas.height === h) return
+    this.canvasSize = [cssWidth, cssHeight]
     const center = this.screenToSpacePosition([store.screenSize[0] / 2, store.screenSize[1] / 2])
     const hadSize = store.screenSize[0] > 0
     store.updateScreenSize(cssWidth, cssHeight)
-    this.canvas.width = w
-    this.canvas.height = h
+    canvas.width = w
+    canvas.height = h
     this.simulation.device!.canvasContext!.resize({ width: w, height: h })
     if (hadSize) this.applyView(this.camera.getTransform(center, this.getZoomLevel()), 0)
     this.requestFrame()

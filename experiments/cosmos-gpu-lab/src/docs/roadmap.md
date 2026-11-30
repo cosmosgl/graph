@@ -3,8 +3,9 @@ and the ten-million-point example on Apple M3. [Full-size website checks](#full-
 
 ## What remains
 
-1. **Prepare the 4.0 prerelease.** Fix the two picking failures and verify the Graph and Deck Layers
-   release tarballs in a clean app before publishing both under `next`.
+1. **Prepare the 4.0 prerelease.** Preserve point clicks when the background color changes during GPU
+   readback. Verify the Graph and Deck Layers release tarballs in a clean app before publishing both
+   under `next`.
    [Production audit](#/production-audit)
 2. **Publish stable 4.0** after resolving the remaining blockers and replaying the final packages
    against the final published WebGL 3.x build.
