@@ -1917,7 +1917,6 @@ button[data-action="play"][aria-pressed="true"] {
 .migration-page #what-remains + ul strong { display: block; color: var(--text-primary); }
 .coverage-overview { display: grid; gap: 6px; }
 .migration-page .coverage-summary { margin: 0; color: var(--text-secondary); }
-.coverage-summary span { white-space: nowrap; }
 .coverage-summary strong { color: var(--text-primary); }
 .coverage-group h3 { margin: 14px 0 5px; }
 .migration-page .coverage-rows { margin: 0; max-width: none; padding: 0; list-style: none; }
@@ -1929,22 +1928,14 @@ button[data-action="play"][aria-pressed="true"] {
   border-top: 1px solid var(--control-border);
 }
 .coverage-feature:focus { outline: 1px solid var(--accent); outline-offset: 4px; }
-.coverage-feature-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .coverage-feature h4, .coverage-force-order h4 { margin: 0; }
 .migration-page .coverage-feature p { margin: 0; max-width: none; overflow-wrap: anywhere; }
-.coverage-status, .coverage-baseline, .coverage-force-order p, .coverage-guide :is(dd, p) {
+.coverage-baseline, .coverage-force-order p {
   color: var(--text-secondary);
   font-size: var(--type-meta);
 }
-.coverage-status[data-status="Covered in isolation"] { color: var(--accent); }
-.coverage-status[data-status="Needs validation"] { color: var(--highlight); }
 .coverage-force-order { margin-top: 8px; padding-inline-start: 12px; border-inline-start: 1px solid var(--control-border); }
 .coverage-force-order p { margin: 2px 0 0; }
-.coverage-guide h3 { margin: 20px 0 6px; }
-.coverage-guide dl { display: grid; gap: 8px; margin: 0; }
-.coverage-guide dt { font-weight: 500; }
-.coverage-guide dd { margin: 0; }
-.coverage-guide p { margin: 10px 0 0; }
 /* Each experiment keeps its live example and recorded evidence in one document. */
 .case-header, .case-recorded-summary { display: grid; gap: var(--space-2); }
 .reading-document > .case-header h1 { margin: 0; }

@@ -41,6 +41,10 @@ export function readRoute (): AppRoute {
   if (segments.length === 0) return { kind: 'home' }
   if (segments[0] === 'roadmap') {
     const section = currentSection() ?? undefined
+    if (section === 'how-to-read-coverage') {
+      window.history.replaceState(window.history.state, '', roadmapHref('feature-coverage'))
+      return { kind: 'roadmap', section: 'feature-coverage' }
+    }
     // The effect proposals moved to contributor documentation.
     if (section && ['future-directions', 'optional-postprocessing-package', 'named-shader-hooks-and-external-effect-packages'].includes(section)) {
       window.history.replaceState(window.history.state, '', roadmapHref('what-remains'))
