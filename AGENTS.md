@@ -115,3 +115,10 @@ the mechanic; close with the resulting guarantee. Wrap ~72 columns. The model to
 
 After a cosmos.gl behavior / config / public-API change, add or update the `history/` entry (`/history`).
 Repo tooling (CI, `engines`, build scripts) and small fixes don't warrant one.
+
+For fixes confined to the private WebGPU candidate, record the behavior in the
+regression test and the reason in the commit. Choose regressions by the distinct
+failures they catch. Document deliberate differences from WebGL beside the feature
+comparison. The production PR should include one concise history entry explaining
+the switch and its lasting tradeoffs. The usual history guidance applies to changes
+that also affect the public Graph or Deck packages before cutover.

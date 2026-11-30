@@ -198,6 +198,12 @@ The probes share y = 96. Each rectangle and diamond lasso spans 4 × 4 CSS px. A
 
 Halfway through removal, both packages reproduced every pixel of the pre-removal canvas. The point and its link still returned background, and both whole-graph selections retained `[0, 2]`. At 750 ms, the remaining point covered 2 CSS px horizontally at 1× and 1 CSS px at 2×. By 1,000 ms, both the point and the link had disappeared. WebGL and WebGPU agreed at each pixel ratio on all 86 frame pairs, 430 site clicks and 1,032 local and whole-graph rectangle and lasso results.
 
+### Dragging a point on the standalone canvas
+
+A grab four CSS pixels to the right of a point’s center keeps that part of the point under the pointer on WebGPU. WebGL moves the center to the pointer. WebGPU keeps the original offset so the point follows the hand without jumping when the pick returns.
+
+In the M3 replay, the button was released before the WebGPU pick returned. For a center grab with no intervening frame, both engines delivered the drag callbacks and kept the point at its original coordinates. With a frame between moves, the point ended at the last position sampled while the button was down. A background drag panned the camera even between frames.
+
 ### Hover under a stationary cursor
 
 Open the [stationary hover replay](#/production-graph-api?section=try-stationary-hover). The application parks the cursor over empty space, moves point 0 underneath it, holds it there, then replaces it with point 1. It moves point 1 away and zooms the camera to bring the point back beneath the cursor. The last checkpoint takes the pointer off the canvas. Choose a checkpoint to compare the green ring and the sequence of callbacks at either pixel ratio.
