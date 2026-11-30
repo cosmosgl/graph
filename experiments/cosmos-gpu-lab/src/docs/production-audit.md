@@ -70,6 +70,10 @@ and devices.
   values, avoiding a jump to a style that never finished animating. Endpoint gradients follow point
   colors through these edits. [Interrupted style
   replay](#/production-graph-api?section=try-point-style-updates)
+- **Wrong-length link visibility ranges use the declared default on WebGPU.** WebGL substitutes
+  `[0, 0]` when `linkVisibilityDistanceRange` has the wrong length. WebGPU writes the declared
+  `[50, 150]` CSS pixel pair into the two uniform fields, so links fade over the same distance as
+  when the option is omitted.
 - **Pointer hit testing continues during size transitions.** WebGL holds the last pick during a
   point-size transition. WebGPU uses the last drawn size, so a growing, shrinking or retargeted point
   can still receive a fresh hover or click. Area `touch` selection still uses the target size, which
@@ -162,6 +166,10 @@ and devices.
   for forces with zero contribution. Large repulsion steps still advance the seeded sampler so
   subsequent collision samples stay aligned. Active forces keep their relative order. [Individual
   simulation settings](#/performance?section=forces)
+- **Wrong-length spring distance ranges use the declared default on WebGPU.** WebGL substitutes
+  `[0, 0]` when `simulationLinkDistRandomVariationRange` has the wrong length. Before writing the
+  spring uniforms, WebGPU substitutes `[1, 1.2]` so springs behave as they do when the option is
+  omitted. Two-entry ranges, including an explicit `[0, 0]`, go straight into the uniforms.
 - **Sampled collision ignores an unused point-size default when choosing cell size.** At 4,097 slots,
   changing only `pointDefaultSize` when every size is explicit changed 3,701 point positions in the
   packaged WebGL fixture and zero in WebGPU. The candidate sizes cells from the largest resolved

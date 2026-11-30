@@ -2,7 +2,9 @@ import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
 import type { Kernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '@/graph/config'
 import type { GraphData, LinksByPoint } from '@/graph/modules/GraphData'
+import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 import type { Store } from '@/graph/modules/Store'
+import { defaultConfigValues } from '@/graph/variables'
 import { resourceScope } from '../Shared/resource-scope'
 import { assertStorageSize, kernel, upload, workgroupGrid, type WorkgroupGrid } from '../Shared/compute'
 import type { SimulationUpload } from '../../simulation-upload'
@@ -92,8 +94,12 @@ export class ForceLink {
 
   public prepare (config: GraphConfigInterface): void {
     if (!this.directions.length) return
+    const [minLinkDistanceMultiplier, maxLinkDistanceMultiplier] = ensureVec2(
+      config.simulationLinkDistRandomVariationRange,
+      defaultConfigValues.simulationLinkDistRandomVariationRange as [number, number]
+    )
     this.params.write(new Float32Array([
-      config.simulationLinkSpring, config.simulationLinkDistance, ...config.simulationLinkDistRandomVariationRange,
+      config.simulationLinkSpring, config.simulationLinkDistance, minLinkDistanceMultiplier, maxLinkDistanceMultiplier,
       this.store.alpha, config.simulationCollision ? 1 : 0, config.simulationCollisionRadius ?? 0, config.simulationCollisionPadding,
       this.count,
     ]))

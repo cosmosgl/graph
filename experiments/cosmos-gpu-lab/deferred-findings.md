@@ -20,3 +20,20 @@ to recover. [Production audit](src/docs/production-audit.md)
 The eventual fix should keep the last working config, simulation, and renderer state on rejection.
 Preserve pending inputs so callers can correct the failing data and retry. Publish the new state
 and signal success after the required resources are ready. Verify both `Graph` and `GraphSimulation`.
+
+## Shared config validation
+
+**Deferred until after stable 4.0.** Both cases reproduced in headless Chrome with malformed config
+on the current WebGL baseline and the WebGPU candidate.
+
+- **A non-finite link distance multiplier can stop a spring.** In a two-point graph,
+  `simulationLinkDistRandomVariationRange: [NaN, 1]` left both points stationary. With `[1, 1]`,
+  the points moved. `ensureVec2` checks the array length and lets `NaN` reach the force shader.
+  Use the declared `[1, 1.2]` range when either value is non-finite.
+  Preserve equal finite multipliers such as `[1, 1]`. [Range helper](../../src/modules/Shared/uniform-utils.ts#L8) ·
+  [Default range](../../src/variables.ts#L88)
+- **An invalid CSS color becomes opaque black.** `backgroundColor: 'not-a-color'` produced a black
+  background in both engines. The shared parser returns black when CSS parsing fails. The declared
+  background default is `#222222`. Let each option use its own fallback when parsing fails and
+  preserve valid explicit black. [Color parser](../../src/helper.ts#L19) ·
+  [Default background](../../src/variables.ts#L14)

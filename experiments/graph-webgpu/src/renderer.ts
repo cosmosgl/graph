@@ -5,11 +5,12 @@ import {
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '../../../src/config'
-import { getRgbaColor } from '../../../src/helper'
+import { clamp, getRgbaColor } from '../../../src/helper'
 import type { GraphData } from '../../../src/modules/GraphData'
 import { PICKING_WINDOW_SIZE } from '../../../src/modules/Points/picking-constants'
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '../../../src/modules/Points/picking-utils'
-import { focusedPointRingOpacity, hoveredPointRingOpacity } from '../../../src/variables'
+import { ensureVec2 } from '../../../src/modules/Shared/uniform-utils'
+import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '../../../src/variables'
 import { Lines } from './modules/Lines'
 import { assertStorageSize, storageLimit } from './modules/Shared/compute'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
@@ -599,6 +600,14 @@ export class GraphRenderer {
     const c = this.config
     const segments = c.curvedLinks ? Math.max(1, Math.round(c.curvedLinkSegments)) : 1
     const [originX, originY] = view.pointProjection?.origin ?? [0, 0]
+    const [minLinkVisibilityDistance, maxLinkVisibilityDistance] = ensureVec2(
+      c.linkVisibilityDistanceRange,
+      defaultConfigValues.linkVisibilityDistanceRange as [number, number]
+    )
+    const pointStrokeContrast = clamp(c.pointStrokeContrast, 0, 1)
+    const outlinedPointRingContrast = Number.isFinite(c.outlinedPointRingContrast)
+      ? clamp(c.outlinedPointRingContrast, 0, 1)
+      : defaultConfigValues.outlinedPointRingContrast
     // Center the camera translation before converting to float32. Sprites can then
     // zoom relative to the origin and keep their fractional edges in pixel space.
     const params = new Float32Array([
@@ -606,14 +615,15 @@ export class GraphRenderer {
       c.pointSizeScale, +c.scalePointsOnZoom, options.picking?.alpha ?? 1, options.picking?.linkIndexOffset ?? 0,
       c.linkWidthScale, +c.scaleLinksOnZoom, c.linkOpacity, +c.linkBlending,
       segments, c.curvedLinkWeight, c.curvedLinkControlPointDistance, 5,
-      ...c.linkVisibilityDistanceRange, c.linkVisibilityMinTransparency, +c.linkColorInterpolateFromEndpoints,
+      minLinkVisibilityDistance, maxLinkVisibilityDistance, c.linkVisibilityMinTransparency, +c.linkColorInterpolateFromEndpoints,
       view.hoveredPoint ?? -1, c.focusedPointIndex ?? -1, view.hoveredLink ?? -1, c.focusedLinkIndex ?? -1,
       c.hoveredLinkWidthIncrease, c.focusedLinkWidthIncrease, c.linkDashLength, c.linkDashGap,
       linkPickPixel ? 2 : +picking, c.linkArrowsSizeScale, position.pointCount, options.picking?.alpha ?? 0.5,
       ...this.hoverColor, ...this.hoverRing, ...this.focusRing,
       this.previous ? Math.max(0, Math.min(1, view.styleProgress ?? 1)) : 1, this.previous?.points ? this.previous.pointCount : 0,
       this.previous?.links ? this.previous.linkCount : 0, 64,
-      shadeDirection(c.pointDefaultStrokeColor), c.pointStrokeContrast, shadeDirection(c.outlinedPointRingColor), c.outlinedPointRingContrast,
+      shadeDirection(c.pointDefaultStrokeColor), pointStrokeContrast,
+      shadeDirection(c.outlinedPointRingColor), outlinedPointRingContrast,
       originX, originY, view.width, view.height,
       ...(view.pointProjection?.transform ?? [view.scale, view.scale, 2 * view.x / view.width - 1, 1 - 2 * view.y / view.height]),
       ...(linkPickPixel ?? [0, 0]), Number(this.previous?.animatePointSizes ?? false), Number(this.previous?.animateLinkWidths ?? false),
