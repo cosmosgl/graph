@@ -40,7 +40,7 @@ When the implementations deliberately differ, record what WebGL does, what WebGP
 
 ### Run the same story twice
 
-Develop WebGPU in the private workspace package `experiments/graph-webgpu` on the same branch. Run the WebGL Storybook with `pnpm run storybook` on port 6006 and WebGPU with `pnpm run storybook:webgpu` on port 6007. Both read the same story files, assets and fixtures. The WebGPU preview resolves the public `@cosmos.gl/graph` import to the candidate entry. Each preview shows its engine and revision. The WebGPU Deck stories and the packed Deck consumer use Deck 10 alpha.1 with luma alpha.14. The WebGL preview uses its original Deck 9 and luma 9 dependencies.
+Develop WebGPU in the private workspace package `experiments/graph-webgpu` on the same branch. Run the WebGL Storybook with `pnpm run storybook` on port 6006 and WebGPU with `pnpm run storybook:webgpu` on port 6007. Both read the same story files, assets and fixtures. The WebGPU preview resolves the public `@cosmos.gl/graph` import to the candidate entry. Each preview shows its engine and revision. The WebGPU Deck stories and the packed Deck consumer use Deck 10.0.0-alpha.3 with luma 10.0.0. The WebGL preview uses its original Deck 9 and luma 9 dependencies.
 
 Start with the same WebGL build in both previews. Use a paused fixture with overlapping points, identical typed arrays, a fixed camera, viewport and pixel ratio. Check that both previews paint the same scene and a click returns the same foreground point. Generate data once for stories that use randomness. This establishes a repeatable comparison before the first WebGPU draw.
 

@@ -177,7 +177,7 @@ passes, fences, readback and query sets. Do not access native device handles or 
 objects, including in diagnostics and tests. Shared helpers live in `src/gpu/`. `typecheck` runs a
 source boundary check as well as TypeScript. Canvas 2D remains appropriate for CPU visualizations.
 
-The current implementation uses the pinned luma `10.0.0-alpha.15` APIs throughout. Historical native-API
+The current implementation uses the pinned luma `10.0.0` APIs throughout. Historical native-API
 measurements remain observations of that earlier implementation; rerun benchmarks before comparing
 current performance. New JSON exports identify the GPU API implementation.
 
@@ -414,9 +414,9 @@ candidate private through hardware qualification and release review.
    Keep the GPU Lab on its research branch. Make the ordinary public builds emit Graph's
    ES module, standalone `dist/index.min.js` and declarations, and Deck's
    WebGPU device and position-buffer host. Give both public manifests the
-   same new release version. Carry over the qualified runtime and declaration
-   dependencies, including Deck 10.0.0-alpha.1, luma 10.0.0-alpha.14 and
-   math.gl 5.0.0-beta.8. Verify the consumer resolves a single luma core.
+   same new release version. Qualify the runtime and declaration dependencies,
+   including Deck 10.0.0-alpha.3, luma 10.0.0 and math.gl 5.0.5.
+   Verify the consumer resolves a single luma core.
    [Graph packager](../graph-webgpu/pack-public.mjs) · [Deck packager](../../integrations/deck-layers/pack-public.mjs) · [Lockstep check](../../scripts/check-lockstep.mjs)
 2. Run Cosmos CI against the promoted sources in the production PR. Build Pages with its ordinary command,
    open the default Storybook and verify that Quick Start and a Deck story
@@ -708,7 +708,7 @@ separately because its isolated-pass tests also use a 100k star.
 - WebGL2 renders all contributions into a 1×1 `RGBA32F` framebuffer with additive blending.
 - WebGPU performs a two-stage compute reduction through storage and workgroup memory.
 
-The lab pins the coherent `10.0.0-alpha.15` family. Adapters are exported from
+The Lab pins the luma `10.0.0` family. Adapters are exported from
 `@luma.gl/core/webgl` and `@luma.gl/core/webgpu`; shader utilities come from
 `@luma.gl/shaders`, and `Kernel` / `RenderKernel` from `@luma.gl/graph`.
 The production engine and deck integration retain their existing luma v9 dependencies.

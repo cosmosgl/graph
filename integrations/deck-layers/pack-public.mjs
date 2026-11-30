@@ -15,8 +15,8 @@ await access(graphTarball)
 
 const peerDependencies = {
   '@cosmos.gl/graph': release.version,
-  '@deck.gl/core': '10.0.0-alpha.1',
-  '@luma.gl/core': '10.0.0-alpha.14',
+  '@deck.gl/core': '10.0.0-alpha.3',
+  '@luma.gl/core': '10.0.0',
 }
 const manifest = {
   name: release.name,

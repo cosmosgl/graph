@@ -1,3 +1,4 @@
+import { luma } from '@luma.gl/core'
 import { createDevice } from '../../gpu/luma'
 import { ONCE_POLICY, runOnceStudy, type OnceStudy } from './center-once-study'
 
@@ -60,7 +61,7 @@ export function mountCenterOnce (host: HTMLElement, begin: () => boolean, end: (
           recordedAt: new Date().toISOString(),
           visibility: document.visibilityState,
           info: device.info,
-          luma: '10.0.0-alpha.15',
+          luma: luma.VERSION,
           timestampQuery: device.features.has('timestamp-query'),
           policy: ONCE_POLICY,
         }

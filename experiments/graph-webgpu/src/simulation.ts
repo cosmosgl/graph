@@ -51,8 +51,7 @@ async function createGraphDevice (canvas?: HTMLCanvasElement): Promise<Device> {
   } catch (error) {
     // A failed limit request consumes the GPUAdapter. Let luma select a fresh one
     // with core limits; keep adapter, canvas, loss and other creation failures visible.
-    if (!(error instanceof Error) || error.message !== 'WebGPU device request failed') throw error
-    const cause = error.cause
+    const cause = error instanceof Error ? error.cause : undefined
     if (!(cause instanceof DOMException) || cause.name !== 'OperationError') throw error
     if (!/max[_ ]?storage[_ ]?buffer[_ ]?binding[_ ]?size/i.test(cause.message)) {
       // Some browsers return only a generic OperationError. Confirm the limit

@@ -12,19 +12,20 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@luma.gl/core": "10.0.0-alpha.14",
-    "@luma.gl/graph": "10.0.0-alpha.14",
-    "@luma.gl/shaders": "10.0.0-alpha.14",
-    "@math.gl/core": "5.0.0-beta.8",
+    "@luma.gl/core": "10.0.0",
+    "@luma.gl/graph": "10.0.0",
+    "@luma.gl/shaders": "10.0.0",
+    "@math.gl/core": "5.0.5",
     "d3-ease": "^3.0.1",
     "d3-selection": "^3.0.0",
     "d3-transition": "^3.0.1",
     "d3-zoom": "^3.0.0"
   },
   "devDependencies": {
-    "@deck.gl/core": "10.0.0-alpha.1",
-    "@deck.gl/layers": "10.0.0-alpha.1",
-    "@luma.gl/engine": "10.0.0-alpha.14",
+    "@deck.gl/core": "10.0.0-alpha.3",
+    "@deck.gl/layers": "10.0.0-alpha.3",
+    "@loaders.gl/core": "5.0.3",
+    "@luma.gl/engine": "10.0.0",
     "@types/d3-ease": "^3.0.0",
     "@types/node": "26.6.6",
     "typescript": "catalog:",

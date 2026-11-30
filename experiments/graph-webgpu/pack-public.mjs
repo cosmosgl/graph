@@ -32,8 +32,6 @@ const manifest = {
   peerDependencies: {
     '@luma.gl/core': dependencies['@luma.gl/core'],
     '@luma.gl/shaders': dependencies['@luma.gl/shaders'],
-    // Luma alpha.14's declarations import the bare math.gl entry. Later
-    // versions within luma's allowed range removed it. Deck uses beta.8.
     '@math.gl/core': dependencies['@math.gl/core'],
   },
 }

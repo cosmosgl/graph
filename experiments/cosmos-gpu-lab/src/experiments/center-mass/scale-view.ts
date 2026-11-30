@@ -1,3 +1,4 @@
+import { luma } from '@luma.gl/core'
 import { createDevice } from '../../gpu/luma'
 import { runScaleCount, scaleLimit, type CenterScaleResult } from './scale-study'
 
@@ -95,7 +96,7 @@ export function mountCenterScale (host: HTMLElement, begin: () => boolean, end: 
           recordedAt: new Date().toISOString(),
           visibility: document.visibilityState,
           info: device.info,
-          luma: '10.0.0-alpha.15',
+          luma: luma.VERSION,
           maxCurrentPoints: scaleLimit(device),
           limits: {
             maxStorageBufferBindingSize: device.limits.maxStorageBufferBindingSize,
