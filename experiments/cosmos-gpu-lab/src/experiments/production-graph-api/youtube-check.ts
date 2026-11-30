@@ -2,7 +2,6 @@ import { CosmosLabels } from '../../../../../src/stories/points/labels/labels'
 import { loadYoutubeFixture } from '../million-graph/youtube-fixture'
 import { applyComparisonInput, origin, prepareComparisonInput, seed } from '../viewer-comparison/comparison-input'
 import { loadGraphPackage } from '../viewer-comparison/production-bundle'
-import { viewport } from '../viewer-comparison/benchmark/fixture'
 import type { Pair } from '../selection/reference'
 import { arrayHash, type ReleaseOracle, verifyRelease } from './youtube-oracle'
 import { YoutubeQueueProfile, type IsolatedCosts, type FrozenDraw } from './youtube-queue-profile'
@@ -102,7 +101,7 @@ export async function openYoutubeCheck (count: number, engine: 'webgl' | 'webgpu
     rescalePositions: false,
     enableZoom: false,
     initialZoomLevel: 0.25,
-    pixelRatio: viewport.pixelRatio,
+    pixelRatio: 2,
     randomSeed: seed,
     pointDefaultSize: 2,
     onSimulationTick (): void {

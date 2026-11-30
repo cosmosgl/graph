@@ -1,4 +1,4 @@
-export type Presentation = { frame: number; tick: number; time: number }
+type Presentation = { frame: number; tick: number; time: number }
 
 // Observe GPU-finished canvas frames at a browser presentation opportunity.
 // The observer never drives either graph's animation loop or waits in it.
@@ -49,5 +49,3 @@ export function observePresentation (health: () => void): {
     },
   }
 }
-
-export type PresentationObserver = ReturnType<typeof observePresentation>

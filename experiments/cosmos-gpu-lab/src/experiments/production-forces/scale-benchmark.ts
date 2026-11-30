@@ -1,6 +1,6 @@
+import { observePresentation } from '../../runtime/observe-presentation'
 import { percentile } from '../million-graph/motion-metrics'
 import type { Engine } from '../production-graph-api/frame'
-import { observePresentation } from '../viewer-comparison/benchmark/presentation'
 import { loadGraphPackage } from '../viewer-comparison/production-bundle'
 import { forceConfig, loadForce } from './fixture'
 import { scaleFixture, type ScaleCase } from './scale-fixture'

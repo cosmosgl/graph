@@ -1,27 +1,32 @@
-Compare the built WebGL Graph and the Lab WebGPU prototype on
-the same workload in separate, visible Chrome sessions on the Apple M3. The
-runner compares the GPU-finished frames available at animation opportunities,
-the feedback that reaches the page, and the allocations each backend tracks.
+The prototype benchmark compared the built WebGL Graph and the Lab WebGPU
+prototype on the same workload in separate, visible Chrome sessions on Apple M3.
+It measured GPU-finished frames at animation opportunities, visible feedback,
+and the allocations each backend tracked.
 [Recorded results](#/viewer-comparison?section=doc-migration-results) · [Performance example audit](#/viewer-comparison?section=doc-performance-audit)
 
 The WebGPU side uses the Lab's solver, renderer and frame loop. The
 [packaged force benchmark](#/production-forces?section=doc-scale-timing)
 loads both built Graph packages.
 
-## Run the comparison
+## Replay from the historical revision
 
-Build the workspace control, then run these commands one at a time with the
-browser window visible. The runner starts and closes its local server and
-browser. Prepare the real fixture using the [YouTube instructions](#/million-graph?section=doc-production-envelope)
-before the last run.
+From the repository root, create a separate checkout of the revision that
+introduced the runner and install from its lockfile. Run on Apple M3 with
+Chrome visible. For the YouTube workload, prepare the SNAP binary in the
+historical checkout using the [YouTube fixture instructions](#/million-graph?section=doc-production-envelope).
 
 ```sh
+git worktree add --detach ../cosmos-migration-replay 939af69835197a7898dde775ad85f96f858c1dc4
+cd ../cosmos-migration-replay
+pnpm install --frozen-lockfile
 pnpm run build
 pnpm --filter @cosmos.gl/gpu-lab benchmark:migration --fixture karate
-pnpm --filter @cosmos.gl/gpu-lab benchmark:migration --fixture dense
-pnpm --filter @cosmos.gl/gpu-lab benchmark:migration --fixture hubs
-pnpm --filter @cosmos.gl/gpu-lab benchmark:migration --fixture youtube
 ```
+
+Use `dense`, `hubs` or `youtube` in place of `karate` to replay those
+workloads one at a time. For exact reproduction of a recorded run, use the
+source archive and bundle checksum listed with the
+[recorded results](#/viewer-comparison?section=doc-migration-results).
 
 Use `--smoke` to check the harness with fewer samples and no timing verdict.
 Use `--steady-only` to repeat an inconclusive steady-motion result under the

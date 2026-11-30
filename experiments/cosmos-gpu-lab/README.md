@@ -12,10 +12,10 @@ For contributors porting an engine module, the audit maps its WebGL and WebGPU o
 
 The exploratory postprocessing and shader-hook proposals are in the contributor design note. [Rendering extension proposals](rendering-extensions.md)
 
-**Viewer Comparison** retains the matched prototype benchmark. Build the WebGL
-bundle with `pnpm run build`, then use
-`pnpm --filter @cosmos.gl/gpu-lab benchmark:migration --fixture karate`
-to replay it on M3. The packaged force benchmark loads both built Graph packages.
+**Viewer Comparison** retains the matched prototype results and the
+[historical replay instructions](src/experiments/viewer-comparison/benchmark-method.md#replay-from-the-historical-revision).
+The [packaged force benchmark](src/experiments/production-forces/scale-timing.md)
+loads both built Graph packages.
 
 Home features core interactive concepts by topic, with related demos linked beneath the cards.
 Benchmarks, migration checks and earlier milestones appear in a separate study directory. The header links to the catalog and migration page.
@@ -383,8 +383,8 @@ the opt-in flags and visible-browser settings in their recipes.
 
 Use [the packaged force benchmark](src/experiments/production-forces/scale-timing.md)
 to compare the built packages on the same graph workloads. The
-[prototype benchmark](src/experiments/viewer-comparison/benchmark-method.md)
-retains its larger fixtures and workload margins. The Node tests above check
+[historical prototype benchmark](src/experiments/viewer-comparison/benchmark-method.md)
+records the original fixtures and workload margins. The Node tests above check
 when the timing comparator has enough evidence to issue a verdict.
 
 ### Connect an existing browser

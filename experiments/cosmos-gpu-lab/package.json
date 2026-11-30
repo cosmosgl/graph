@@ -15,7 +15,6 @@
     "benchmark:graph-drawing": "node scripts/graph-drawing-benchmark.mjs",
     "benchmark:link-width": "node scripts/graph-link-width-benchmark.mjs",
     "benchmark:packaged-forces": "node scripts/packaged-force-benchmark.mjs",
-    "benchmark:migration": "node scripts/migration-benchmark.mjs",
     "typecheck": "node scripts/check-luma-api.mjs && tsc --noEmit",
     "lint": "eslint --cache ./src --ext .ts --ignore-path ../../.gitignore"
   },

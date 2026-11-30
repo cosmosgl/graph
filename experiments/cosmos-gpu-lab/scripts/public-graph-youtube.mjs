@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { cpus } from 'node:os'
 import { dirname, relative, resolve } from 'node:path'
@@ -122,8 +122,7 @@ for (const digest of [...Object.values(result.bundles), result.fixtureSha256]) {
   assert.ok(emitted.has(digest), `Static capture is missing the asset with checksum ${digest}`)
 }
 result.assets = Object.fromEntries([...emitted].map(([digest, name]) => [name, digest]))
-await writeFile(resolve(site, 'index.html'), (await readFile(resolve(lab, 'migration-benchmark.html'), 'utf8'))
-  .replace(/<script type="module".*?<\/script>/, ''))
+await copyFile(resolve(lab, 'public-graph-youtube.html'), resolve(site, 'index.html'))
 const server = createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, 'http://localhost').pathname

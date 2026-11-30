@@ -1,8 +1,8 @@
 import { completion } from './graph-frame-completion.mjs'
 import { prepareGraphWorkload } from '../src/experiments/performance-lab/workload.ts'
 import { arrayHash } from '../src/experiments/production-graph-api/youtube-oracle.ts'
-import { observePresentation } from '../src/experiments/viewer-comparison/benchmark/presentation.ts'
 import { loadGraphPackage } from '../src/experiments/viewer-comparison/production-bundle.ts'
+import { observePresentation } from '../src/runtime/observe-presentation.ts'
 
 function check(condition, message) {
   if (!condition) throw new Error(message)
