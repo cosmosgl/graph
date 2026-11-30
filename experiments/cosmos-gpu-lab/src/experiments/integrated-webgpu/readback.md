@@ -59,9 +59,7 @@ cached removal and the return of index 256 when a graph shrunk to 32 regrows to
 
 Each selection request copies and examines four bytes per point, about 4 MB at
 one million points. The tracker reads eight bytes per requested ID, and at most
-one automatic gather is in flight. Its scheduling and allocation costs at high
-tracking counts, production setters and transitions, pointer lasso wiring,
-label presentation latency and million-point selection cost still need study.
+one automatic gather is in flight.
 
 ## M3 result
 
@@ -125,133 +123,19 @@ with source archive SHA-256
 UMD SHA-256 `71f4cc54f0cf4912afead56d0ea865e85cb45078b44b378ae8cdae1360ef1f8d`.
 The earlier `captures/production-graph-readback-m3-20261120-043528/` run had
 a Vite dependency reload and retained 188.2 and 499.0 ms selection outliers.
-The clean replay prebundles the label renderer. The full selection highlight
-on a moving million-point production WebGPU Graph remains open.
+The clean replay prebundled the label renderer. The packaged YouTube replay
+exercises both backends, including the completed WebGPU selection highlight
+on a moving million-point graph.
+[Packaged YouTube selection and labels](#/production-graph-api?section=doc-youtube-selection)
 
-Build the production bundle before the run and set its checksum and the Lab's
-source and capture variables.
+## Lasso edge precision
 
-```sh
-VITE_LAB_PRODUCTION_SHA256=$(shasum -a 256 dist/index.min.js | cut -d' ' -f1)
-export LAB_NATIVE_VISIBLE=1 VITE_LAB_GRAPH_READBACK=1 VITE_LAB_PRODUCTION_SHA256
-pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/viewer-comparison/graph-readback.test.ts
-```
+In an earlier prototype study, two point centers fell within 0.000024 CSS
+pixels of a lasso edge. Isolated replays reproduced the disagreements with
+the CPU reference. The WebGL shader and both WebGPU paths classified both
+points the same way, consistent with rounding between shader and CPU geometry.
 
-## Resident million-point selection and labels
-
-Use the dense and hub viewers' GPU buffers with the same asynchronous area
-and tracker implementation. Keep Four corners, Reduced drawing, a fixed Fit
-camera and the native 961 × 541 CSS viewport at DPR 2. After four warmup
-ticks, alternate rectangle and polygon queries after eight moving submissions.
-Each query updates a selection count, and the coalesced tracker drives the
-Storybook label renderer for 1,000 requested IDs. Record time to the count and
-to the next animation opportunity after the labels update. The full selection
-highlight has its own draw cost.
-
-At the final positions, compare both query results and every gathered
-coordinate to an independent CPU check. Use pending queries to verify that
-removing a point or replacing the topology discards their earlier results.
-
-### Label scheduling comparison
-
-Repeat both million-point workloads with the same graph draw, area queries
-and 1,000 labels. The control polls the tracked-position cache on animation
-callbacks. Compare awaiting the same gather after the area request, then
-submitting the gather just after simulation and before drawing and selection.
-Only publish labels once the matching graph draw has completed. Continue
-measuring the next animation opportunity and keep the 33 ms and 100 ms gates.
-Record observed coordinate availability, draw completion, label-update CPU
-time and time since the tick started. Verify the last displayed label values
-and the invalidation checks in every lane. The draw fence adds instrumentation
-to all three scheduling lanes. Use the original run to interpret the earlier
-unfenced measurements.
-
-Use the study’s recorded source snapshot or the archived suite at `08e5ff5d`
-for the matched scheduling comparison. In that checkout, set
-`VITE_LAB_RESIDENT_LABEL_SCHEDULING=1` along with the resident readback flag.
-
-### Native M3 result
-
-Both fixtures returned exact area IDs and gathered positions, and both
-discarded the pending reads on removal or topology replacement. The native
-M3 run used Apple Metal 3, visible Chrome 157 and luma 10.0.0-alpha.15.
-
-| Workload | Area result median / max | Results within 100 ms | Label presentation median / max | Labels within 33 ms |
-| --- | ---: | ---: | ---: | ---: |
-| Dense | 37.0 / 48.9 ms | 8/8 | 49.1 / 64.7 ms | 0/8 |
-| Hub | 41.4 / 42.5 ms | 8/8 | 49.1 / 65.8 ms | 0/8 |
-
-The area requests selected roughly 98,000–125,000 IDs. Sampled GPU memory
-peaked at 227.7 MiB in each lane, including the style and readback resources.
-Area queries meet the result budget. Label presentation misses its budget
-when a gather follows the full moving graph tick and the caller polls on
-animation frames. The capture is in `captures/resident-readback-m3-20261120-044912/`
-with source archive SHA-256
-`ac578cec74b2019be841645920a7d591138e402e97dad25e3152fb686d95e157`.
-
-### What determines label latency
-
-The matched replay found that the gather can finish earlier when queued
-before drawing. In the dense run its median availability fell from 36.6
-to 13.6 ms, but the matching draw still finished in a median 37.9 ms.
-For hubs the gather usually became available around the same time as the
-draw. The label renderer itself took 0.9–1.3 ms at the median.
-
-| Workload | Polling, label median / slowest | Await after draw | Gather before draw | All samples within 33 ms |
-| --- | ---: | ---: | ---: | ---: |
-| Dense | 50.1 / 66.7 ms | 50.2 / 50.4 ms | 50.2 / 50.3 ms | 1/24 |
-| Hub | 50.1 / 66.7 ms | 50.2 / 66.9 ms | 50.1 / 52.2 ms | 0/24 |
-
-Times include the tick submission and the next animation opportunity.
-All 48 area requests met 100 ms, with a maximum of 57.4 ms. All lanes
-displayed the exact final tracked coordinates and invalidated pending
-reads on replacement. Four lanes matched every independent selection ID.
-The dense await lane and the hub early gather each had a one-ID polygon
-disagreement at the final check. Their centers were 0.000001 and
-0.000023 CSS pixels from the polygon edges, consistent with rounding
-between shader and CPU geometry. Keep those checks failed until the
-selection boundary policy is made consistent. Earlier gather improved
-availability without meeting the presentation target.
-
-The first comparison is in
-`captures/resident-label-scheduling-m3-20261120-051841/`, source archive
-SHA-256 `3c64ea09d8a2209ce1dc197e4d930b0b565c1beae3fbb4289af89ead0d62593a`.
-It also retained two exact-selection failures. The repeat with pixel and ID
-witnesses is in `captures/resident-label-scheduling-m3-20261120-052025/`,
-SHA-256 `651543d91adabb06d2a67d95527e497c433b19c0167149043e7a2ce700a04615`.
-Both used visible Chrome 157, native Apple Metal 3 and luma 10.0.0-alpha.15.
-
-```sh
-LAB_NATIVE_VISIBLE=1 VITE_LAB_RESIDENT_READBACK=1 \
-  pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/million-graph/resident-readback.test.ts
-```
-
-### Which points differ at a lasso edge?
-
-Replaying each captured point alone in Chrome 157 on Apple Metal 3 reproduced
-both disagreements. The production WebGL shader and both WebGPU selection paths
-agreed on each point. The CPU reference classified each center on the opposite
-side of the edge.
-
-| Captured point | Distance to edge (CSS pixels) | WebGL | WebGPU | CPU |
-| --- | ---: | --- | --- | --- |
-| Dense graph, ID 487769 | 0.00000098 | Selected | Selected | Outside |
-| Hub graph, ID 396707 | 0.00002343 | Outside | Outside | Selected |
-
-## Reproduce
-
-For the isolated lasso replay, use world centers `[2904.85693359375, -124.65457153320312]`
-(dense) and `[3559.733154296875, -62.88345718383789]` (hub), each present with size 5.
-The reconstructed camera projects both centers to the exact screen coordinates in the capture.
-Its origin is `[0.20263671875, 0.90283203125]`, zoom is `0.06270151756146213`,
-translation is zero, and the viewport is 961 × 541 CSS pixels at DPR 2.
-The polygon vertices below are in top-left CSS coordinates.
-
-```text
-[[641.1321505668996, 270.5566089384625], [671.1321505668996, 245.5566089384625],
- [707.1321505668996, 255.5566089384625], [701.1321505668996, 288.5566089384625],
- [674.1321505668996, 282.5566089384625]]
-```
+## Run the Lab readback checks
 
 Use the native adapter in visible Chrome. Set a unique `LAB_ARTIFACT_RUN`,
 `LAB_SOURCE_REVISION` and `LAB_SOURCE_SNAPSHOT`.
@@ -260,6 +144,5 @@ Use the native adapter in visible Chrome. Set a unique `LAB_ARTIFACT_RUN`,
 LAB_NATIVE_VISIBLE=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu \
   src/experiments/integrated-webgpu/readback.test.ts \
   src/experiments/integrated-webgpu/tracked-points.test.ts \
-  src/experiments/integrated-webgpu/runtime.test.ts \
-  src/experiments/selection/selection.test.ts
+  src/experiments/integrated-webgpu/runtime.test.ts
 ```

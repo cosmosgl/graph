@@ -103,7 +103,7 @@ and luma 10.0.0-alpha.15. Raw data and source snapshots are in
 `captures/resident-render-m3-0iregzwm-a/`. The coverage snapshot SHA-256 is
 `2969aac9155ce9b4686a397a50f9b33b84c5f5dc938f90e8b62342a170bae866`.
 Use the recorded source snapshot with `VITE_LAB_RESIDENT_RENDER_CANDIDATES=1`
-to compare drawing modes. [Moving rerun](#/million-graph?section=doc-interactive-study)
+to compare drawing modes. [Moving draw results](#/million-graph?section=doc-interactive-study)
 
 ## Comparison
 

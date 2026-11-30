@@ -20,8 +20,6 @@ This mode also uses the rendered scene to update a picked point's color.
 [Drawing results](#/million-graph?section=doc-draw-cost)
 
 Drag the canvas to pan, use the wheel to zoom and click a point to highlight
-it. Fit frames the current positions once. The recorded M3 view tests
-pan, zoom and picks while the graph moves and reports frame intervals
-separately from synchronized ticks. The prototype uses basic circles and solid
-links. Production styles, point dragging and the full force set remain open.
-[Moving graph interaction](#/million-graph?section=doc-interactive-study)
+it. Fit frames the current positions once. For earlier drawing and scheduling
+comparisons, see [moving graph interaction](#/million-graph?section=doc-interactive-study).
+[Packaged moving-click results](#/production-forces?section=doc-scale-timing)

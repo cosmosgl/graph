@@ -6,12 +6,11 @@ export function labBrowser () {
   if (process.env.LAB_SWIFTSHADER === '1') {
     args.push('--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader')
   }
-  const residentStudy = process.env.VITE_LAB_RESIDENT_INTERACTION === '1' ||
-    process.env.VITE_LAB_MOTION_STYLES === '1' || process.env.VITE_LAB_RESIDENT_READBACK === '1'
+  const motionStyles = process.env.VITE_LAB_MOTION_STYLES === '1'
   const provider = playwright({ launchOptions: {
     channel: 'chrome',
     args,
-  }, ...(residentStudy ? { contextOptions: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 } } : {}) })
+  }, ...(motionStyles ? { contextOptions: { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 } } : {}) })
   const inline = process.env.LAB_INLINE_BROWSER === '1'
   if (inline) {
     provider.name = 'existing-browser'
@@ -24,6 +23,6 @@ export function labBrowser () {
   return {
     enabled: true, headless: !inline && process.env.LAB_NATIVE_VISIBLE !== '1', connectTimeout: inline ? 180000 : 60000,
     screenshotFailures: false, provider, instances: [{ browser: 'chromium' }],
-    ...(residentStudy ? { ui: false, viewport: { width: 1080, height: 680 } } : {}),
+    ...(motionStyles ? { ui: false, viewport: { width: 1080, height: 680 } } : {}),
   }
 }

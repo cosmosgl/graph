@@ -1,13 +1,12 @@
 import { defineConfig } from 'vitest/config'
 import { labBrowser } from './browser-provider.mjs'
 import { writeLabArtifact } from './scripts/artifacts.mjs'
-import { composedInput, residentInput } from './scripts/resident-input.mjs'
+import { composedInput } from './scripts/resident-input.mjs'
 
-const labelReadback = process.env.VITE_LAB_RESIDENT_READBACK === '1'
 // eslint-disable-next-line import/no-default-export
 export default defineConfig({
   optimizeDeps: {
-    include: ['@luma.gl/shaders', 'markdown-it', 'd3-scale', 'd3-array', ...(labelReadback ? ['@interacta/css-labels'] : [])],
+    include: ['@luma.gl/shaders', 'markdown-it', 'd3-scale', 'd3-array'],
   },
   define: {
     'import.meta.env.REQUIRE_WEBGPU': true,
@@ -22,6 +21,6 @@ export default defineConfig({
     include: ['src/experiments/**/*.test.ts'],
     testTimeout: 60000,
     maxWorkers: 1,
-    browser: { ...labBrowser(), commands: { writeLabArtifact, residentInput, composedInput } },
+    browser: { ...labBrowser(), commands: { writeLabArtifact, composedInput } },
   },
 })

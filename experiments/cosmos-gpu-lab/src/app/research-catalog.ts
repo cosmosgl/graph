@@ -19,7 +19,7 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
   /* eslint-disable @typescript-eslint/naming-convention -- Keys match experiment routes. */
   return {
     'million-graph': entry('million-graph', {
-      conclusion: 'The WebGPU prototype passed the camera, click ID and motion checks on both million-point community fixtures.',
+      conclusion: 'Drawing was the largest measured GPU stage on both million-point community fixtures in the WebGPU prototype.',
       reviewed: '2026-11-20',
       variant: 'Per-point, shared cell center and four-corner distant repulsion with the same GPU hierarchy and nearby forces',
       comparison: 'Matched force runs, frozen draw layers and browser interaction on moving graphs',
@@ -31,7 +31,7 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
       investigations: [
         { page: 'dense-communities', state: 'Supporting investigation', description: 'Persistent communities, cell-crossing motion and stage timestamps.' },
         { page: 'draw-cost', state: 'Supporting investigation', description: 'Frozen point and link drawing at two attachment sizes and two camera settings.' },
-        { page: 'interactive-study', state: 'Current evidence', description: 'Pointer input, frame intervals and tracked allocations through one million points.' },
+        { page: 'interactive-study', state: 'Historical baseline', description: 'Earlier WebGPU drawing, scheduling and repulsion comparisons.' },
         { page: 'cell-field', state: 'Supporting investigation', description: 'Three solvers on two million-point inputs, including density and edge checks.' },
         { page: 'results', state: 'Supporting investigation', description: 'Initial M3 hierarchy, replay and moving-frame measurements.' },
       ],
@@ -399,13 +399,13 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
     selection: entry('selection', {
       conclusion: selectionCase.recorded.conclusion,
       reviewed: selectionCase.recorded.date,
-      variant: 'Production WebGL selection shaders, WebGPU selection compute kernel, and independent CPU reference',
+      variant: 'Frozen WebGL v3.6.0 selection shaders, WebGPU selection compute kernel, and independent CPU reference',
       comparison: selectionCase.reference,
       evidence: selectionEvidence.page,
       method: 'validation-contract',
       reproduce: 'Choose Rectangle or Lasso and drag on either preview.',
       next: readinessFor('selection', selectionCase).next,
-      investigations: [{ page: selectionEvidence.page, state: 'Current evidence', description: selectionCase.recorded.scope }],
+      investigations: [{ page: selectionEvidence.page, state: 'Historical baseline', description: selectionCase.recorded.scope }],
     }),
     'integrated-webgpu': entry('integrated-webgpu', {
       conclusion: 'The packed Graph and Deck packages restored both graph owners in ten browser sessions on the M3 host, including SwiftShader.',

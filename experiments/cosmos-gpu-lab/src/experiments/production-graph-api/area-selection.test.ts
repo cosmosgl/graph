@@ -12,6 +12,7 @@ const expected = {
   centerPolygon: [0, 1],
   diagonal: [0, 1],
   floatVertex: [1],
+  closedConcavePolygon: [0, 1, 3],
   squareRect: [0, 1],
   squarePolygon: [0, 1],
   imageRect: [0, 1, 2],
@@ -60,6 +61,11 @@ async function replay (engine: Engine, pixelRatio: number): Promise<{ device: De
       const diagonal = await graph.findPointsInPolygonAsync([[112, 112], [160, 112], [112, 160]])
       const adjacent = 144 - 2 ** -16
       const floatVertex = await graph.findPointsInPolygonAsync([[adjacent, 120], [144, 128], [adjacent, 136]])
+      // Point 2 lies in the notch. Points 0, 1, and 3 are inside the lasso.
+      const closedConcavePolygon = await graph.findPointsInPolygonAsync([
+        [112, 104], [148, 104], [148, 140], [157, 140], [157, 104],
+        [172, 104], [172, 152], [112, 152], [112, 104],
+      ])
 
       graph.setConfigPartial({ pointSelectionMode: 'touch' })
       // Shape 1 is an untextured square. An image at that slot restores the circular footprint.
@@ -86,6 +92,7 @@ async function replay (engine: Engine, pixelRatio: number): Promise<{ device: De
           centerPolygon,
           diagonal,
           floatVertex,
+          closedConcavePolygon,
           squareRect,
           squarePolygon,
           imageRect,
@@ -98,7 +105,7 @@ async function replay (engine: Engine, pixelRatio: number): Promise<{ device: De
   } finally { frame.remove() }
 }
 
-it.each([1, 2])('selects matching default footprints, boundary centers and long lassos through both packages at %i×', async ratio => {
+it.each([1, 2])('matches point footprints, boundary centers and lasso geometry through both packages at %i×', async ratio => {
   const webgl = await replay('webgl', ratio)
   const webgpu = await replay('webgpu', ratio)
   await writeArtifact(`package-area-selection-${ratio}x`, { ratio, webgl, webgpu })
