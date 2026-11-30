@@ -1,8 +1,8 @@
 # Benchmark methodology
 
-The Performance Lab is an optional diagnostic for isolated WebGL 2 and WebGPU workloads on the
-same browser, device, canvas and input size. The [packaged force benchmark](#/production-forces?section=doc-scale-timing)
-measures frame and click latency in the built Graph packages.
+Use **Circle and reduction microbenchmarks** to time isolated WebGL 2 and WebGPU operations on the
+same browser, device, canvas and input size. The packaged force benchmark measures frame and
+click latency in the built Graph packages. [Packaged force timing](#/production-forces?section=doc-scale-timing)
 
 ## Current workloads
 

@@ -4,7 +4,7 @@ import { cases } from './cases'
 
 export const experiment = defineExperiment({
   id: 'performance-lab',
-  title: 'Performance lab',
+  title: 'Circle and reduction microbenchmarks',
   summary: 'Measure submission and completion costs for isolated circle drawing and center reduction.',
   tags: ['benchmark', 'rendering', 'simulation', 'WebGL', 'WebGPU'],
   cases,

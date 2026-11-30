@@ -34,6 +34,6 @@ must be excluded from comparisons. These individual observations do not establis
    timings and small floating-point differences on other devices.
 
 For repeatable timing with warm-up, repeated samples and **Export JSON**, use
-[Performance Lab](#/performance-lab) and its simulation/reduction workload. Its isolated benchmark
+[Circle and reduction microbenchmarks](#/performance-lab) and choose **Measure center reduction**. Its isolated benchmark
 has different timing boundaries from this tick-by-tick smoke check; see its methodology before comparing numbers.
 Raw measurement captures are kept locally, not in Git.

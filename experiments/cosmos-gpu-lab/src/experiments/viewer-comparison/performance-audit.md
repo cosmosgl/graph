@@ -18,7 +18,7 @@ The studies below describe the original Lab prototype and its diagnostics.
 
 | Example | Timed work and scope |
 | --- | --- |
-| [Performance lab](#/performance-lab?section=doc-methodology) | Identical circle draw and center reduction microbenchmarks. Wall completion includes submission and the wait. Each measures one operation at fixed inputs. |
+| [Circle and reduction microbenchmarks](#/performance-lab?section=doc-methodology) | Time circle drawing and center reduction separately at fixed inputs. Wall completion includes submission and the wait. |
 | [Global center of mass](#/center-mass?section=center-once) | GPU timestamps for the reduction plus the isolated linear center force. Dividing once versus per point has no clear timing difference. A separate frozen compute-and-draw run also stayed within run-to-run variation. |
 | [Scalable reduction](#/scalable-reduction?section=doc-performance) | Hierarchical GPU reduction and optional readback. The ten-million-point result uses GPU-generated inputs, a capped preview and limited CPU verification. |
 | [Spatial grid](#/spatial-grid?section=doc-performance) | Count, scan, and scatter. The live timing describes index construction. |
@@ -33,7 +33,7 @@ The studies below describe the original Lab prototype and its diagnostics.
 | [Pointer repulsion](#/mouse-repulsion?section=doc-findings) | Isolated force correctness, pointer mapping and held/released behavior. The composed stress test has a separate cost for the mouse stage. |
 | [GPU stage profiler](#/gpu-stage-profile?section=doc-method) | Frozen inputs under normal and split-pass GPU timestamp scopes. Compare like scopes and budgets. |
 | [Combined layout](#/combined-layout?section=doc-spring-cost) and [Matched layout](#/matched-layout?section=doc-findings) | Bounded force passes, frozen whole-tick timing and independent trajectory checks. Use the timing to locate force or arithmetic costs and the trajectories to assess layout quality. |
-| [Circle drawing demo](#/point-rendering?section=doc-case-method) | Visual comparison of sprites and quads with supplied positions. The performance lab provides the controlled circle timing. |
+| [Circle drawing demo](#/point-rendering?section=doc-case-method) | Visual comparison of sprites and quads with supplied positions. The circle microbenchmark provides controlled timings. |
 | [Million-point draw cost](#/million-graph?section=doc-draw-cost) | Isolated point/link draw timestamps and GPU-fenced drawing or highlight time for a fixed camera and positions. The 24.5 to 13.7 ms result times reduced drawing on that frozen view. |
 | [Compute-generated ribbons](#/ribbon-generation?section=doc-findings) | Frozen cache generation and ribbon draw versus vertex evaluation. The cache failed the recorded cost and image checks. |
 | [Point shapes](#/point-shapes), [picks](#/point-picking), [images](#/point-images), [effects](#/point-rings-greyout), [straight links](#/straight-links), [curved links](#/curved-links) and [smoothstep coverage](#/smoothstep-coverage) | Fixed geometry, pixel, visibility and ID studies. Any isolated draw or ID costs describe those paths. Use the matching appearance workload before extrapolating to an integrated viewer. |
