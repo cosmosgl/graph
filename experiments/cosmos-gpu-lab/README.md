@@ -5,8 +5,12 @@ experiment owns its demo, shaders, technical documentation, diagrams, Markdown f
 lifecycle.
 
 The **WebGPU migration** page (`#/roadmap`) shows the current decision, next priority, and what remains before a
-production switch. Each **Feature coverage** row shows the WebGL behavior, the WebGPU evidence and the remaining
-checks. The links at the top jump to feature coverage and parked investigations.
+production switch. Each **Feature coverage** row summarizes the evidence and any remaining checks. WebGL behavior
+appears where it explains an observable difference. The links at the top jump to feature coverage and parked
+investigations.
+
+The [WebGPU production audit](src/docs/production-audit.md) records release readiness and explains the deliberate
+behavior differences. In the Lab, open it from **Feature coverage** on the migration page.
 
 For contributors porting an engine module, the audit maps its WebGL and WebGPU owners and records the differences found through the public API. [Engine architecture audit](../graph-webgpu/architecture-audit.md)
 

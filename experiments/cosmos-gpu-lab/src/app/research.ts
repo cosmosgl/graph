@@ -223,8 +223,3 @@ export const research: Record<string, ResearchSummary> = {
 }
 
 /* eslint-enable @typescript-eslint/naming-convention */
-
-// Editorial priority for the migration page. The linked study owns the evidence.
-export const migrationFocus = {
-  experiment: 'integrated-webgpu',
-} as const

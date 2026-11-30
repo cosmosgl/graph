@@ -1902,19 +1902,16 @@ button[data-action="play"][aria-pressed="true"] {
 .migration-jumps { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: var(--type-meta); }
 .migration-jumps span { margin-inline-start: 2px; color: var(--text-secondary); }
 .migration-jumps a { text-decoration-thickness: 1px; }
-.migration-focus p { margin: 0 0 6px; color: var(--text-secondary); }
-.migration-focus .migration-next { font-weight: 500; color: var(--text-primary); }
-.migration-page .prose > :where(#what-remains + ul, #parked-investigations + p + ul) {
+.migration-page .prose > :where(#parked-investigations + ul) {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.migration-page .prose > :where(#what-remains + ul, #parked-investigations + p + ul) > li {
+.migration-page .prose > :where(#parked-investigations + ul) > li {
   padding-block: 10px;
   border-top: 1px solid var(--control-border);
   color: var(--text-secondary);
 }
-.migration-page #what-remains + ul strong { display: block; color: var(--text-primary); }
 .coverage-overview { display: grid; gap: 6px; }
 .migration-page .coverage-summary { margin: 0; color: var(--text-secondary); }
 .coverage-summary strong { color: var(--text-primary); }

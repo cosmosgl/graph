@@ -27,7 +27,7 @@ export function parseCoverage (source: string): Coverage[] {
 
     const [feature, production, evidence] = cells
     const name = /^\*\*([^*]+)\*\*/.exec(feature.content)?.[1]
-    if (cells.length !== 3 || !group || !name || !production?.content || !evidence?.content) {
+    if (cells.length !== 3 || !group || !name || !evidence?.content) {
       throw new Error(`Invalid inventory feature: ${feature.content}`)
     }
     const render = (cell: Token): string => markdown.renderer.renderInline(cell.children ?? [], markdown.options, {})
@@ -90,7 +90,7 @@ export function renderCoverage (host: HTMLElement): void {
       <ul class="coverage-rows" role="list">${group.rows.map(row => `<li class="coverage-feature" id="${row.id}">
         <h4>${escape(row.name)}</h4>
         <p class="coverage-evidence">${row.evidence}</p>
-        <p class="coverage-baseline"><strong>Production WebGL</strong> · ${row.production}</p>
+        ${row.production ? `<p class="coverage-baseline"><strong>Production WebGL</strong> · ${row.production}</p>` : ''}
       </li>`).join('')}</ul>`
     if (group.id === 'coverage-simulation') {
       section.insertAdjacentHTML('beforeend', `<aside class="coverage-force-order" aria-labelledby="${forceOrderSection}">

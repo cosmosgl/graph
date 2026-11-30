@@ -1,6 +1,7 @@
 export type AppRoute =
   | { kind: 'home' }
   | { kind: 'roadmap'; section?: string }
+  | { kind: 'production-audit' }
   | { kind: 'feature-inventory-bookmark'; section: string | null }
   | { kind: 'performance'; section?: string }
   | { kind: 'numerical-research' }
@@ -32,6 +33,23 @@ export function roadmapHref (section?: string): string {
   return section ? `#/roadmap?section=${encodeURIComponent(section)}` : '#/roadmap'
 }
 
+const roadmapSectionRedirects = new Map([
+  ['how-to-read-coverage', 'feature-coverage'],
+  ['future-directions', 'what-remains'],
+  ['optional-postprocessing-package', 'what-remains'],
+  ['named-shader-hooks-and-external-effect-packages', 'what-remains'],
+  ['current-focus', 'what-remains'],
+  ['production-graph-api', 'porting-guide'],
+  ['how-to-port-a-module', 'port-the-public-behavior'],
+  ['run-the-same-story-twice', 'replay-the-same-scene-and-gesture'],
+  ['draw-and-step-a-real-webgpu-graph', 'verify-the-installed-packages'],
+  ['move-the-feature-stories-onto-webgpu', 'replay-the-same-scene-and-gesture'],
+  ['compare-the-built-packages-in-the-lab', 'replay-the-same-scene-and-gesture'],
+  ['qualify-and-release-the-replacement', 'verify-the-installed-packages'],
+  ['working-candidate-and-remaining-release-checks', 'recorded-qualification'],
+  ['local-qualification', 'recorded-qualification'],
+])
+
 export function readRoute (): AppRoute {
   const segments = window.location.hash
     .split('?')[0]
@@ -43,18 +61,15 @@ export function readRoute (): AppRoute {
   if (segments[0] === 'feature-inventory') return { kind: 'feature-inventory-bookmark', section: currentSection() }
   if (segments[0] === 'roadmap') {
     const section = currentSection() ?? undefined
-    if (section === 'how-to-read-coverage') {
-      window.history.replaceState(window.history.state, '', roadmapHref('feature-coverage'))
-      return { kind: 'roadmap', section: 'feature-coverage' }
-    }
-    // The effect proposals moved to contributor documentation.
-    if (section && ['future-directions', 'optional-postprocessing-package', 'named-shader-hooks-and-external-effect-packages'].includes(section)) {
-      window.history.replaceState(window.history.state, '', roadmapHref('what-remains'))
-      return { kind: 'roadmap', section: 'what-remains' }
+    const destination = section && roadmapSectionRedirects.get(section)
+    if (destination) {
+      window.history.replaceState(window.history.state, '', roadmapHref(destination))
+      return { kind: 'roadmap', section: destination }
     }
     return { kind: 'roadmap', section }
   }
   if (segments[0] === 'performance') return { kind: 'performance', section: currentSection() ?? undefined }
+  if (segments[0] === 'production-audit') return { kind: 'production-audit' }
   // Send bookmarks to the retired Validation workflow to the comparison they describe.
   if (segments[0] === 'validation-workflow') {
     const oldSection = currentSection()
@@ -63,8 +78,8 @@ export function readRoute (): AppRoute {
       return { kind: 'performance', section: 'measurements' }
     }
     const section = oldSection === 'first-migration-rules' || oldSection === 'drawing-and-picking'
-      ? 'move-the-feature-stories-onto-webgpu'
-      : 'compare-the-built-packages-in-the-lab'
+      ? 'replay-the-same-scene-and-gesture'
+      : 'verify-the-installed-packages'
     window.history.replaceState(window.history.state, '', roadmapHref(section))
     return { kind: 'roadmap', section }
   }

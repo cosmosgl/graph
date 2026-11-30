@@ -1,0 +1,327 @@
+# WebGPU production audit
+
+**Hold stable 4.0.** The private candidate draws and simulates production-sized graphs on Apple M3. A
+config change can still leave the graph partially updated, and two reproduced cases can turn a visible
+point hit into a background click. Fix the state and picking failures and verify the ordinary production
+packages before a `next` prerelease. Stable also needs the remaining interaction, dependency and support
+decisions below. [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
+
+This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
+covers standalone and headless Graph, Deck-owned and app-owned Graph, all eight forces, point and link
+drawing, pointer and area queries, and package and device lifecycle. The candidate uses luma.gl 10.0.0.
+Its Deck consumer uses Deck 10.0.0-alpha.3. The paired measurements in the Lab identify their own builds
+and devices.
+
+## Deliberate API and device differences
+
+- **Position snapshots, rectangle selection and lasso selection are async.** WebGL offers blocking reads
+  as well as async variants. WebGPU exposes `getPointPositionsAsync()`, `findPointsInRectAsync()` and
+  `findPointsInPolygonAsync()`. Its GPU results have to be copied and mapped asynchronously. Await the
+  snapshot and guard against showing an older gesture's result. A canceled or invalidated selection can
+  resolve to `null`. [Application migration
+  guide](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/migration-notes.md#preparing-an-application-for-the-webgpu-candidate)
+  · [Selection and tracking replay](#/production-graph-api?section=doc-youtube-selection)
+- **Synchronous tracking, sampled labels and centroids return the latest completed result.** A cold read
+  can be empty, including with `{ nonBlocking: false }`. This lets labels and the frame loop keep
+  running during buffer mapping. Use `positionsAsync()` or `getTrackedPointPositionsMapAsync()` for
+  fresh tracking and `getClusterPositionsAsync()` on Graph or GraphSimulation for fresh centroids. A
+  changed tracker or cluster membership invalidates the corresponding in-flight read. [Headless tracker
+  replay](#/production-graph-api?section=try-headless-trackers) · [Application migration
+  guide](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/migration-notes.md#preparing-an-application-for-the-webgpu-candidate)
+- **Custom renderers borrow a storage buffer.** WebGL exposes a `PositionTextureSource` and a position
+  texture. WebGPU exposes `getPointPositionBuffer()` with four float32 fields per point, `[worldX,
+  worldY, pinned, absent]`. This keeps the live simulation GPU-resident and gives WGSL direct index
+  access. Get the buffer on each draw because a step or edit can swap it. An absent slot can still hold
+  finite coordinates for its exit animation. Hosts using `drawToRenderPass()` let Cosmos bind the
+  resource. [Packaged host ownership](#/integrated-webgpu?section=doc-host-ownership)
+- **The WebGL-specific `readPixels()` and `getMaxPointSize()` helper exports go away.** The first takes
+  a WebGL framebuffer and the second queries the WebGL point-sprite limit. For positions use the Graph
+  snapshot APIs, for custom pixels use an async copy on the host device, and for sprite limits use
+  `graph.maxPointSize`. [Application migration
+  guide](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/migration-notes.md#preparing-an-application-for-the-webgpu-candidate)
+- **The candidate requires a WebGPU device.** Graph requests WebGPU when it owns the device and requires
+  a compatible WebGPU device when a host supplies one. A headless instance can create a compute device
+  without the hidden canvas used by the WebGL simulation. Both public 4.0 packages need a single
+  compatible luma.gl 10 core when they share device objects. The candidate uses compute shaders and
+  storage buffers throughout, so changing to a WebGL adapter cannot run the same engine. Browser or
+  adapter availability therefore affects whether `ready` resolves. [Packaged host
+  ownership](#/integrated-webgpu?section=doc-host-ownership) · [Chrome WebGPU
+  availability](https://developer.chrome.com/docs/web-platform/webgpu/overview/) · [Safari WebGPU
+  availability](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/)
+- **Capacity is limited by WebGPU storage bindings.** Cosmos keeps one position binding so the same
+  record and indexing contract works for simulation, selection and custom hosts. Graph requests a
+  160,000,000-byte binding on owned devices, then retries with core limits when the larger binding is
+  unavailable. Host-supplied devices keep the limits with which they were created. Ten million points
+  fit the larger binding, while a 128 MiB device reports a capacity error for that scene. Compute
+  dispatches span multiple workgroup rows where needed to preserve IDs. Style, link and force bindings
+  have independent capacity limits. [Full-size website
+  checks](#/roadmap?section=full-size-website-checks)
+- **Device loss ends the affected WebGPU instance.** The candidate rejects initialization on a lost
+  device and disposes its own resources and pending reads when an active device is lost. The application
+  or host creates a new device and reapplies saved state. This avoids using handles from the lost device
+  and keeps reconstruction with the application that owns the graph and its state. Graph only destroys a
+  device it owns. [Device recovery evidence](#/integrated-webgpu?section=doc-host-ownership)
+
+## Deliberate drawing and interaction differences
+
+- **Interrupted point and link style transitions restart from the displayed values.** WebGL promotes the
+  previous target. WebGPU preserves the displayed point colors and sizes and link colors and widths when
+  a new style transition interrupts the old one. The graph and its labels continue from the same visible
+  values, avoiding a jump to a style that never finished animating. Endpoint gradients follow point
+  colors through these edits. [Interrupted style
+  replay](#/production-graph-api?section=try-point-style-updates)
+- **Pointer hit testing continues during size transitions.** WebGL holds the last pick during a
+  point-size transition. WebGPU uses the last drawn size, so a growing, shrinking or retargeted point
+  can still receive a fresh hover or click. Area `touch` selection still uses the target size, which
+  preserves the submitted geometry contract. `center` mode still checks the point center. [Size
+  transition and selection probes](#/production-graph-api?section=try-point-style-updates)
+- **Points and images can exceed WebGL's sprite diameter cap.** WebGPU builds the footprint from
+  instanced triangles and reports `Infinity` from `graph.maxPointSize`. This removes the
+  backend-specific sprite cap and allows the requested shape or image size to determine the footprint.
+  Drawing, rings and pointer picking follow that footprint. Device texture and buffer limits still
+  apply. [Packaged point rendering](#/production-points?section=doc-results) · [Image edge
+  replay](#/production-graph-api?section=try-curved-link-image-crossing)
+- **Hover, clicks and press arbitration complete after GPU readback.** WebGPU coalesces hover requests
+  while a pick is in flight and rechecks the latest scene, including a stationary cursor over moving
+  points. Clicks use their own pick. An asynchronous press can accumulate motion before a result
+  arrives, so the candidate remembers the press coordinates and replays eligible drag motion. This keeps
+  the input thread responsive without relying on a stale hovered ID. Callback timing can differ when
+  applications depend on immediate delivery. [Stationary hover
+  replay](#/production-graph-api?section=try-stationary-hover) · [Click latency
+  study](#/performance?section=moving-click-latency)
+- **Fit and zoom by point can complete asynchronously.** When the target depends on GPU positions, the
+  candidate reads the required bounds or points and ignores a superseded camera request. This uses the
+  current GPU layout without blocking the UI. Fit during a position transition freezes the applied,
+  scaled destinations. Mutating or queuing a reused input array can no longer move the camera toward
+  positions the graph has yet to apply. The two-stage flight to a distant point is preserved. A call
+  using caller-supplied coordinates needs no GPU read. [Zoom, pan, fit and resize
+  coverage](#/roadmap?section=feature-zoom-pan-fit-to-view-and-resize)
+- **Automatic frames are paced against GPU completion.** The canvas keeps at most one autonomous frame
+  in flight. It yields at most one eligible refresh for area selection and its companion tracking read,
+  and skips a duplicate idle frame after `render()` has drawn. This reduces the amount of queued work in
+  front of input readbacks and avoids painting an idle update twice. Manual and host rendering keep
+  their own scheduling. [Moving YouTube area
+  selection](#/production-graph-api?section=doc-youtube-selection) · [Paired frame and click
+  measurements](#/performance?section=frames)
+- **Picking uses a small GPU target and can compact likely hits.** Standalone WebGPU evaluates a 9×9
+  point window and one link texel. On qualifying large scenes it selects possible hits on the GPU in
+  draw order, with a full-draw path for other cases. This keeps pick transfers small and avoids
+  processing every vertex on suitable large graphs, while preserving hover tolerance and draw-order
+  priority. [Pick and lasso coverage](#/roadmap?section=feature-point-and-link-picking)
+- **Raster parity has an explicit tolerance.** The port uses triangles and WGSL to reproduce the WebGL
+  sprite and strip coverage, with adapter-specific rounding where measured. Exact cap and silhouette
+  pixels can differ as geometry moves across pixel boundaries. The accepted budget is one device pixel
+  at silhouettes and two of 255 channel levels in common interiors, with expected pick IDs exact. This
+  preserves visible geometry without binding the engine to one WebGL driver's pixel arithmetic. [Point
+  edge results](#/production-points?section=doc-results) · [Moving link cap
+  sweep](#/production-lines?section=doc-results)
+- **Hidden point fragments can be skipped on the owned canvas.** Dense opaque points can establish depth
+  before color and edge work, and suitably covered solid link fragments can be skipped. This saves
+  fragment shading while preserving alpha and paint order. The optimization uses the canvas's own depth
+  attachment so host passes keep their depth contract. [Point occlusion
+  comparison](#/production-points?section=doc-results-point-only-occlusion) · [Drawing
+  measurements](#/performance?section=drawing)
+- **The WebGPU FPS monitor shows frame rate and CPU load.** It uses the existing monitor in CPU-only
+  mode. The tooltip marks GPU timing unavailable because the WebGL timer would require a WebGL context
+  on the canvas. [FPS monitor evidence](#/production-graph-api?section=doc-method)
+- **Canvas and Deck view state are supplied explicitly.** Standalone WebGPU sizes the backing canvas
+  from layout and the configured ratio before a first or manual draw, preventing a frame at the previous
+  size. The current box measurement has a parity bug on padded or bordered containers, described below.
+  Embedded drawing uses the host viewport and pixel ratio, keeps separate uniform data for each draw
+  until submission, and uses the Deck layer identifier in the pick blend constant. These choices make
+  multiple views and delayed host submission use the intended camera and pick encoding. [Resize, shared
+  timeline and ownership checks](#/integrated-webgpu?section=doc-host-ownership)
+
+## Deliberate simulation and update differences
+
+- **Center and cluster sums use compute reductions.** WebGL accumulates into textures with additive
+  blending. WebGPU sums groups of points in parallel. The changed accumulation order can move a position
+  by a float32 step, while respecting absent slots and the force equations. The packaged center
+  comparison observed a maximum difference of 0.000244140625 graph units in its small fixture. [Packaged
+  force results](#/production-forces?section=doc-results)
+- **Large repulsion layouts are compared by trajectory and shape.** The current WebGPU implementation
+  reproduces the WebGL near and far grid policy and sample stream using WGSL and GPU buffers. WebGL
+  blends absolute float positions at each grid level. WebGPU uses integer atomics to bin quantized
+  in-cell offsets and reduces child cells to their parents. The in-cell representation lets WGSL keep
+  the aggregation on the GPU, bounds integer overflow and preserves exact singleton positions. The
+  tolerances bound the resulting spread, motion and RMS displacement. An earlier tree approximation was
+  replaced after it moved the asymmetric cloud farther from its WebGL counterpart. [Repulsion comparison
+  and million-point layouts](#/production-forces?section=doc-results)
+- **Adaptive sample measurements arrive without holding an automatic frame for readback.** WebGPU maps
+  the small occupancy result asynchronously and adopts it when available. WebGL can hold its owned
+  automatic frame while reading occupancy within its budget. The shared adaptation rules can take effect
+  on different ticks, while explicit sampling and manual-step policies keep their intended controls.
+  This avoids blocking an ordinary WebGPU animation on an optional tuning measurement. [Repulsion
+  coverage](#/roadmap?section=feature-many-body-repulsion)
+- **Initial rescaling preserves caller-owned arrays.** WebGL can write transformed coordinates into the
+  submitted array. WebGPU applies the transform while packing the GPU data, so applications can retain
+  and reuse their original input coordinates. In the paired probe the WebGL input [8, 4, 136, 68]
+  changed to [1152, 1216, 1408, 1344] and the WebGPU input stayed at its submitted values. The
+  implementation is in `experiments/graph-webgpu/src/simulation-data.ts`.
+- **A zero repulsion or spring strength skips its GPU passes.** WebGPU avoids math and buffer traffic
+  for forces with zero contribution. Large repulsion steps still advance the seeded sampler so
+  subsequent collision samples stay aligned. Active forces keep their relative order. [Individual
+  simulation settings](#/performance?section=forces)
+- **Sampled collision ignores an unused point-size default when choosing cell size.** At 4,097 slots,
+  changing only `pointDefaultSize` when every size is explicit changed 3,701 point positions in the
+  packaged WebGL fixture and zero in WebGPU. The candidate sizes cells from the largest resolved
+  diameter so a setting unused by the actual points cannot change which contacts compete for bounded
+  sample slots. WebGPU also uses compute slot selection in place of WebGL depth peeling to implement the
+  same bounded neighbor selection. [Collision grid
+  comparison](#/production-force-collision?section=doc-results-collision-grid-sizing) · [Hashed
+  collision evidence](#/collision?section=doc-hashed-findings)
+- **`create()` preserves pending setters for `render()`.** A direct `create()` uploads the already
+  resolved model. WebGL 3.6.1 can spend the upload flag and leave a newer submitted position on the CPU
+  only when `render()` follows. WebGPU carries the pending update into `render()` so the applied CPU and
+  GPU positions agree. [Paired Graph helper replay](#/production-graph-api?section=doc-method)
+- **Checked upload rejections preserve the previously applied graph.** The candidate stages simulation
+  and paint replacements before committing them. When a preflight capacity check or synchronous
+  allocation failure rejects a change, the previous positions, paint and picking remain coherent and the
+  caller can correct the pending inputs. The scope is the staged upload path. Config-triggered failures
+  and asynchronous GPU errors need separate qualification. The focused regressions are in
+  `experiments/graph-webgpu/test/simulation-capacity.test.ts`.
+- **Style and topology edits can keep existing GPU records.** WebGPU patches supported point channels
+  and link widths or rebuilds link records and adjacency on eligible topology changes. It avoids
+  reuploading point paint and copying live positions, which makes repeated edits less expensive. The
+  benefit depends on edit type and adapter. The point style table can also store an inherited style once
+  and key overrides by ID, which lets the full Roads map fit a 128 MiB binding. [Point-style
+  replay](#/production-graph-api?section=try-point-style-updates) · [Link-width upload
+  comparison](#/production-lines?section=doc-results-changing-only-link-widths) · [Full-size website
+  checks](#/roadmap?section=full-size-website-checks)
+
+## Production blockers and open qualification
+
+### Stable release blockers
+
+- **Config-triggered rebuilds can partially apply a rejected update.** With an injected 128-byte storage
+  grant, enabling simulation rejected a pending spring upload after setting `enableSimulation` to
+  `true`. Correcting the links and retrying left the simulation stopped. In a second case, changing
+  `spaceSize` with pending positions and links rejected the paint allocation after the CPU model and GPU
+  positions advanced. The renderer still held the old links. Preflight both simulation and paint before
+  publishing a config rebuild. Check unchanged config, positions, paint and callbacks after rejection,
+  then correct the input and verify the same call succeeds. Exercise both Graph and headless simulation
+  paths. Native GPU allocation and validation failures also need a check because they can surface
+  asynchronously. [Config rebuild
+  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L723-L782)
+- **Standalone coordinate conversion uses the container border box.** With a 200×120 canvas inside a
+  container with 20 px padding and an 8 px border, both engines painted point 0 at canvas pixel (100,
+  60). WebGPU reported (128, 88) and clicking the painted center selected background. Its backing width
+  was 256, compared with 200 on WebGL. Size and project using the actual canvas content box, then check
+  clicks and coordinate conversion through container padding, borders and resize. [Canvas resize
+  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L640-L657)
+- **A paint-only edit can turn a pending point click into a background click.** A DOM click listener
+  changed only `backgroundColor` after the Graph handler. The candidate sent the click to background.
+  The control without the later listener returned point 0, as did WebGL with the listener. The renderer
+  currently returns the same result for a stale read and a real miss. Preserve the distinction through
+  dispatch and check a point and a true background click while a read is outstanding. [Renderer readback
+  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/renderer.ts#L356-L383)
+  · [Click dispatch
+  source](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L871-L929)
+- **Touch and pen input.** The WebGL canvas synthesizes a context menu after a stationary long press and
+  suppresses the following click. The candidate depends on native `contextmenu`. The candidate also
+  wires `onMouseMove` to `mousemove`, while WebGL dispatches primary pointer movement, including touch
+  and pen. Replay a stationary hold, a drifted hold, a tap, a drag and an ongoing pinch. Verify the
+  event payload, expected callback, absence of a duplicate click and unchanged camera where applicable.
+  [WebGL pointer
+  handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L2340-L2388)
+  · [WebGPU pointer
+  handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L1001-L1028)
+- **Standalone link interaction with no link callbacks.** A visible link midpoint went to
+  `onBackgroundClick` under WebGL when all four link callbacks were unset. WebGPU picked the link and
+  the click reached no callback. Link hover can also change paint under that configuration. Check
+  background dispatch and absence of incidental link highlight, then enable each link callback and
+  verify the intended link ID. Keep Deck picking independent of standalone callbacks. [WebGL callback
+  gate](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/modules/Store/index.ts#L413-L417)
+  · [WebGPU click
+  dispatch](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L915-L929)
+- **Zoom callback lifecycle.** At initialization the paired WebGL run emitted `onZoomStart`, `onZoom`
+  and `onZoomEnd` while the candidate emitted none. A standalone `setViewTransform()` emitted all three
+  on the candidate and none on WebGL. Cover initialization with default and explicit zoom, a silent host
+  transform and a user gesture. Record the intended public callback contract. [WebGL view
+  transform](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L1740-L1753)
+  · [WebGPU view
+  transform](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L434-L439)
+- **Full Deck dependency typechecking fails with current pins.** The installed app builds with
+  `skipLibCheck: true`. With the documented browser declaration profile and `skipLibCheck: false`,
+  TypeScript 6.0.3 and 7.0.2 both report `TS2307` from luma.gl engine 10.0.0's contact-shadow
+  declaration. It imports a subpath that luma.gl shaders 10.0.0 does not export. Qualify a fixed
+  dependency set or explicitly bound the supported compiler configuration before publishing. Repeat the
+  ordinary strict app build and the full declaration check with the exact release pair.
+- **Cutover and CI.** The ordinary Graph and Deck builds and CI still target WebGL and luma.gl 9. The
+  private staging scripts rehearse the WebGPU install. In the separate production PR, route the normal
+  build, types, CI tests and Pages default to the promoted sources. Install both exact release tarballs
+  outside the repo with strict peers and reproduce canvas, headless, standalone CDN and both Deck
+  ownership contracts. [Porting guide](#/roadmap?section=porting-guide)
+- **Published baseline and support policy.** Existing comparisons use selected 3.6.1 builds, Chromium on
+  Apple M3 and SwiftShader, and a narrower recovery replay in other browsers. The final published 3.x
+  archive digest and the 4.0 supported browser/device matrix still need to be set. Replay the signed 4.0
+  artifacts against a pinned published 3.x asset, including mobile interaction on browsers in the
+  support matrix. Define the application path for an unavailable adapter, a lower storage limit and a
+  lost device. Hardware outside the measured configurations remains an evidence gap. [Installed package
+  checks](#/roadmap?section=verify-the-installed-packages) · [Browser recovery
+  evidence](#/integrated-webgpu?section=doc-host-ownership)
+
+### Other parity and qualification work
+
+- **Drag cursor feedback.** Pressing a draggable point set `grabbing` in the paired WebGL test and left
+  the candidate at `auto`. WebGL also changes the cursor for a draggable hover and for Space-to-pan.
+  Verify the cursor before pressing, during dragging, after release and while Space is held.
+- **Large-graph responsiveness and longevity.** Moving click comparisons do not establish a repeatable
+  WebGPU speedup because the WebGL controls varied. Million-point layouts passed through tick 100 on M3.
+  The much longer cooling replay used 8,192 points and leaves long-running large graphs open. Set
+  user-visible absolute budgets for click feedback, initial draw, long-running memory and layout
+  stability. Repeat the intended workload on the declared adapters, including the slower and lower-limit
+  targets. [Performance report](#/performance) · [Cooling
+  replay](#/integrated-webgpu?section=doc-composed-interaction)
+- **Empty cluster membership has a different centroid shape.** The paired check with two points and
+  `setPointClusters([undefined, undefined])` returned `[NaN, NaN]` on WebGL and `[]` on WebGPU. Both
+  retained holes for an existing sparse cluster ID. Decide the expected empty result and check both the
+  Graph and headless snapshots.
+- **Attribution text lost its background contrast.** The paired dark-background case displayed white
+  text on WebGL and inherited black on WebGPU. Check attribution on light, dark and translucent
+  backgrounds.
+- **Headless view helpers can write a camera where WebGL returns early.** Exercise fit and explicit view
+  transforms before drawing a headless host pass, and decide whether the behavior belongs in the API.
+- **Public declarations need a final documentation pass.** The WebGPU Graph has JSDoc on 11 of its 89
+  explicitly public named members, including fields and getters. WebGL has it on 92 of 92. Review
+  mutability and exported host types, and carry over array layouts, units and lifecycle semantics for
+  the shared API.
+
+## Qualification evidence
+
+Deck recovery saved live positions, selection, camera, pins and cooling state and restored 65,536 points
+under both ownership modes. Firefox and Safari recovery used earlier luma.gl and Deck pins. The final
+release needs a replay on its supported browsers, including loss during startup, a pending selection or
+resize. [Device recovery across browsers](#/integrated-webgpu?section=doc-host-ownership)
+
+The main packaged comparisons used Apple M3 and software SwiftShader. The packaged million-point
+eight-force replay stayed below 0.256% paired RMS displacement as a fraction of the WebGL radius on its
+M3 fixtures. The two graph sizes, exact package digests and measurement methods remain in the
+corresponding studies. The same M3 series still had 39 first-step mouse-repulsion outliers beyond one
+backing pixel per million-point fixture, with a 2.83 pixel maximum. Moving tiny points, cap edges,
+translucent overlap and other GPU families have narrower evidence. [Million-point layout
+evidence](#/production-forces?section=doc-results-all-eight-forces-together) · [Drawing
+evidence](#/production-lines?section=doc-results) · [Feature
+coverage](#/roadmap?section=feature-coverage)
+
+### Checks run for this audit
+
+- Candidate lint and typecheck passed, with four existing lint warnings. Lab lint and typecheck passed,
+  with 40 existing lint warnings. The WebGL and WebGPU builds passed.
+- The candidate passed all 125 tests in headless Chrome and again on Chromium SwiftShader. The Lab
+  browser suite passed 204 checks and skipped 13 gated cases. Paired bundled probes reproduced the input,
+  resize and config rebuild differences above. The touch and pen probes dispatched primary DOM
+  `PointerEvent` objects to isolate graph handlers, so physical-device gestures still need replay.
+- A fresh strict install of the two rebuilt rehearsal archives resolved one luma core. The runtime
+  dependency audit reported zero advisories. The browser-tested app matched the fresh app’s built files
+  byte for byte. Native Chrome on Apple M3 passed standalone drawing and picking, both Deck ownership
+  modes at 1× and 2×, and both 65,536-point GPU-process-loss recoveries. Chromium SwiftShader passed the
+  focused ownership, drawing, drag and bounds smoke. The full Deck declaration check failed as described
+  above. The archives are private rehearsals under the public package names.
+- The full WebGL control run passed 298 tests, skipped one and failed one asynchronous tracker snapshot.
+  Running the tracking file in isolation passed all 36 cases. The failure is consistent with the
+  control’s one-second read deadline. Its cause was not instrumented.
+
+Audit capture `production-readiness-audit-20261130-70e1e830` in the Lab’s ignored `captures/` directory
+contains the paired reports, rehearsal build digests and focused probes. The release runs linked above
+retain their own provenance.

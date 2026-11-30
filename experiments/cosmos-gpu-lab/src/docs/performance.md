@@ -18,6 +18,10 @@ frames
 
 **Step and draw** measures a simulation step followed by a draw, with one wait for GPU completion. The separate step and draw measurements each have their own wait.
 
+### Moving-click latency
+
+On Apple M3, with the million-point simulations running, first-click feedback on WebGPU took **216–230 ms** on dense communities and **184–201 ms** on hubs across the two engine orders. WebGL timings varied beyond the comparison limit, so relative latency remains unassessed. The separate fixed-tick replay met the timing allowance on both graphs in both engine orders. [First-click timings and controls](#/production-forces?section=doc-scale-timing-first-click-feedback-on-the-capacity-build)
+
 ## Forces
 
 On million-point YouTube, the median WebGPU step took **50.4 ms with repulsion alone** and **16.1 ms with link springs alone**. All four WebGL settings took about 520 ms. On the hub graph, the full WebGPU step took **115.2 ms**, compared with 22.4 ms for repulsion alone and 6.8 ms for springs alone.

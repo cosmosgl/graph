@@ -340,6 +340,21 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
       finish(); return
     }
 
+    if (route.kind === 'production-audit') {
+      const stage = renderReferenceFrame(workspace, 'WebGPU production audit', 'Release readiness and deliberate behavior differences from WebGL 3.6.1.')
+      try {
+        const [source, renderer] = await Promise.all([
+          import('../docs/production-audit.md?raw'), import('./markdown'),
+        ])
+        if (version !== renderVersion) return
+        renderer.renderMarkdown(stage, source.default, {}, { omitTitle: true })
+        scrollToSection(stage, currentSection())
+      } catch (error) {
+        if (version === renderVersion) renderFailure(stage, error)
+      }
+      finish(); return
+    }
+
     if (route.kind === 'performance') {
       const stage = renderReferenceFrame(workspace, 'WebGL and WebGPU performance', 'Two Cosmos packages on Apple M3 · milliseconds · lower is faster')
       stage.classList.add('performance-report')

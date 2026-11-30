@@ -223,6 +223,14 @@ const references = [
     load: async (): Promise<string> => (await import('../docs/roadmap.md?raw')).default,
   },
   {
+    key: 'production-audit',
+    title: 'WebGPU production audit',
+    kind: 'Report',
+    href: '#/production-audit',
+    mode: 'document' as const,
+    load: async (): Promise<string> => (await import('../docs/production-audit.md?raw')).default,
+  },
+  {
     key: 'numerical-research',
     title: 'Numerical research',
     kind: 'Reference',
