@@ -17,10 +17,6 @@ async function graphInput (page, canvas, action, from, to) {
     throw new Error('The entire study canvas must be visible in the browser')
   }
   if (action === 'layout') return { bounds, viewport }
-  if (action === 'left-up' || action === 'right-up') {
-    await page.mouse.up({ button: action === 'left-up' ? 'left' : 'right' })
-    return
-  }
 
   const coordinate = (position) => {
     const [x, y] = position
@@ -29,16 +25,12 @@ async function graphInput (page, canvas, action, from, to) {
     }
     return [bounds.x + x, bounds.y + y]
   }
-  const point = coordinate(from)
-  if (action === 'pick') await page.mouse.click(...point)
-  else if (action === 'move') await page.mouse.move(...point)
-  else if (action === 'left-down' || action === 'right-down') {
-    await page.mouse.move(...point)
-    await page.mouse.down({ button: action === 'left-down' ? 'left' : 'right' })
-  } else if (action === 'zoom' || action === 'zoom-deep') {
-    await page.mouse.move(...point)
-    await page.mouse.wheel(0, action === 'zoom-deep' ? -1200 : -100)
+  if (action === 'pick') await page.mouse.click(...coordinate(from))
+  else if (action === 'zoom') {
+    await page.mouse.move(...coordinate(from))
+    await page.mouse.wheel(0, -100)
   } else if (action === 'pan') {
+    const point = coordinate(from)
     const end = coordinate(to)
     await page.mouse.move(...point)
     await page.mouse.down()
