@@ -2,6 +2,7 @@ import { Buffer, Texture, luma, type CommandBuffer } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { Graph, LinkStyle } from '../src'
+import { resourceScope } from '../src/modules/Shared/resource-scope'
 
 it('preserves each explicit encoder’s color, camera and pick ID in either submission order', async () => {
   const width = 128
@@ -20,12 +21,12 @@ it('preserves each explicit encoder’s color, camera and pick ID in either subm
   const device = graph.simulation.device!
   const texture = device.createTexture({ width, height, format: 'rgba8unorm', usage: Texture.RENDER | Texture.COPY_SRC })
   const framebuffer = device.createFramebuffer({ width, height, colorAttachments: [texture] })
-  const captures = [0, 1].map(() => device.createBuffer({ byteLength: width * height * 4, usage: Buffer.COPY_DST | Buffer.MAP_READ }))
+  const readbacks = resourceScope()
   const cameras = [
     { y: -16, picking: { alpha: 7 / 255, linkIndexOffset: 80 }, expectedPick: [81, 0, 0, 7] },
     { y: 16, picking: { alpha: 19 / 255, linkIndexOffset: 1000 }, expectedPick: [233, 3, 0, 19] },
   ]
-  function record (index: number): CommandBuffer {
+  function record (index: number, capture: Buffer): CommandBuffer {
     const { y, picking } = cameras[index]!
     graph.setViewTransform({ k: 1, x: 0, y }, [width, height])
     const encoder = device.createCommandEncoder()
@@ -34,7 +35,7 @@ it('preserves each explicit encoder’s color, camera and pick ID in either subm
       graph.drawToRenderPass(pass, { points: false, picking })
       graph.drawToRenderPass(pass, { links: false })
     } finally { pass.end() }
-    encoder.copyTextureToBuffer({ sourceTexture: texture, destinationBuffer: captures[index]!, width, height, bytesPerRow: width * 4 })
+    encoder.copyTextureToBuffer({ sourceTexture: texture, destinationBuffer: capture, width, height, bytesPerRow: width * 4 })
     return encoder.finish()
   }
   try {
@@ -45,7 +46,11 @@ it('preserves each explicit encoder’s color, camera and pick ID in either subm
     graph.render()
     device.submit()
     for (const reverse of [false, true]) {
-      const first = record(0)
+      // Each order must produce its own pixels, even though both expect identical frames.
+      const captures = cameras.map(() => readbacks.own(device.createBuffer({
+        byteLength: width * height * 4, usage: Buffer.COPY_DST | Buffer.MAP_READ,
+      })))
+      const first = record(0, captures[0]!)
       if (reverse) {
         // A host can hold the first buffer across hundreds of other camera draws.
         const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
@@ -58,7 +63,7 @@ it('preserves each explicit encoder’s color, camera and pick ID in either subm
       }
       // The first buffer remains unsubmitted when the default encoder rotates.
       device.submit()
-      const second = record(1)
+      const second = record(1, captures[1]!)
       for (const commands of reverse ? [second, first] : [first, second]) device.submit(commands)
       for (const [i, { y, expectedPick }] of cameras.entries()) {
         const bytes = await captures[i]!.readAsync()
@@ -74,7 +79,7 @@ it('preserves each explicit encoder’s color, camera and pick ID in either subm
       }
     }
   } finally {
-    captures.forEach(buffer => buffer.destroy())
+    readbacks.destroy()
     framebuffer.destroy()
     texture.destroy()
     graph.destroy()

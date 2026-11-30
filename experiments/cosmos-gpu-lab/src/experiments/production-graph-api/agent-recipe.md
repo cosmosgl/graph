@@ -9,10 +9,10 @@ LAB_ARTIFACT_RUN=area-modes-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu \
   src/experiments/production-graph-api/sparse-transition.test.ts
 ```
 
-For the sparse point replay, build both distributions as shown below, then run from the repository root with a fresh capture name. The test records the adapters, full-frame differences, click IDs, surviving coordinates and ordered rectangle and lasso IDs for each region.
+The default sparse point replay checks a completed removal and restoration, a restoration halfway through removal, and a second removal halfway through restoration. Each runs at both pixel ratios. To include all four later interruptions, build both distributions as shown below and run the extended replay from the repository root with a fresh capture name. The test records the adapters, full-frame differences, click IDs, surviving coordinates and ordered rectangle and lasso IDs for each region.
 
 ```sh
-LAB_ARTIFACT_RUN=sparse-area-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/sparse-transition.test.ts
+VITE_LAB_EXTENDED_SPARSE_REPLAY=1 LAB_ARTIFACT_RUN=sparse-area-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/sparse-transition.test.ts
 ```
 
 The M3 replay is in `captures/sparse-area-m3-release`. Its `provenance.json` records the clean revision, bundle hashes and adapters. In `package-sparse-transition-{1,2}x.json`, each package’s `selections` lists the old position, midpoint, destination and whole-graph control. Inspect restoration at 521/522 and 749/750/751 ms to reproduce the destination crossings.

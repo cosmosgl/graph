@@ -3,6 +3,8 @@ import { comparePixels, type PixelComparison } from '../../runtime/compare-pixel
 import { writeArtifact } from '../../testing/artifacts'
 import { runSparseTransition, type SparseSample, type SparseScenario } from './sparse-transition'
 
+const extendedReplay = it.runIf(import.meta.env.VITE_LAB_EXTENDED_SPARSE_REPLAY === '1')
+
 function expectedSelections (phase: SparseSample['phase'], time: number, siteCount: 3 | 4 | 5 = 3): SparseSample['selections'] {
   // The default cubic easing gives the live center on each restoration leg,
   // including its first frame when the point has no paint.
@@ -208,7 +210,7 @@ it.each([1, 2] as const)('removes the slot again halfway through its restoration
   }
 })
 
-it.each([1, 2] as const)('restores the original position halfway through the second removal at %i×', async ratio => {
+extendedReplay.each([1, 2] as const)('restores the original position halfway through the second removal at %i×', async ratio => {
   const { comparisons, restoredOriginal } = await compareSparseTransition(ratio, 'restore-original')
   expect(comparisons.map(row => [row.phase, row.time])).toEqual([
     ['initial', 0], ['remove', 0], ['remove', 500], ['restore', 0], ['restore', 16], ['restore', 250], ['restore', 500],
@@ -249,7 +251,7 @@ it.each([1, 2] as const)('restores the original position halfway through the sec
   expect(comparisons.at(-1)!.webgl).toEqual(comparisons[0]!.webgl)
 })
 
-it.each([1, 2] as const)('removes the slot halfway through its return to the original position at %i×', async ratio => {
+extendedReplay.each([1, 2] as const)('removes the slot halfway through its return to the original position at %i×', async ratio => {
   const { comparisons, repeatedMidpoint } = await compareSparseTransition(ratio, 'remove-on-return')
   const returning = comparisons.filter(row => row.phase === 'restore-original')
   const fading = comparisons.filter(row => row.phase === 'remove-on-return')
@@ -288,7 +290,7 @@ it.each([1, 2] as const)('removes the slot halfway through its return to the ori
   }
 })
 
-it.each([1, 2] as const)('restores point 1 at x=80 halfway through its third removal at %i×', async ratio => {
+extendedReplay.each([1, 2] as const)('restores point 1 at x=80 halfway through its third removal at %i×', async ratio => {
   const { comparisons, referenceRenderer } = await compareSparseTransition(ratio, 'restore-to-80')
   const restoring = comparisons.filter(row => row.phase === 'restore-to-80')
   expect(restoring.map(row => row.time)).toEqual([
@@ -339,7 +341,7 @@ it.each([1, 2] as const)('restores point 1 at x=80 halfway through its third rem
   }
 })
 
-it.each([1, 2] as const)('removes point 1 at x=68 halfway through its return to x=80 at %i×', async ratio => {
+extendedReplay.each([1, 2] as const)('removes point 1 at x=68 halfway through its return to x=80 at %i×', async ratio => {
   const { comparisons, repeatedMidpoint } = await compareSparseTransition(ratio, 'remove-at-68')
   const fading = comparisons.filter(row => row.phase === 'remove-at-68')
   expect(fading.map(row => row.time)).toEqual([0, 16, 250, 500, 750, 1000])

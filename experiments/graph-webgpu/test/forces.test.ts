@@ -221,7 +221,9 @@ describe('WebGPU simulation forces', () => {
       sim.step()
       const next = await sim.getPointPositionsAsync()
       expect(Number.isFinite(next[8])).toBe(true)
-      expect(next[8]).not.toBe(xy[8])
+      // In this seeded layout the expanded grid sends point 4 right. Reusing
+      // the first grid's bounds sends it left, even though the point still moves.
+      expect(next[8]).toBeGreaterThan(xy[8]!)
       expect((await sim.getBoundsAsync())?.slice(0, 2)).toEqual([-10000, -10000])
     } finally { sim.destroy() }
   })
