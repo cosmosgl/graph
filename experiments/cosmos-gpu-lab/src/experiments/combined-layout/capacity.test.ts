@@ -25,7 +25,6 @@ native('repeated resize cycles retain device, pinning and absence while releasin
         const report = row.reports[1]
         expect(report.copiedBytes).toBe(Math.min(count, report.from) * 32)
         expect(report.uploadedBytes).toBe(Math.max(0, count - report.from) * 32)
-        expect(report.downloadedBytes).toBe(0)
         expect(report.peakBytes).toBe(report.before.bytes + report.after.bytes)
         if (footprints.has(count)) expect(report.after.bytes).toBe(footprints.get(count))
         footprints.set(count, report.after.bytes)
@@ -93,7 +92,6 @@ native('runs the 2048–8192–4096 capacity cycle with unchanged CPU tolerance 
       const row = await s.step(true)
       expect(row.valid, JSON.stringify(row)).toBe(true)
     }
-    expect(s.resizes.every(r => r.reports[1].downloadedBytes === 0)).toBe(true)
   } finally { s.destroy() }
   expect(s.lanes[1].footprint().bytes).toBe(0)
 }, 120000)

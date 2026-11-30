@@ -59,7 +59,7 @@ it.skipIf(!import.meta.env.LAB_NATIVE_GPU)('center-enabled independent layouts r
     expect(s.report.rows.filter(r => r.checks.webgpu).every(r => r.checks.webgpu!.valid)).toBe(true)
     expect(s.report.rows[0].checks.webgpu!.stages.map(s => s.stage)).toEqual(stagesFor(1))
     const positions = s.lanes.map(l => l.positions.slice()); const cpu = s.cpu().slice(); const alpha = s.alpha()
-    await s.probe(); await s.replay()
+    expect((await s.probe()).complete).toBe(true)
     expect(s.cpu()).toEqual(cpu); expect(s.lanes.map(l => l.positions)).toEqual(positions); expect(s.alpha()).toBe(alpha)
   } finally { s.destroy() }
 }, 120000)

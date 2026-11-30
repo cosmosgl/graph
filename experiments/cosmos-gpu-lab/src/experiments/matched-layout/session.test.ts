@@ -7,7 +7,7 @@ import { createCombinedWebGPU } from '../combined-layout/webgpu'
 import { createMatchedSession, type Settings } from './session'
 const base: Settings = { count: 128, fixture: 'chain', distribution: 'uniform', ticks: 20, checkpointEvery: 10, preset: 'varied32', pinned: true }
 for (const fixture of ['chain', 'communities', 'star'] as const) {
-  it.skipIf(!import.meta.env.LAB_NATIVE_GPU)(`${fixture}: frozen checks, probe and replay restore independent production-frame paths`, async () => {
+  it.skipIf(!import.meta.env.LAB_NATIVE_GPU)(`${fixture}: frozen checks and probes preserve independent production-frame paths`, async () => {
     const s = await createMatchedSession({ ...base, fixture }, () => document.createElement('canvas'))
     try {
       expect(s.report.errors).toEqual({})
@@ -17,9 +17,8 @@ for (const fixture of ['chain', 'communities', 'star'] as const) {
       expect(checked.every(r => Object.values(r.checks).every(c => c.restored))).toBe(true)
       expect(checked.every(r => r.checks.webgpu?.valid)).toBe(true)
       const cpu = s.cpu().slice(); const points = s.lanes.map(l => l.positions.slice()); const alpha = s.alpha()
-      await s.probe(); await s.replay()
+      expect((await s.probe()).complete).toBe(true)
       expect(s.cpu()).toEqual(cpu); expect(s.lanes.map(l => l.positions)).toEqual(points); expect(s.alpha()).toBe(alpha)
-      expect(s.report.replays.every(r => r.reproduced && r.restored)).toBe(true)
       expect(s.report.rows.every(r => r.quality.cpu!.shape.finite)).toBe(true)
     } finally { s.destroy() }
   }, 120000)

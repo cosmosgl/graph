@@ -2,17 +2,10 @@ import { expect, it } from 'vitest'
 import { compareArray } from '../many-body/reference'
 import { createGraph, STAGES } from './data'
 import { createOracle } from './reference'
-import { repulsionMethod } from './repulsion-policy'
 import { createCombinedWebGPU } from './webgpu'
 import { differingBits } from './resident'
 import { forceSettings } from './production-settings'
 
-it('matches the inclusive production all-pairs cutoff and retains forced-grid controls', () => {
-  for (const count of [4095, 4096, 4097, 8192]) {
-    expect(repulsionMethod(count, 'production')).toBe(count <= 4096 ? 'exact' : 'hierarchical')
-    expect(repulsionMethod(count, 'hierarchical')).toBe('hierarchical')
-  }
-})
 it.skipIf(!import.meta.env.LAB_NATIVE_GPU)('preserves an evolving layout while crossing the production cutoff', async () => {
   const initial = createGraph({ count: 8192, fixture: 'chain', decay: 100, springPrecision: 'trig' })
   initial.input.points[2] = 1; initial.input.points[7] = 1

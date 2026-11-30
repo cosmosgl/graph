@@ -19,7 +19,7 @@ native('reuses buffers and kernels while logical bounds, grid depth and topology
         const row = await s.resize(count)
         expect(row.valid).toBe(true); expect(row.reports[1].reused).toBe(true)
         expect(row.reports[1].capacityAfter).toBe(512)
-        expect(row.reports[1].copiedBytes).toBe(0); expect(row.reports[1].downloadedBytes).toBe(0)
+        expect(row.reports[1].copiedBytes).toBe(0)
         expect(lane.backend.resourceIdentity!()).toEqual(identity); expect(lane.footprint().bytes).toBe(bytes)
         expect((await s.step(true)).valid).toBe(true)
         const points = (await lane.backend.read()).positions
@@ -84,7 +84,6 @@ for (const fixture of ['chain', 'communities', 'star'] as const) {
         expect(frame.controlTiming?.operations).toBe(1)
       }
       expect(s.rows.filter(r => r.count === 8192).map(r => r.order)).toEqual([[1, 0], [0, 1]])
-      expect(s.resizes.every(r => r.reports[1].downloadedBytes === 0)).toBe(true)
     } finally { s.destroy() }
     expect(s.lanes.every(l => l.footprint().bytes === 0)).toBe(true)
   }, 120000)

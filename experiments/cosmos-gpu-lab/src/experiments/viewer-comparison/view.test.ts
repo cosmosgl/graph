@@ -1,23 +1,25 @@
 import { expect, it, vi } from 'vitest'
 import '../../app/styles.css'
-import { createAppShell } from '../../app/app-shell'
 import type { Production } from './production'
+import { createView } from './view'
+
+type SavedEvidence = Array<{
+  records: Array<{
+    action: string;
+    scene?: string;
+    candidatePixels?: { paintedSamples: number };
+  }>;
+}>
 
 it('renders WebGL and WebGPU graphs through resize and data replacement', async () => {
-  const original = window.location.href
   const base = document.createElement('base'); base.href = '/'; document.head.prepend(base)
   const host = document.createElement('div'); document.body.append(host)
-  window.history.replaceState(null, '', '#/viewer-comparison?section=try-diagnostics')
-  const shell = createAppShell(host)
+  let destroyView: (() => void) | undefined
   try {
-    await vi.waitFor(() => {
-      expect(host.querySelector<HTMLButtonElement>('[data-action="run"]')?.disabled).toBe(false)
-    }, { timeout: 30000 })
+    const view = await createView(host, true)
+    destroyView = view.destroy
     const frame = host.querySelector<HTMLIFrameElement>('iframe[title="Production Cosmos WebGL graph"]')!
     const candidate = host.querySelector<HTMLCanvasElement>('canvas[data-webgpu]')!
-    await vi.waitFor(() => {
-      expect((frame.contentWindow as Window & { cosmosProduction?: Promise<Production> }).cosmosProduction).toBeDefined()
-    }, { timeout: 15000 })
     const control = await (frame.contentWindow as Window & { cosmosProduction: Promise<Production> }).cosmosProduction
     expect(control.canvas.isConnected).toBe(true)
     for (const element of [frame, candidate]) {
@@ -50,64 +52,27 @@ it('renders WebGL and WebGPU graphs through resize and data replacement', async 
       window.dispatchEvent(new Event('resize'))
     }
     await vi.waitFor(() => {
+      expect(control.canvas.width).toBe(Math.floor(frame.getBoundingClientRect().width * originalRatio))
       expect([control.canvas.width, control.canvas.height]).toEqual([candidate.width, candidate.height])
     }, { timeout: 15000 })
 
-    // Check the real candidate's drawn pixels without imposing a color-compatibility verdict.
-    const check = host.querySelector<HTMLButtonElement>('[data-action="check"]')!
-    await vi.waitFor(() => expect(check.disabled).toBe(false), { timeout: 15000 })
-    check.click()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-results]')!.textContent).toContain('style A')
-      expect(check.disabled).toBe(false)
+    const before = control.snapshot()
+    const replace = host.querySelector<HTMLButtonElement>('[data-action="chain"]')!
+    await vi.waitFor(() => expect(replace.disabled).toBe(false), { timeout: 15000 })
+    replace.click()
+    const update = await vi.waitFor(() => {
+      const session = (view.saveEvidence?.() as SavedEvidence | undefined)?.at(-1)
+      const row = session?.records.find(record => record.action === 'updates' && record.scene === 'chain')
+      expect(row).toBeDefined()
+      return row!
     }, { timeout: 30000 })
-    const paint = host.querySelector<HTMLButtonElement>('#run-diagnostics [data-action="paint"]')!
-    paint.click()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-results]')!.textContent).toContain('Same-geometry paint · karate · style A')
-      expect(paint.disabled).toBe(false)
-    }, { timeout: 30000 })
-    const corrected = host.querySelector<HTMLButtonElement>('[data-action="paint-corrected-links"]')!
-    corrected.click()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-results]')!.textContent).toContain('Corrected link paint · karate · style A')
-      expect(corrected.disabled).toBe(false)
-    }, { timeout: 30000 })
-    host.querySelector<HTMLButtonElement>('[data-action="chain"]')!.click()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-results]')!.textContent).toContain('chain · style A · paused update')
-      expect(paint.disabled).toBe(false)
-    }, { timeout: 30000 })
-    paint.click()
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-results]')!.textContent).toContain('Same-geometry paint · chain · style A')
-      expect(paint.disabled).toBe(false)
-    }, { timeout: 30000 })
-    const capture = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:viewer-test')
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    host.querySelector<HTMLButtonElement>('[data-action="export"]')!.click()
-    await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce())
-    const result = JSON.parse(await (capture.mock.calls[0][0] as Blob).text())
-    expect(result.records.find((row: { action: string }) => row.action === 'updates').candidatePixels.paintedSamples).toBeGreaterThan(0)
-    const paints = result.records.filter((row: { action: string }) => row.action === 'same-geometry-paint')
-    expect(paints).toHaveLength(3)
-    expect(paints[0]).toMatchObject({ scene: 'karate', pointCount: 34, linkCount: 78, nonempty: true })
-    expect(paints[1]).toMatchObject({
-      scene: 'karate',
-      pointCount: 34,
-      linkCount: 78,
-      nonempty: true,
-      smoothLinks: true,
-      distanceOpacity: true,
-      geometry: paints[0].geometry,
-      camera: paints[0].camera,
-      samples: paints[0].samples,
-      boundarySamples: paints[0].boundarySamples,
-    })
-    expect(paints[2]).toMatchObject({ scene: 'chain', pointCount: 32, linkCount: 31 })
+    // The replacement check reads pixels and IDs from the WebGPU renderer.
+    expect(update).toMatchObject({ glCount: 32, gpuCount: 32, candidatePixels: { interiorIdFailures: 0 } })
+    expect(update.candidatePixels?.paintedSamples).toBeGreaterThan(0)
+    const after = control.snapshot()
+    expect(after.some((value, index) => index % 4 === 3 && value > 0)).toBe(true)
+    expect(after.some((value, index) => value !== before[index])).toBe(true)
   } finally {
-    vi.restoreAllMocks()
-    shell.destroy(); host.remove(); base.remove()
-    window.history.replaceState(null, '', original)
+    destroyView?.(); host.remove(); base.remove()
   }
 }, 60000)
