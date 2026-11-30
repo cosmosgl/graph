@@ -35,7 +35,15 @@ export function readRoute (): AppRoute {
     .filter(Boolean)
 
   if (segments.length === 0) return { kind: 'home' }
-  if (segments[0] === 'roadmap') return { kind: 'roadmap', section: currentSection() ?? undefined }
+  if (segments[0] === 'roadmap') {
+    const section = currentSection() ?? undefined
+    // The effect proposals moved to contributor documentation.
+    if (section && ['future-directions', 'optional-postprocessing-package', 'named-shader-hooks-and-external-effect-packages'].includes(section)) {
+      window.history.replaceState(window.history.state, '', roadmapHref('what-remains'))
+      return { kind: 'roadmap', section: 'what-remains' }
+    }
+    return { kind: 'roadmap', section }
+  }
   if (segments[0] === 'performance') return { kind: 'performance', section: currentSection() ?? undefined }
   // Send bookmarks to the retired Validation workflow to the comparison they describe.
   if (segments[0] === 'validation-workflow') {

@@ -6,9 +6,11 @@ lifecycle.
 
 The **WebGPU migration** page (`#/roadmap`) shows the current decision, next priority, and what remains before a
 production switch. Each **Feature coverage** row shows the WebGL behavior, the WebGPU evidence and the remaining
-checks. The links at the top jump to the coverage, parked investigations or future ideas.
+checks. The links at the top jump to feature coverage and parked investigations.
 
 For contributors porting an engine module, the audit maps its WebGL and WebGPU owners and records the differences found through the public API. [Engine architecture audit](../graph-webgpu/architecture-audit.md)
+
+The exploratory postprocessing and shader-hook proposals are in the contributor design note. [Rendering extension proposals](rendering-extensions.md)
 
 **Viewer Comparison** retains the matched prototype benchmark. Build the WebGL
 bundle with `pnpm run build`, then use

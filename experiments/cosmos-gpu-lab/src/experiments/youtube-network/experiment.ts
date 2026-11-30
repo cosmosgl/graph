@@ -1,4 +1,4 @@
-import { experimentHref, roadmapHref } from '../../app/router'
+import { experimentHref } from '../../app/router'
 import { defineExperiment } from '../../runtime/experiment'
 import type { ResultChart } from '../../runtime/result-chart'
 import { youtubeMotionResult } from './motion-result'
@@ -83,7 +83,7 @@ export const experiment = defineExperiment({
         title,
         pointCount: 300000,
         youtubeTopology: 'sparse',
-        benchmark: { href: roadmapHref('current-focus'), chart: youtubeMotionResult },
+        benchmark: { chart: youtubeMotionResult },
       })
     }
     const subset = caseId === subsetId

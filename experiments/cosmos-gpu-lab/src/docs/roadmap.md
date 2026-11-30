@@ -6,23 +6,15 @@ The GPU Lab, its experiments and its comparison previews stay on `experiment/cos
 
 Both built packages passed the million-point dense and hub layout checks on Apple M3. Two WebGL controls provide a baseline at nine fixed ticks. With all eight forces active, the largest RMS position difference was under 0.256% of the WebGL layout radius, against a 5% budget. Both topologies retained their communities through tick 100. After correcting the fractional mouse position, 39 of 999,999 live points in each fixture differed by more than one backing pixel on the first step. With candidate `c418e90a`, all 288 trusted clicks returned the requested target or background. On both topologies the first WebGPU click at fixed tick 58 was visible in 14.6–16.1 ms and met the relative allowance in both engine orders. With simulation running, the first WebGPU click took 184–230 ms across the four paired trials. The reference varied too much for a relative live-speed verdict. Both packages released their tracked GPU allocations. [Timing and controls](#/production-forces?section=doc-scale-timing)
 
-Compare moving frames, force settings, drawing and the cost of link width on M3 in the [WebGL and WebGPU performance report](#/performance).
-
 ## Current focus
 
 ```example
 migrationFocus
 ```
 
-**Qualify the replacement through the built packages.** The force replay checks one million points and 999,990 links. Its separate timing runs show which differences repeat across both engine orders. The Lines replay checks the painted stroke and the wider click target. [Lines](#/production-lines?section=try-straight) · [Forces](#/production-forces?section=try-gravity) · [Curve pilot](#/curved-links?section=doc-automated-cases)
+**Qualify the replacement through the built packages.** The force replay checks one million points and 999,990 links. Its separate timing runs show which differences repeat across both engine orders. The Lines replay checks the painted stroke and the wider click target. [Lines replay](#/production-lines?section=try-straight) · [Million-point force replay method](#/production-forces?section=doc-scale-method-million-point-package-qualification)
 
-```example
-youtubeMotion
-```
-
-The Chrome 157 prototype comparison used 300,000 points, 300,000 links and
-the same camera. It measured simulation ticks 13–72.
-[Live demo](#/youtube-network?section=try-friendships-300k) · [Prototype results](#/viewer-comparison?section=doc-migration-results)
+Compare moving frames, force settings, drawing and the cost of link width on M3 in the [WebGL and WebGPU performance report](#/performance).
 
 ## Production Graph API
 
@@ -195,78 +187,3 @@ These are earlier prototype findings. Use the packaged comparisons above for cur
 - [Compute-generated ribbons](#/ribbon-generation?section=doc-findings). Keep the vertex path after the cost and color checks. Revisit if profiling shows curve generation is a substantial bottleneck.
 - [Direct WebGL reset at 100,000 points](#/weighted-links?section=doc-context-loss). Bounded ordered passes now complete on M3. Revisit if the direct baseline is needed or the bounded path resets.
 - [Collision seed parity](#/collision?section=doc-hashed-findings). The million-point resident path uses the Lab's deterministic seed stream. Recheck slot order and long dense runs with the production stream when the backend is integrated.
-
-## Future directions
-
-### Optional postprocessing package
-
-**Exploratory idea, recorded 17 November 2026.** Let applications add soft glow,
-fading trails and user-authored image effects through a separate package. Cosmos
-would draw the graph into a GPU texture; the package would process that texture
-and compose the displayed image without ordinary CPU image readback. Effect
-shaders, temporary textures and effect ordering would belong to the optional
-package. Its name and public API are undecided.
-
-The first experiment should compare the unprocessed graph with reduced-resolution
-glow and one custom shader. Check picking, transparent backgrounds, sharp edges,
-resize/DPR changes and cleanup; measure added GPU time and memory at representative
-viewport sizes. Decorative glow should preserve the original picking geometry;
-effects that move pixels need an explicit picking policy. Selection-specific
-effects need an additional mask or ID input.
-
-Host-owned rendering can use the existing `drawToRenderPass` boundary. A convenient
-attachment to the normal Graph loop still needs a render-target and composition
-integration design. Previous-frame effects also need history invalidation and
-frame scheduling. This idea is outside current migration acceptance scope and
-does not establish an implementation commitment or a performance improvement.
-
-### Named shader hooks and external effect packages
-
-**Exploratory idea, recorded 17 November 2026.** Let an external package make
-individual points pulse in brightness or give links custom shading during the
-existing draw. Cosmos would expose named shader hooks and documented inputs;
-extensions would supply shader snippets, typed parameters and optional resources.
-Their code would be assembled into the drawing shaders only when enabled.
-Postprocessing would remain a complementary way to process the resulting image.
-
-Start with point/link RGB hooks that preserve opacity and geometry. A candidate
-point hook would run after base-color transitions and before greyout/hover
-styling. Extension ordering, color space, input types and coordinate units need
-explicit contracts. Shape, size, opacity and display-position hooks would need
-separate picking, selection, bounds and culling contracts before acceptance.
-
-The following is a proposed API sketch, not an available export or configuration:
-
-```ts
-const pulse = createShaderExtension({
-  id: 'pulse',
-  animated: true,
-  uniforms: { speed: { type: 'f32', value: 2.0 } },
-  hooks: {
-    'point:rgb': {
-      glsl: `
-        float phase = frame.time * effect.speed + float(point.index) * 0.2;
-        rgb *= 0.85 + 0.15 * sin(phase);
-      `,
-    },
-  },
-})
-// Proposed attachment: new Graph(container, { extensions: [pulse] })
-// Proposed parameter update: pulse.setUniforms({ speed: 4.0 })
-```
-
-Cosmos would supply mutable RGB, a read-only point index and elapsed time in
-seconds, and generate the parameter bindings. Authors targeting both backends
-would provide GLSL and WGSL implementations; missing backend support should report
-an actionable error. A packaged factory could expose only options such as speed
-to application users. The example declares animation so rendering can continue
-while the layout is paused.
-
-The first prototype should demonstrate a static tint and animated RGB pulse.
-Verify unchanged output when disabled, transitions and interaction styling,
-picking, deterministic extension composition, parameter updates without shader
-recompilation, compilation diagnostics, per-graph isolation and cleanup. Measure
-added GPU cost and confirm animation stops scheduling frames when removed. Use
-public APIs in the pinned luma version; source assembly alone is not a rendered
-prototype. This idea is outside current migration acceptance scope; API names,
-package boundaries and implementation timing remain undecided.

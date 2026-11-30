@@ -18,7 +18,7 @@ type ComparisonDemo = {
   title: string;
   pointCount?: number;
   youtubeTopology?: 'sparse';
-  benchmark?: { href: string; chart?: ResultChart };
+  benchmark?: { href?: string; chart?: ResultChart };
 }
 
 type Playback = 'both' | 'webgl' | 'webgpu'
@@ -47,8 +47,8 @@ export function createLargeComparisonView (
     </div>
     <p role="status" data-comparison-status>${kind === 'youtube' ? 'Loading the YouTube dataset…' : 'Loading the graphs…'}</p>
     <p class="demo-note">Drag or scroll either graph to pan or zoom both. ${playbackNote}</p>`
-  if (benchmark) {
-    if (benchmark.chart) host.append(renderResultChart(benchmark.chart))
+  if (benchmark?.chart) host.append(renderResultChart(benchmark.chart))
+  if (benchmark?.href) {
     const link = document.createElement('a')
     link.href = benchmark.href
     link.textContent = 'Benchmark results'

@@ -1,6 +1,4 @@
 import source from '../docs/roadmap.md?raw'
-import { youtubeMotionResult } from '../experiments/youtube-network/motion-result'
-import { renderResultChart } from '../runtime/result-chart'
 import { coverage, renderCoverage } from './coverage'
 import { renderMarkdown } from './markdown'
 import { migrationFocus, research } from './research'
@@ -16,13 +14,11 @@ function renderCurrentFocus (host: HTMLElement): void {
 
 function addMigrationContents (article: HTMLElement): void {
   const parkedCount = article.querySelectorAll('#parked-investigations ~ ul > li').length
-  const futureCount = article.querySelectorAll('#future-directions ~ h3').length
   const contents = document.createElement('nav')
   contents.className = 'migration-jumps migration-contents'
   contents.setAttribute('aria-label', 'On this page')
   contents.innerHTML = `<a href="${roadmapHref('feature-coverage')}">${coverage.length} features</a>
-    <a href="${roadmapHref('parked-investigations')}">${parkedCount} parked investigations</a>
-    <a href="${roadmapHref('future-directions')}">${futureCount} future ideas</a>`
+    <a href="${roadmapHref('parked-investigations')}">${parkedCount} parked investigations</a>`
   article.firstElementChild!.after(contents)
 }
 
@@ -31,7 +27,6 @@ export function renderMigrationPage (host: HTMLElement): void {
     sectionNavigation: 'permalinks',
     examples: {
       migrationFocus: renderCurrentFocus,
-      youtubeMotion: slot => { slot.replaceWith(renderResultChart(youtubeMotionResult)) },
       featureCoverage: renderCoverage,
     },
   })
