@@ -24,6 +24,14 @@ import { LabelSampling } from './label-sampling'
 
 type PointerHit = { point?: number; link?: number; position?: Pair }
 
+const showFPSMonitorKey = 'showFPSMonitor' satisfies keyof GraphConfig
+const pointSelectionModeKey = 'pointSelectionMode' satisfies keyof GraphConfig
+const highlightedPointIndicesKey = 'highlightedPointIndices' satisfies keyof GraphConfig
+const linkDefaultColorKey = 'linkDefaultColor' satisfies keyof GraphConfig
+const pointDefaultColorKey = 'pointDefaultColor' satisfies keyof GraphConfig
+const pointDefaultSizeKey = 'pointDefaultSize' satisfies keyof GraphConfig
+const pickPreservingColorKeys = ['backgroundColor', pointDefaultColorKey] satisfies readonly (keyof GraphConfig)[]
+
 export class Graph {
   public readonly config = createDefaultConfig()
   public readonly simulation: GraphSimulation
@@ -738,17 +746,17 @@ export class Graph {
         this.fpsMonitor?.destroy()
         this.fpsMonitor = this.config.showFPSMonitor ? new FPSMonitor(null, this.container) : undefined
       }
-      if (!reset && keys.length === 1 && keys[0] === 'showFPSMonitor') {
+      if (!reset && keys.length === 1 && keys[0] === showFPSMonitorKey) {
         if (this.fpsMonitor) this.requestFrame()
         return
       }
       // The next area query reads its mode directly. Rebuilding styles here
       // would discard a size transition's displayed value when changing modes.
-      if (!reset && keys.length === 1 && keys[0] === 'pointSelectionMode') return
+      if (!reset && keys.length === 1 && keys[0] === pointSelectionModeKey) return
       if (this.canvas) this.updateLinkHoveringEnabled()
       this.hasHoverSceneChanged = true
       this.hoverRequest++
-      if (!reset && this.hasRendered && keys.length === 1 && keys[0] === 'highlightedPointIndices') {
+      if (!reset && this.hasRendered && keys.length === 1 && keys[0] === highlightedPointIndicesKey) {
         // Highlights change paint and picking order. The selection footprint stays valid.
         this.renderer?.updatePointHighlights()
         this.requestFrame()
@@ -777,13 +785,13 @@ export class Graph {
       if (previous.pointDefaultColor !== this.config.pointDefaultColor) this.graph.updatePointColor()
       if (previous.pointDefaultSize !== this.config.pointDefaultSize) this.graph.updatePointImageSizes()
       if (previous.pointDefaultShape !== this.config.pointDefaultShape) this.graph.updatePointShape()
-      if (reset || 'linkDefaultColor' in config) this.graph.invalidateLinkDefaultColor()
+      if (reset || linkDefaultColorKey in config) this.graph.invalidateLinkDefaultColor()
       if (previous.linkDefaultStyle !== this.config.linkDefaultStyle) this.graph.updateLinkStyles()
       if (previous.linkDefaultArrows !== this.config.linkDefaultArrows) this.graph.updateArrows()
       const defaultsOnly = !reset && this.hasRendered && !this.shouldUpdateAllStyles && keys.length > 0 &&
-        keys.every(key => key === 'pointDefaultColor' || key === 'pointDefaultSize')
-      const pointChannels = defaultsOnly ? { colors: keys.includes('pointDefaultColor'), sizes: keys.includes('pointDefaultSize') } : undefined
-      const colorOnly = keys.length === 1 && (keys[0] === 'backgroundColor' || keys[0] === 'pointDefaultColor')
+        keys.every(key => key === pointDefaultColorKey || key === pointDefaultSizeKey)
+      const pointChannels = defaultsOnly ? { colors: keys.includes(pointDefaultColorKey), sizes: keys.includes(pointDefaultSizeKey) } : undefined
+      const colorOnly = keys.length === 1 && pickPreservingColorKeys.some(key => keys.includes(key))
       const preservePendingPicks = !reset && colorOnly && !this.hasStyleUpload && !this.shouldUpdateAllStyles
       this.renderer?.update({ pointChannels, continueTransition: this.transition.isActive, preservePendingPicks })
       if (!pointChannels || pointChannels.sizes) this.area?.invalidateFootprints()
