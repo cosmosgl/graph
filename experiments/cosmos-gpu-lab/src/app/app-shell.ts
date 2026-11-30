@@ -346,8 +346,8 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
       try {
         const renderer = await import('./performance-page')
         if (version !== renderVersion) return
-        await renderer.renderPerformancePage(stage)
-        if (version === renderVersion) scrollToSection(workspace, route.section ?? null)
+        renderer.renderPerformancePage(stage)
+        scrollToSection(workspace, route.section ?? null)
       } catch (error) { if (version === renderVersion) renderFailure(stage, error) }
       finish(); return
     }

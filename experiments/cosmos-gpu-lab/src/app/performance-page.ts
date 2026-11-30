@@ -1,3 +1,5 @@
+import { performanceChartData } from 'virtual:performance-chart-data'
+import type { WorkloadReport } from '../../scripts/performance-chart-data'
 import source from '../docs/performance.md?raw'
 import framesUrl from '../experiments/production-forces/package-timings.json?url&no-inline'
 import forcesUrl from '../experiments/production-forces/force-timings.json?url&no-inline'
@@ -6,204 +8,95 @@ import collisionProfileUrl from '../experiments/production-forces/collision-prof
 import drawingUrl from '../experiments/production-forces/draw-timings.json?url&no-inline'
 import rasterUrl from '../experiments/production-forces/link-raster-timings.json?url&no-inline'
 import { renderMarkdown } from './markdown'
-import { formatMs, timeCeiling } from './performance-chart-scale'
-import { renderWidthPlot } from './performance-width-plot'
+import { pairedMean, pairedTiming, type Summary, type Timing } from './performance-chart-scale'
+import { renderCollision } from './performance-collision'
+import { renderTimingMatrix } from './performance-matrix'
+import { renderOverview } from './performance-overview'
 import './performance-page.css'
 
 type Engine = 'webgl' | 'webgpu'
-type Stat = 'p50' | 'p95'
-type Summary = { n: number; p50: number; p95: number }
-type Session = { engine: Engine; summary: Record<string, Summary> }
-type Report = { workloads: Array<{ id: string; title: string }>; runs: Array<Session & { workload: string }> }
-type CollisionReport = { runs: Array<Session & { mode: 'off' | 'on' }> }
 type ProfilePhase = 'first' | 'later'
 type ProfileStage = 'grid' | 'slots' | 'contacts' | 'integration'
-type ProfileReport = { runs: Array<{ mode: string; summary: Record<ProfilePhase, Record<ProfileStage, Summary>> }> }
-type LinkCase = { dpr: number; widthScale: number }
-type LinkReport = { cases: LinkCase[]; runs: Array<LinkCase & { engine: Engine; summary: Summary }> }
-type BarRow<Key extends string> = { label: string } & Record<Key, number | null>
-type Row = BarRow<Engine>
+type TimingPair = [Timing, Timing]
 
-const engineNames = { webgl: 'WebGL', webgpu: 'WebGPU' }
-const fractionalMs = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
-
-function formatStageMs (value: number): string {
-  if (value >= 1) return formatMs(value)
-  if (value > 0 && value < 0.005) return '<0.01'
-  return fractionalMs.format(value)
+function compareEngines<T extends { engine: string }> (runs: T[], summary: (run: T) => Summary | undefined): TimingPair {
+  const forEngine = (engine: Engine): Timing => pairedTiming(runs.filter(run => run.engine === engine).map(summary))
+  return [forEngine('webgl'), forEngine('webgpu')]
 }
 
-async function readReport<T> (url: string): Promise<T> {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`Could not load measured timings (HTTP ${response.status})`)
-  return await response.json() as T
+function workloadTiming (report: WorkloadReport, id: string, metric: string): TimingPair {
+  return compareEngines(report.runs.filter(run => run.workload === id), run => run.summary[metric])
 }
 
-function field (name: string, choices: Record<string, string>): HTMLLabelElement {
-  const label = document.createElement('label')
-  label.append(name)
-  const input = document.createElement('select')
-  input.setAttribute('aria-label', name)
-  for (const [value, title] of Object.entries(choices)) input.add(new Option(title, value))
-  label.append(input)
-  return label
+function workloadMatrix (caption: string, report: WorkloadReport, metrics: Record<string, string>, scale: 'row' | 'shared'): HTMLElement {
+  return renderTimingMatrix({
+    caption,
+    columns: Object.values(metrics),
+    rows: report.workloads.map(({ id, title }) => ({
+      label: title,
+      cells: Object.keys(metrics).map(metric => workloadTiming(report, id, metric)),
+    })),
+    scale,
+  })
 }
 
-function pairedMean (summaries: Summary[], stat: Stat): number | null {
-  if (summaries.length !== 2 || !summaries.every(s => s?.n > 0 && Number.isFinite(s[stat]))) return null
-  return (summaries[0][stat] + summaries[1][stat]) / 2
+function medians ([first, second]: TimingPair): [number | null, number | null] {
+  return [first.p50, second.p50]
 }
 
-function groupedBars<Key extends string> (
-  caption: string, rows: BarRow<Key>[], series: Record<Key, string>, dimension: 'engine' | 'phase', formatValue = formatMs
-): HTMLElement {
-  const keys = Object.keys(series) as Key[]
-  const maximum = timeCeiling(rows.flatMap(row => keys.map(key => row[key])))
-  const chart = document.createElement('figure')
-  chart.className = 'perf-bars'
-  chart.dataset.axisMax = String(maximum)
-  chart.setAttribute('aria-label', `${caption} in milliseconds`)
-
-  const header = document.createElement('div')
-  header.className = 'perf-bar-header'
-  header.setAttribute('aria-hidden', 'true')
-  const legend = document.createElement('div')
-  legend.className = 'perf-bar-legend'
-  for (const key of keys) {
-    const item = document.createElement('span')
-    item.dataset[dimension] = key
-    item.textContent = series[key]
-    legend.append(item)
+export function renderPerformancePage (host: HTMLElement): void {
+  const { frames, forces, collision, profile, drawing, raster } = performanceChartData
+  const stageTiming = (stage: ProfileStage): TimingPair => {
+    const phaseTiming = (phase: ProfilePhase): Timing => pairedTiming(profile.map(summary => summary[phase]?.[stage]))
+    return [phaseTiming('first'), phaseTiming('later')]
   }
-  const axis = document.createElement('div')
-  axis.className = 'perf-bar-axis'
-  for (const tick of ['0', `${formatMs(maximum)} ms`]) {
-    const label = document.createElement('span')
-    label.textContent = tick
-    axis.append(label)
-  }
-  header.append(legend, axis)
+  const linkTiming = (dpr: number, widthScale: number): TimingPair =>
+    compareEngines(raster.runs.filter(run => run.dpr === dpr && run.widthScale === widthScale), run => run.summary)
+  const collisionMedian = (mode: 'off' | 'on'): number | null =>
+    pairedMean(collision.filter(run => run.engine === 'webgpu' && run.mode === mode).map(run => run.summary.later), 'p50')
 
-  const groups = document.createElement('dl')
-  for (const row of rows) {
-    const group = document.createElement('div')
-    group.className = 'perf-bar-group'
-    const workload = document.createElement('dt')
-    workload.textContent = row.label
-    const bars = document.createElement('dd')
-    for (const key of keys) {
-      const value = row[key]
-      const bar = document.createElement('div')
-      bar.className = 'perf-bar-row'
-      bar.dataset[dimension] = key
-      const name = document.createElement('span')
-      name.className = 'visually-hidden'
-      name.textContent = `${series[key]} `
-      bar.append(name)
-      if (value !== null) {
-        const fill = document.createElement('span')
-        fill.className = 'perf-bar-fill'
-        fill.style.width = `${value / maximum * 100}%`
-        bar.append(fill)
-      }
-      const time = document.createElement('span')
-      time.className = 'perf-bar-value'
-      time.textContent = value === null ? 'No pair' : `${formatValue(value)} ms`
-      bar.append(time)
-      bars.append(bar)
-    }
-    group.append(workload, bars)
-    groups.append(group)
-  }
-  chart.append(header, groups)
-  return chart
-}
-
-function timingRow (label: string, sessions: Session[], metric: string, stat: Stat): Row {
-  const mean = (engine: Engine): number | null => pairedMean(sessions.filter(s => s.engine === engine).map(s => s.summary[metric]), stat)
-  return { label, webgl: mean('webgl'), webgpu: mean('webgpu') }
-}
-
-function workloadRows (report: Report, metric: string, stat: Stat): Row[] {
-  return report.workloads.map(({ id, title }) => timingRow(title, report.runs.filter(run => run.workload === id), metric, stat))
-}
-
-function selectedChart (slot: HTMLElement, name: string, options: Record<string, string>, rows: (value: string) => Row[]): () => void {
-  const picker = field(name, options)
-  const input = picker.querySelector('select')!
-  const region = document.createElement('div')
-  const update = (): void => {
-    region.replaceChildren(groupedBars(options[input.value], rows(input.value), engineNames, 'engine'))
-  }
-  input.addEventListener('change', update)
-  slot.append(picker, region)
-  return update
-}
-
-export async function renderPerformancePage (host: HTMLElement): Promise<void> {
-  const [frames, forces, collision, profile, drawing, raster] = await Promise.all([
-    readReport<Report>(framesUrl), readReport<Report>(forcesUrl), readReport<CollisionReport>(collisionUrl),
-    readReport<ProfileReport>(collisionProfileUrl), readReport<Report>(drawingUrl), readReport<LinkReport>(rasterUrl),
-  ])
-  const statistic = field('Statistic', { p50: 'Median', p95: '95th percentile' })
-  const input = statistic.querySelector('select')!
-  const stat = (): Stat => input.value as Stat
-  const updates: Array<() => void> = []
   renderMarkdown(host, source, {}, {
     sectionNavigation: 'permalinks',
     tables: false,
     examples: {
-      frames: slot => {
-        updates.push(selectedChart(slot, 'Frame measurement', {
-          movingCompleted: 'Moving frame interval', step: 'Step only', draw: 'Draw only', stepAndDraw: 'Step and draw',
-        }, metric => workloadRows(frames, metric, stat())))
-        slot.prepend(statistic)
-      },
-      forces: slot => {
-        const graphs = Object.fromEntries(forces.workloads.map(({ id, title }) => [id, title]))
-        const settings = { normal: 'Normal settings', off: 'All strengths zero', repulsion: 'Repulsion only', springs: 'Link springs only' }
-        updates.push(selectedChart(slot, 'Force benchmark graph', graphs, id => {
-          const sessions = forces.runs.filter(run => run.workload === id)
-          return Object.entries(settings).map(([metric, label]) => timingRow(label, sessions, metric, stat()))
-        }))
-      },
-      collision: slot => {
-        const steps = { tick1: 'Tick 1 after reset', later: 'Ticks 2–8' }
-        const ticks = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`tick${i + 1}`, `Tick ${i + 1}`]))
-        updates.push(selectedChart(slot, 'Simulation steps', { overview: 'First and later steps', ...ticks }, selected => {
-          const phases = selected === 'overview' ? steps : { [selected]: ticks[selected] }
-          return Object.entries(phases).flatMap(([metric, phase]) => (['off', 'on'] as const).map(mode =>
-            timingRow(`${phase} · collision ${mode}`, collision.runs.filter(run => run.mode === mode), metric, stat())))
-        }))
-      },
+      overview: slot => slot.append(renderOverview([
+        { title: 'Frames', condition: 'Lasso 22,500 · step only', medians: medians(workloadTiming(frames, 'lasso-22500', 'step')) },
+        { title: 'Forces', condition: 'Hubs 1M · normal settings', medians: medians(workloadTiming(forces, 'hubs-1000000', 'normal')) },
+        { title: 'Collision', condition: 'Hubs 1M · WebGPU · ticks 2–8', series: 'collision', medians: [collisionMedian('off'), collisionMedian('on')] },
+        { title: 'WebGPU collision stages', condition: 'Hubs 1M · contact resolution', series: 'phases', medians: medians(stageTiming('contacts')) },
+        { title: 'Drawing', condition: 'Dense communities 1M · points and links', medians: medians(workloadTiming(drawing, 'dense-1000000', 'both')) },
+        { title: 'Link width and pixel ratio', condition: 'YouTube 1M · default width · 1× pixel ratio', medians: medians(linkTiming(1, 1)) },
+      ])),
+      frames: slot => slot.append(workloadMatrix('Frame timings', frames, {
+        movingCompleted: 'Moving frame interval', step: 'Step only', draw: 'Draw only', stepAndDraw: 'Step and draw',
+      }, 'row')),
+      forces: slot => slot.append(workloadMatrix('Force settings', forces, {
+        normal: 'Normal settings', off: 'All strengths zero', repulsion: 'Repulsion only', springs: 'Link springs only',
+      }, 'shared')),
+      collision: slot => slot.append(renderCollision(collision)),
       collisionStages: slot => {
-        const measured = profile.runs.filter(run => run.mode === 'timestamp')
         const stages: Array<[ProfileStage, string]> = [
           ['grid', 'Grid construction'], ['slots', 'Slot selection'], ['contacts', 'Contact resolution'], ['integration', 'Apply position corrections'],
         ]
-        updates.push(() => {
-          const rows = stages.map(([stage, label]) => {
-            const mean = (phase: ProfilePhase): number | null => pairedMean(measured.map(run => run.summary[phase][stage]), stat())
-            return { label, first: mean('first'), later: mean('later') }
-          })
-          const phases = { first: 'First step', later: 'Ticks 2–8' }
-          slot.replaceChildren(groupedBars<ProfilePhase>('WebGPU collision stage durations', rows, phases, 'phase', formatStageMs))
-        })
+        slot.append(renderTimingMatrix({
+          caption: 'WebGPU collision stage durations',
+          series: 'phases',
+          columns: stages.map(([, title]) => title),
+          rows: [{ label: 'Hubs · 1M points · collision on', cells: stages.map(([key]) => stageTiming(key)) }],
+        }))
       },
-      drawing: slot => {
-        updates.push(selectedChart(slot, 'Draw', {
-          both: 'Points and links', points: 'Points only', links: 'Links only', owned: 'Ordinary paused frame',
-        }, metric => workloadRows(drawing, metric, stat())))
-      },
+      drawing: slot => slot.append(workloadMatrix('Drawing times', drawing, {
+        both: 'Points and links', points: 'Points only', links: 'Links only', owned: 'Ordinary paused frame',
+      }, 'shared')),
       links: slot => {
-        updates.push(() => {
-          const rows = raster.cases.map(({ dpr, widthScale }) => {
-            const matches = raster.runs.filter(run => run.dpr === dpr && run.widthScale === widthScale)
-            const mean = (engine: Engine): number | null => pairedMean(matches.filter(r => r.engine === engine).map(r => r.summary), stat())
-            return { dpr, widthScale, webgl: mean('webgl'), webgpu: mean('webgpu') }
-          })
-          slot.replaceChildren(renderWidthPlot(rows))
-        })
+        const sorted = (numbers: number[]): number[] => [...new Set(numbers)].sort((a, b) => a - b)
+        const widths = sorted(raster.cases.map(c => c.widthScale))
+        const ratios = sorted(raster.cases.map(c => c.dpr))
+        slot.append(renderTimingMatrix({
+          caption: 'Link draw time by width and pixel ratio',
+          columns: widths.map(width => `${width}× link width`),
+          rows: ratios.map(dpr => ({ label: `${dpr}× pixel ratio`, cells: widths.map(width => linkTiming(dpr, width)) })),
+        }))
       },
       downloads: slot => {
         for (const [title, url, filename] of [
@@ -211,12 +104,13 @@ export async function renderPerformancePage (host: HTMLElement): Promise<void> {
           ['Collision', collisionUrl, 'collision-timings'], ['Collision stages', collisionProfileUrl, 'collision-profile'],
           ['Drawing', drawingUrl, 'draw-timings'], ['Link width', rasterUrl, 'link-raster-timings'],
         ]) {
-          const link = document.createElement('a'); link.textContent = `${title} JSON`; link.href = url; link.download = `cosmos-${filename}.json`
+          const link = document.createElement('a')
+          link.textContent = `${title} JSON`
+          link.href = url
+          link.download = `cosmos-${filename}.json`
           slot.append(link)
         }
       },
     },
   })
-  for (const update of updates) update()
-  input.addEventListener('change', () => { for (const update of updates) update() })
 }
