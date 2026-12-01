@@ -113,7 +113,7 @@ export class GraphData {
    */
   public pointRenderOrder: Uint32Array | undefined
 
-  public links: Float32Array | undefined
+  public links: Float32Array | Uint32Array | undefined
   public linkColors: Float32Array | undefined
   public linkWidths: Float32Array | undefined
   /** Sanitized per-link stroke patterns (integer `LinkStyle` values) that the Lines module uploads. */
@@ -147,7 +147,7 @@ export class GraphData {
   private _config: GraphConfigInterface
   /** Lazily parsed `pointDefaultColor` — see the `defaultRgba` getter. */
   private _defaultRgba: [number, number, number, number] | undefined
-  private _inputLinks: Float32Array | undefined
+  private _inputLinks: Float32Array | Uint32Array | undefined
   private _linkDefaultRgba: [number, number, number, number] | undefined
 
   private _isLinkGroupingStale = true
@@ -209,7 +209,7 @@ export class GraphData {
   }
 
   /** Assigning, even the same array again, rebuilds `linksBySource` / `linksByTarget` on the next `update()`. */
-  public get inputLinks (): Float32Array | undefined {
+  public get inputLinks (): Float32Array | Uint32Array | undefined {
     return this._inputLinks
   }
 
@@ -226,7 +226,7 @@ export class GraphData {
     return this._linkDefaultRgba
   }
 
-  public set inputLinks (links: Float32Array | undefined) {
+  public set inputLinks (links: Float32Array | Uint32Array | undefined) {
     this._inputLinks = links
     this._isLinkGroupingStale = true
   }

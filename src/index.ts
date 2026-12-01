@@ -657,12 +657,15 @@ export class Graph implements PositionTextureSource {
   /**
    * Sets the links for the graph.
    *
-   * @param {Float32Array} links - A Float32Array representing the links between points
-   * in the format [source1, target1, source2, target2, ..., sourcen, targetn],
-   * where `source` and `target` are the indices of the points being linked.
+   * @param {Float32Array | Uint32Array} links - The links between points in the format
+   * [source1, target1, source2, target2, ..., sourcen, targetn], where `source` and `target`
+   * are the indices of the points being linked.
    * Example: `new Float32Array([0, 1, 1, 2])` creates a link from point 0 to point 1 and another link from point 1 to point 2.
+   * A `Float32Array` holds every integer only up to 16,777,216 (2^24): above that, indices are
+   * rounded to a neighbouring integer and links attach to the wrong points. Pass a `Uint32Array`
+   * for graphs with more points than that; it is kept as is, without a copy.
    */
-  public setLinks (links: Float32Array): void {
+  public setLinks (links: Float32Array | Uint32Array): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setLinks(links))) return
     // The simulation ingests the array and marks the link-force rebuild
