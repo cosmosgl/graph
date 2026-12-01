@@ -2,7 +2,7 @@
 
 ## Rejected config rebuilds
 
-**Deferred until after stable 4.0.** The failures below used injected allocation errors or device
+**Deferred beyond the luma 10 preview.** The failures below used injected allocation errors or device
 limits. Their frequency in ordinary workloads on supported hardware is unknown. Reopen before
 release if a routine config update on a supported device leaves the graph inconsistent or unable
 to recover. [Production audit](src/docs/production-audit.md)
@@ -23,7 +23,7 @@ and signal success after the required resources are ready. Verify both `Graph` a
 
 ## Shared config validation
 
-**Deferred until after stable 4.0.** Both cases reproduced in headless Chrome with malformed config
+**Deferred beyond the luma 10 preview.** Both cases reproduced in headless Chrome with malformed config
 on the current WebGL baseline and the WebGPU candidate.
 
 - **A non-finite link distance multiplier can stop a spring.** In a two-point graph,

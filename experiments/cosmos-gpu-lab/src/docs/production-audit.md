@@ -1,8 +1,10 @@
 # WebGPU production audit
 
-**Hold stable 4.0.** The private candidate draws and simulates production-sized graphs on Apple M3.
-Verify the ordinary production packages before a `next` prerelease. Stable also needs the remaining
-interaction, dependency and support decisions below.
+**Target `3.7.0-luma10.0` under `luma10`.** Port WebGL to luma 10 first, then move the WebGPU candidate
+into `src`. Ship both engines through one `Graph` constructor with WebGL as the default and
+`{ webgpu: true }` as the opt-in. Ship one `CosmosGraphLayer` that uses Deck's device. The private
+candidate already draws and simulates production-sized graphs on Apple M3. The preview needs evidence
+for both engines through the same installed packages.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -33,14 +35,14 @@ and devices.
   access. Get the buffer on each draw because a step or edit can swap it. An absent slot can still hold
   finite coordinates for its exit animation. Hosts using `drawToRenderPass()` let Cosmos bind the
   resource. [Packaged host ownership](#/integrated-webgpu?section=doc-host-ownership)
-- **The WebGL-specific `readPixels()` and `getMaxPointSize()` helper exports go away.** The first takes
-  a WebGL framebuffer and the second queries the WebGL point-sprite limit. For positions use the Graph
-  snapshot APIs, for custom pixels use an async copy on the host device, and for sprite limits use
-  `graph.maxPointSize`. [Application migration
+- **`readPixels()` and `getMaxPointSize()` are WebGL helpers.** The first takes a WebGL framebuffer
+  and the second queries the WebGL point-sprite limit. For code that uses both backends, use the Graph
+  snapshot APIs for positions and `graph.maxPointSize` for sprite limits. On WebGPU, custom pixel
+  reads use an async copy on the host device. [Application migration
   guide](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/migration-notes.md#preparing-an-application-for-the-webgpu-candidate)
 - **The candidate requires a WebGPU device.** Graph requests WebGPU when it owns the device and requires
   a compatible WebGPU device when a host supplies one. A headless instance can create a compute device
-  without the hidden canvas used by the WebGL simulation. Both public 4.0 packages need a single
+  without the hidden canvas used by the WebGL simulation. Both preview packages need a single
   compatible luma.gl 10 core when they share device objects. The candidate uses compute shaders and
   storage buffers throughout, so changing to a WebGL adapter cannot run the same engine. Browser or
   adapter availability therefore affects whether `ready` resolves. [Packaged host
@@ -200,6 +202,34 @@ and devices.
 
 ## Production blockers and open qualification
 
+### Preview release gates
+
+- **WebGL on luma 10.** Compare the upgraded engine against a pinned published WebGL/luma 9 artifact.
+  Exercise float textures, framebuffer and blend state, synchronous and asynchronous reads, picking,
+  context ownership and recovery. Run the WebGL Deck layer with a Deck 10 WebGL2 device and exercise
+  both a layer-owned Graph and one supplied by the app. Check color and picking at point edges when
+  the pass uses a different device pixel ratio from the Graph. [Porting guide](#/roadmap?section=porting-guide)
+- **Shared source and CI.** Move WebGPU into `src/webgpu` after the WebGL port. Build both engines from
+  the ordinary Graph package and run both browser suites in CI. Keep the default Pages and Storybook
+  examples on WebGL and use the public constructor option in the WebGPU examples.
+- **Public constructor and Deck layer.** Install both exact tarballs outside the repo with strict
+  peers and one luma core. Check the default constructor and `{ webgpu: true }` from the same import,
+  including setters and `render()` before `ready`. Exercise both engines on one page and destroy one
+  while the other keeps running. Check standalone canvas and CDN, headless simulation and drawing,
+  and both Deck ownership modes through one layer on both device types.
+  [Installed package checks](#/roadmap?section=verify-the-installed-packages)
+- **Deck declaration compatibility.** The installed WebGPU rehearsal app builds with
+  `skipLibCheck: true`. With the documented browser declaration profile and `skipLibCheck: false`,
+  TypeScript 6.0.3 and 7.0.2 both report `TS2307` from luma.gl engine 10.0.0's contact-shadow
+  declaration. It imports a subpath that luma.gl shaders 10.0.0 does not export. Qualify a fixed
+  dependency set or explicitly document the supported compiler configuration before publishing.
+  Repeat both the strict app build and the full declaration check with the exact release pair.
+- **Preview support and startup.** Document the tested browser, adapter and minimum capacity for
+  each backend. With WebGPU unavailable, verify that the default WebGL graph starts and an explicit
+  WebGPU request rejects `ready`. Exercise a mismatched host device, a smaller storage binding limit
+  and device loss. Record the luma 9 baseline digest and test recovery for both Deck ownership modes.
+  [Browser recovery evidence](#/integrated-webgpu?section=doc-host-ownership)
+
 ### Stable release blockers
 
 - **Touch and pen input.** The WebGL canvas synthesizes a context menu after a stationary long press and
@@ -218,25 +248,10 @@ and devices.
   transform](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L1740-L1753)
   · [WebGPU view
   transform](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L434-L439)
-- **Full Deck dependency typechecking fails with current pins.** The installed app builds with
-  `skipLibCheck: true`. With the documented browser declaration profile and `skipLibCheck: false`,
-  TypeScript 6.0.3 and 7.0.2 both report `TS2307` from luma.gl engine 10.0.0's contact-shadow
-  declaration. It imports a subpath that luma.gl shaders 10.0.0 does not export. Qualify a fixed
-  dependency set or explicitly bound the supported compiler configuration before publishing. Repeat the
-  ordinary strict app build and the full declaration check with the exact release pair.
-- **Cutover and CI.** The ordinary Graph and Deck builds and CI still target WebGL and luma.gl 9. The
-  private staging scripts rehearse the WebGPU install. In the separate production PR, route the normal
-  build, types, CI tests and Pages default to the promoted sources. Install both exact release tarballs
-  outside the repo with strict peers and reproduce canvas, headless, standalone CDN and both Deck
-  ownership contracts. [Porting guide](#/roadmap?section=porting-guide)
-- **Published baseline and support policy.** Existing comparisons use selected 3.6.1 builds, Chromium on
-  Apple M3 and SwiftShader, and a narrower recovery replay in other browsers. The final published 3.x
-  archive digest and the 4.0 supported browser/device matrix still need to be set. Replay the signed 4.0
-  artifacts against a pinned published 3.x asset, including mobile interaction on browsers in the
-  support matrix. Define the application path for an unavailable adapter, a lower storage limit and a
-  lost device. Hardware outside the measured configurations remains an evidence gap. [Installed package
-  checks](#/roadmap?section=verify-the-installed-packages) · [Browser recovery
-  evidence](#/integrated-webgpu?section=doc-host-ownership)
+- **Stable support matrix.** Existing comparisons use selected 3.6.1 builds, Chromium on Apple M3 and
+  SwiftShader, and a narrower recovery replay in other browsers. Replay the stable candidate on the
+  declared browser and adapter matrix, including physical mobile gestures and a second physical GPU
+  family. Qualify the stable Deck dependency set before calling the Deck integration stable.
 
 ### Other parity and qualification work
 
@@ -266,12 +281,40 @@ and devices.
 
 ## Deferred findings
 
-Config rebuild recovery is deferred until after stable 4.0. The enable-and-retry failure was reproduced
+Config rebuild recovery is deferred beyond the preview. The enable-and-retry failure was reproduced
 in both engines with injected resource failures. The partially applied `spaceSize` change was reproduced
 in WebGPU. Reassess the deferral if a routine workload on a supported device reproduces either failure.
 The reproductions and follow-up criteria are in `experiments/cosmos-gpu-lab/deferred-findings.md`.
 
 ## Qualification evidence
+
+### luma 10 WebGL port checks
+
+In an isolated copy of the production source, WebGL typechecked and built as both ES modules and the
+standalone script after replacing `@luma.gl/webgl` with `@luma.gl/core/webgl` and
+`@luma.gl/shadertools` with `@luma.gl/shaders`.
+
+- **Graph.** All 258 non-Deck browser tests passed in Chromium, including headless simulation,
+  drawing into a borrowed host pass, layout, picking and GPU readback.
+- **Deck.** With Deck 10.0.0-alpha.3 on WebGL2, 41 existing tests passed and the opt-in native GPU
+  process-loss case was skipped. Two focused 2× checks also passed for point and link colors, picking,
+  resize, device identity and teardown with both Graph owners. A point edge check exposed a sizing
+  difference when Deck's pass used 2× and the app-owned Graph used 1×. WebGL host drawing currently
+  sizes points using the Graph's configured pixel ratio. The same behavior reproduced on Deck 9
+  and luma 9.
+
+These runs cover the WebGL port from source. The exact dual-backend tarballs, full dependency
+declarations and native device-loss cases still need release verification.
+
+### Shared source checks
+
+An isolated copy built both engines from the same `src` tree. The relocated WebGPU source typechecked
+with ES2022 library declarations and the existing ES2019 target. In Chromium, both engines accepted
+positions before `ready` and returned them on the same page. The WebGL graph accepted a further update
+after the WebGPU graph was destroyed. The check instantiated each concrete Graph. The public
+constructor and Deck layer still need installed-package coverage.
+
+### Recorded WebGPU comparisons
 
 Deck recovery saved live positions, selection, camera, pins and cooling state and restored 65,536 points
 under both ownership modes. Firefox and Safari recovery used earlier luma.gl and Deck pins. The final

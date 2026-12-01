@@ -359,7 +359,7 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
       method: 'method',
       evidence: 'link-color-evidence',
       methodPages: ['agent-recipe'],
-      next: 'Use the built Graph packages for the cutover comparison.',
+      next: 'Compare the two engines from the luma 10 preview package.',
       reproduce: 'Click or drag a point in either viewer. Use Compare corrected link paint for the frozen color check.',
       investigations: [
         { page: 'link-color-evidence', state: 'Current evidence', description: 'Same-geometry opacity and edge comparisons for both Karate styles.' },

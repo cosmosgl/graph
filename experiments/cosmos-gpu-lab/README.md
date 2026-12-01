@@ -4,15 +4,15 @@ A Vite application for focused, documented experiments supporting the Cosmos Web
 experiment owns its demo, shaders, technical documentation, diagrams, Markdown findings and GPU-resource
 lifecycle.
 
-The **WebGPU migration** page (`#/roadmap`) shows the current decision, next priority, and what remains before a
-production switch. Each **Feature coverage** row summarizes the evidence and any remaining checks. WebGL behavior
+The **WebGPU migration** page (`#/roadmap`) shows the `luma10` preview plan and what remains before it can ship.
+Each **Feature coverage** row summarizes the evidence and any remaining checks. WebGL behavior
 appears where it explains an observable difference. The links at the top jump to feature coverage and parked
 investigations.
 
 The [WebGPU production audit](src/docs/production-audit.md) records release readiness and explains the deliberate
 behavior differences. In the Lab, open it from **Feature coverage** on the migration page.
 
-The [deferred findings](deferred-findings.md) record issues to revisit after stable 4.0.
+The [deferred findings](deferred-findings.md) record issues to revisit after the preview.
 
 For contributors porting an engine module, the audit maps its WebGL and WebGPU owners and records the differences found through the public API. [Engine architecture audit](../graph-webgpu/architecture-audit.md)
 
@@ -412,38 +412,34 @@ pnpm --filter @cosmos.gl/gpu-lab typecheck
 pnpm --filter @cosmos.gl/gpu-lab build
 ```
 
-### Rehearse the production cutover
+### Rehearse the luma 10 preview
 
-Today the ordinary Graph and Deck prepublish hooks rebuild WebGL. The
-qualification script stages WebGPU under both public names with
-`private: true` and installs those archives into a clean app. Keep the
-candidate private through hardware qualification and release review.
-[Production Graph build](../../vite.config.ts) · [Deck manifest](../../integrations/deck-layers/package.json) · [Packed app](../../scripts/prepare-packed-webgpu-deck.sh)
+The ordinary Graph and Deck builds currently use WebGL on luma 9. The private qualification script
+stages the candidate as WebGPU-only archives under both public names. Use those runs as WebGPU evidence
+while preparing the preview in a separate production PR based on `main`.
+[Preview roadmap](src/docs/roadmap.md) · [Production audit](src/docs/production-audit.md) · [Private packed app](../../scripts/prepare-packed-webgpu-deck.sh)
 
-1. Prepare the replacement in a separate production PR based on `main`.
-   Keep the GPU Lab on its research branch. Make the ordinary public builds emit Graph's
-   ES module, standalone `dist/index.min.js` and declarations, and Deck's
-   WebGPU device and position-buffer host. Give both public manifests the
-   same new release version. Qualify the runtime and declaration dependencies,
-   including Deck 10.0.0-alpha.3, luma 10.0.0 and math.gl 5.0.5.
-   Verify the consumer resolves a single luma core.
-   [Graph packager](../graph-webgpu/pack-public.mjs) · [Deck packager](../../integrations/deck-layers/pack-public.mjs) · [Lockstep check](../../scripts/check-lockstep.mjs)
-2. Run Cosmos CI against the promoted sources in the production PR. Build Pages with its ordinary command,
-   open the default Storybook and verify that Quick Start and a Deck story
-   draw and pick on WebGPU. In the Lab checkout, point the WebGL pane at the frozen UMD
-   below and verify the hashes of the two files it actually loads.
-   [CI](../../.github/workflows/ci.yml) · [Pages build](../../.github/workflows/github_pages.yml) · [Storybook aliases](../../.storybook/main.ts) · [Lab loader](src/experiments/viewer-comparison/production-bundle.ts)
-3. Pack the two public manifests from a clean release revision. Install those
-   exact tarballs outside the workspace and record their SHA-256s. Typecheck
-   the consumer and shared stories, run the standalone script, then repeat
-   drawing, picking, resize, teardown and recovery under both Deck owners.
-   After release acceptance, publish that verified pair. Record the preceding public
-   versions and Pages deployment revision. To roll back, pin applications to
-   the preceding Graph and Deck pair with its compatible peers, and redeploy
-   the preceding site revision.
-   [Consumer checks](../../scripts/check-packed-webgpu-deck.mjs) · [Recorded qualification](src/experiments/integrated-webgpu/host-ownership.md#recovery-with-the-signed-picking-and-camera-changes)
+1. Port WebGL to luma 10 first. Run the existing browser suite and compare the results with the pinned
+   published luma 9 build. Exercise the Deck layer with a Deck 10 WebGL2 device.
+2. Move WebGPU into `src/` and bring its browser suite into CI. Build both engines into the ordinary
+   Graph package. Use one `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the
+   WebGPU choice. Use one `CosmosGraphLayer` that selects the engine from Deck’s actual device.
+   Build Pages and Storybook against the ordinary packages and exercise both modes.
+   [Graph build](../../vite.config.ts) · [Deck build](../../integrations/deck-layers/vite.config.ts) · [CI](../../.github/workflows/ci.yml)
+3. Pack both public packages at `3.7.0-luma10.0`. Install the exact tarballs outside the workspace
+   with strict peers. Use `workspace:*` for the Deck package’s Graph peer so packing writes the exact
+   prerelease version. Verify one luma core, both constructor modes, their declarations, and the
+   classic CDN script. Exercise the default WebGL path with WebGPU unavailable. Repeat drawing,
+   picking, resizing, teardown and recovery with each Deck device type and each Graph owner. Record
+   the tarball hashes and the published luma 9 baseline hash.
+   [Consumer checks](../../scripts/check-packed-webgpu-deck.mjs) · [Lockstep check](../../scripts/check-lockstep.mjs)
+4. Publish the qualified pair under `luma10` and verify `luma10` and `latest` for both packages.
+   Preview users can return to the stable packages by installing the compatible Graph and Deck pair
+   with its luma 9 peers.
 
 #### Disposable public-package rehearsal
+
+A prior WebGPU-only replacement was rehearsed before the side-by-side preview was planned.
 
 A disposable copy of `cfaae9f7` built both public packages as
 `4.0.0-rehearsal.0` through their ordinary prepublish and pack commands on
