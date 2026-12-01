@@ -332,8 +332,7 @@ export class PointTrackerImpl implements PointTracker {
       if (this.indicesTexture && !this.indicesTexture.destroyed) this.indicesTexture.destroy()
       this.indicesTexture = host.device.createTexture({ width: textureSize, height: textureSize, format: 'rgba32float' })
     }
-    this.indicesTexture.copyImageData({
-      data: table,
+    this.indicesTexture.writeData(table, {
       bytesPerRow: getBytesPerRow('rgba32float', textureSize),
       mipLevel: 0,
       x: 0,
