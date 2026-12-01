@@ -64,18 +64,17 @@ Recorded scope and limits apply to the historical observation, not automatically
 From the repository root:
 
 ```sh
-# Build both Graph packages for the side-by-side comparisons
+# Build the Graph package for the side-by-side comparisons
 pnpm run build
-pnpm --filter @cosmos.gl/graph-webgpu build
 pnpm --filter @cosmos.gl/gpu-lab dev
 ```
 
-Live package comparisons use the workspace WebGL and WebGPU bundles on luma 10. Rebuild both Graph
-packages after switching checkouts. For a static preview, run `pnpm --filter @cosmos.gl/gpu-lab build`
-after building both engines. The preview serves the generated Lab `dist/`, which embeds the bundles
-from that build. [Historical replays](#historical-replays) use explicitly selected, sealed bundles.
+Live comparisons use WebGL by default and `{ webgpu: true }` from the same Graph bundle on luma 10.
+Rebuild Graph after switching checkouts. For a static preview, run `pnpm --filter @cosmos.gl/gpu-lab build`
+after building Graph. The preview embeds that bundle in the Lab `dist/`.
+[Historical replays](#historical-replays) use explicitly selected, sealed bundles.
 
-Open **ForceCollision in the Cosmos packages** (`#/production-force-collision`) to step the same application against the built WebGL and WebGPU packages. The Lab compares all point positions and the RGBA pixels from both graph canvases. Choose the seven-slot case for all-pairs collision or the 4,097-slot case for hashed collision. Rebuild the corresponding package after engine changes.
+Open **ForceCollision in the Cosmos packages** (`#/production-force-collision`) to step the same application on WebGL and WebGPU. The Lab compares all point positions and the RGBA pixels from both graph canvases. Choose the seven-slot case for all-pairs collision or the 4,097-slot case for hashed collision. Rebuild Graph after engine changes.
 
 Run `pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-force-collision/packages.test.ts` from the repository root to replay the first eight steps in both cases.
 
@@ -372,11 +371,10 @@ The suite checks the candidate's solver and topology, circle and solid-link rend
 picking and navigation, data replacement, and GPU resource lifetimes. Run it on
 the local machine and record the actual Chrome version and adapter.
 
-Build the WebGL control and WebGPU candidate before running the suite from the repository root. The Lab's **Run the same Graph application** page loads these two standalone packages in separate frames.
+Build Graph before running the suite from the repository root. The Lab's **Run the same Graph application** page creates a graph for each backend in separate frames.
 
 ```sh
 pnpm run build
-pnpm --filter @cosmos.gl/graph-webgpu build
 pnpm --filter @cosmos.gl/gpu-lab test:gpu
 node --test experiments/cosmos-gpu-lab/scripts/migration-results.test.mjs
 ```
@@ -426,23 +424,16 @@ names and provides a reference for the combined builds.
 2. The WebGL-only checkpoint on `preview/luma10` passed local CI checks. Its Graph and Deck Layers
    tarballs passed the clean-app checks on a Deck 10 WebGL2 device.
    [Checkpoint evidence](src/docs/production-audit.md#webgl-only-preview-checkpoint)
-3. The Lab qualified the `src/webgpu` move and `preview/luma10` includes the verified commits.
-   Align the Lab with that source. Add one `Graph` constructor with WebGL as the default and
-   `{ webgpu: true }` as the WebGPU choice, plus one `CosmosGraphLayer` that selects the engine from
-   Deck’s device. Exercise both modes through the ordinary package builds in the Lab. Bring the
-   separate Graph and Deck commits with their tests to `preview/luma10`, then build Pages and
-   Storybook and repeat the package checks there.
-   [Rehearsal evidence](src/docs/production-audit.md#lab-integration-rehearsal) · [Graph build](../../vite.config.ts) · [Deck build](../../integrations/deck-layers/vite.config.ts) · [CI](../../.github/workflows/ci.yml)
-4. Pack both public packages at `3.7.0-luma10.0`. Install the exact tarballs outside the workspace
-   with strict peers. Use `workspace:*` for the Deck package’s Graph peer so packing writes the exact
-   prerelease version. Verify one luma core, both constructor modes, their declarations, and the
-   classic CDN script. Exercise the default WebGL path with WebGPU unavailable. Repeat drawing,
-   picking, resizing, teardown and recovery with each Deck device type and each Graph owner. Record
-   the tarball hashes and the published luma 9 baseline hash.
-   [Consumer checks](../../scripts/check-packed-webgpu-deck.mjs) · [Lockstep check](../../scripts/check-lockstep.mjs)
-5. Publish the qualified pair from `preview/luma10` under `luma10` and verify `luma10` and `latest`
-   for both packages. Preview users can return to the stable packages by installing the compatible
-   Graph and Deck pair with its luma 9 peers.
+3. The verified `src/webgpu` engine is the Lab's WebGPU source. The Lab tested one `Graph` constructor
+   and one `CosmosGraphLayer` through the ordinary packages. `preview/luma10` includes the focused
+   Graph and Deck commits with their tests. [Combined checks](src/docs/production-audit.md#combined-preview-qualification)
+4. The exact `3.7.0-luma10.0` tarballs passed clean-app installation with strict peers and one luma
+   core. The Deck package uses `workspace:*` for the Graph peer so packing writes the exact version.
+   Keep the tarball and baseline hashes with the release checks.
+   [Lockstep check](../../scripts/check-lockstep.mjs)
+5. Run hosted CI and settle the TypeScript support policy. Publish the qualified pair from
+   `preview/luma10` under `luma10` and verify `luma10` and `latest` for both packages. Preview users
+   can return to the stable Graph and Deck pair with its luma 9 peers.
 
 #### Disposable public-package rehearsal
 

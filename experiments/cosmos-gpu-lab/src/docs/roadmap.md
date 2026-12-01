@@ -20,20 +20,20 @@ The `latest` tag continues to serve the stable WebGL/luma 9 line.
    the integration branch fixed a device-loss resize race with a regression test.
    `preview/luma10` now includes those verified commits. [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
 
+4. **Integrated Graph and Deck in the Lab and promoted them to `preview/luma10`.** The Lab now
+   uses the verified `src/webgpu` engine. Graph and Deck were tested through the ordinary package
+   builds and brought to the preview in separate commits with their browser tests. The exact
+   preview tarballs passed the native clean-app checks for both backends and both Deck Graph
+   owners. [Combined preview checks](#/production-audit?section=combined-preview-qualification)
+
 ## What remains
 
-4. **Integrate Graph and Deck in the Lab first.** On `experiment/cosmos-gpu-lab`, align the Lab
-   with the verified `src/webgpu` engine and run the existing experiments against it. Add the public
-   `Graph` constructor choice and the device-aware `CosmosGraphLayer` in two focused commits with
-   their tests. Run both engines through the ordinary package builds in the Lab, then bring the
-   Graph and Deck commits to `preview/luma10` and repeat the checks there. Keep the Lab wiring and
-   experiments on `experiment/cosmos-gpu-lab`.
-   [Preview release gates](#/production-audit?section=preview-release-gates)
-5. **Publish both packages from `preview/luma10`.** Verify the exact `3.7.0-luma10.0` archives with
-   strict peer dependency checks and one shared luma core. Resolve the TypeScript declaration issue
-   or document the supported compiler settings before publishing.
+5. **Publish both packages from `preview/luma10`.** Run hosted CI for the release commits. Use the
+   exact `3.7.0-luma10.0` archives that passed the clean-app checks. Resolve the TypeScript
+   declaration issue or document the supported compiler settings before publishing.
    Publish both with `--tag luma10` and verify `luma10` and `latest` for each package. Qualify stable
-   WebGPU support separately. [Stable release blockers](#/production-audit?section=stable-release-blockers)
+   WebGPU support separately.
+   [Preview release gates](#/production-audit?section=preview-release-gates) · [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
 ## Package architecture
 
@@ -117,10 +117,10 @@ Graph owner. Record the version and SHA-256 of the published WebGL/luma 9 bundle
 
 ## Recorded qualification
 
-- **Packages and stories.** A clean app installed the WebGPU-only rehearsal tarballs with strict
-  peer checks. Quick Start, the Deck story and the Pages homepage ran on WebGPU. In an isolated source
-  move, both engines also ran on one page. The public constructor and dual-backend tarballs still need
-  qualification. [Shared source checks](#/production-audit?section=shared-source-checks)
+- **Packages and stories.** The exact combined preview tarballs installed with strict peers and one
+  luma core. The packed app ran both engines on one page and both ownership modes on each Deck
+  device type. The built Storybook ran the default Quick Start, the WebGPU Quick Start, and the Deck
+  story. [Combined preview checks](#/production-audit?section=combined-preview-qualification)
 - **Layout.** The million-point dense and hub layouts passed the 100-tick checks on M3. The
   largest root-mean-square position difference was under 0.256% of the WebGL layout radius,
   with 5% allowed. [Force results](#/production-forces?section=doc-results-all-eight-forces-together)

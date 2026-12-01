@@ -1,10 +1,9 @@
 # WebGPU production audit
 
-**Target `3.7.0-luma10.0` under `luma10`.** The WebGL-only checkpoint and the Lab-qualified WebGPU
-source move are on `preview/luma10`. Align `experiment/cosmos-gpu-lab` with that `src/webgpu`
-source, then wire one `Graph` constructor and one `CosmosGraphLayer` in the Lab. After both engines
-pass the Lab checks through the ordinary packages, bring the Graph and Deck commits with their
-tests to `preview/luma10` for installed package qualification.
+**Target `3.7.0-luma10.0` under `luma10`.** The Lab uses the verified `src/webgpu` engine and tests
+both backends through one Graph package. The Graph and Deck commits and their tests are on
+`preview/luma10`. The exact preview tarballs passed the native clean-app checks. Hosted CI and the
+TypeScript support decision remain before publication.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -204,31 +203,19 @@ and devices.
 
 ### Preview release gates
 
-- **WebGL on luma 10.** The WebGL-only checkpoint passed the local CI checks and clean-app tests.
-  Run GitHub CI and repeat the WebGL package checks with the combined preview archives.
-  Check color and picking at point edges when the pass uses a different device pixel ratio from
-  the Graph. [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
-- **Shared source and CI.** Align the Lab with the verified `src/webgpu` source on `preview/luma10`.
-  Test the ordinary Graph and Deck builds in the Lab before bringing the Graph and Deck commits to
-  the preview. Run both browser suites in GitHub CI. Keep the default Pages and Storybook examples
-  on WebGL and use the public constructor option in the WebGPU examples.
-  [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
-- **Public constructor and Deck layer.** Install both exact tarballs outside the repo with strict
-  peers and one luma core. Check the default constructor and `{ webgpu: true }` from the same import,
-  including setters and `render()` before `ready`. Exercise both engines on one page and destroy one
-  while the other keeps running. Check standalone canvas and CDN, headless simulation and drawing,
-  and both Deck ownership modes through one layer on both device types.
-  [Installed package checks](#/roadmap?section=verify-the-installed-packages)
-- **Deck declaration compatibility.** Both the WebGL and WebGPU Deck rehearsals pass strict app
-  typechecking with `skipLibCheck: true`. With `skipLibCheck: false` in the browser profile,
-  TypeScript 6.0.3 and 7.0.2 both report `TS2307` from luma.gl engine 10.0.0's contact-shadow
-  declaration. It imports a subpath that luma.gl shaders 10.0.0 does not export. Qualify a fixed
-  dependency set or document the supported compiler configuration before publishing. Repeat both
-  the strict app build and the full declaration check with the exact release pair.
-- **Preview support and startup.** Document the tested browser, adapter and minimum capacity for
-  each backend. With WebGPU unavailable, verify that the default WebGL graph starts and an explicit
-  WebGPU request rejects `ready`. Exercise a mismatched host device, a smaller storage binding limit
-  and device loss. Record the luma 9 baseline digest and test recovery for both Deck ownership modes.
+- **Hosted CI.** The combined package builds, Pages, Storybook and both browser suites passed
+  locally. Run the same checks in GitHub CI on the commits used to release.
+  [Combined preview checks](#/production-audit?section=combined-preview-qualification)
+- **Deck declaration compatibility.** The combined preview pair passes strict app typechecking with
+  `skipLibCheck: true`. Full dependency declaration checking still reports `TS2307` in luma.gl
+  engine 10.0.0's contact-shadow declaration. That declaration imports a shader subpath missing
+  from the package's exports. The clean app also reported missing D3 and WebGPU types and the
+  float16 library declaration. Qualify a fixed dependency set or document the supported compiler
+  configuration before publishing.
+- **Preview support and recovery.** Document the tested browser, adapter and minimum capacity for
+  each backend. The combined checks cover startup without WebGPU, mismatched host devices, and
+  WebGL recovery for both Deck ownership modes. Replay WebGPU Deck recovery with the combined
+  installed package pair. Keep the luma 9 baseline digest with the release evidence.
   [Browser recovery evidence](#/integrated-webgpu?section=doc-host-ownership)
 
 ### Stable release blockers
@@ -368,6 +355,30 @@ The updated WebGL tarballs passed the strict install, shared-core and browser ch
 
 SwiftShader exposed a resize callback after luma had cleared the canvas context. The tested fix
 guards that interval and verifies that the graph can render again on a fresh device.
+
+### Combined preview qualification
+
+The Lab aligned its candidate with `src/webgpu` in `d6adad20`. It added Graph's backend option
+in `fec996fb` and the device-aware Deck layer in `8b28f111`. The corresponding focused commits on
+`preview/luma10` are `95befcf5` and `a7d89845`. The preview includes the Deck 10 drag and pin
+restoration regressions and uses the Lab's async position snapshot in the Deck story.
+
+- **Browser suites.** The clean preview passed 302 WebGL tests and 130 WebGPU tests on SwiftShader.
+  The Lab passed all 130 WebGPU tests in native Chrome and 205 default Lab tests, with 13 opt-in
+  cases skipped. The 113 packaged comparisons also passed against the exact preview UMD, with
+  10 opt-in cases skipped. Both sides of that replay loaded the same bundle hash.
+- **Installed packages.** `pnpm pack` produced `3.7.0-luma10.0` archives for Graph and Deck Layers.
+  A clean app installed the pair with strict peers on Deck `10.0.0-alpha.3` and one luma core at
+  `10.0.0`. Native Chrome verified WebGL with WebGPU unavailable, both engines on a page, headless
+  Graph, the CDN script, and drawing, picking and teardown for both Graph owners on either device.
+  The packed app also verified WebGL context loss and rebuild for both owners. Strict app
+  typechecking passed with `skipLibCheck: true`.
+- **Builds and stories.** Lint, typecheck, Graph and Deck builds, Pages and Storybook passed.
+  The built examples opened the default WebGL Quick Start, the WebGPU Quick Start and the Deck
+  story. The Lab's WebGPU Storybook ran the same Deck story with a WebGPU device.
+
+The ignored Lab capture `captures/dual-package-preview.xu8x6g/` records the exact bundle and
+revision in `manifest.json` and the tarball hashes in `installed-receipt.json`.
 
 ### Recorded WebGPU comparisons
 
