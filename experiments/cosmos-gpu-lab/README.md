@@ -426,13 +426,12 @@ evidence when comparing the two engines in the Lab.
 2. The WebGL-only checkpoint on `preview/luma10` passed local CI checks. Its Graph and Deck Layers
    tarballs passed the clean-app checks on a Deck 10 WebGL2 device.
    [Checkpoint evidence](src/docs/production-audit.md#webgl-only-preview-checkpoint)
-3. Start `integration/luma10-webgpu` from `preview/luma10`. Move the private engine into `src/webgpu`
-   and run both engine suites and the Lab's packaged checks against its builds. Fast-forward the
-   preview branch to the verified commits. Build both engines into the ordinary Graph package. Use
-   one `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the WebGPU choice.
-   Use one `CosmosGraphLayer` that selects the engine from Deck’s actual device.
+3. The Lab qualified the `src/webgpu` move from `integration/luma10-webgpu` and `preview/luma10`
+   includes the verified commits. Next, build both engines into the ordinary Graph package. Use one
+   `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the WebGPU choice. Use one
+   `CosmosGraphLayer` that selects the engine from Deck’s actual device.
    Build Pages and Storybook against the ordinary packages and exercise both modes.
-   [Graph build](../../vite.config.ts) · [Deck build](../../integrations/deck-layers/vite.config.ts) · [CI](../../.github/workflows/ci.yml)
+   [Rehearsal evidence](src/docs/production-audit.md#lab-integration-rehearsal) · [Graph build](../../vite.config.ts) · [Deck build](../../integrations/deck-layers/vite.config.ts) · [CI](../../.github/workflows/ci.yml)
 4. Pack both public packages at `3.7.0-luma10.0`. Install the exact tarballs outside the workspace
    with strict peers. Use `workspace:*` for the Deck package’s Graph peer so packing writes the exact
    prerelease version. Verify one luma core, both constructor modes, their declarations, and the

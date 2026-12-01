@@ -15,13 +15,13 @@ The `latest` tag continues to serve the stable WebGL/luma 9 line.
    headless, custom texture, and Deck 10 WebGL2 checks in a clean app with one luma core.
    [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
 
+3. **Qualified the WebGPU source move in the Lab.** The engine and its browser suite moved into
+   the production source tree on `integration/luma10-webgpu`. The Lab ran the sealed builds and
+   the integration branch fixed a device-loss resize race with a regression test.
+   `preview/luma10` now includes those verified commits. [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
+
 ## What remains
 
-3. **Rehearse the shared architecture in the Lab.** Start `integration/luma10-webgpu` from
-   `preview/luma10`. Move the candidate into `src/webgpu` there with its shared dependencies and
-   browser tests. Point the Lab's packaged comparisons at builds from that branch and record the
-   commit and bundle hashes. Put production fixes and their regressions on the integration branch.
-   Fast-forward `preview/luma10` to the verified commits. [Integration checks](#rehearse-the-integration)
 4. **Make WebGPU available through the public API on `preview/luma10`.** Opt in with
    `new Graph(container, { webgpu: true })`. The existing `CosmosGraphLayer` uses Deck's device to
    choose the backend for the Graph it creates. Test both engines through the ordinary package builds.

@@ -1,11 +1,10 @@
 # WebGPU production audit
 
-**Target `3.7.0-luma10.0` under `luma10`.** WebGL passed local qualification on `preview/luma10`, a
-clean branch from `main`. Next, rehearse the WebGPU source move in the Lab using an integration
-branch based on `preview/luma10`. Ship both engines through one `Graph` constructor with WebGL as
-the default and `{ webgpu: true }` as the opt-in. Ship one `CosmosGraphLayer` that uses Deck's
-device. The private candidate already draws and simulates production-sized graphs on Apple M3.
-The preview needs evidence for both engines through the same installed packages.
+**Target `3.7.0-luma10.0` under `luma10`.** The WebGL-only checkpoint and the Lab-qualified WebGPU
+source move are on `preview/luma10`. Next, expose both engines through one `Graph` constructor
+with WebGL as the default and `{ webgpu: true }` as the opt-in. Use one `CosmosGraphLayer` that
+selects the backend from Deck's device. The preview needs evidence for both engines through the
+same installed packages.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -209,11 +208,10 @@ and devices.
   Run GitHub CI and repeat the WebGL package checks with the combined preview archives.
   Check color and picking at point edges when the pass uses a different device pixel ratio from
   the Graph. [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
-- **Shared source and CI.** Qualify the move to `src/webgpu` in the Lab using builds from
-  `integration/luma10-webgpu`. Carry the verified commits into `preview/luma10`. Build both engines
-  from the ordinary Graph package and run both browser suites in CI. Keep the default Pages and
-  Storybook examples on WebGL and use the public constructor option in the WebGPU examples.
-  [Integration checks](#/roadmap?section=rehearse-the-integration)
+- **Shared source and CI.** The move to `src/webgpu` passed in the Lab and the verified commits are
+  on `preview/luma10`. Build both engines from the ordinary Graph package and run both browser
+  suites in GitHub CI. Keep the default Pages and Storybook examples on WebGL and use the public
+  constructor option in the WebGPU examples. [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
 - **Public constructor and Deck layer.** Install both exact tarballs outside the repo with strict
   peers and one luma core. Check the default constructor and `{ webgpu: true }` from the same import,
   including setters and `render()` before `ready`. Exercise both engines on one page and destroy one
@@ -354,6 +352,21 @@ with ES2022 library declarations and the existing ES2019 target. In Chromium, bo
 positions before `ready` and returned them on the same page. The WebGL graph accepted a further update
 after the WebGPU graph was destroyed. The check instantiated each concrete Graph. The public
 constructor and Deck layer still need installed-package coverage.
+
+### Lab integration rehearsal
+
+The Lab tested the WebGL package build and the internal WebGPU build from `integration/luma10-webgpu`
+at `b0cfb750`. The manifest records both bundle hashes. `preview/luma10` fast-forwarded to that
+commit. Both engines use the shared config, data and CPU helpers, and run the same public geometry
+tests through their own constructors.
+
+The branch passed 293 WebGL and Deck browser tests and 125 WebGPU tests on each of native Chrome
+and SwiftShader. All 113 enabled Lab package checks passed, with 10 opt-in cases skipped. The
+original and moved WebGPU builds returned identical seeded positions at ticks 0, 1, 8, 20 and 32.
+The updated WebGL tarballs passed the strict install, shared-core and browser checks in a clean app.
+
+SwiftShader exposed a resize callback after luma had cleared the canvas context. The tested fix
+guards that interval and verifies that the graph can render again on a fresh device.
 
 ### Recorded WebGPU comparisons
 
