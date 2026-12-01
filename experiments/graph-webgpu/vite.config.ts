@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
 
-export const sharedSource = fileURLToPath(new URL('../../src', import.meta.url))
+const sharedSource = fileURLToPath(new URL('../../src', import.meta.url))
+const webgpuEntry = fileURLToPath(new URL('../../src/webgpu/index.ts', import.meta.url))
 
 export default defineConfig(({ mode }) => {
   const standalone = mode === 'standalone'
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
       emptyOutDir: !standalone,
       lib: {
-        entry: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+        entry: webgpuEntry,
         formats: [standalone ? 'umd' : 'es'],
         name: 'Cosmos',
         fileName: () => standalone ? 'index.min.js' : 'index.js',

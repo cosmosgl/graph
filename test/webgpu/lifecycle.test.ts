@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, GraphSimulation } from '../src'
+import { Graph, GraphSimulation } from '../../src/webgpu'
 
 describe('WebGPU graph lifecycle', () => {
   it('shares completed centroids with Graph and invalidates in-flight reads on membership edits', async () => {
@@ -158,14 +158,32 @@ describe('WebGPU graph lifecycle', () => {
     host.style.cssText = 'width:120px;height:80px'
     document.body.append(host)
     const create = (): Graph => new Graph(host, { enableRenderLoop: false, rescalePositions: false, fitViewOnInit: false })
+    const RESIZE_OBSERVER = ResizeObserver
+    let deliverResize: (() => void) | undefined
+    const observe = vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(function (onResize): ResizeObserver {
+      const observer = new RESIZE_OBSERVER(onResize)
+      deliverResize = (): void => onResize([], observer)
+      return observer
+    })
     const old = create()
     let next: Graph | undefined
     try {
       await old.ready
+      observe.mockRestore()
       old.setPointPositions(new Float32Array([20, 20]))
       old.render()
+      const canvas = host.querySelector('canvas')!
       const device = old.simulation.device!
       device.destroy()
+      // Deliver a resize before the asynchronous loss callback tears down Graph.
+      expect(old.isReady).toBe(true)
+      expect(device.canvasContext).toBeNull()
+      const backingSize = [canvas.width, canvas.height]
+      host.style.width = '150px'
+      expect(deliverResize).toBeDefined()
+      expect(() => deliverResize!()).not.toThrow()
+      expect(() => old.renderOneFrame()).not.toThrow()
+      expect([canvas.width, canvas.height]).toEqual(backingSize)
       await device.lost
       expect(old.isReady).toBe(false)
       expect(old.getPointPositionBuffer()).toBeUndefined()
@@ -177,6 +195,11 @@ describe('WebGPU graph lifecycle', () => {
       expect(host.querySelector('canvas')).not.toBeNull()
       expect(await next.getPointPositionsAsync()).toEqual(new Float32Array([40, 25]))
       expect(next.simulation.device).not.toBe(device)
-    } finally { next?.destroy(); old.destroy(); host.remove() }
+    } finally {
+      observe.mockRestore()
+      next?.destroy()
+      old.destroy()
+      host.remove()
+    }
   })
 })

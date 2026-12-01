@@ -1,6 +1,6 @@
 import { RenderKernel } from '@luma.gl/graph'
 import { expect, it, vi } from 'vitest'
-import { Graph, type GraphConfig } from '../src'
+import { Graph, type GraphConfig } from '../../src/webgpu'
 
 it('occludes dense links only under fully opaque point pixels on an owned canvas', async () => {
   const width = 64

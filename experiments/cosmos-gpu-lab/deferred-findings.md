@@ -12,10 +12,10 @@ to recover. [Production audit](src/docs/production-audit.md)
   skips startup because the flag is already `true`. An injected texture allocation failure reproduced
   this in WebGL `Graph` and `GraphSimulation`. The WebGPU probes used an injected storage-buffer
   limit. [WebGL Graph](../../src/index.ts#L2211) · [WebGL GraphSimulation](../../src/simulation.ts#L1095) ·
-  [WebGPU GraphSimulation](../graph-webgpu/src/simulation.ts#L181)
+  [WebGPU GraphSimulation](../../src/webgpu/simulation.ts#L181)
 - **A rejected `spaceSize` change can leave the renderer out of sync.** In the WebGPU `Graph` probe,
   the CPU model and GPU positions advanced before the renderer upload failed. The renderer retained
-  its old links. WebGL verification remains open for this case. [WebGPU Graph](../graph-webgpu/src/graph.ts#L723)
+  its old links. WebGL verification remains open for this case. [WebGPU Graph](../../src/webgpu/graph.ts#L791)
 
 The eventual fix should keep the last working config, simulation, and renderer state on rejection.
 Preserve pending inputs so callers can correct the failing data and retry. Publish the new state

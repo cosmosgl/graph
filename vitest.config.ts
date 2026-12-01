@@ -1,5 +1,5 @@
 import { resolve } from 'path'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { playwright } from '@vitest/browser-playwright'
 import type { BrowserCommandContext } from 'vitest/node'
 import { writeLabArtifact } from './experiments/cosmos-gpu-lab/scripts/artifacts.mjs'
@@ -26,9 +26,9 @@ export default defineConfig({
   },
   test: {
     provide: { nativeProductionHost: nativeHost },
-    // The experimental lab runs separately with its own WebGPU browser setup
-    // and luma v10 dependency optimizer: pnpm --filter @cosmos.gl/gpu-lab test:gpu.
+    // WebGPU browser tests use a separate Chromium configuration.
     include: ['test/**/*.test.ts'],
+    exclude: [...configDefaults.exclude, 'test/webgpu/**'],
     // Device init and shader compilation on SwiftShader are slow
     testTimeout: 30000,
     // Browser workers are pages sharing one Chromium process. In CI every

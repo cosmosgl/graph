@@ -7,8 +7,8 @@
     "paths": {
       "@/graph": ["src/"],
       "@/graph/*": ["src/*"],
-      "@cosmos.gl/graph": ["experiments/graph-webgpu/src/index.ts"]
+      "@cosmos.gl/graph": ["src/webgpu/index.ts"]
     }
   },
-  "include": ["src", "deck-layers", "test", "vite.config.ts", "vitest.config.ts", "../../src/stories"]
+  "include": ["../../src/webgpu", "deck-layers", "vite.config.ts", "../../src/stories"]
 }

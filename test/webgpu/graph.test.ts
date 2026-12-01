@@ -3,12 +3,12 @@ import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Kernel } from '@luma.gl/graph'
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, GraphSimulation, PointShape, TransitionEasing, type GraphConfig } from '../src'
-import { Lines } from '../src/modules/Lines'
-import { Points } from '../src/modules/Points'
-import { GraphRenderer } from '../src/renderer'
-import { AreaSelection } from '../src/modules/Points/area-selection'
-import { StyleTransition } from '../src/style-transition'
+import { Graph, GraphSimulation, PointShape, TransitionEasing, type GraphConfig } from '../../src/webgpu'
+import { Lines } from '../../src/webgpu/modules/Lines'
+import { Points } from '../../src/webgpu/modules/Points'
+import { GraphRenderer } from '../../src/webgpu/renderer'
+import { AreaSelection } from '../../src/webgpu/modules/Points/area-selection'
+import { StyleTransition } from '../../src/webgpu/style-transition'
 
 const config: GraphConfig = {
   enableRenderLoop: false,

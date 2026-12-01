@@ -1,7 +1,7 @@
 import { Buffer, Texture, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
-import { Graph } from '../src'
+import { Graph } from '../../src/webgpu'
 
 it('updates highlight colors and pick order on resident point and link buffers', async () => {
   const errors: string[] = []

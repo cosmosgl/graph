@@ -2,9 +2,9 @@ import { luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it } from 'vitest'
 import { OCCUPANCY_INTERVAL } from '@/graph/modules/ForceManyBody/settings'
-import { createOccupancyMeasurement } from '../src/modules/ForceManyBody/occupancy'
-import { upload } from '../src/modules/Shared/compute'
-import { resourceScope } from '../src/modules/Shared/resource-scope'
+import { createOccupancyMeasurement } from '../../src/webgpu/modules/ForceManyBody/occupancy'
+import { upload } from '../../src/webgpu/modules/Shared/compute'
+import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
 
 it('adapts to dense finest cells and requires two consecutive readings before changing the slot budget', async () => {
   const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })

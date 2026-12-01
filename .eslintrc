@@ -26,7 +26,7 @@
       "./website/tsconfig.json"
     ]
   },
-  "ignorePatterns": ["**/vite.config.ts", "vitest.config.ts"],
+  "ignorePatterns": ["**/vite.config.ts", "vitest*.config.ts"],
   "rules": {
     "object-curly-spacing": ["error", "always"],
     "prefer-template": "error",

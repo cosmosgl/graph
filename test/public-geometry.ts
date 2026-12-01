@@ -1,19 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { Graph, PointShape, type GraphConfig } from '@cosmos.gl/graph'
+import type { GraphConfig } from '@/graph/config'
+import { PointShape } from '@/graph/modules/GraphData'
+import type { Graph as WebGpuGraph } from '@/graph/webgpu'
 
 type Pair = [number, number]
 
-// Run application code against the public import in each package's browser suite.
-export function testPublicGeometry (context: 'webgl2' | 'webgpu'): void {
+type GeometryGraph = Pick<WebGpuGraph,
+  'ready' | 'pause' | 'destroy' | 'render' | 'step' | 'fitView' | 'getZoomLevel' |
+  'setPointPositions' | 'setPointSizes' | 'setPointShapes' | 'setPointClusters' | 'setClusterPositions' |
+  'setViewTransform' | 'spaceToScreenPosition' | 'setConfigPartial' |
+  'findPointsInRectAsync' | 'findPointsInPolygonAsync' | 'getPointPositionsAsync'>
+
+export function testPublicGeometry (
+  context: 'webgl2' | 'webgpu',
+  createGraph: (container: HTMLDivElement, config: GraphConfig) => GeometryGraph
+): void {
   async function withGraph<T> (
     positions: Float32Array,
     config: GraphConfig,
-    check: (graph: Graph) => Promise<T>
+    check: (graph: GeometryGraph) => Promise<T>
   ): Promise<T> {
     const host = document.createElement('div')
     host.style.cssText = 'width:200px;height:200px'
     document.body.append(host)
-    const graph = new Graph(host, {
+    const graph = createGraph(host, {
       enableRenderLoop: false,
       enableSimulation: false,
       fitViewOnInit: false,

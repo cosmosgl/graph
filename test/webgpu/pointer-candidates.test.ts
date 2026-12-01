@@ -2,11 +2,11 @@ import { Buffer, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph'
 import { expect, it, vi } from 'vitest'
-import { createDefaultConfig } from '../../../src/config'
-import { GraphData, PointShape } from '../../../src/modules/GraphData'
-import { Graph } from '../src'
-import { PointerCandidates } from '../src/pointer-candidates'
-import { GraphRenderer, type GraphPick, type GraphView } from '../src/renderer'
+import { createDefaultConfig } from '@/graph/config'
+import { GraphData, PointShape } from '@/graph/modules/GraphData'
+import { Graph } from '../../src/webgpu'
+import { PointerCandidates } from '../../src/webgpu/pointer-candidates'
+import { GraphRenderer, type GraphPick, type GraphView } from '../../src/webgpu/renderer'
 
 it.each([5, 65536])('picks the visible part of a point at each viewport edge with %i slots', async count => {
   const host = document.createElement('div')

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { type Device, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
-import { Graph, GraphSimulation } from '@cosmos.gl/graph'
+import { Graph, GraphSimulation } from '../../src/webgpu'
 
 function limitStorageTo128Bytes (device: Device): void {
   Object.defineProperty(device, 'limits', { value: Object.create(device.limits, { maxStorageBufferBindingSize: { value: 128 } }) })

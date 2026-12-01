@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { Graph, type GraphConfig } from '../src'
-import { GraphRenderer } from '../src/renderer'
+import { Graph, type GraphConfig } from '../../src/webgpu'
+import { GraphRenderer } from '../../src/webgpu/renderer'
 
 function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons?: number, target?: EventTarget) => void {
   return (type, x, y, buttons = 0, target = canvas): void => {

@@ -1,8 +1,8 @@
 import { Buffer, Texture, luma, type CommandBuffer } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
-import { Graph, LinkStyle } from '../src'
-import { resourceScope } from '../src/modules/Shared/resource-scope'
+import { Graph, LinkStyle } from '../../src/webgpu'
+import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
 
 it('preserves each explicit encoder’s color, camera and pick ID in either submission order', async () => {
   const width = 128
@@ -134,8 +134,7 @@ it('composes visual and pick passes on a borrowed WebGPU device', async () => {
   }
   try {
     const swiftShader = device.info.gpuArchitecture?.toLowerCase().includes('swiftshader')
-    const { COSMOS_TEST_SWIFTSHADER: requireSwiftShader } = import.meta.env
-    if (requireSwiftShader) {
+    if (import.meta.env.COSMOS_TEST_SWIFTSHADER) {
       expect(device.info.type).toBe('webgpu')
       expect(device.info.fallback).toBe(true)
       expect(swiftShader).toBe(true)

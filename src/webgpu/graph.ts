@@ -591,11 +591,13 @@ export class Graph {
   }
 
   private drawFrame (stepSimulation = false): void {
-    if (!this.canvas || this.isDestroyed) return
+    const device = this.simulation.device
+    if (!this.canvas || this.isDestroyed || !device || device.isLost) return
     const monitor = this.fpsMonitor
     monitor?.begin()
     if (stepSimulation) this.runSimulationStep(false, this.isAutomaticFrame && this.simulation.ownsDevice)
-    if (this.isDestroyed) return // A simulation callback can tear down the graph.
+    // A simulation callback can tear down the graph or its borrowed device.
+    if (this.isDestroyed || device.isLost) return
     const refreshHover = this.hasHoverSceneChanged || this.transition.isActive
     this.hasHoverSceneChanged = false
     if (this.transition.isActive) {
@@ -661,6 +663,7 @@ export class Graph {
     const cssWidth = Math.max(1, canvas.clientWidth)
     const cssHeight = Math.max(1, canvas.clientHeight)
     const backingSizeChanged = this.syncDrawingBufferSize(cssWidth, cssHeight)
+    if (backingSizeChanged === undefined) return
     if (this.canvasSize?.[0] === cssWidth && this.canvasSize[1] === cssHeight && !backingSizeChanged) return
     const { store } = this.simulation
     this.canvasSize = [cssWidth, cssHeight]
@@ -671,9 +674,12 @@ export class Graph {
     this.requestFrame()
   }
 
-  private syncDrawingBufferSize (cssWidth: number, cssHeight: number): boolean {
-    const canvas = this.canvas!
-    const context = this.simulation.device!.canvasContext!
+  private syncDrawingBufferSize (cssWidth: number, cssHeight: number): boolean | undefined {
+    const canvas = this.canvas
+    const device = this.simulation.device
+    const context = device?.canvasContext
+    // luma clears the canvas context before the asynchronous loss handler runs.
+    if (!canvas || !context || device?.isLost) return undefined
     const width = Math.max(1, Math.round(cssWidth * this.config.pixelRatio))
     const height = Math.max(1, Math.round(cssHeight * this.config.pixelRatio))
     const widthChanged = canvas.width !== width

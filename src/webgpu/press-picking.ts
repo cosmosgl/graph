@@ -1,5 +1,5 @@
 import { select, type Selection } from 'd3-selection'
-import type { Hovered } from '../../../src/modules/Store'
+import type { Hovered } from '@/graph/modules/Store'
 import { getCanvasPointerPosition } from './canvas-pointer'
 
 type Node = Selection<HTMLCanvasElement, undefined, null, undefined>

@@ -1,6 +1,6 @@
 import { RenderKernel } from '@luma.gl/graph'
 import { expect, it, vi } from 'vitest'
-import { Graph } from '../src'
+import { Graph } from '../../src/webgpu'
 
 it('preserves point paint and picking order when opaque cores hide overlapping points', async () => {
   const host = document.createElement('div')

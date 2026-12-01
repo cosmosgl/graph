@@ -15,6 +15,7 @@
     "./.storybook/**/*",
     "./vite.config.ts",
     "./vitest.config.ts",
+    "./vitest.webgpu.config.ts",
     "./integrations/*/vite.config.ts"
   ],
   "exclude": [

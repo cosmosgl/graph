@@ -18,6 +18,9 @@ catalogs:
     '@luma.gl/engine':
       specifier: 10.0.0
       version: 10.0.0
+    '@luma.gl/graph':
+      specifier: 10.0.0
+      version: 10.0.0
     '@luma.gl/shaders':
       specifier: 10.0.0
       version: 10.0.0
@@ -88,6 +91,9 @@ importers:
         specifier: 'catalog:'
         version: 10.0.0(apache-arrow@21.2.0)
       '@luma.gl/engine':
+        specifier: 'catalog:'
+        version: 10.0.0(@luma.gl/core@10.0.0(apache-arrow@21.2.0))(@luma.gl/shaders@10.0.0(apache-arrow@21.2.0))(apache-arrow@21.2.0)
+      '@luma.gl/graph':
         specifier: 'catalog:'
         version: 10.0.0(@luma.gl/core@10.0.0(apache-arrow@21.2.0))(@luma.gl/shaders@10.0.0(apache-arrow@21.2.0))(apache-arrow@21.2.0)
       '@luma.gl/shaders':

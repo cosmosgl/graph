@@ -42,7 +42,7 @@ export async function installLassoFixture(page) {
 export async function installLassoPackage(page, bundle) {
   const scriptUrl = '/__lab_lasso_' + bundle.sha256 + '.js'
   await page.route('**' + scriptUrl, route => route.fulfill({ path: bundle.file, contentType: 'text/javascript' }))
-  await page.route(/^https?:\/\/[^/]+\/(?:experiments\/graph-webgpu\/)?src\/index\.ts(?:\?|$)/, async route => {
+  await page.route(/^https?:\/\/[^/]+\/(?:experiments\/graph-webgpu\/src|src(?:\/webgpu)?)\/index\.ts(?:\?|$)/, async route => {
     if (new URL(route.request().url()).searchParams.has('raw')) return route.fallback()
     await route.fulfill({ contentType: 'text/javascript', body: `
       await (window.lassoPackageReady ??= new Promise((resolve, reject) => {

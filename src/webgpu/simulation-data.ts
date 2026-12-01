@@ -1,5 +1,5 @@
-import type { Store } from '../../../src/modules/Store'
-import { toFiniteCoordinate } from '../../../src/modules/Points/position-utils'
+import type { Store } from '@/graph/modules/Store'
+import { toFiniteCoordinate } from '@/graph/modules/Points/position-utils'
 
 export interface PositionScales {
   x?: (value: number) => number;

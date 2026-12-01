@@ -1,9 +1,9 @@
 import { Buffer, luma, Texture, type Device, type Framebuffer } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
-import { createDefaultConfig } from '../../../src/config'
-import { GraphData, PointShape } from '../../../src/modules/GraphData'
-import { GraphRenderer, type GraphView } from '../src/renderer'
+import { createDefaultConfig } from '@/graph/config'
+import { GraphData, PointShape } from '@/graph/modules/GraphData'
+import { GraphRenderer, type GraphView } from '../../src/webgpu/renderer'
 
 interface Scene {
   data: GraphData;

@@ -1,6 +1,6 @@
 import { Buffer, Texture } from '@luma.gl/core'
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, GraphSimulation, TransitionEasing, type GraphConfig } from '../src'
+import { Graph, GraphSimulation, TransitionEasing, type GraphConfig } from '../../src/webgpu'
 
 const config: GraphConfig = {
   spaceSize: 2048,
