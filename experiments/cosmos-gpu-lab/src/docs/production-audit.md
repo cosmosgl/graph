@@ -1,10 +1,10 @@
 # WebGPU production audit
 
 **Target `3.7.0-luma10.0` under `luma10`.** The WebGL-only checkpoint and the Lab-qualified WebGPU
-source move are on `preview/luma10`. Next, expose both engines through one `Graph` constructor
-with WebGL as the default and `{ webgpu: true }` as the opt-in. Use one `CosmosGraphLayer` that
-selects the backend from Deck's device. The preview needs evidence for both engines through the
-same installed packages.
+source move are on `preview/luma10`. Align `experiment/cosmos-gpu-lab` with that `src/webgpu`
+source, then wire one `Graph` constructor and one `CosmosGraphLayer` in the Lab. After both engines
+pass the Lab checks through the ordinary packages, bring the Graph and Deck commits with their
+tests to `preview/luma10` for installed package qualification.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -164,7 +164,7 @@ and devices.
   submitted array. WebGPU applies the transform while packing the GPU data, so applications can retain
   and reuse their original input coordinates. In the paired probe the WebGL input [8, 4, 136, 68]
   changed to [1152, 1216, 1408, 1344] and the WebGPU input stayed at its submitted values. The
-  implementation is in `experiments/graph-webgpu/src/simulation-data.ts`.
+  implementation is in `src/webgpu/simulation-data.ts`.
 - **A zero repulsion or spring strength skips its GPU passes.** WebGPU avoids math and buffer traffic
   for forces with zero contribution. Large repulsion steps still advance the seeded sampler so
   subsequent collision samples stay aligned. Active forces keep their relative order. [Individual
@@ -190,7 +190,7 @@ and devices.
   allocation failure rejects a change, the previous positions, paint and picking remain coherent and the
   caller can correct the pending inputs. This guarantee covers the staged upload path. Native
   asynchronous GPU errors need separate qualification. The focused regressions are in
-  `experiments/graph-webgpu/test/simulation-capacity.test.ts`. [Deferred config rebuilds](#deferred-findings)
+  `test/webgpu/simulation-capacity.test.ts`. [Deferred config rebuilds](#deferred-findings)
 - **Style and topology edits can keep existing GPU records.** WebGPU patches supported point channels
   and link widths or rebuilds link records and adjacency on eligible topology changes. It avoids
   reuploading point paint and copying live positions, which makes repeated edits less expensive. The
@@ -208,10 +208,11 @@ and devices.
   Run GitHub CI and repeat the WebGL package checks with the combined preview archives.
   Check color and picking at point edges when the pass uses a different device pixel ratio from
   the Graph. [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
-- **Shared source and CI.** The move to `src/webgpu` passed in the Lab and the verified commits are
-  on `preview/luma10`. Build both engines from the ordinary Graph package and run both browser
-  suites in GitHub CI. Keep the default Pages and Storybook examples on WebGL and use the public
-  constructor option in the WebGPU examples. [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
+- **Shared source and CI.** Align the Lab with the verified `src/webgpu` source on `preview/luma10`.
+  Test the ordinary Graph and Deck builds in the Lab before bringing the Graph and Deck commits to
+  the preview. Run both browser suites in GitHub CI. Keep the default Pages and Storybook examples
+  on WebGL and use the public constructor option in the WebGPU examples.
+  [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
 - **Public constructor and Deck layer.** Install both exact tarballs outside the repo with strict
   peers and one luma core. Check the default constructor and `{ webgpu: true }` from the same import,
   including setters and `render()` before `ready`. Exercise both engines on one page and destroy one

@@ -415,9 +415,9 @@ pnpm --filter @cosmos.gl/gpu-lab build
 
 ### Rehearse the luma 10 preview
 
-On the Lab branch, the ordinary Graph and Deck builds use WebGL on luma 10. The private qualification
-script stages the candidate as WebGPU-only archives under both public names. Use those runs as WebGPU
-evidence when comparing the two engines in the Lab.
+Integrate the public Graph and Deck packages on `experiment/cosmos-gpu-lab` and test them with the
+Lab experiments. The historical private qualification staged WebGPU-only archives under both public
+names and provides a reference for the combined builds.
 [Preview roadmap](src/docs/roadmap.md) · [Production audit](src/docs/production-audit.md) · [Private packed app](../../scripts/prepare-packed-webgpu-deck.sh)
 
 1. The Lab port passed the comparison with the published `3.6.1` luma 9 bundle. Lab comparisons now
@@ -426,11 +426,12 @@ evidence when comparing the two engines in the Lab.
 2. The WebGL-only checkpoint on `preview/luma10` passed local CI checks. Its Graph and Deck Layers
    tarballs passed the clean-app checks on a Deck 10 WebGL2 device.
    [Checkpoint evidence](src/docs/production-audit.md#webgl-only-preview-checkpoint)
-3. The Lab qualified the `src/webgpu` move from `integration/luma10-webgpu` and `preview/luma10`
-   includes the verified commits. Next, build both engines into the ordinary Graph package. Use one
-   `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the WebGPU choice. Use one
-   `CosmosGraphLayer` that selects the engine from Deck’s actual device.
-   Build Pages and Storybook against the ordinary packages and exercise both modes.
+3. The Lab qualified the `src/webgpu` move and `preview/luma10` includes the verified commits.
+   Align the Lab with that source. Add one `Graph` constructor with WebGL as the default and
+   `{ webgpu: true }` as the WebGPU choice, plus one `CosmosGraphLayer` that selects the engine from
+   Deck’s device. Exercise both modes through the ordinary package builds in the Lab. Bring the
+   separate Graph and Deck commits with their tests to `preview/luma10`, then build Pages and
+   Storybook and repeat the package checks there.
    [Rehearsal evidence](src/docs/production-audit.md#lab-integration-rehearsal) · [Graph build](../../vite.config.ts) · [Deck build](../../integrations/deck-layers/vite.config.ts) · [CI](../../.github/workflows/ci.yml)
 4. Pack both public packages at `3.7.0-luma10.0`. Install the exact tarballs outside the workspace
    with strict peers. Use `workspace:*` for the Deck package’s Graph peer so packing writes the exact
@@ -541,7 +542,7 @@ The original capture contains a file-by-file coverage map,
 the reproducible CI patch and the original failures under
 `captures/public-promotion-cfaae9f7-20261126/ci-routing/`, with the external
 TypeScript results in its sibling `consumer/` directory.
-[Reference Deck contracts](../../test/deck-layers.test.ts) · [Candidate host contracts](../graph-webgpu/test/host.test.ts) · [CI workflow](../../.github/workflows/ci.yml)
+[Reference Deck contracts](../../test/deck-layers.test.ts) · [WebGPU host contracts](../../test/webgpu/host.test.ts) · [CI workflow](../../.github/workflows/ci.yml)
 
 The Lab branch uses the existing Cosmos CI workflow. The temporary WebGPU
 job ran the candidate suite in bundled Chromium with `COSMOS_TEST_SWIFTSHADER=1`
@@ -554,7 +555,7 @@ drag. The same gesture on the corrected package moved point 0 to its new
 location and a fresh pick at the old position missed. The geometry suite runs
 unchanged against both engines. The public config tests exercise callbacks
 that replace data or destroy the graph during initialization.
-[Packed app contracts](../graph-webgpu/fixtures/deck-consumer/contracts.ts) · [Shared geometry cases](../../test/public-geometry.ts) · [Config and pending edits](../graph-webgpu/test/config-change-pending-data.test.ts)
+[Packed app contracts](../graph-webgpu/fixtures/deck-consumer/contracts.ts) · [Shared geometry cases](../../test/public-geometry.ts) · [Config and pending edits](../../test/webgpu/config-change-pending-data.test.ts)
 
 The disposable public cutover at `c418e90a` reproduced all nine candidate
 distribution files with the ordinary prepublish hooks. Include the existing
@@ -575,7 +576,7 @@ headless simulation checked IDs and coordinates near the end of the
 buffer. The previous build reproduced the Roads picture only with a
 raised 256 MiB grant. The current examples and component checks are
 documented with their fixtures, click IDs and pixel comparisons.
-[Full website replay](../../website/README.md#packed-graph-qualification) · [Headless capacity tests](../graph-webgpu/test/simulation-capacity.test.ts)
+[Full website replay](../../website/README.md#packed-graph-qualification) · [Headless capacity tests](../../test/webgpu/simulation-capacity.test.ts)
 
 #### Linux release rehearsal
 

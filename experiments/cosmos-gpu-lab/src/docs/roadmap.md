@@ -22,9 +22,12 @@ The `latest` tag continues to serve the stable WebGL/luma 9 line.
 
 ## What remains
 
-4. **Make WebGPU available through the public API on `preview/luma10`.** Opt in with
-   `new Graph(container, { webgpu: true })`. The existing `CosmosGraphLayer` uses Deck's device to
-   choose the backend for the Graph it creates. Test both engines through the ordinary package builds.
+4. **Integrate Graph and Deck in the Lab first.** On `experiment/cosmos-gpu-lab`, align the Lab
+   with the verified `src/webgpu` engine and run the existing experiments against it. Add the public
+   `Graph` constructor choice and the device-aware `CosmosGraphLayer` in two focused commits with
+   their tests. Run both engines through the ordinary package builds in the Lab, then bring the
+   Graph and Deck commits to `preview/luma10` and repeat the checks there. Keep the Lab wiring and
+   experiments on `experiment/cosmos-gpu-lab`.
    [Preview release gates](#/production-audit?section=preview-release-gates)
 5. **Publish both packages from `preview/luma10`.** Verify the exact `3.7.0-luma10.0` archives with
    strict peer dependency checks and one shared luma core. Resolve the TypeScript declaration issue
@@ -73,17 +76,18 @@ while the graph is moving. [Performance report](#/performance?section=moving-cli
 
 ## Porting guide
 
-### Rehearse the integration
+### Integrate the public packages in the Lab
 
 Keep the shared config, `GraphData`, and CPU-side camera, drag, and transition helpers. Verify the
 host contract for readiness, stepping, view transforms, drawing into a host pass, and teardown.
 Each engine owns its shaders, GPU resources, and readback. Carry shared changes with regression
 tests so the clean preview exercises the same behavior as the Lab build.
 
-Run the WebGL checkpoint suite and the moved WebGPU suite. In the Lab, compare the package builds
-through Graph API, Points, Lines, Forces and Collision. Use the existing private candidate as a
-reference. Once the public constructor is wired, test both engines on one page and both Deck Graph
-ownership modes using the combined package.
+Align the Lab with the verified `src/webgpu` source. Run the WebGL and WebGPU browser suites, and
+compare the ordinary Graph build through Graph API, Points, Lines, Forces and Collision. Use the
+recorded private candidate build for historical comparisons. Test both engines on one page and
+both Deck Graph ownership modes using the combined packages. Apply the tested Graph and Deck
+commits to `preview/luma10` and rerun the package checks on that branch.
 
 ### Port the public behavior
 
