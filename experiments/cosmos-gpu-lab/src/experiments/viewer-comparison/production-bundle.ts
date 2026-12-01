@@ -38,5 +38,5 @@ export async function loadGraphSimulationPackage (engine: 'webgl' | 'webgpu', fr
   return cosmos.GraphSimulation
 }
 
-// Keep the standalone production luma v9 bundle out of the Lab's v10 dependency graph.
+// Each standalone bundle keeps its own luma runtime in its viewer frame.
 export const loadProductionBundle = (): Promise<typeof Graph> => loadGraphPackage('webgl')

@@ -70,9 +70,9 @@ pnpm --filter @cosmos.gl/graph-webgpu build
 pnpm --filter @cosmos.gl/gpu-lab dev
 ```
 
-The **Graph interaction in WebGL and WebGPU** experiment loads the unchanged standalone production
-bundle from `dist/index.min.js`; rebuild it after changing the production checkout.
-The lab build includes that bundle as an asset.
+The **Graph interaction in WebGL and WebGPU** experiment loads the workspace WebGL bundle
+from `dist/index.min.js`. Rebuild it after changing the production checkout. The Lab build
+includes that bundle as an asset.
 
 Open **ForceCollision in the Cosmos packages** (`#/production-force-collision`) to step the same application against the built WebGL and WebGPU packages. The Lab compares all point positions and the RGBA pixels from both graph canvases. Choose the seven-slot case for all-pairs collision or the 4,097-slot case for hashed collision. Rebuild the corresponding package after engine changes.
 
@@ -414,14 +414,14 @@ pnpm --filter @cosmos.gl/gpu-lab build
 
 ### Rehearse the luma 10 preview
 
-The ordinary Graph and Deck builds currently use WebGL on luma 9. The private qualification script
-stages the candidate as WebGPU-only archives under both public names. Use those runs as WebGPU evidence
-while porting and comparing the two engines in the Lab.
+On the Lab branch, the ordinary Graph and Deck builds use WebGL on luma 10. The private qualification
+script stages the candidate as WebGPU-only archives under both public names. Use those runs as WebGPU
+evidence when comparing the two engines in the Lab.
 [Preview roadmap](src/docs/roadmap.md) · [Production audit](src/docs/production-audit.md) · [Private packed app](../../scripts/prepare-packed-webgpu-deck.sh)
 
-1. Port WebGL to luma 10 in the Lab. Commit the production port separately from Lab-specific fixes.
-   Run the existing browser suite and compare the port with the published `3.6.1` luma 9 bundle.
-   Use the port and the WebGPU candidate for Lab comparisons on luma 10.
+1. The Lab port passed the comparison with the published `3.6.1` luma 9 bundle. Lab comparisons now
+   run the port and WebGPU candidate on luma 10. Keep the production port and Lab fixes in separate
+   commits. [Lab port checks](src/docs/production-audit.md#luma-10-webgl-port-checks)
 2. Create `preview/luma10` from `main` and bring over the production port and its compatibility fixes.
    Run CI, pack the WebGL-only Graph and Deck Layers packages, and install them in an app outside the
    repo with a Deck 10 WebGL2 device.
@@ -722,7 +722,7 @@ separately because its isolated-pass tests also use a 100k star.
 The Lab pins the luma `10.0.0` family. Adapters are exported from
 `@luma.gl/core/webgl` and `@luma.gl/core/webgpu`; shader utilities come from
 `@luma.gl/shaders`, and `Kernel` / `RenderKernel` from `@luma.gl/graph`.
-The production engine and deck integration retain their existing luma v9 dependencies.
+The workspace WebGL engine and Deck integration also use luma 10 on the Lab branch.
 After changing dependency versions, stop and restart the Vite dev server, then reload the page.
 A running server can retain old package exports and report a missing `@luma.gl/core/webgl` specifier.
 Recorded measurements retain the version used when they were collected; upgrading the lab

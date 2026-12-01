@@ -31,7 +31,7 @@ export function validateForceSettings (s: ForceSettings): void {
 }
 export type Occupancy = { points: number; overflow: [number, number, number] }
 // Mirrors ForceManyBody's occupancy decision and budgets, independently of the
-// production WebGL module and its luma v9 dependency. Scheduling is recorded.
+// production WebGL module and its GPU resources. Scheduling is recorded.
 export function wantedSamples ({ points, overflow }: Occupancy): number {
   let samples = 8
   for (const over of overflow) { if (over <= 0.01 * points) return samples; samples *= 2 }

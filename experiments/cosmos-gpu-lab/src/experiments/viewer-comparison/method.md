@@ -1,12 +1,12 @@
 # Graph interaction comparison method
 
-This method reproduces the original pilot. Open the [prototype diagnostics](#/viewer-comparison?section=try-diagnostics)
-to replay the checks on this page. The [Performance report](#/performance)
+Open the [prototype diagnostics](#/viewer-comparison?section=try-diagnostics) to replay
+the original pilot's procedure with the current builds. The [Performance report](#/performance)
 compares the built Graph packages.
 
-The WebGL panel uses the unchanged workspace production `Graph` from its standalone UMD bundle with luma v9.
-It runs in a same-origin iframe so the two major luma versions have separate windows.
-The WebGPU panel uses the lab's resident luma v10 backend and corrected arithmetic.
+The WebGL panel uses the workspace `Graph` standalone UMD bundle on luma 10.
+It runs in a same-origin iframe with its own luma runtime and reports the version it loaded.
+The WebGPU panel uses the Lab's resident luma 10 backend and corrected arithmetic.
 Build the current control from the repository root before starting:
 
 ```sh
@@ -14,9 +14,8 @@ pnpm run build
 pnpm --filter @cosmos.gl/gpu-lab dev
 ```
 
-No production file, shader, dependency or acceptance gate changes. The production graph uses
-public host-driven frames (`enableRenderLoop: false`, `renderOneFrame`) and its original
-pointer, hover and drag implementation. Both graphs use a completion-paced
+The production graph uses public host-driven frames (`enableRenderLoop: false`, `renderOneFrame`)
+and built-in pointer, hover and drag handling. Both graphs use a completion-paced
 host loop. It does not benchmark production's default autonomous scheduler.
 
 ## Declared sequence

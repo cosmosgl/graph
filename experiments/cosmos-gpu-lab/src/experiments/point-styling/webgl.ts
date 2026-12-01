@@ -67,7 +67,7 @@ const fragmentTypes = {
 } as const
 
 // These production modules are GLSL template literals without substitutions.
-// Reading their source avoids importing production luma v9 types into the v10 lab.
+// Reading their source lets the experiment apply its shader patches before assembly.
 function moduleSource (source: string): string {
   const match = source.match(/\/\* glsl \*\/\s*`([^`]+)`/)
   if (!match || match[1].includes('${')) throw new Error('Unsupported production shader module source')

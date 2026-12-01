@@ -205,8 +205,8 @@ and devices.
 
 ### Preview release gates
 
-- **WebGL on luma 10.** Verify the port in the Lab against the published `3.6.1` luma 9 artifact.
-  Then run normal CI on `preview/luma10` and install its WebGL-only tarballs in a clean app.
+- **WebGL on luma 10.** The Lab port passed the published `3.6.1` comparison.
+  Run normal CI on `preview/luma10` and install its WebGL-only tarballs in a clean app.
   Exercise float textures, framebuffer and blend state, synchronous and asynchronous reads, picking,
   context ownership and recovery. Exercise both Graph ownership modes with a Deck 10 WebGL2 device.
   Check color and picking at point edges when the pass uses a different device pixel ratio from
@@ -292,6 +292,26 @@ The reproductions and follow-up criteria are in `experiments/cosmos-gpu-lab/defe
 
 ### luma 10 WebGL port checks
 
+On `experiment/cosmos-gpu-lab`, the workspace WebGL Graph uses luma 10.0.0.
+The main browser suite passed 299 Graph and Deck tests and skipped one opt-in GPU-process-loss
+case. The package builds, lint, typecheck and both Storybooks passed.
+In Chrome 158 on Apple M3 and SwiftShader, the same dashed-link scene matched the published
+`3.6.1` bundle byte for byte before and after moving an endpoint at 1× and 2×. Both builds
+reported the expected point, link, background and lasso selections. The seeded headless
+layout matched exactly at ticks 1, 8, 20 and 32 and preserved pinned and absent slots.
+The published bundle uses luma 9.3.6 and has SHA-256
+`3035af9f54edf96332346b3a7d6fbe557d57de8f7d5339a21b365329056574ea`.
+
+The Lab's paired Graph, drawing, selection and force tests passed 111 cases on Apple M3, with
+eight opt-in cases skipped. The built Lab loaded both standalone bundles on luma 10.0.0
+and stepped the same manual simulation in both viewer frames.
+
+The Lab branch's WebGL-only tarballs installed outside the workspace with strict peers and one
+luma core. Both Deck Graph ownership modes passed drawing, picking, resize and teardown at 1×
+and 2×. Native Chrome restored both modes after injected WebGL context loss. Strict application
+typechecking passed with `skipLibCheck: true`. Full declaration checking still reported the
+contact-shadow import error.
+
 In an isolated copy of the Lab's WebGL source, WebGL typechecked and built as both ES modules and the
 standalone script after replacing `@luma.gl/webgl` with `@luma.gl/core/webgl` and
 `@luma.gl/shadertools` with `@luma.gl/shaders`.
@@ -310,7 +330,7 @@ builds, Pages and Storybook. One standalone scene matched the published `3.6.1` 
 The headless layout matched after 20 ticks. The WebGL-only rehearsal tarballs installed with strict
 peers and one luma core. Deck 10 drawing, picking, resize and teardown passed at 1× and 2× for both
 Graph owners. Chrome on Apple M3 rebuilt both setups after injected WebGL context loss. Repeat the
-source and package checks on the clean branch once the Lab port is ready.
+source and package checks on the clean branch.
 
 ### Shared source checks
 

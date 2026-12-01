@@ -1,14 +1,17 @@
 **Release target.** Publish Graph and Deck Layers as `3.7.0-luma10.0` under the npm `luma10` tag.
-The Graph package loads both engines. `new Graph(container)` defaults to WebGL2, and `{ webgpu: true }`
-selects WebGPU. One `CosmosGraphLayer` works with either Deck device. The `latest` tag continues to
-serve the stable WebGL/luma 9 line. [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
+The preview Graph package will load both engines. `new Graph(container)` will default to WebGL2,
+and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with either Deck device.
+The `latest` tag continues to serve the stable WebGL/luma 9 line.
+[npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
+
+## Completed in the Lab
+
+1. **Ported WebGL to luma 10 on `experiment/cosmos-gpu-lab`.** The port passed the published
+   `3.6.1` comparison and now runs alongside the WebGPU candidate on luma 10 in Lab experiments.
+   [Lab port checks](#/production-audit?section=luma-10-webgl-port-checks)
 
 ## What remains
 
-1. **Port WebGL to luma 10 on `experiment/cosmos-gpu-lab`.** Put the port in a dedicated commit and
-   commit Lab-specific fixes separately. Run the WebGL browser suite and compare the port with the
-   frozen, published `3.6.1` luma 9 bundle. Use the upgraded WebGL engine in Lab experiments alongside
-   WebGPU on luma 10.
 2. **Verify the WebGL port on `preview/luma10`.** Create the branch from `main` and bring over the
    port and any compatibility fixes it needs. Run the standard lint, typecheck, Chromium tests and
    builds. Use `pnpm pack` to create local `.tgz` archives of the WebGL-only Graph and Deck Layers

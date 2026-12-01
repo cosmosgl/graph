@@ -1,4 +1,3 @@
-// Built from the unchanged workspace engine; its imports resolve root luma v9.
 import type { Graph } from '../../../../../dist/index.js'
 import { workload } from '../integrated-webgpu/data'
 import type { PaintLayers } from '../integrated-webgpu/renderer'
@@ -15,6 +14,7 @@ export async function createProduction (host: HTMLDivElement): Promise<{
   const errors: string[] = []
   const feedback: { kind: string; id?: number; ms: number }[] = []
   const GRAPH = (window as unknown as { [key: string]: { [key: string]: typeof Graph } }).Cosmos.Graph
+  const luma = (window as Window & { luma?: { VERSION: string } }).luma
   const graph = new GRAPH(host, {
     enableRenderLoop: false,
     enableDrag: true,
@@ -86,7 +86,7 @@ export async function createProduction (host: HTMLDivElement): Promise<{
       feedback,
       errors,
       get selected (): number | undefined { return selected },
-      info: `production Cosmos / luma v9 · ${JSON.stringify(graph.simulation.device!.info)} · ${navigator.userAgent}`,
+      info: `production Cosmos / luma ${luma?.VERSION ?? 'unknown'} · ${JSON.stringify(graph.simulation.device!.info)} · ${navigator.userAgent}`,
       get tick (): number { return tick },
       async replace (scene: Scene): Promise<void> {
         const data = workload(scene, 32); count = data.graph.points.length / 4; tick = 0; selected = undefined

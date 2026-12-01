@@ -118,7 +118,7 @@ export const validationContracts: Record<string, ValidationContract> = {
   },
   'viewer-comparison': {
     question: 'Can the small candidate viewer support the production appearance, update and running-interaction workflow?',
-    reference: 'Unchanged workspace production Graph with luma v9, corrected integrated luma v10 runtime, ' +
+    reference: 'Workspace WebGL Graph on luma 10, corrected integrated WebGPU runtime on luma 10, ' +
       'supplied styles and independent candidate pixel audit.',
     acceptance: 'Small-graph timing checks use 95% of complete intervals <= 33 ms and feedback <= 50 ms. ' +
       'Check exact IDs, visible picks and <= 2/255 interior color error outside a geometric one-device-pixel boundary.',
