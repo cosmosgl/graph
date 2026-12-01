@@ -1,10 +1,12 @@
 import { defineConfig } from 'vitest/config'
 import { labBrowser } from './browser-provider.mjs'
 import { writeLabArtifact } from './scripts/artifacts.mjs'
+import { integrationBundles } from './scripts/integration-bundles'
 import { composedInput } from './scripts/resident-input.mjs'
 
 // eslint-disable-next-line import/no-default-export
 export default defineConfig({
+  plugins: [integrationBundles()],
   optimizeDeps: {
     include: ['@luma.gl/shaders', 'markdown-it', 'd3-scale', 'd3-array'],
   },

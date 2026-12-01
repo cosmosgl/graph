@@ -6,6 +6,7 @@ type StandaloneWindow = Window & Partial<Record<'Cosmos', CosmosPackage>> & { lu
 type BundleOptions = { url?: string; replay?: boolean }
 
 const workspaceLumaVersion = dependencies['@luma.gl/core']
+const integrationBundleUrls = import.meta.env.LAB_INTEGRATION_BUNDLE_URLS as Record<'webgl' | 'webgpu', string> | undefined
 
 // Optional at Lab build time: other experiments can run before either package has been built.
 const bundles = import.meta.glob<string>([
@@ -15,7 +16,8 @@ const bundles = import.meta.glob<string>([
 
 async function loadPackage (engine: 'webgl' | 'webgpu', frame: Document, { url: bundleUrl, replay }: BundleOptions = {}): Promise<CosmosPackage> {
   const production = engine === 'webgl'
-  const url = bundleUrl ?? bundles[production ? '../../../../../dist/index.min.js' : '../../../../graph-webgpu/dist/index.min.js']
+  const liveIntegrationUrl = replay ? undefined : integrationBundleUrls?.[engine]
+  const url = bundleUrl ?? liveIntegrationUrl ?? bundles[production ? '../../../../../dist/index.min.js' : '../../../../graph-webgpu/dist/index.min.js']
   const command = production ? 'pnpm run build' : 'pnpm --filter @cosmos.gl/graph-webgpu build'
   if (!url) throw new Error(`Build the ${engine} package with ${command}, then restart or rebuild the Lab.`)
   await new Promise<void>((resolve, reject) => {

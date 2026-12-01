@@ -1,5 +1,31 @@
 # Replay moving selection and labels on Apple M3
 
+## Integration build comparisons
+
+In the integration checkout, run `pnpm run build` for WebGL and `pnpm run build:webgpu-rehearsal`
+for WebGPU. Copy `dist/index.min.js` and `node_modules/.cache/cosmos-webgpu-rehearsal/index.min.js`
+into a fresh capture directory under distinct names. Give the manifest the full commit SHA under
+`revision` and the artifact entries under `bundles.webgl` and `bundles.webgpu`. Each entry has a
+`path`, relative to the manifest
+or absolute, and the file's `sha256` from `shasum -a 256`.
+
+Run the package-backed checks from the Lab checkout with that manifest. Use the same integration
+commit for `LAB_SOURCE_REVISION`.
+
+```sh
+LAB_INTEGRATION_BUNDLES="$manifest" LAB_SOURCE_REVISION="$revision" LAB_ARTIFACT_RUN="$run" \
+  pnpm --filter @cosmos.gl/gpu-lab test:gpu \
+  src/experiments/production-graph-api src/experiments/production-points \
+  src/experiments/production-lines src/experiments/production-forces \
+  src/experiments/production-force-collision
+```
+
+The Lab checks both hashes at startup and logs the revision and verified hashes. The same manifest
+also works with `pnpm --filter @cosmos.gl/gpu-lab dev` or `build` for the interactive package-backed
+panels. Historical replay commands continue to use their sealed inputs.
+
+## Packaged WebGL and WebGPU selection
+
 For the 3.6.1 geometry and transition replay, build both distributions and run the following from the repository root. The `selection-361-m3-6436b55a-01` captures record the packaged adapter reports and selected IDs. The six-point fixture covers both selectable modes, shape and image updates, and paths beyond 32,768 vertices.
 
 ```sh
