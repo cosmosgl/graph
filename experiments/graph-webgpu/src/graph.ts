@@ -101,8 +101,10 @@ export class Graph {
         ownsCanvas: this.simulation.ownsDevice, trackSizes: !!container,
       })
       if (container) {
-        const attached = device.canvasContext?.canvas
-        if (!(attached instanceof HTMLCanvasElement)) throw new Error('An interactive WebGPU Graph requires an HTML canvas on its device')
+        const canvasContext = device.canvasContext
+        if (!(canvasContext?.canvas instanceof HTMLCanvasElement)) throw new Error('An interactive WebGPU Graph requires an HTML canvas on its device')
+        const attached = canvasContext.canvas
+        if (!this.simulation.ownsDevice) canvasContext.setProps({ useDevicePixels: this.config.pixelRatio })
         this.canvas = attached
         attached.style.display = 'block'
         attached.style.width = '100%'
@@ -602,6 +604,8 @@ export class Graph {
       const live = this.getPointPositionBuffer()
       if (positions && live && this.positionTransition?.write(live, this.transition.progress)) this.simulation.markPositionsChanged()
     }
+    // A borrowed context can queue its own resize after Graph measures the canvas.
+    if (!this.simulation.ownsDevice && this.canvasSize) this.syncDrawingBufferSize(...this.canvasSize)
     this.renderer?.draw(this.view())
     this.pressPicking?.recordFrame()
     this.refreshHoverAfterDraw?.(refreshHover)
@@ -656,19 +660,31 @@ export class Graph {
     if (!canvas || this.isDestroyed) return
     const cssWidth = Math.max(1, canvas.clientWidth)
     const cssHeight = Math.max(1, canvas.clientHeight)
-    const w = Math.max(1, Math.round(cssWidth * this.config.pixelRatio))
-    const h = Math.max(1, Math.round(cssHeight * this.config.pixelRatio))
+    const backingSizeChanged = this.syncDrawingBufferSize(cssWidth, cssHeight)
+    if (this.canvasSize?.[0] === cssWidth && this.canvasSize[1] === cssHeight && !backingSizeChanged) return
     const { store } = this.simulation
-    if (this.canvasSize?.[0] === cssWidth && this.canvasSize[1] === cssHeight && canvas.width === w && canvas.height === h) return
     this.canvasSize = [cssWidth, cssHeight]
     const center = this.screenToSpacePosition([store.screenSize[0] / 2, store.screenSize[1] / 2])
     const hadSize = store.screenSize[0] > 0
     store.updateScreenSize(cssWidth, cssHeight)
-    canvas.width = w
-    canvas.height = h
-    this.simulation.device!.canvasContext!.resize({ width: w, height: h })
     if (hadSize) this.applyView(this.camera.getTransform(center, this.getZoomLevel()), 0)
     this.requestFrame()
+  }
+
+  private syncDrawingBufferSize (cssWidth: number, cssHeight: number): boolean {
+    const canvas = this.canvas!
+    const context = this.simulation.device!.canvasContext!
+    const width = Math.max(1, Math.round(cssWidth * this.config.pixelRatio))
+    const height = Math.max(1, Math.round(cssHeight * this.config.pixelRatio))
+    const widthChanged = canvas.width !== width
+    const heightChanged = canvas.height !== height
+    if (widthChanged) canvas.width = width
+    if (heightChanged) canvas.height = height
+    const [requestedWidth, requestedHeight] = context.getDrawingBufferSize()
+    if (widthChanged || heightChanged || requestedWidth !== width || requestedHeight !== height) {
+      context.setDrawingBufferSize(width, height)
+    }
+    return widthChanged || heightChanged
   }
 
   private updateAttribution (): void {
@@ -798,7 +814,12 @@ export class Graph {
       const preservePendingPicks = !reset && colorOnly && !this.hasStyleUpload && !this.shouldUpdateAllStyles
       this.renderer?.update({ pointChannels, continueTransition: this.transition.isActive, preservePendingPicks })
       if (!pointChannels || pointChannels.sizes) this.area?.invalidateFootprints()
-      if (previous.pixelRatio !== this.config.pixelRatio) this.resize()
+      if (previous.pixelRatio !== this.config.pixelRatio) {
+        if (this.canvas && !this.simulation.ownsDevice) {
+          this.simulation.device?.canvasContext?.setProps({ useDevicePixels: this.config.pixelRatio })
+        }
+        this.resize()
+      }
       if (!this.config.enableRenderLoop && this.frame) {
         cancelAnimationFrame(this.frame)
         this.frame = 0
