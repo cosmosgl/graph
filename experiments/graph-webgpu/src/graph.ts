@@ -898,7 +898,6 @@ export class Graph {
     if (!this.renderer || !this.canvas || this.isDestroyed || this.simulation.device?.isLost) return null
     if (!this.hasRendered) return {}
     const revision = this.revision
-    const valid = (): boolean => !this.isDestroyed && !this.simulation.device?.isLost && revision === this.revision
     // A submitted pick keeps its link eligibility if the callbacks change during readback.
     const pickLinks = this.simulation.store.isLinkHoveringEnabled
     const view = this.view()
@@ -906,16 +905,12 @@ export class Graph {
     // A host hover affects the visible and borrowed-pass draws.
     view.hoveredLink = this.hoveredLink
     const hit = await this.renderer.pick(...pointer, view, pickLinks)
-    if (!valid() || hit === undefined) return null
-    const point = hit?.kind === 'point' ? hit.index : undefined
-    const link = hit?.kind === 'link' ? hit.index : undefined
-    let position: Pair | undefined
-    if (point !== undefined) {
-      const coords = await this.simulation.getPointPositionsByIndicesAsync([point])
-      if (!valid() || !Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return null
-      position = [coords[0]!, coords[1]!]
+    if (this.isDestroyed || this.simulation.device?.isLost || revision !== this.revision || hit === undefined) return null
+    if (hit?.kind === 'point') {
+      if (!hit.position.every(Number.isFinite)) return null
+      return { point: hit.index, position: hit.position }
     }
-    return { point, link, position }
+    return hit ? { link: hit.index } : {}
   }
 
   private applyHover ({ point, link, position }: PointerHit, event?: MouseEvent): void {

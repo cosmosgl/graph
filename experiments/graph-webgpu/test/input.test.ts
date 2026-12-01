@@ -33,16 +33,19 @@ function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph; 
   return { host, graph, destroy: (): void => { graph.destroy(); host.remove() } }
 }
 
-function holdNextPick (): { release: () => void; restore: () => void } {
+function holdNextPick (): { sampled: Promise<void>; release: () => void; restore: () => void } {
+  let markSampled!: () => void
+  const sampled = new Promise<void>(resolve => { markSampled = resolve })
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
   const realPick = GraphRenderer.prototype.pick
   const pick = vi.spyOn(GraphRenderer.prototype, 'pick').mockImplementationOnce(async function (this: GraphRenderer, ...args) {
     const hit = await realPick.apply(this, args)
+    markSampled()
     await held
     return hit
   })
-  return { release, restore: (): void => { release(); pick.mockRestore() } }
+  return { sampled, release, restore: (): void => { release(); pick.mockRestore() } }
 }
 
 it('coalesces stationary hover reads and drops superseded hits while the graph moves', async () => {
@@ -130,7 +133,7 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
     graph.renderOneFrame()
     await started
     canvas.dispatchEvent(new MouseEvent('mouseleave'))
-    expect(await picks.mock.results[beforeReturn]!.value).toEqual({ kind: 'point', index: 1 })
+    expect(await picks.mock.results[beforeReturn]!.value).toMatchObject({ kind: 'point', index: 1 })
     await graph.getPointPositionsAsync()
     await new Promise(requestAnimationFrame)
     expect(entered).toHaveBeenCalledOnce()
@@ -145,6 +148,55 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
   } finally {
     release()
     picks.mockRestore()
+    graph.destroy()
+    host.remove()
+  }
+})
+
+it('reports the clicked point position from the same sample while the simulation moves', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:200px;height:120px'
+  document.body.append(host)
+  const onClick = vi.fn()
+  const onPointClick = vi.fn()
+  const graph = new Graph(host, {
+    enableRenderLoop: false,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    spaceSize: 200,
+    pixelRatio: 1,
+    pointDefaultSize: 12,
+    simulationGravity: 5,
+    simulationFriction: 1,
+    simulationCenter: 0,
+    simulationRepulsion: 0,
+    onClick,
+    onPointClick,
+  })
+  const position: [number, number] = [40, 100]
+  graph.setPointPositions(Float32Array.of(...position), true)
+  graph.render(1, 0)
+  graph.pause()
+  const pick = holdNextPick()
+  try {
+    await graph.ready
+    const canvas = host.querySelector('canvas')!
+    const [x, y] = graph.spaceToScreenPosition(position)
+    canvasMouse(canvas)('click', x, y)
+    // Queue the movement after the pick pass while the readback is pending.
+    graph.step()
+    await pick.sampled
+    expect((await graph.getPointPositionsAsync())[0]).toBeGreaterThan(position[0])
+    expect(onClick).not.toHaveBeenCalled()
+    expect(onPointClick).not.toHaveBeenCalled()
+
+    pick.release()
+    await expect.poll(() => onPointClick).toHaveBeenCalledOnce()
+    expect(onPointClick.mock.calls[0]?.slice(0, 2)).toEqual([0, position])
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(onClick.mock.calls[0]?.slice(0, 2)).toEqual([0, position])
+  } finally {
+    pick.restore()
     graph.destroy()
     host.remove()
   }
@@ -332,7 +384,6 @@ it('finishes a released gesture after the other canvas releases its live point d
     onDragEnd: (): void => { events.push('second end') },
   })
   const pick = holdNextPick()
-  const firstRead = vi.spyOn(first.graph.simulation, 'getPointPositionsByIndicesAsync')
   try {
     await Promise.all([first.graph.ready, second.graph.ready])
     const a = canvasMouse(first.host.querySelector('canvas')!)
@@ -343,9 +394,8 @@ it('finishes a released gesture after the other canvas releases its live point d
     b('mousedown', 140, 60, 1)
     await expect.poll(() => second.graph.isPointPinned(1)).toBe(true)
     pick.release()
-    // Both readbacks for the first hit have finished while the second canvas owns the window listeners.
-    await expect.poll(() => firstRead).toHaveBeenCalled()
-    await firstRead.mock.results[0]!.value
+    // The first pick completes while the second canvas owns the window listeners.
+    await pick.sampled
     await new Promise(resolve => setTimeout(resolve, 0))
     b('mousemove', 151, 55, 1, window)
     b('mouseup', 151, 55, 0, window)
@@ -355,7 +405,6 @@ it('finishes a released gesture after the other canvas releases its live point d
     expect(first.graph.isPointPinned(1)).toBe(false)
     expect(await first.graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
   } finally {
-    firstRead.mockRestore()
     pick.restore()
     second.destroy()
     first.destroy()

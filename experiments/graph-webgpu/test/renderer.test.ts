@@ -79,7 +79,7 @@ it('draws live GPU positions, preserves overlap order and picks a curved stroke 
   try {
     renderer.draw(view, framebuffer)
     expect(await readPixel(32, 64)).toEqual([255, 255, 0, 255])
-    expect(await renderer.pick(16, 32, view)).toEqual({ kind: 'point', index: 2 })
+    expect(await renderer.pick(16, 32, view)).toEqual({ kind: 'point', index: 2, position: [16, 32] })
     expect(await renderer.pick(48, 16, view)).toEqual({ kind: 'link', index: 0 })
     expect(await renderer.pick(48, 32, view)).toBeNull()
 
@@ -95,9 +95,9 @@ it('draws live GPU positions, preserves overlap order and picks a curved stroke 
     data.inputPointRenderOrder = [0]
     data.updatePointRenderOrder()
     renderer.update()
-    expect(await renderer.pick(16, 32, view)).toEqual({ kind: 'point', index: 0 })
+    expect(await renderer.pick(16, 32, view)).toEqual({ kind: 'point', index: 0, position: [16, 32] })
     positions.write(new Float32Array([0, 0, 0, 1]), 0)
-    expect(await renderer.pick(16, 32, view)).toEqual({ kind: 'point', index: 2 })
+    expect(await renderer.pick(16, 32, view)).toEqual({ kind: 'point', index: 2, position: [16, 32] })
     expect(await renderer.pick(48, 16, view)).toBeNull()
     expect(errors).toEqual([])
   } finally { scene.destroy() }
@@ -147,13 +147,13 @@ it('uses the nearest occupied circle sample for pointer picks before considering
     for (const pixelRatio of [1, 2]) {
       const camera = { ...view, pixelRatio }
       // Both overlapping points end at x=24. Their pick window still reaches the link at x=30.
-      expect(await renderer.pick(30, 32, camera)).toEqual({ kind: 'point', index: 2 })
+      expect(await renderer.pick(30, 32, camera)).toEqual({ kind: 'point', index: 2, position: [16, 32] })
       expect(await renderer.pick(38, 32, camera)).toEqual({ kind: 'link', index: 0 })
     }
     data.inputPointRenderOrder = [0]
     data.updatePointRenderOrder()
     renderer.update()
-    expect(await renderer.pick(30, 32, view)).toEqual({ kind: 'point', index: 0 })
+    expect(await renderer.pick(30, 32, view)).toEqual({ kind: 'point', index: 0, position: [16, 32] })
 
     // Two tiny points compete in one window. Nearer samples win, then the lower-left scan order breaks ties.
     positions.write(Float32Array.of(60, 37, 0, 0, 60, 27, 0, 0, 0, 0, 0, 1))
@@ -161,9 +161,9 @@ it('uses the nearest occupied circle sample for pointer picks before considering
     data.inputPointColors = new Float32Array(12) // Pointer circles remain pickable even with transparent paint.
     data.update()
     renderer.update()
-    expect(await renderer.pick(60, 30, view)).toEqual({ kind: 'point', index: 0 })
-    expect(await renderer.pick(60, 32, view)).toEqual({ kind: 'point', index: 1 })
-    expect(await renderer.pick(60, 34, view)).toEqual({ kind: 'point', index: 1 })
+    expect(await renderer.pick(60, 30, view)).toEqual({ kind: 'point', index: 0, position: [60, 37] })
+    expect(await renderer.pick(60, 32, view)).toEqual({ kind: 'point', index: 1, position: [60, 27] })
+    expect(await renderer.pick(60, 34, view)).toEqual({ kind: 'point', index: 1, position: [60, 27] })
     expect(scene.errors).toEqual([])
   } finally { scene.destroy() }
 })
@@ -184,7 +184,7 @@ it('picks the point visible at an overlap as its diameter shrinks and regrows af
     for (const [i, x] of probes.entries()) {
       const color = expected[i] === 2 ? [255, 255, 0, 255] : [255, 0, 0, 255]
       expect(await readPixel(x * view.pixelRatio, 32 * view.pixelRatio)).toEqual(color)
-      expect(await renderer.pick(x, 32, current)).toEqual({ kind: 'point', index: expected[i] })
+      expect(await renderer.pick(x, 32, current)).toEqual({ kind: 'point', index: expected[i], position: [16, 32] })
     }
     const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
     renderer.drawToRenderPass(pass, current, { links: false, picking: { alpha: 7 / 255 } })
@@ -251,7 +251,7 @@ it('samples a 96 px point image at its drawn size and blends over the shape that
     expect(await readPixel(95, 64)).toEqual([64, 0, 0, 255])
     expect(await readPixel(96, 64)).toEqual([0, 255, 0, 255])
     expect(await readPixel(4, 64)).toEqual([64, 0, 0, 255])
-    expect(await renderer.pick(2, 32, view)).toEqual({ kind: 'point', index: 0 })
+    expect(await renderer.pick(2, 32, view)).toEqual({ kind: 'point', index: 0, position: [48, 32] })
     const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
     renderer.drawToRenderPass(pass, view, { picking: { alpha: 7 / 255 } })
     pass.end()
@@ -427,7 +427,7 @@ it('applies a highlight to the displayed style and invalidates a pick from the p
     renderer.draw(halfway, framebuffer)
     expect(await readPixel(32, 64)).toEqual([128, 128, 128, 255])
     expect(await readPixel(160, 64)).toEqual([0, 255, 0, 255])
-    expect(await renderer.pick(16, 32, halfway)).toEqual({ kind: 'point', index: 2 })
+    expect(await renderer.pick(16, 32, halfway)).toEqual({ kind: 'point', index: 2, position: [16, 32] })
     renderer.draw({ ...view, styleProgress: 1 }, framebuffer)
     expect(await readPixel(32, 64)).toEqual([0, 0, 255, 255])
     expect(scene.errors).toEqual([])
@@ -474,7 +474,7 @@ it('preserves compact style edits, highlights, interrupted frames and picks when
     expect(green).toBeGreaterThan(120)
     expect(red! + green!).toBe(255)
     expect([blue, alpha]).toEqual([0, 255])
-    expect(await renderer.pick(80, 32, view)).toEqual({ kind: 'point', index: 1 })
+    expect(await renderer.pick(80, 32, view)).toEqual({ kind: 'point', index: 1, position: [80, 32] })
     config.highlightedPointIndices = [2]
     config.pointGreyoutColor = '#ffffff'
     renderer.update()
@@ -489,7 +489,7 @@ it('preserves compact style edits, highlights, interrupted frames and picks when
     data.update()
     expect(() => renderer.update()).toThrow(/storage binding/)
     expect(await pixel(1)).toEqual([0, 255, 0, 255])
-    expect(await renderer.pick(80, 32, view)).toEqual({ kind: 'point', index: 1 })
+    expect(await renderer.pick(80, 32, view)).toEqual({ kind: 'point', index: 1, position: [80, 32] })
     data.inputPointSizes = undefined
     data.update()
     renderer.update()

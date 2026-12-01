@@ -6,7 +6,7 @@ import { createDefaultConfig } from '../../../src/config'
 import { GraphData, PointShape } from '../../../src/modules/GraphData'
 import { Graph } from '../src'
 import { PointerCandidates } from '../src/pointer-candidates'
-import { GraphRenderer, type GraphView } from '../src/renderer'
+import { GraphRenderer, type GraphPick, type GraphView } from '../src/renderer'
 
 it.each([5, 65536])('picks the visible part of a point at each viewport edge with %i slots', async count => {
   const host = document.createElement('div')
@@ -128,39 +128,39 @@ it('picks the original foreground IDs from a compact list, including scattered, 
   const projected: GraphView = { ...view, pointProjection: { origin: [0, 0], transform: [1, 1, -1, -1] } }
   // Both equivalent cameras go through the real rasterizer; the unprojected
   // external host view keeps its direct draw as an independent reference.
-  async function check (x: number, y: number, expected: { kind: 'point' | 'link'; index: number } | null): Promise<void> {
+  async function check (x: number, y: number, expected: GraphPick | null): Promise<void> {
     expect(await renderer.pick(x, 128 - y, view)).toEqual(expected)
     expect(await renderer.pick(x, 128 - y, projected)).toEqual(expected)
   }
   try {
     renderer.update()
-    await check(42, 70, { kind: 'point', index: 31 })
+    await check(42, 70, { kind: 'point', index: 31, position: [42, 70] })
     await check(110, 22, { kind: 'link', index: last })
-    await check(234, 40, { kind: 'point', index: 2 })
+    await check(234, 40, { kind: 'point', index: 2, position: [190, 40] })
     await check(105, 85, null)
     await check(77, 22, { kind: 'link', index: last })
     // Pointer sprites include unpainted shapes and transparent image texels.
-    await check(116, 118, { kind: 'point', index: 5 })
-    await check(255, 113, { kind: 'point', index: 6 })
+    await check(116, 118, { kind: 'point', index: 5, position: [104, 118] })
+    await check(255, 113, { kind: 'point', index: 6, position: [253, 112] })
     expect(indirect).toHaveBeenCalledTimes(14)
 
     // At 20 CSS pixels the pick window reaches the image but clears the 12 px shape.
     renderer.setImageData([])
     await check(124, 118, null)
     renderer.setImageData([new ImageData(1, 1)])
-    await check(124, 118, { kind: 'point', index: 5 })
+    await check(124, 118, { kind: 'point', index: 5, position: [104, 118] })
 
     // A caller can update the borrowed live buffer without sending Cosmos an invalidation.
     live.write(Float32Array.of(86, 85, 0, 0), 31 * 16)
-    await check(42, 70, { kind: 'point', index: 32 })
-    await check(86, 85, { kind: 'point', index: 31 })
+    await check(42, 70, { kind: 'point', index: 32, position: [42, 70] })
+    await check(86, 85, { kind: 'point', index: 31, position: [86, 85] })
     // Every live instance is now a candidate. A later custom-order entry still wins.
     for (let i = 0; i < count; i++) place(i, 58, 68)
     live.write(positions)
-    await check(58, 68, { kind: 'point', index: 31 })
+    await check(58, 68, { kind: 'point', index: 31, position: [58, 68] })
     indirect.mockClear()
     config.curvedLinks = true
-    await check(58, 68, { kind: 'point', index: 31 })
+    await check(58, 68, { kind: 'point', index: 31, position: [58, 68] })
     expect(indirect).not.toHaveBeenCalled()
     expect(errors).toEqual([])
   } finally {

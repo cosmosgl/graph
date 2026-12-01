@@ -3,6 +3,7 @@ struct PickSprite {
   @builtin(position) position: vec4f,
   @location(0) @interpolate(flat) index: u32,
   @location(1) local: vec2f,
+  @location(2) @interpolate(flat) worldPosition: vec2f,
 }
 
 fn pointerSprite(vertex: u32, instance: u32) -> PickSprite {
@@ -29,12 +30,13 @@ fn pointerSprite(vertex: u32, instance: u32) -> PickSprite {
   let pixel = center + out.local * radius;
   out.position = vec4f(pixel * (2.0 / pickWindowSize) - 1.0, 0, 1);
   out.index = i;
+  out.worldPosition = live.xy;
   return out;
 }
 
 @fragment fn pointerPointFragment(input: PickSprite) -> @location(0) vec4f {
   if (dot(input.local, input.local) > 1.0) { discard; }
-  return encodedId(input.index, 1.0);
+  return vec4f(f32(input.index + 1u), input.worldPosition, 1.0);
 }
 
 @group(0) @binding(10) var<storage,read> pickOrder: array<u32>;

@@ -61,10 +61,9 @@ export interface GraphDrawOptions {
   picking?: { alpha: number; linkIndexOffset?: number };
 }
 
-export interface GraphPick {
-  kind: 'point' | 'link';
-  index: number;
-}
+export type GraphPick =
+  | { kind: 'point'; index: number; position: [number, number] }
+  | { kind: 'link'; index: number }
 
 type Rgba = [number, number, number, number]
 type PositionSource = { buffer: Buffer; pointCount: number }
@@ -130,20 +129,25 @@ const transparent: Rgba = [0, 0, 0, 0]
 const pickBytesPerRow = 256 // WebGPU aligns rows in a texture-to-buffer copy.
 const viewUniformBytes = 22 * 16
 
-/** The first nine rows encode the point window. The last row holds the link directly under the pointer. */
+/** The point window stores ID and world position together. The final row stores the link ID. */
 function readPointerPick (bytes: Uint8Array, window: PickingWindow): GraphPick | null {
-  const unpackIndex = (offset: number): number => (bytes[offset]! | bytes[offset + 1]! << 8 | bytes[offset + 2]! << 16) - 1
-  const pixels = new Float32Array(PICKING_WINDOW_SIZE ** 2 * 4)
+  const samples = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / Float32Array.BYTES_PER_ELEMENT)
+  const rowStride = pickBytesPerRow / Float32Array.BYTES_PER_ELEMENT
+  const rowWidth = PICKING_WINDOW_SIZE * 4
+  const pixels = new Float32Array(PICKING_WINDOW_SIZE * rowWidth)
   for (let y = 0; y < PICKING_WINDOW_SIZE; y++) {
     // The shared nearest-sample rule scans bottom-up; texture copies read top-down.
-    const row = (PICKING_WINDOW_SIZE - 1 - y) * pickBytesPerRow
+    const row = (PICKING_WINDOW_SIZE - 1 - y) * rowStride
+    pixels.set(samples.subarray(row, row + rowWidth), y * rowWidth)
     for (let x = 0; x < PICKING_WINDOW_SIZE; x++) {
-      pixels[4 * (y * PICKING_WINDOW_SIZE + x)] = unpackIndex(row + 4 * x)
+      // A cleared sample is zero; the nearest-sample helper uses -1 for a miss.
+      const offset = y * rowWidth + 4 * x
+      pixels[offset] = pixels[offset]! - 1
     }
   }
   const point = resolveNearestPickedPoint(pixels, window.centerX - window.x, window.centerY - window.y)
-  if (point) return { kind: 'point', index: point.index }
-  const linkIndex = unpackIndex(PICKING_WINDOW_SIZE * pickBytesPerRow)
+  if (point) return { kind: 'point', index: point.index, position: point.position }
+  const linkIndex = samples[PICKING_WINDOW_SIZE * rowStride]! - 1
   return linkIndex < 0 ? null : { kind: 'link', index: linkIndex }
 }
 
@@ -203,7 +207,7 @@ export class GraphRenderer {
       this.uniforms = device.createBuffer({ id: 'cosmos-view', byteLength: viewUniformBytes, usage: Buffer.UNIFORM | Buffer.COPY_DST })
       this.vertices = device.createVertexArray({ shaderLayout: layout, bufferLayout: [] })
       this.pickTexture = device.createTexture({
-        id: 'cosmos-pick', width: PICKING_WINDOW_SIZE, height: PICKING_WINDOW_SIZE + 1, format: 'rgba8unorm', usage: Texture.RENDER | Texture.COPY_SRC,
+        id: 'cosmos-pick', width: PICKING_WINDOW_SIZE, height: PICKING_WINDOW_SIZE + 1, format: 'rgba32float', usage: Texture.RENDER | Texture.COPY_SRC,
       })
       this.pickFramebuffer = device.createFramebuffer({
         colorAttachments: [this.pickTexture], width: this.pickTexture.width, height: this.pickTexture.height,

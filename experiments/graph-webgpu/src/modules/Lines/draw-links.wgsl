@@ -241,7 +241,9 @@ fn linkPatternMask(input: Ribbon) -> f32 {
     if (params.modes.x == 2.0) {
       // The engine's pointer index pass includes the antialiased fringe and dash gaps.
       if (input.color.a * coverage <= 0.0 || (hovered && params.hoverColor.a == 0.0)) { discard; }
-    } else if (coverage < 0.5 || input.color.a <= 0.0) { discard; }
+      return vec4f(f32(input.index + 1u), 0.0, 0.0, 1.0);
+    }
+    if (coverage < 0.5 || input.color.a <= 0.0) { discard; }
     return encodedId(input.index + u32(params.point.w),params.modes.w);
   }
 
