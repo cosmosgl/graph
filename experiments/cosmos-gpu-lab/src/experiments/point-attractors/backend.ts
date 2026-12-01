@@ -53,7 +53,7 @@ export async function createBackend (api: Api, canvas: HTMLCanvasElement, input:
         uniforms.setUniforms({ forceAttractorUniforms: { alpha: settings.alpha, attractorCoefficient: settings.strength } })
         update = (values): void => {
           const padded = new Float32Array(size * size * 4); padded.set(values)
-          attractors.copyImageData({ data: padded, bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
+          attractors.writeData(padded, { bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
         }
         const encode = (source: number): void => {
           force.setBindings({ positionsTexture: positions[source] })

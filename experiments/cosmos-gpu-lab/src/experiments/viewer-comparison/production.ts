@@ -1,4 +1,5 @@
 import type { Graph } from '../../../../../dist/index.js'
+import { readRgba8WebGL } from '../../gpu/webgl-readback'
 import { workload } from '../integrated-webgpu/data'
 import type { PaintLayers } from '../integrated-webgpu/renderer'
 import { graphPalette, graphRgba } from '../../runtime/palette'
@@ -115,7 +116,7 @@ export async function createProduction (host: HTMLDivElement): Promise<{
         try {
           const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0], clearDepth: 1 })
           graph.drawToRenderPass(pass, ids ? { links: false, picking: { alpha: 1 } } : layers); pass.end(); device.submit()
-          const raw = device.readPixelsToArrayWebGL(framebuffer) as Uint8Array; const out = new Uint8Array(raw.length)
+          const raw = readRgba8WebGL(texture); const out = new Uint8Array(raw.length)
           for (let y = 0; y < height; y++) out.set(raw.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4)
           return out
         } finally { framebuffer.destroy(); texture.destroy() }

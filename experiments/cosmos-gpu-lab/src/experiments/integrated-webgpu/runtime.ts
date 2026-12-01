@@ -317,7 +317,7 @@ export async function createIntegrated (
         }
         const round = pixelRounding === 'floor' ? Math.floor : Math.round
         canvas.width = round(width * ratio); canvas.height = round(height * ratio)
-        drawing.ratio = ratio; device.canvasContext!.resize({ width: canvas.width, height: canvas.height }); drawing.draw()
+        drawing.ratio = ratio; device.canvasContext!.setDrawingBufferSize(canvas.width, canvas.height); drawing.draw()
       },
       destroy (): void {
         if (destroyed) return

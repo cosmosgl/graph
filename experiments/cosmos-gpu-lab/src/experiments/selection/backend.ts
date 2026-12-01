@@ -7,6 +7,7 @@ import polygonFrag from '../../../fixtures/selection-v3.6.0/find-points-in-polyg
 import pointSize from '../../../../../src/modules/Points/point-size.glsl?raw'
 import { bindingLayout, upload } from '../../gpu/luma'
 import { target } from '../../gpu/rgba-readback'
+import { readRgba32fWebGL } from '../../gpu/webgl-readback'
 import { resourceScope } from '../../gpu/resource-scope'
 import type { PositionSource } from '../many-body/backend'
 import type { Camera, Pair, Point, Query } from './reference'
@@ -149,7 +150,7 @@ export function createSelectionWebGL (device: Device): SelectionBackend {
             }))
             const data = new Float32Array(width * width * 4)
             data.set(unpacked)
-            texture.copyImageData({ data, bytesPerRow: width * 16, mipLevel: 0, x: 0, y: 0 })
+            texture.writeData(data, { bytesPerRow: width * 16, mipLevel: 0, x: 0, y: 0 })
             return texture
           }
           const positionsTexture = texture(points.length, points.flatMap(p => [...p.world, 0, 0]))
@@ -169,10 +170,10 @@ export function createSelectionWebGL (device: Device): SelectionBackend {
             const polygonPathTexture = texture(path.length, path.flatMap(point => [...point, 0, 0]))
             model.setBindings({ positionsTexture, exitTexture, polygonPathTexture })
           }
-          const { framebuffer } = passScope.own(target(device, positionsTexture.width, positionsTexture.height, 'rgba32float'))
+          const { framebuffer, texture: selectionTexture } = passScope.own(target(device, positionsTexture.width, positionsTexture.height, 'rgba32float'))
           const pass = device.beginRenderPass({ framebuffer, clearColor: [0.5, 0, 0, 0], clearDepth: false })
           try { model.draw(pass) } finally { pass.end() }
-          const rgba = device.readPixelsToArrayWebGL(framebuffer) as Float32Array
+          const rgba = readRgba32fWebGL(selectionTexture)
           return selectedIndices(rgba, points.length, 'WebGL')
         } finally { passScope.destroy() }
       },

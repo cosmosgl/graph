@@ -38,7 +38,7 @@ export function createCollisionWebGL (
       usage: Texture.SAMPLE | Texture.COPY_DST,
       sampler: { minFilter: 'nearest', magFilter: 'nearest' },
     }))
-    sizeTexture.copyImageData({ data, bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
+    sizeTexture.writeData(data, { bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
     const uniforms = own(new UniformStore(device, {
       forceCollisionAllPairsUniforms: {
         uniformTypes: {

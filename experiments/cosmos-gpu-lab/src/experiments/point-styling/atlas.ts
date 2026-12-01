@@ -124,7 +124,7 @@ export function atlasTexture (
       format: 'rgba8unorm',
       sampler: { minFilter: filter, magFilter: filter, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' },
     })
-    try { texture.copyImageData({ data: layout.bytes, bytesPerRow: layout.width * 4 }); return texture } catch (error) { texture.destroy(); throw error }
+    try { texture.writeData(layout.bytes, { bytesPerRow: layout.width * 4 }); return texture } catch (error) { texture.destroy(); throw error }
   }
   const layout = gutter ? gutterAtlas(gutterExtent) : { size: ATLAS_SIZE, bytes: ATLAS_BYTES }
   const { size, bytes } = layout
@@ -134,7 +134,7 @@ export function atlasTexture (
     format: 'rgba8unorm',
     sampler: { minFilter: filter, magFilter: filter, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' },
   })
-  try { texture.copyImageData({ data: bytes, bytesPerRow: size * 4 }); return texture } catch (error) { texture.destroy(); throw error }
+  try { texture.writeData(bytes, { bytesPerRow: size * 4 }); return texture } catch (error) { texture.destroy(); throw error }
 }
 
 // Independent CPU nearest/bilinear sampling of the full atlas. The UVs are

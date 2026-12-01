@@ -42,7 +42,7 @@ export async function createCombinedWebGL (
           sampler: { minFilter: 'nearest', magFilter: 'nearest' },
         }))
         const padded = new Float32Array(width * width * 4); padded.set(data)
-        t.copyImageData({ data: padded, bytesPerRow: width * 16 }); return t
+        t.writeData(padded, { bytesPerRow: width * 16 }); return t
       }
       const linkSize = Math.max(1, Math.ceil(Math.sqrt(graph.links.length / 2)))
       const directions = topology.directions.map(d => {

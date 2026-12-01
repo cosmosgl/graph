@@ -159,7 +159,7 @@ export async function createLinksWebGL (canvas: HTMLCanvasElement, curve?: (sett
         try {
           const { points, links } = scene; const width = WIDTH * settings.ratio; const height = HEIGHT * settings.ratio
           const curved = curve?.(settings)
-          if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.resize({ width, height }) }
+          if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.setDrawingBufferSize(width, height) }
           const color = frame.own(target(device, width, height)); const ids = frame.own(target(device, width, height))
           const size = Math.max(1, Math.ceil(Math.sqrt(points.length))); const positions = new Float32Array(size * size * 4)
           const exits = positions.slice(); const pointColors = positions.slice()
@@ -176,7 +176,7 @@ export async function createLinksWebGL (canvas: HTMLCanvasElement, curve?: (sett
               usage: Texture.SAMPLE | Texture.COPY_DST,
               sampler: { minFilter: 'nearest', magFilter: 'nearest' },
             }))
-            result.copyImageData({ data, bytesPerRow: dimension * 16 }); return result
+            result.writeData(data, { bytesPerRow: dimension * 16 }); return result
           }
           const bindings = {
             positionsTexture: texture(positions),

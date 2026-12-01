@@ -45,7 +45,7 @@ export async function createWebGL (canvas: HTMLCanvasElement, input: Input, p: P
     const count = input.points.length / 4; const size = Math.max(1, Math.ceil(Math.sqrt(count)))
     const upload = (target: Texture, data: Float32Array): void => {
       const padded = new Float32Array(size * size * 4); padded.set(data)
-      target.copyImageData({ data: padded, bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
+      target.writeData(padded, { bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
     }
     const texture = (data: Float32Array): Texture => {
       const target = own(device.createTexture({

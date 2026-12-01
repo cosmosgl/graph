@@ -141,7 +141,7 @@ export function createLargeComparisonView (
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width
       canvas.height = height
-      graph.device.canvasContext!.resize({ width, height })
+      graph.device.canvasContext!.setDrawingBufferSize(width, height)
     }
     drawing.camera = camera
     dirty = false

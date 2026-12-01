@@ -6,6 +6,7 @@ import { forceFrag } from '../../../../../src/modules/ForceLink/force-spring'
 import quad from '../../../../../src/modules/Shared/quad.vert?raw'
 import integrateSource from '../../../../../src/modules/Points/update-position.frag?raw'
 import { waitForGpu } from '../../gpu/luma'
+import { readRgba8WebGL } from '../../gpu/webgl-readback'
 import { continueSpringShader, scatterContinuationFragment, scatterContinuationVertex, SPRING_NEIGHBORS_PER_PASS } from './spring-continuation'
 import { uploadSpringTextures } from './spring-textures'
 import type { LinkBackend, Measurement, Stage, SetupSubmission, WebGLCheckpoint } from './backend'
@@ -126,7 +127,7 @@ export async function createWebGLBackend (
   const uploadTexture = (target: Texture, input: Float32Array): void => {
     const padded = new Float32Array(target.width * target.height * 4); padded.set(input)
     const started = performance.now()
-    target.copyImageData({ data: padded, bytesPerRow: target.width * 16, mipLevel: 0, x: 0, y: 0 })
+    target.writeData(padded, { bytesPerRow: target.width * 16, mipLevel: 0, x: 0, y: 0 })
     uploadCallMs += performance.now() - started
   }
   const texture = (size: number, input: Float32Array): Texture => {
@@ -400,6 +401,8 @@ export async function createWebGLBackend (
       const image = device.createTexture({ width: canvas.width, height: canvas.height, format: 'rgba8unorm', usage: Texture.RENDER | Texture.COPY_SRC })
       const target = device.createFramebuffer({ width: canvas.width, height: canvas.height, colorAttachments: [image] })
       try {
+        // Warm luma's cached read framebuffer before timing the draw and blocking readback.
+        image.readDataSyncWebGL({ width: 1, height: 1 })
         const boundedImages = new Map<string, Uint8Array>()
         for (const verticesPerDraw of [4096, Infinity]) {
           for (const mode of ['points', 'links', 'both']) {
@@ -411,7 +414,7 @@ export async function createWebGLBackend (
             const start = performance.now()
             draw(0, mode, verticesPerDraw, false, false, target)
             device.submit()
-            const pixels = device.readPixelsToArrayWebGL(target) as Uint8Array
+            const pixels = readRgba8WebGL(image)
             const completionMs = performance.now() - start
             await new Promise(resolve => setTimeout(resolve, 0))
             checkError()

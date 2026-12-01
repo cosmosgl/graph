@@ -1,2 +1,2 @@
-/** Compatibility alias still referenced by the luma.gl v10 alpha.15 declarations. */
+/** Compatibility alias referenced by the installed luma.gl WebGPU canvas declarations. */
 interface GPUCanvasConfigurationOut extends GPUCanvasConfiguration {}

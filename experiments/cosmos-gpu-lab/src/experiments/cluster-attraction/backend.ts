@@ -90,7 +90,7 @@ export async function createBackend (api: Api, canvas: HTMLCanvasElement, input:
         }))
         const write = (t: Texture, values: Float32Array, width: number): void => {
           const padded = new Float32Array(width * width * 4); padded.set(values)
-          t.copyImageData({ data: padded, bytesPerRow: width * 16, mipLevel: 0, x: 0, y: 0 })
+          t.writeData(padded, { bytesPerRow: width * 16, mipLevel: 0, x: 0, y: 0 })
         }
         update = (next): void => {
           const ids = new Float32Array(size * size * 4).fill(-1); const coefficients = new Float32Array(size * size * 4)

@@ -36,7 +36,7 @@ function createSlotPasses (
     const sizeData = new Float32Array(size * size * 4)
     sizes.forEach((value, index) => { sizeData[index * 4] = value })
     const sizeTexture = own(device.createTexture({ width: size, height: size, format: 'rgba32float', usage: Texture.SAMPLE | Texture.COPY_DST }))
-    sizeTexture.copyImageData({ data: sizeData, bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
+    sizeTexture.writeData(sizeData, { bytesPerRow: size * 16, mipLevel: 0, x: 0, y: 0 })
 
     // Use the same formats, alternating depth targets and published array as
     // ForceCollision. In particular, the depth attachment breaks hash ties.

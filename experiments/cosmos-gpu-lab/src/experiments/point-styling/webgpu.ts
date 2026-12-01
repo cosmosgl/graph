@@ -92,7 +92,7 @@ export async function createStylingWebGPU (
           const texel = isolation === 'texel' && (settings.imageFilter ?? 'nearest') === 'nearest'
           const samplerMode = texel ? 2 : Number(isolation === 'clamp' || isolation === 'texel')
           const [width, height] = dimensions(settings)
-          if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.resize({ width, height }) }
+          if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.setDrawingBufferSize(width, height) }
           const color = frame.own(target(device, width, height)); const ids = frame.own(target(device, width, height))
           const order = points.map((_, id) => id); if (settings.reverse) order.reverse()
           const records = new Float32Array(Math.max(32, points.length * 32))

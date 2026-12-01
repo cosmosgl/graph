@@ -8,6 +8,7 @@ import fs from '../../../../../src/modules/Points/draw-points.frag?raw'
 import pointSize from '../../../../../src/modules/Points/point-size.glsl?raw'
 import exitRamp from '../../../../../src/modules/Points/exit-ramp.glsl?raw'
 import { ALPHA_BLEND, createDevice, describeDevice } from '../../gpu/luma'
+import { readRgba32fWebGL } from '../../gpu/webgl-readback'
 import { resourceScope } from '../../gpu/resource-scope'
 import type { StoredAlphaPassTimer } from './stored-alpha-timing'
 import { resolveStoredAlpha, validateStoredAlpha, regionScissor, type StoredAlphaOptions } from './stored-alpha'
@@ -263,7 +264,7 @@ export async function createStylingWebGL (canvas: HTMLCanvasElement, gutterExten
         if (source && !['original', 'clamp', 'texel'].includes(isolation)) throw new Error('Dynamic study uses original, clamped or source-texel sampling')
         const info = source ? { imageCount: source.images.length, coordsSize: source.coordsSize } : atlasInfo(packing)
         const [width, height] = dimensions(settings)
-        if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.resize({ width, height }) }
+        if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.setDrawingBufferSize(width, height) }
         const size = Math.max(1, Math.ceil(Math.sqrt(points.length))); const positions = new Float32Array(size * size * 4)
         const absent = positions.slice()
         points.forEach((p, i) => { positions.set([p.x - WIDTH / 2, HEIGHT / 2 - p.y, 0, 0], i * 4); absent[i * 4 + 1] = p.absent ? 1 : 0 })
@@ -275,7 +276,7 @@ export async function createStylingWebGL (canvas: HTMLCanvasElement, gutterExten
             usage: Texture.SAMPLE | Texture.COPY_DST,
             sampler: { minFilter: 'nearest', magFilter: 'nearest' },
           }))
-          result.copyImageData({ data, bytesPerRow: width * 16 }); return result
+          result.writeData(data, { bytesPerRow: width * 16 }); return result
         }
         const status = new Float32Array(positions.length)
         points.forEach((p, id) => { status[id * 4] = Number(greyed(p, settings)); status[id * 4 + 1] = Number(!!p.outlined) })
@@ -431,10 +432,10 @@ export async function createStylingWebGL (canvas: HTMLCanvasElement, gutterExten
           draw(diagnostic!, 4, geometry.framebuffer)
           device.submit()
           // The inspector counts rows from the top. WebGL reads from the bottom.
-          const sample = device.readPixelsToArrayWebGL(geometry.framebuffer, {
-            sourceX: diagnose.x, sourceY: height - 1 - diagnose.y, sourceWidth: 2, sourceHeight: 1,
+          const sample = readRgba32fWebGL(geometry.texture, {
+            x: diagnose.x, y: height - 1 - diagnose.y, width: 2, height: 1,
           })
-          if (!(sample instanceof Float32Array) || device.isLost) throw new Error('WebGL sprite coordinates unavailable')
+          if (device.isLost) throw new Error('WebGL sprite coordinates unavailable')
           return sample
         }
         const color = frame.own(target(device, width, height)); const ids = frame.own(target(device, width, height))

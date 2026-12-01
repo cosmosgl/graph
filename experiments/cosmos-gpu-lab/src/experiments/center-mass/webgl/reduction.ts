@@ -1,5 +1,6 @@
 import { Buffer, Texture, type Device } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
+import { readRgba32fWebGL } from '../../../gpu/webgl-readback'
 import fs from './shaders/center.frag.glsl?raw'
 import vs from './shaders/center.vert.glsl?raw'
 
@@ -38,7 +39,7 @@ export function createBlendReduction (device: Device, count: number): {
       for (let i = 0; i < iterations; i++) model.draw(pass)
       pass.end()
     },
-    read (): Float32Array { return device.readPixelsToArrayWebGL(framebuffer) as Float32Array },
+    read (): Float32Array { return readRgba32fWebGL(texture) },
     destroy (): void { model.destroy(); framebuffer.destroy(); texture.destroy(); positions.destroy() },
   }
 }

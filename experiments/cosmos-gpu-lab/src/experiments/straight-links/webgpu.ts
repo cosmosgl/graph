@@ -80,7 +80,7 @@ export async function createLinksWebGPU (
         const frame = resourceScope()
         try {
           const width = WIDTH * settings.ratio; const height = HEIGHT * settings.ratio
-          if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.resize({ width, height }) }
+          if (display) { canvas.width = width; canvas.height = height; device.canvasContext!.setDrawingBufferSize(width, height) }
           const color = frame.own(target(device, width, height)); const ids = frame.own(target(device, width, height))
           const positions = new Float32Array(Math.max(4, scene.points.length * 4))
           scene.points.forEach((p, i) => positions.set([p.x - WIDTH / 2, HEIGHT / 2 - p.y, Number(!!p.absent), 0], i * 4))

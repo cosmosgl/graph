@@ -158,7 +158,7 @@ export async function createGridWebGL (
       return {
         encode (source): void {
           lastSource = source
-          bounds.copyImageData({ data: frame.bounds, bytesPerRow: 16 })
+          bounds.writeData(frame.bounds, { bytesPerRow: 16 })
           const common = { positionsTexture: positions[source], dataBoundsTexture: bounds }
           for (const [i, n] of l.sizes.entries()) {
             aggregate.uniforms.setUniforms({ calculateLevelsPreciseUniforms: { levelGridSize: n } })
