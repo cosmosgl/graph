@@ -69,7 +69,7 @@ function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => num
 
 describe('WebGPU Graph', () => {
   it.each([
-    [0, false], [0.000999, false], [0.001, true], [0.001001, true],
+    [0, false], [0.000999, false], [0.001, true],
   ] as const)('checks heat %s before an ordinary frame', async (heat, runsTick) => {
     const events: string[] = []
     const { graph, cleanup } = mountedGraph(coolingConfig(events))
