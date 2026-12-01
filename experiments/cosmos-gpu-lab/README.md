@@ -416,26 +416,31 @@ pnpm --filter @cosmos.gl/gpu-lab build
 
 The ordinary Graph and Deck builds currently use WebGL on luma 9. The private qualification script
 stages the candidate as WebGPU-only archives under both public names. Use those runs as WebGPU evidence
-while preparing the preview in a separate production PR based on `main`.
+while porting and comparing the two engines in the Lab.
 [Preview roadmap](src/docs/roadmap.md) · [Production audit](src/docs/production-audit.md) · [Private packed app](../../scripts/prepare-packed-webgpu-deck.sh)
 
-1. Port WebGL to luma 10 first. Run the existing browser suite and compare the results with the pinned
-   published luma 9 build. Exercise the Deck layer with a Deck 10 WebGL2 device.
-2. Move WebGPU into `src/` and bring its browser suite into CI. Build both engines into the ordinary
-   Graph package. Use one `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the
-   WebGPU choice. Use one `CosmosGraphLayer` that selects the engine from Deck’s actual device.
+1. Port WebGL to luma 10 in the Lab. Commit the production port separately from Lab-specific fixes.
+   Run the existing browser suite and compare the port with the published `3.6.1` luma 9 bundle.
+   Use the port and the WebGPU candidate for Lab comparisons on luma 10.
+2. Create `preview/luma10` from `main` and bring over the production port and its compatibility fixes.
+   Run CI, pack the WebGL-only Graph and Deck Layers packages, and install them in an app outside the
+   repo with a Deck 10 WebGL2 device.
+3. On `preview/luma10`, move the private engine into `src/webgpu` and bring its browser suite into CI.
+   Build both engines into the ordinary Graph package. Use one `Graph` constructor with WebGL as the
+   default and `{ webgpu: true }` as the WebGPU choice. Use one `CosmosGraphLayer` that selects the
+   engine from Deck’s actual device.
    Build Pages and Storybook against the ordinary packages and exercise both modes.
    [Graph build](../../vite.config.ts) · [Deck build](../../integrations/deck-layers/vite.config.ts) · [CI](../../.github/workflows/ci.yml)
-3. Pack both public packages at `3.7.0-luma10.0`. Install the exact tarballs outside the workspace
+4. Pack both public packages at `3.7.0-luma10.0`. Install the exact tarballs outside the workspace
    with strict peers. Use `workspace:*` for the Deck package’s Graph peer so packing writes the exact
    prerelease version. Verify one luma core, both constructor modes, their declarations, and the
    classic CDN script. Exercise the default WebGL path with WebGPU unavailable. Repeat drawing,
    picking, resizing, teardown and recovery with each Deck device type and each Graph owner. Record
    the tarball hashes and the published luma 9 baseline hash.
    [Consumer checks](../../scripts/check-packed-webgpu-deck.mjs) · [Lockstep check](../../scripts/check-lockstep.mjs)
-4. Publish the qualified pair under `luma10` and verify `luma10` and `latest` for both packages.
-   Preview users can return to the stable packages by installing the compatible Graph and Deck pair
-   with its luma 9 peers.
+5. Publish the qualified pair from `preview/luma10` under `luma10` and verify `luma10` and `latest`
+   for both packages. Preview users can return to the stable packages by installing the compatible
+   Graph and Deck pair with its luma 9 peers.
 
 #### Disposable public-package rehearsal
 

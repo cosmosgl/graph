@@ -1,10 +1,11 @@
 # WebGPU production audit
 
-**Target `3.7.0-luma10.0` under `luma10`.** Port WebGL to luma 10 first, then move the WebGPU candidate
-into `src`. Ship both engines through one `Graph` constructor with WebGL as the default and
-`{ webgpu: true }` as the opt-in. Ship one `CosmosGraphLayer` that uses Deck's device. The private
-candidate already draws and simulates production-sized graphs on Apple M3. The preview needs evidence
-for both engines through the same installed packages.
+**Target `3.7.0-luma10.0` under `luma10`.** Port WebGL to luma 10 in the Lab, then verify the production
+port on `preview/luma10`, a clean branch from `main`. Move WebGPU into `src` on that branch and ship
+both engines through one `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the
+opt-in. Ship one `CosmosGraphLayer` that uses Deck's device. The private candidate already draws and
+simulates production-sized graphs on Apple M3. The preview needs evidence for both engines through
+the same installed packages.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -204,11 +205,12 @@ and devices.
 
 ### Preview release gates
 
-- **WebGL on luma 10.** Compare the upgraded engine against a pinned published WebGL/luma 9 artifact.
+- **WebGL on luma 10.** Verify the port in the Lab against the published `3.6.1` luma 9 artifact.
+  Then run normal CI on `preview/luma10` and install its WebGL-only tarballs in a clean app.
   Exercise float textures, framebuffer and blend state, synchronous and asynchronous reads, picking,
-  context ownership and recovery. Run the WebGL Deck layer with a Deck 10 WebGL2 device and exercise
-  both a layer-owned Graph and one supplied by the app. Check color and picking at point edges when
-  the pass uses a different device pixel ratio from the Graph. [Porting guide](#/roadmap?section=porting-guide)
+  context ownership and recovery. Exercise both Graph ownership modes with a Deck 10 WebGL2 device.
+  Check color and picking at point edges when the pass uses a different device pixel ratio from
+  the Graph. [Porting guide](#/roadmap?section=porting-guide)
 - **Shared source and CI.** Move WebGPU into `src/webgpu` after the WebGL port. Build both engines from
   the ordinary Graph package and run both browser suites in CI. Keep the default Pages and Storybook
   examples on WebGL and use the public constructor option in the WebGPU examples.
@@ -218,12 +220,12 @@ and devices.
   while the other keeps running. Check standalone canvas and CDN, headless simulation and drawing,
   and both Deck ownership modes through one layer on both device types.
   [Installed package checks](#/roadmap?section=verify-the-installed-packages)
-- **Deck declaration compatibility.** The installed WebGPU rehearsal app builds with
-  `skipLibCheck: true`. With the documented browser declaration profile and `skipLibCheck: false`,
+- **Deck declaration compatibility.** Both the WebGL and WebGPU Deck rehearsals pass strict app
+  typechecking with `skipLibCheck: true`. With `skipLibCheck: false` in the browser profile,
   TypeScript 6.0.3 and 7.0.2 both report `TS2307` from luma.gl engine 10.0.0's contact-shadow
   declaration. It imports a subpath that luma.gl shaders 10.0.0 does not export. Qualify a fixed
-  dependency set or explicitly document the supported compiler configuration before publishing.
-  Repeat both the strict app build and the full declaration check with the exact release pair.
+  dependency set or document the supported compiler configuration before publishing. Repeat both
+  the strict app build and the full declaration check with the exact release pair.
 - **Preview support and startup.** Document the tested browser, adapter and minimum capacity for
   each backend. With WebGPU unavailable, verify that the default WebGL graph starts and an explicit
   WebGPU request rejects `ready`. Exercise a mismatched host device, a smaller storage binding limit
@@ -290,7 +292,7 @@ The reproductions and follow-up criteria are in `experiments/cosmos-gpu-lab/defe
 
 ### luma 10 WebGL port checks
 
-In an isolated copy of the production source, WebGL typechecked and built as both ES modules and the
+In an isolated copy of the Lab's WebGL source, WebGL typechecked and built as both ES modules and the
 standalone script after replacing `@luma.gl/webgl` with `@luma.gl/core/webgl` and
 `@luma.gl/shadertools` with `@luma.gl/shaders`.
 
@@ -303,8 +305,12 @@ standalone script after replacing `@luma.gl/webgl` with `@luma.gl/core/webgl` an
   sizes points using the Graph's configured pixel ratio. The same behavior reproduced on Deck 9
   and luma 9.
 
-These runs cover the WebGL port from source. The exact dual-backend tarballs, full dependency
-declarations and native device-loss cases still need release verification.
+A separate disposable port from `main` passed all 284 Chromium tests, typechecking, the package
+builds, Pages and Storybook. One standalone scene matched the published `3.6.1` pixels byte for byte.
+The headless layout matched after 20 ticks. The WebGL-only rehearsal tarballs installed with strict
+peers and one luma core. Deck 10 drawing, picking, resize and teardown passed at 1× and 2× for both
+Graph owners. Chrome on Apple M3 rebuilt both setups after injected WebGL context loss. Repeat the
+source and package checks on the clean branch once the Lab port is ready.
 
 ### Shared source checks
 
