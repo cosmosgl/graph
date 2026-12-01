@@ -1,5 +1,16 @@
 # Migration Guide
 
+## Migrating a WebGL app to the luma 10 preview
+
+When testing local `3.7.0-luma10.0` builds, use `@luma.gl/core`, `@luma.gl/engine`
+and `@luma.gl/shaders` at `10.0.0`. Apps that import `webgl2Adapter` or `WebGLDevice`
+directly use `@luma.gl/core/webgl`. Imports from `@luma.gl/shadertools` move to
+`@luma.gl/shaders`.
+
+With `CosmosGraphLayer`, install matching Graph and Deck Layers builds and use
+`@deck.gl/core@10.0.0-alpha.3`. A headless Graph that borrows Deck's device shares
+the host's luma.gl installation. Check the resolved core with `npm ls @luma.gl/core`.
+
 ## Preparing an application for the WebGPU candidate
 
 The private WebGPU candidate reads GPU positions and area selections asynchronously.

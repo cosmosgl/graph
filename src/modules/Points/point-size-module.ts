@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 import pointSizeGlsl from '@/graph/modules/Points/point-size.glsl?raw'
 
 /**

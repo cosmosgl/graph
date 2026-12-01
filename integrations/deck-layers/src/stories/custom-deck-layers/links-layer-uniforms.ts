@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 import type { RenderPass, Texture } from '@luma.gl/core'
 import type { Model } from '@luma.gl/engine'
 import type { PositionTextureSource } from '@cosmos.gl/graph'

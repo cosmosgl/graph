@@ -6,22 +6,14 @@ packages:
   - website
   - experiments/*
 
-# Single home for the versions every workspace package must agree on. The
-# luma.gl pins are load-bearing: a Device shared between cosmos and a host
-# requires both to resolve the same @luma.gl/core, and deck ~9.3 pairs with
-# luma ~9.3. @cosmos.gl/graph and @cosmos.gl/deck-layers publish ~9.3.0 peer
-# ranges, the line they are tested on (deck's own manifest takes luma with a
-# caret; luma's packages hold the 9.3 line through their peers): with a caret
-# range npm placed luma 9.4 beside deck's 9.3 (two copies) the day 9.4
-# shipped, and the deck layers do not run on deck 9.4 yet. Widening the range
-# is a verified release, never automatic.
+# Match the preview peer pins so Graph and deck.gl share one @luma.gl/core
+# when they share a Device. Deck 10.0.0-alpha.3 is the qualified Deck host.
 catalog:
-  '@deck.gl/core': ~9.3.0
-  '@deck.gl/layers': ~9.3.0
-  '@luma.gl/core': ~9.3.6
-  '@luma.gl/engine': ~9.3.6
-  '@luma.gl/shadertools': ~9.3.6
-  '@luma.gl/webgl': ~9.3.6
+  '@deck.gl/core': 10.0.0-alpha.3
+  '@deck.gl/layers': 10.0.0-alpha.3
+  '@luma.gl/core': 10.0.0
+  '@luma.gl/engine': 10.0.0
+  '@luma.gl/shaders': 10.0.0
   typescript: ^5.9.3
   vite: ^6.4.3
   vite-plugin-dts: ^4.3.0
