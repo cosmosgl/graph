@@ -247,13 +247,14 @@ async function replay(count, mode, engine, trial) {
     page.on('pageerror', err => run.errors.push(err.message))
     await page.goto(origin)
     await page.bringToFront()
-    const metadata = await page.evaluate(async ({ count, mode, engine, lassoTicks }) => {
+    const replay = engine === 'webgl' ? !!values['webgl-bundle'] : !!values['webgpu-bundle']
+    const metadata = await page.evaluate(async ({ count, mode, engine, lassoTicks, replay }) => {
       const { openYoutubeCheck } = await import('/public-youtube.js')
       document.querySelector('#stage').textContent = `${engine} Graph · ${count.toLocaleString()} points`
-      window.publicYoutube = await openYoutubeCheck(count, engine, mode, lassoTicks)
+      window.publicYoutube = await openYoutubeCheck(count, engine, mode, lassoTicks, replay)
       const session = window.publicYoutube
       return { device: session.info, luma: window.luma.VERSION, links: session.links, input: session.input, dpr: devicePixelRatio }
-    }, { count, mode, engine, lassoTicks: values.lasso ? releaseTicks : undefined })
+    }, { count, mode, engine, lassoTicks: values.lasso ? releaseTicks : undefined, replay })
     Object.assign(run, metadata)
     assertAdapter(run.device, engine)
     assert.equal(run.links, linkCounts.get(count))

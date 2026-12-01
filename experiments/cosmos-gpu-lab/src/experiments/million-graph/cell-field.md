@@ -107,10 +107,11 @@ representative tracks per mode for synchronized visual playback.
 
 ## Reproduce
 
-Use visible native Chrome on the M3. This run used Chrome 157, luma.gl
+Replay the retired test from the exact source snapshot and lockfile in the
+captures below. This run used visible native Chrome 157 on the M3, luma.gl
 10.0.0-alpha.15, Node 24.6.0 and pnpm 10.15.0. WebGPU reported a non-fallback
 Apple Metal 3 adapter and same-session WebGL identified Apple M3. From the
-repository root, set `LAB_ARTIFACT_RUN` to a fresh capture name, export
+archived repository root, set `LAB_ARTIFACT_RUN` to a fresh capture name, export
 `LAB_SOURCE_SNAPSHOT` with the path to the exact source archive and export
 `LAB_SOURCE_REVISION` with its base commit. Then run the comparison.
 

@@ -354,7 +354,7 @@ export function additionalResearch (reviewed: string): Record<string, ResearchSu
     'viewer-comparison': entry('viewer-comparison', {
       conclusion: 'Both viewers picked and dragged points on Karate Club. Correcting short-link opacity cleared all 557 interior pixel mismatches.',
       reviewed: '2026-11-20',
-      variant: 'Production Graph with luma v9 and the corrected resident WebGPU viewer with luma v10',
+      variant: 'Recorded WebGL Graph on luma 9 and corrected resident WebGPU viewer on luma 10',
       comparison: 'Matching Karate Club data, cameras and gestures, plus frozen link paint in two styles',
       method: 'method',
       evidence: 'link-color-evidence',

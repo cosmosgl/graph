@@ -1,6 +1,22 @@
 import { expect, it } from 'vitest'
 import { loadGraphPackage, loadGraphSimulationPackage } from '../viewer-comparison/production-bundle'
 
+it('accepts a luma 9 bundle only for an explicit replay', async () => {
+  const live = document.createElement('iframe')
+  const replay = document.createElement('iframe')
+  document.body.append(live, replay)
+  const script = 'window.luma = { VERSION: "9.3.6" }; window.Cosmos = { Graph: class Graph {} };'
+  const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }))
+  try {
+    await expect(loadGraphPackage('webgl', live.contentDocument!, { url })).rejects.toThrow(/bundle reports luma 9\.3\.6.*restart or rebuild the Lab/)
+    await expect(loadGraphPackage('webgl', replay.contentDocument!, { url, replay: true })).resolves.toBeTypeOf('function')
+  } finally {
+    URL.revokeObjectURL(url)
+    live.remove()
+    replay.remove()
+  }
+})
+
 for (const engine of ['webgl', 'webgpu'] as const) {
   it(`${engine}: pair, flatten and create preserve the processed-data boundary`, async () => {
     const frame = document.createElement('iframe')

@@ -1,6 +1,9 @@
 ## At a glance
 
-Each pair compares median times on its own scale. Choose a benchmark to jump to its full results.
+These benchmarks were recorded before the WebGL port to luma 10. The measurement
+downloads identify the luma versions and checksums for the bundles used. Each
+pair compares median times on its own scale. Choose a benchmark to jump to its
+full results. [Measurements and downloads](#/performance?section=measurements)
 
 ```example
 overview

@@ -2,9 +2,9 @@
 
 Can a host draw directly from the layout's current GPU buffer, keep operating
 after layout cleanup, and restart from a retained checkpoint after device loss?
-This check uses a host-created luma WebGPU device and the combined layout's
-borrowed-device context. The integrated viewer still creates its own device and
-render passes.
+The recorded prototype check used a host-created luma WebGPU device and the
+combined layout's borrowed-device context. The integrated viewer creates its
+own device and render passes.
 
 ## Declared check
 
@@ -25,9 +25,12 @@ further layout work, and successful layout resource cleanup. Create a fresh host
 device and canvas, re-upload the checkpoint, require exact restored positions
 and verify the next gravity step against the CPU reference again.
 
-This lane tests a planned loss signal and manual restart from saved positions.
+This lane tested a planned loss signal and manual restart from saved positions.
 The packed Graph and Deck consumer below also exercises a moving session after
 Chrome loses its GPU process.
+
+Run the prototype command in the archived source under
+`captures/host-ownership-20261119-q8j4bm0p/` with its locked dependencies.
 
 ```sh
 LAB_NATIVE_VISIBLE=1 VITE_LAB_HOST_OWNERSHIP=1 LAB_ARTIFACT_RUN=host-ownership-20261119-r1 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/integrated-webgpu/host-ownership.test.ts
@@ -62,6 +65,9 @@ device, release of the old buffers, and exact restoration and movement on
 a new native device. The original explicit destruction lane stays separate.
 [Chrome DevTools command](https://chromedevtools.github.io/devtools-protocol/tot/Browser/#method-crashGpuProcess)
 
+Run this historical command in the archived source under
+`captures/host-gpu-loss-m3-20261120-041300/` with its locked dependencies.
+
 ```sh
 LAB_NATIVE_VISIBLE=1 VITE_LAB_HOST_OWNERSHIP=1 VITE_LAB_GPU_PROCESS_LOSS=1 \
   pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/integrated-webgpu/host-ownership.test.ts
@@ -83,13 +89,10 @@ archive SHA-256
 
 ## Production dependency
 
-The production Graph and Cosmos deck layer declare luma `~9.3.0` peers. The
-workspace resolves luma 9.3.6 and deck.gl core 9.3.10. The installed deck.gl
-core declares luma `^9.3.5` dependencies. The Lab's luma 10.0.0-alpha.15 is
-outside both production ranges. Sharing a Lab luma device establishes a
-prototype contract. A production host still needs one mutually supported
-luma package family and the production draw and position-sharing contracts
-on that family.
+The Lab and the workspace Graph and Deck Layers builds use luma.gl 10.0.0.
+The workspace Deck integration uses `@deck.gl/core` 10.0.0-alpha.3. When
+Graph and Deck share a device, both resolve the same luma core installation.
+The recorded runs below identify the dependency versions they exercised.
 
 ### Chrome default WebGPU availability
 
@@ -102,8 +105,8 @@ initialized backend and actual interaction on the stated Chrome build.
 The replay passed in visible Chrome 157 on the native M3 Metal 3 adapter.
 All eight style frames matched interior colors and point IDs. The test
 kept the 993 boundary color differences and passed all eight pointer
-checks on the crossing fixture. The full production Deck check below
-also exercised the current WebGL path with `navigator.gpu` unavailable.
+checks on the crossing fixture. The historical production Deck check below
+also exercised WebGL with `navigator.gpu` unavailable.
 This initial browser scope covers Chrome on M3.
 
 The native-flag replay is in `captures/default-chrome-m3-20261120-052344/`
@@ -112,6 +115,10 @@ with source archive SHA-256
 and production UMD SHA-256
 `71f4cc54f0cf4912afead56d0ea865e85cb45078b44b378ae8cdae1360ef1f8d`.
 
+To rerun against the workspace WebGL build, set `LAB_SOURCE_REVISION`,
+`LAB_SOURCE_SNAPSHOT`, a fresh `LAB_ARTIFACT_RUN`, and `VITE_LAB_PRODUCTION_SHA256`
+for that build before running the command.
+
 ```sh
 LAB_NATIVE_VISIBLE=1 LAB_DEFAULT_GPU_FLAGS=1 VITE_LAB_MOTION_STYLES=1 \
   pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/viewer-comparison/motion-styles.test.ts
@@ -119,11 +126,9 @@ LAB_NATIVE_VISIBLE=1 LAB_DEFAULT_GPU_FLAGS=1 VITE_LAB_MOTION_STYLES=1 \
 
 ## Deck host on one luma family
 
-The published deck.gl `10.0.0-alpha.1` Core package uses luma
-`10.0.0-alpha.14`. The isolated host test pins the Lab's core, graph, engine
-and shaders to the same version. A separate resolution check confirms that
-Deck and the Lab load each package from the same installation. The main
-Lab uses alpha.15.
+The recorded isolated host test used Deck core `10.0.0-alpha.1` and pinned
+luma core, graph, engine and shaders to `10.0.0-alpha.14`. A separate
+resolution check confirmed that Deck and the Lab shared one installation.
 [Deck prerelease](https://github.com/visgl/deck.gl/releases/tag/v10.0.0-alpha.1)
 
 On the native M3 adapter in visible Chrome 157, a Deck layer drew a marker
@@ -147,22 +152,19 @@ The passing capture and dependency resolution are in
 The rejected removal order is in `captures/deck-host-m3-70318046/`, with
 source SHA-256 `e604067f8f484864f3d32d1e6386e2acff4489ddc4b437fab4bb878ee7d4b44f`.
 
-Use the pinned alpha.14 pair for this host proof. Production adoption still
-requires a qualified release dependency family, overlay styling and unplanned
-recovery. The packed consumer below covers the full layer with straight links. The installed production
-Deck layer runs on the luma 9.3 family. Deck's published guide describes v9
-WebGPU as experimental. [Deck WebGPU guide](https://deck.gl/next/docs/developer-guide/webgpu)
+Replay this host proof with the archived alpha.14 pair. The packed consumer
+checks below cover the full layer with straight links.
 
 ## Full production Graph and Deck control
 
-Run the shipped `Graph` and `CosmosGraphLayer` together on their shared
-luma 9.3 device in visible M3 Chrome. Verify draw placement, point and link
-IDs, ownership and layer teardown. Simulate WebGPU absence at the navigator
-boundary to exercise that startup path. Submit a fresh simulation tick and
-trigger Chrome GPU process loss. Record the browser's context loss event,
-dispose the old host and layer, then restore the checkpoint in a new Deck
-instance and pick the same items. This establishes the WebGL control and
-the available host behavior before a compatible production WebGPU build.
+The recorded pre-port control ran the shipped `Graph` and `CosmosGraphLayer`
+together on a shared luma 9.3 device. It checked drawing, picking, ownership,
+and teardown with WebGPU unavailable. After Chrome lost its GPU process, the
+test restored the checkpoint in a new Deck instance and checked the same
+picks.
+
+Run the same recovery check against the current workspace packages from the
+repository root.
 
 ```sh
 LAB_NATIVE_VISIBLE=1 VITE_LAB_GPU_PROCESS_LOSS=1 VITE_LAB_NATIVE_PRODUCTION_HOST=1 \
@@ -200,11 +202,11 @@ LAB_DECK_HOST=1 LAB_NATIVE_VISIBLE=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu
 
 ## Packed WebGPU Graph and CosmosGraphLayer
 
-A clean TypeScript app installs local tarballs of `@cosmos.gl/graph` and
-`@cosmos.gl/deck-layers`, both version 3.6.0. The published Deck core
-10.0.0-alpha.1 shares luma core 10.0.0-alpha.14 with both candidates.
-The app builds with strict TypeScript 5.9.3 and Vite 6.4.3.
-`skipLibCheck` is enabled for the upstream declaration files.
+The recorded app installed local tarballs of `@cosmos.gl/graph` and
+`@cosmos.gl/deck-layers`, both version 3.6.0. Deck core 10.0.0-alpha.1
+shared luma core 10.0.0-alpha.14 with both candidates. The app built with
+strict TypeScript 5.9.3 and Vite 6.4.3, with `skipLibCheck` enabled for the
+upstream declaration files.
 
 On 24 November 2026, visible Chrome 158.0.8127.37 on Apple M3 reported
 Apple WebGPU, `metal-3`, with `fallback: false`. Both ownership modes drew
@@ -234,7 +236,8 @@ fixed at 1. Both point centers and the link matched their exact colors on
 first paint and after resize. All picks and teardown checks passed in all
 four cases. The capture is in `captures/packed-deck-retina-m3-20261125/`.
 
-Rebuild both tarballs and the app from the repository root.
+To check the current candidate, rebuild both tarballs and the app from the
+repository root.
 
 ```sh
 sh scripts/prepare-packed-webgpu-deck.sh
@@ -275,7 +278,7 @@ cases and both recovery cases. The M3 run is in
 
 ### Checkpointing 65,536 points
 
-The clean TypeScript app installs local Graph and Deck Layers 3.6.1 tarballs
+The recorded app installed local Graph and Deck Layers 3.6.1 tarballs
 with Deck 10.0.0-alpha.1 and luma 10.0.0-alpha.14. The larger fixture contains
 65,536 points and 32,768 springs. The CPU checkpoint stores 524,288
 bytes of Float32 XY coordinates as a JavaScript array. It also saves the camera, viewport, pins, selected IDs,
@@ -302,8 +305,9 @@ and removed stages. All 40 colors and 40 picks matched across the two
 ownership modes. Its display was 2× and its canvas used one backing pixel
 per CSS pixel. Additional physical GPU families need their own runs.
 
-Run the same checks from the repository root. The preparation script prints
-the temporary application directory to use for each command.
+Run the same checks against the current candidate from the repository root.
+The preparation script prints the temporary application directory to use for
+each command.
 
 ```sh
 sh scripts/prepare-packed-webgpu-deck.sh

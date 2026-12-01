@@ -70,9 +70,10 @@ pnpm --filter @cosmos.gl/graph-webgpu build
 pnpm --filter @cosmos.gl/gpu-lab dev
 ```
 
-The **Graph interaction in WebGL and WebGPU** experiment loads the workspace WebGL bundle
-from `dist/index.min.js`. Rebuild it after changing the production checkout. The Lab build
-includes that bundle as an asset.
+Live package comparisons use the workspace WebGL and WebGPU bundles on luma 10. Rebuild both Graph
+packages after switching checkouts. For a static preview, run `pnpm --filter @cosmos.gl/gpu-lab build`
+after building both engines. The preview serves the generated Lab `dist/`, which embeds the bundles
+from that build. [Historical replays](#historical-replays) use explicitly selected, sealed bundles.
 
 Open **ForceCollision in the Cosmos packages** (`#/production-force-collision`) to step the same application against the built WebGL and WebGPU packages. The Lab compares all point positions and the RGBA pixels from both graph canvases. Choose the seven-slot case for all-pairs collision or the 4,097-slot case for hashed collision. Rebuild the corresponding package after engine changes.
 
@@ -641,8 +642,9 @@ shasum -a 256 "$webgl_build/dist/index.min.js"
 For a fixed-tick timing replay, place that file under `captures/<run>/webgl.js`
 and the qualified Graph tarball's `dist/index.min.js` under
 `captures/<run>/webgpu.js`. The packaged force benchmark's `--matched-ticks
---bundles <run>` options load those exact bytes and save both hashes. The
-development Lab continues to use the workspace build by default.
+--bundles <run>` options load those exact bytes and save both hashes. The force,
+collision, collision-stage, drawing and link-width runners reproduce the sealed
+packages or poses used in the published Performance report.
 
 To repeat a recorded study, use its source revision or archived source snapshot
 with the dependencies and commands documented for that run. The broader set of

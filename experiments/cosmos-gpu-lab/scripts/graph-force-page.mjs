@@ -69,7 +69,7 @@ async function open({ engine, workload, viewport, mode, warmup, count, collision
   const fixture = await prepareGraphWorkload(kind, pointCount)
   host.style.width = viewport.width + 'px'
   host.style.height = viewport.height + 'px'
-  const Graph = await loadGraphPackage(engine, document, './' + engine + '.js')
+  const Graph = await loadGraphPackage(engine, document, { url: './' + engine + '.js', replay: true })
   const probe = profile ? window.collisionProfile : undefined
   check(!profile || probe, 'Missing collision profiler')
   probe?.enableTimestamps(window.luma)

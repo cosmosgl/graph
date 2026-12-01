@@ -28,7 +28,7 @@ function distribution (samples: number[]): { p50: number; p95: number; max: numb
 
 async function open (
   engine: Engine, kind: ScaleCase, pointCount = 8192, layout = false, composed = false, vendor = 'apple',
-  matched = false, bundleUrl?: string
+  matched = false, bundle?: { url: string; replay: boolean }
 ): Promise<void> {
   if (navigator.userAgent.includes('HeadlessChrome') || devicePixelRatio !== viewport.pixelRatio) throw new Error('Requires foreground Chrome at DPR 2')
   const fixture = scaleFixture(kind, pointCount)
@@ -94,7 +94,7 @@ async function open (
       })
     })
   }
-  const GRAPH = await loadGraphPackage(engine, document, bundleUrl)
+  const GRAPH = await loadGraphPackage(engine, document, bundle)
   const startupStart = performance.now()
   const graph = new GRAPH(host, {
     ...settings,

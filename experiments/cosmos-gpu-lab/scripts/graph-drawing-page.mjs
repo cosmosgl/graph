@@ -25,7 +25,7 @@ async function open({ engine, workload, viewport, tick, warmup, count, modeOrder
   const fixture = await prepareGraphWorkload(kind, pointCount)
   host.style.width = viewport.width + 'px'
   host.style.height = viewport.height + 'px'
-  const Graph = await loadGraphPackage(engine, document, './' + engine + '.js')
+  const Graph = await loadGraphPackage(engine, document, { url: './' + engine + '.js', replay: true })
   const config = { ...fixture.config, enableRenderLoop: false, pixelRatio: viewport.dpr }
   if (linkWidthScale !== undefined) config.linkWidthScale = linkWidthScale
   let tickCount = 0

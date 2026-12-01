@@ -356,7 +356,8 @@ export function createAppShell (root: HTMLElement): { destroy(): void } {
     }
 
     if (route.kind === 'performance') {
-      const stage = renderReferenceFrame(workspace, 'WebGL and WebGPU performance', 'Two Cosmos packages on Apple M3 · milliseconds · lower is faster')
+      const stage = renderReferenceFrame(workspace, 'WebGL and WebGPU performance',
+        'Pre-port Cosmos Graph benchmarks on Apple M3 · milliseconds · lower is faster')
       stage.classList.add('performance-report')
       try {
         const renderer = await import('./performance-page')

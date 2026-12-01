@@ -6,7 +6,7 @@ opacity rule.** The workflow evaluation used the native inline browser.
 
 ## Environment and timing
 
-Production used the current workspace standalone Graph build with luma **9.3.6**,
+The recorded WebGL run used the standalone Graph build with luma **9.3.6**,
 WebGL 2 through ANGLE Metal **Apple M3**. The candidate used luma
 **10.0.0-alpha.15**, Apple WebGPU / `metal-3`, `fallback: false`.
 Browser user agent reported Chromium 157. Both visible panels measured

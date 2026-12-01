@@ -136,8 +136,10 @@ async function run(url, kind, engine, name) {
     await page.goto(url)
     await page.bringToFront()
     await page.waitForFunction(() => typeof window.openForceTiming === 'function')
-    await page.evaluate(args => window.openForceTiming(...args), [engine, kind, pointCount, !!values.layout, !!values.composed, vendor,
-      matched, useBundleCopies ? '/__force_package__.js' : undefined])
+    const bundle = useBundleCopies ? { url: '/__force_package__.js', replay: !!values.bundles } : undefined
+    await page.evaluate(args => window.openForceTiming(...args), [
+      engine, kind, pointCount, !!values.layout, !!values.composed, vendor, matched, bundle,
+    ])
     if (!source.luma[engine]) {
       source.luma[engine] = await page.evaluate(() => window.luma.VERSION)
       await save('source', source)

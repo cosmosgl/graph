@@ -18,8 +18,7 @@ order contract, not merely produce the correct neighbor set.
 
 ## Storage layout and luma compatibility
 
-All packages remain pinned to **luma 10.0.0-alpha.15**. The installed package APIs are the compatibility
-source of truth; newer online documentation may describe different exports.
+The Lab uses luma.gl 10.0.0. Recorded runs identify the package versions used to produce their results.
 
 | Resource | Layout / ownership |
 | --- | --- |
@@ -56,13 +55,11 @@ Each spring model uses its **own direction's maximum adjacency count**, matching
 edges reverses those bounds. Total degree still determines spring bias, but never the shared bound
 of both shader programs. Empty directions compile with a zero bound.
 
-Two pinned-version details matter: framebuffers need explicit width/height for the render-pass viewport,
-and a managed uniform buffer must exist before `setUniforms` uploads values. Regression tests check
-complete textures, both integration substeps, replacement and reset so a partial render cannot pass.
+The WebGL backend passes explicit framebuffer dimensions for the render-pass viewport and creates
+managed uniform buffers before uploading values with `setUniforms`.
 
-Diagnostics also use luma APIs. Context loss is checked with `Device.isLost` and error callbacks;
-completion uses a luma fence. Image comparisons draw into an explicit RGBA8 framebuffer and use
-luma readback, since this alpha cannot read the default canvas framebuffer through its helper.
+Diagnostics also use luma APIs. Context loss is checked with `Device.isLost` and error callbacks.
+Completion uses a luma fence. Image comparisons read back an explicit offscreen RGBA8 framebuffer.
 Simulation texture readback uses `Texture.readDataSyncWebGL`. Reads stay outside GPU timing queries.
 The diagnostic error surface now comes from luma; it does not poll native WebGL error codes.
 
@@ -91,10 +88,10 @@ buffer-view suballocation and incremental capacity reuse remain separate integra
 
 ## Validation of the luma conversion
 
-The browser regression suite checks both forces and integration substeps at the unchanged tolerance
-`abs(error) ≤ 2e−6 + 2e−5 × abs(reference)`. It includes 100k-star trajectories and all timed stages
-with both directional bounds and the optional early exit, plus image equality for bounded/single draws.
-These checks run on Chromium's software GPU adapter and are not native performance evidence.
+The recorded browser regression suite checked both forces and integration substeps at
+`abs(error) ≤ 2e−6 + 2e−5 × abs(reference)`. It included 100k-star trajectories and all timed stages
+with both directional bounds and the optional early exit, plus image equality for bounded and single draws.
+These were correctness checks on Chromium's software GPU adapter.
 
 The in-app browser could not create a WebGL context after the earlier losses. A follow-up in standalone
 Chrome 156 on Apple M3 / ANGLE Metal ran the corrected baseline: the 1k control passed 25 ticks;

@@ -37,8 +37,8 @@ milestone, not an assumed device limit.
 
 ## Timing
 
-Use luma.gl 10.0.0-alpha.15 on a non-fallback WebGPU adapter. Capture actual
-browser, visibility, adapter and device limits. Keep the tab visible; suspend
+The archived timing study used luma.gl 10.0.0-alpha.15 on a non-fallback WebGPU adapter.
+Capture actual browser, visibility, adapter and device limits. Keep the tab visible and suspend
 the older demo and other GPU work. Perform two warmups and seven samples for
 each variant, with one operation per sample. GPU timestamp queries measure the
 resident recursive reduction, current force and linear candidate separately. Input
@@ -100,13 +100,15 @@ point above that bound is rejected before allocation.
 ## Reproduction and boundaries
 
 In [Measure center-force cost](#/center-mass?section=run-diagnostics), enter comma-separated counts and run
-the study, then export the JSON. For a repeatable timed capture, retain a clean
-source revision or exact source snapshot, rebuild generated controls beforehand,
-and run the opt-in `scale.test.ts` with `LAB_CENTER_SCALE=1`,
-`LAB_NATIVE_VISIBLE=1`, `LAB_SOURCE_REVISION`, `LAB_SOURCE_SNAPSHOT` and a
-unique `LAB_ARTIFACT_RUN`. Raw captures belong in the ignored `captures/`
-directory. A visible browser and non-fallback device are required; incomplete or
-interrupted results remain incomplete.
+the study, then export the JSON. For a repeatable live capture, retain a clean
+source revision or exact source snapshot and rebuild generated controls beforehand.
+The retired `scale.test.ts` runner and related opt-in flags belong to the archived
+source snapshots listed in [Scale findings](#/center-mass?section=doc-scale-findings).
+For an archival replay, use that snapshot and lockfile with `LAB_CENTER_SCALE=1`,
+`LAB_NATIVE_VISIBLE=1`, `LAB_SOURCE_REVISION`, `LAB_SOURCE_SNAPSHOT` and a unique
+`LAB_ARTIFACT_RUN`. Use a visible browser and a non-fallback device. Mark
+interrupted runs as incomplete. Raw captures belong in the ignored `captures/`
+directory.
 
 The current integrated graph prototype independently guards inputs at 16,384
 points, and the combined-graph fixture builder at 32,768. Those are code

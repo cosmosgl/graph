@@ -19,7 +19,7 @@ async function open({ engine, kind, pointCount, viewport, mode, warmup, count })
   host.style.width = viewport.width + 'px'
   host.style.height = viewport.height + 'px'
   const fixture = await prepareGraphWorkload(kind, pointCount)
-  const GRAPH = await loadGraphPackage(engine, document, './' + engine + '.js')
+  const GRAPH = await loadGraphPackage(engine, document, { url: './' + engine + '.js', replay: true })
   const settings = { ...fixture.config, enableRenderLoop: mode === 'moving', pixelRatio: viewport.dpr }
   const samples = {}
   const positions = {}
