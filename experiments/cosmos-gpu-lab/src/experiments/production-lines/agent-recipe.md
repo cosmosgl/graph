@@ -1,10 +1,9 @@
 # Replaying the packaged Lines comparison
 
-Build both standalone Graph packages from the repository root. Use an unused artifact run name for each adapter. The Lab preview is at `#/production-lines`.
+Build Graph from the repository root. Both frames use the same Graph package with different backends. Use an unused artifact run name for each adapter. The Lab preview is at `#/production-lines`.
 
 ```sh
 pnpm run build
-pnpm --filter @cosmos.gl/graph-webgpu build
 LAB_ARTIFACT_RUN=lines-native pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-lines/packages.test.ts
 LAB_ARTIFACT_RUN=lines-software LAB_SWIFTSHADER=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-lines/packages.test.ts
 ```

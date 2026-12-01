@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { loadGraphPackage, loadGraphSimulationPackage } from '../viewer-comparison/production-bundle'
+import { createPackageSimulation, loadGraphPackage } from '../viewer-comparison/production-bundle'
 
 it('accepts a luma 9 bundle only for an explicit replay', async () => {
   const live = document.createElement('iframe')
@@ -87,8 +87,7 @@ for (const engine of ['webgl', 'webgpu'] as const) {
     const frame = document.createElement('iframe')
     document.body.append(frame)
     try {
-      const SIMULATION = await loadGraphSimulationPackage(engine, frame.contentDocument!)
-      const simulation = new SIMULATION({ rescalePositions: false })
+      const { simulation, destroy } = await createPackageSimulation(engine, frame.contentDocument!, { rescalePositions: false })
       try {
         expect(simulation.getClusterPositions()).toEqual([])
         simulation.setPointPositions(Float32Array.of(24, 60, 40, 20, 104, 92))
@@ -107,7 +106,7 @@ for (const engine of ['webgl', 'webgpu'] as const) {
         const regrouped = [76, 60, 24, 60]
         expect(poll()).toEqual(engine === 'webgl' ? regrouped : [])
         await expect.poll(poll).toEqual(regrouped)
-      } finally { simulation.destroy() }
+      } finally { destroy() }
       expect(simulation.getClusterPositions()).toEqual([])
     } finally { frame.remove() }
   })

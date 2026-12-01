@@ -2,12 +2,11 @@
 
 ## Integration build comparisons
 
-In the integration checkout, run `pnpm run build` for WebGL and `pnpm run build:webgpu-rehearsal`
-for WebGPU. Copy `dist/index.min.js` and `node_modules/.cache/cosmos-webgpu-rehearsal/index.min.js`
-into a fresh capture directory under distinct names. Give the manifest the full commit SHA under
-`revision` and the artifact entries under `bundles.webgl` and `bundles.webgpu`. Each entry has a
-`path`, relative to the manifest
-or absolute, and the file's `sha256` from `shasum -a 256`.
+In the checkout being verified, run `pnpm run build` and copy `dist/index.min.js` into a fresh
+capture directory. Give its manifest the full commit SHA under `revision` and the same artifact
+entry under `bundles.webgl` and `bundles.webgpu`. Each entry has a `path`, relative to the manifest
+or absolute, and the file's `sha256` from `shasum -a 256`. For a sealed two-bundle rehearsal, use
+each of the archived files under its corresponding backend.
 
 Run the package-backed checks from the Lab checkout with that manifest. Use the same integration
 commit for `LAB_SOURCE_REVISION`.
@@ -125,7 +124,7 @@ For area selection, the M3 replay is in `captures/transition-area-m3-release`. I
 
 ## Independent headless trackers
 
-Build both standalone packages and run the tracker regression from the repository root. Use a new capture name each time.
+Build Graph and run the tracker regression from the repository root. Use a new capture name each time.
 
 ```sh
 LAB_ARTIFACT_RUN=headless-trackers-02 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/headless-trackers.test.ts
@@ -135,11 +134,10 @@ The two JSON files contain the adapter, full positions, tracker maps, cached map
 
 ## Stationary hover
 
-Build both standalone Graph distributions from the repository root. Run the native Chrome comparison with a fresh capture name each time.
+Build Graph from the repository root. Run the native Chrome comparison with a fresh capture name each time.
 
 ```sh
 pnpm run build
-pnpm --filter @cosmos.gl/graph-webgpu build
 LAB_ARTIFACT_RUN=stationary-hover-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/stationary-hover.test.ts src/experiments/production-graph-api/sparse-transition.test.ts
 ```
 
@@ -149,12 +147,11 @@ The original M3 run is in `captures/stationary-hover-baseline-28481d58`. The ver
 
 ## Moving YouTube selection and labels
 
-Run from the repository root with native Chrome available. To prepare the fixture once, place the original SNAP archive at `experiments/cosmos-gpu-lab/captures/fixtures/com-youtube.ungraph.txt.gz` and run the first command below. The driver checks the prepared fixture's known digest and verifies that the frozen site contains it and both locally built standalone distributions. [YouTube fixture and source archive](../million-graph/production-envelope.md#workloads)
+Run from the repository root with native Chrome available. To prepare the fixture once, place the original SNAP archive at `experiments/cosmos-gpu-lab/captures/fixtures/com-youtube.ungraph.txt.gz` and run the first command below. The driver verifies that the frozen site contains the prepared fixture and the selected Graph artifact by digest. [YouTube fixture and source archive](../million-graph/production-envelope.md#workloads)
 
 ```sh
 node experiments/cosmos-gpu-lab/scripts/prepare-youtube-fixture.mjs
 pnpm run build
-pnpm --filter @cosmos.gl/graph-webgpu build
 node experiments/cosmos-gpu-lab/scripts/public-graph-youtube.mjs
 ```
 

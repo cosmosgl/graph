@@ -47,13 +47,12 @@ const config: StorybookConfig = {
       // Use the same device family and the same host contract as the packed
       // integration. Both previews still import the original stories and data.
       alias: webgpu ? [
-        { find: /^@cosmos\.gl\/graph$/, replacement: resolve(configDir, '../src/webgpu/index.ts') },
+        { find: /^@cosmos\.gl\/graph$/, replacement: resolve(configDir, 'webgpu-graph.ts') },
         ...['core', 'layers'].map(name => ({
           find: new RegExp(`^@deck\\.gl/${name}$`),
           replacement: resolve(configDir, `../experiments/graph-webgpu/node_modules/@deck.gl/${name}/dist/index.js`),
         })),
         { find: /^@luma\.gl\/engine$/, replacement: resolve(configDir, '../experiments/graph-webgpu/node_modules/@luma.gl/engine/dist/index.js') },
-        { find: './graph-host.js', replacement: resolve(configDir, '../experiments/graph-webgpu/deck-layers/graph-host.ts') },
         { find: /^\.\/story-device(\?raw)?$/, replacement: resolve(configDir, '../experiments/graph-webgpu/deck-layers/story-device.ts$1') },
         { find: /^\.\/thumbnail-background(\?raw)?$/, replacement: resolve(configDir, '../experiments/graph-webgpu/deck-layers/thumbnail-background.ts$1') },
         {

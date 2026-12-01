@@ -1,6 +1,6 @@
 import type { DeviceInfo } from '@luma.gl/core'
 import type { PointTracker } from '../../../../../dist/index.js'
-import { loadGraphSimulationPackage } from '../viewer-comparison/production-bundle'
+import { createPackageSimulation } from '../viewer-comparison/production-bundle'
 import type { Engine } from './frame'
 
 type Entry = [id: number, x: number, y: number]
@@ -59,15 +59,14 @@ async function capturePending (first: PointTracker, second: PointTracker, edit: 
   return { first: firstResult && entries(firstResult), second: secondResult && entries(secondResult) }
 }
 
-/** Run the same application on the standalone simulation export, without constructing a Graph or attaching a canvas. */
+/** Exercise the package simulation without attaching a canvas. */
 export async function runHeadlessTrackers (engine: Engine): Promise<TrackerRun> {
   const frame = document.createElement('iframe')
   frame.title = `${engine} headless simulation`
   frame.hidden = true
   document.body.append(frame)
   try {
-    const SIMULATION = await loadGraphSimulationPackage(engine, frame.contentDocument!)
-    const sim = new SIMULATION({
+    const { simulation: sim, destroy } = await createPackageSimulation(engine, frame.contentDocument!, {
       rescalePositions: false,
       simulationGravity: 1,
       simulationCenter: 0,
@@ -119,9 +118,9 @@ export async function runHeadlessTrackers (engine: Engine): Promise<TrackerRun> 
         sim.step()
       })
       await sample('Destroy A and step B', true)
-      sim.destroy()
+      destroy()
       await sample('Destroy simulation', true, true)
       return { deviceInfo, samples, retargeted, released }
-    } finally { sim.destroy() }
+    } finally { destroy() }
   } finally { frame.remove() }
 }

@@ -8,7 +8,7 @@ import { composedInput } from './scripts/resident-input.mjs'
 export default defineConfig({
   plugins: [integrationBundles()],
   optimizeDeps: {
-    include: ['@luma.gl/shaders', 'markdown-it', 'd3-scale', 'd3-array'],
+    include: ['@luma.gl/core', '@luma.gl/shaders', '@interacta/css-labels', 'markdown-it', 'd3-scale', 'd3-array'],
   },
   define: {
     'import.meta.env.REQUIRE_WEBGPU': true,

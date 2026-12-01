@@ -73,17 +73,17 @@ await mkdir(captureRoot, { recursive: true })
 const capture = await mkdtemp(resolve(captureRoot, 'public-graph-youtube-'))
 console.log(`Capture: ${capture}`)
 const source = await captureBenchmarkSource(root, lab, capture)
-const packagedWebGL = resolve(root, 'dist/index.min.js')
-const packagedWebGPU = resolve(root, 'experiments/graph-webgpu/dist/index.min.js')
-const selectedWebGL = resolve(values['webgl-bundle'] ?? packagedWebGL)
-const selectedWebGPU = resolve(values['webgpu-bundle'] ?? packagedWebGPU)
-const bundles = new Map([[packagedWebGL, selectedWebGL], [packagedWebGPU, selectedWebGPU]])
-source.productionSha256 = await sha256(selectedWebGL)
+const graphBundle = resolve(root, 'dist/index.min.js')
+const packageFiles = {
+  webgl: resolve(values['webgl-bundle'] ?? graphBundle),
+  webgpu: resolve(values['webgpu-bundle'] ?? graphBundle),
+}
+source.productionSha256 = await sha256(packageFiles.webgl)
 const result = {
   source,
   bundles: {
     webgl: source.productionSha256,
-    webgpu: await sha256(selectedWebGPU),
+    webgpu: await sha256(packageFiles.webgpu),
   },
   fixtureSha256: await sha256(resolve(captureRoot, 'fixtures/youtube-million.bin')),
   cpu, requestedVendor: vendor ?? 'apple', node: process.version, arguments: process.argv.slice(2), boxes, ...(values.lasso ? { paths } : {}), counts, runs: [],
@@ -98,16 +98,15 @@ await save()
 
 // Freeze and verify both standalone packages and the prepared SNAP binary before starting Chrome.
 const site = resolve(capture, 'site')
+const packageAsset = engine => `graph-${result.bundles[engine]}.js`
 await build({
   configFile: false, root: lab, base: './',
   plugins: [{
     name: 'replay-captured-graph-packages',
-    enforce: 'pre',
-    resolveId(source, importer) {
-      if (importer && source.endsWith('?url')) {
-        const file = resolve(dirname(importer), source.slice(0, -4))
-        const selected = bundles.get(file)
-        if (selected && selected !== file) return selected + '?url'
+    async generateBundle() {
+      const artifacts = new Map(Object.entries(packageFiles).map(([engine, file]) => [packageAsset(engine), file]))
+      for (const [name, file] of artifacts) {
+        this.emitFile({ type: 'asset', fileName: `assets/${name}`, source: await readFile(file) })
       }
     },
   }],
@@ -116,12 +115,15 @@ await build({
     preserveEntrySignatures: 'strict', output: { entryFileNames: 'public-youtube.js' },
   } },
 })
-const assets = await readdir(resolve(site, 'assets'))
-const emitted = new Map(await Promise.all(assets.map(async name => [await sha256(resolve(site, 'assets', name)), name])))
-for (const digest of [...Object.values(result.bundles), result.fixtureSha256]) {
-  assert.ok(emitted.has(digest), `Static capture is missing the asset with checksum ${digest}`)
+const assetDirectory = resolve(site, 'assets')
+const assets = await readdir(assetDirectory)
+result.assets = Object.fromEntries(await Promise.all(assets.map(async name => [name, await sha256(resolve(assetDirectory, name))])))
+for (const [engine, digest] of Object.entries(result.bundles)) {
+  const name = packageAsset(engine)
+  assert.equal(result.assets[name], digest, `Missing or changed static bundle ${name}`)
 }
-result.assets = Object.fromEntries([...emitted].map(([digest, name]) => [name, digest]))
+assert.ok(assets.some(name => /^youtube-million-.+\.bin$/.test(name) && result.assets[name] === result.fixtureSha256),
+  'Missing or changed static SNAP YouTube fixture')
 await copyFile(resolve(lab, 'public-graph-youtube.html'), resolve(site, 'index.html'))
 const server = createServer(async (req, res) => {
   try {
@@ -247,14 +249,14 @@ async function replay(count, mode, engine, trial) {
     page.on('pageerror', err => run.errors.push(err.message))
     await page.goto(origin)
     await page.bringToFront()
-    const replay = engine === 'webgl' ? !!values['webgl-bundle'] : !!values['webgpu-bundle']
-    const metadata = await page.evaluate(async ({ count, mode, engine, lassoTicks, replay }) => {
+    const bundle = { url: `/assets/${packageAsset(engine)}`, replay: !!values[`${engine}-bundle`] }
+    const metadata = await page.evaluate(async ({ count, mode, engine, lassoTicks, bundle }) => {
       const { openYoutubeCheck } = await import('/public-youtube.js')
       document.querySelector('#stage').textContent = `${engine} Graph · ${count.toLocaleString()} points`
-      window.publicYoutube = await openYoutubeCheck(count, engine, mode, lassoTicks, replay)
+      window.publicYoutube = await openYoutubeCheck(count, engine, mode, lassoTicks, bundle)
       const session = window.publicYoutube
       return { device: session.info, luma: window.luma.VERSION, links: session.links, input: session.input, dpr: devicePixelRatio }
-    }, { count, mode, engine, lassoTicks: values.lasso ? releaseTicks : undefined, replay })
+    }, { count, mode, engine, lassoTicks: values.lasso ? releaseTicks : undefined, bundle })
     Object.assign(run, metadata)
     assertAdapter(run.device, engine)
     assert.equal(run.links, linkCounts.get(count))

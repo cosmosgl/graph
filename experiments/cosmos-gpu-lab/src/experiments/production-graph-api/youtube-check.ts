@@ -75,7 +75,7 @@ function readBlocking<T> (name: string, request: () => T, release: number): Time
 
 // The native driver opens one real package per page, with the same public Graph calls.
 export async function openYoutubeCheck (
-  count: number, engine: 'webgl' | 'webgpu', mode: ReplayMode, lassoTicks?: number[], replay = false
+  count: number, engine: 'webgl' | 'webgpu', mode: ReplayMode, lassoTicks?: number[], bundle?: { url: string; replay: boolean }
 ): Promise<ReplaySession> {
   if ((mode === 'drained' || mode === 'blocking') && engine !== 'webgl') throw new Error('The synchronous release diagnostic requires WebGL')
   if (mode === 'profile' && engine !== 'webgpu') throw new Error('The queue profile requires WebGPU')
@@ -94,7 +94,7 @@ export async function openYoutubeCheck (
     pins: await arrayHash(Uint32Array.from(input.pinned)),
     tracked: await arrayHash(Uint32Array.from(tracked)),
   }
-  const GRAPH = await loadGraphPackage(engine, document, { replay })
+  const GRAPH = await loadGraphPackage(engine, document, bundle)
   let tick = 0
   let profile: YoutubeQueueProfile | undefined
   let afterDraw: (() => void) | undefined

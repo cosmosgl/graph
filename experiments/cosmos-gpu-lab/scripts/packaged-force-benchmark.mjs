@@ -51,12 +51,12 @@ const save = (name, object) => writeFile(join(capture, `${name}.json`), `${JSON.
 const source = await captureBenchmarkSource(repo, lab, capture)
 source.luma = {}
 const pinned = {}
+const graphBundle = join(repo, 'dist/index.min.js')
 if (useBundleCopies) {
   const directory = values.bundles ? resolve(root, values.bundles) : null
   if (directory && !directory.startsWith(root + sep)) throw new Error('Choose a saved bundle directory under captures/')
-  const defaults = { webgl: join(repo, 'dist/index.min.js'), webgpu: join(repo, 'experiments/graph-webgpu/dist/index.min.js') }
   for (const engine of ['webgl', 'webgpu']) {
-    pinned[engine] = await readFile(directory ? join(directory, `${engine}.js`) : defaults[engine])
+    pinned[engine] = await readFile(directory ? join(directory, `${engine}.js`) : graphBundle)
     await writeFile(join(capture, `${engine}.js`), pinned[engine])
   }
   source.productionSha256 = await sha256(join(capture, 'webgl.js'))
@@ -68,7 +68,7 @@ if (controlsDir) {
   if (cpu !== previous.cpu || vendor !== (previous.adapterVendor ?? 'apple')) throw new Error('WebGL controls used a different CPU or GPU vendor')
   source.webglControls = relative(root, controlsDir)
 }
-source.webgpuSha256 = await sha256(useBundleCopies ? join(capture, 'webgpu.js') : join(repo, 'experiments/graph-webgpu/dist/index.min.js'))
+source.webgpuSha256 = await sha256(useBundleCopies ? join(capture, 'webgpu.js') : graphBundle)
 source.adapterVendor = vendor
 source.cpu = cpu
 source.node = process.version

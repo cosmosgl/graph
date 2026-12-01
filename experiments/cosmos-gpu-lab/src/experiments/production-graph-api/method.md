@@ -1,16 +1,15 @@
-The two panes run the same code inside separate frames. The real WebGL and WebGPU packages each create their own Graph, GPU device, canvas and input handlers. Both start with the same positions, colors, gravity settings and pinned endpoint.
+The two panes run the same code inside separate frames. Each creates its own Graph, GPU device, canvas and input handlers. Both use the same package build, with WebGL on the left and `{ webgpu: true }` on the right. Both start with the same positions, colors, gravity settings and pinned endpoint.
 
 For a tick-by-tick check of the collision force, compare both position arrays and rendered canvases in [ForceCollision in the Cosmos packages](#/production-force-collision).
 
-Build both standalone packages before starting the Lab. These commands run from the repository root.
+Build Graph before starting the Lab. These commands run from the repository root.
 
 ```sh
 pnpm run build
-pnpm --filter @cosmos.gl/graph-webgpu build
 pnpm --filter @cosmos.gl/gpu-lab dev
 ```
 
-Open `#/production-graph-api`. Click the red point in each pane and check for point 0, then click the blue point and check for point 1. Press **Step gravity**. The pinned x coordinate should stay at 1984 while the free endpoint moves left from 2112. Reset reloads both packages. Each pane reports its own initialization or readback error.
+Open `#/production-graph-api`. Click the red point in each pane and check for point 0, then click the blue point and check for point 1. Press **Step gravity**. The pinned x coordinate should stay at 1984 while the free endpoint moves left from 2112. Reset recreates both graphs. Each pane reports its own initialization or readback error.
 
 This small case exercises pre-initialization setters, NaN absence, linking, pinning, public async reads and picking. The panes share the GPU, so use the separate matched runs to measure performance.
 
