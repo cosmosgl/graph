@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the candidate tarballs under their public names, then install like an external consumer.
+# Build the archived WebGPU candidate tarballs under their public names, then install like an external consumer.
 set -eu
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 case $# in
@@ -12,7 +12,7 @@ case $# in
     fi ;;
   *) echo "Usage: $0 [empty-output-directory]" >&2; exit 2 ;;
 esac
-echo "Preparing standalone app in $app_dir"
+echo "Preparing archived WebGPU candidate app in $app_dir"
 pnpm --dir "$repo_dir/experiments/graph-webgpu" run pack:public "$app_dir"
 pnpm --dir "$repo_dir/integrations/deck-layers" run pack:public "$app_dir"
 cd "$repo_dir/experiments/graph-webgpu/fixtures/deck-consumer"
