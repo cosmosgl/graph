@@ -5,8 +5,8 @@ import { createWebGLPointRenderer } from './webgl/backend'
 import { createWebGPUPointRenderer } from './webgpu/backend'
 
 const previews = [
-  { name: 'WebGL', primitive: 'Point sprites', verticesPerPoint: 1, create: createWebGLPointRenderer },
-  { name: 'WebGPU', primitive: 'Instanced quads', verticesPerPoint: 6, create: createWebGPUPointRenderer },
+  { name: 'WebGL', label: 'WebGL · point sprite harness', verticesPerPoint: 1, create: createWebGLPointRenderer },
+  { name: 'WebGPU', label: 'WebGPU · instanced quad prototype', verticesPerPoint: 6, create: createWebGPUPointRenderer },
 ]
 
 type PreviewSlot = typeof previews[number] & {
@@ -35,10 +35,10 @@ export async function createPointRenderingExperiment (host: HTMLElement): Promis
     </div>
     <button type="button" data-regenerate>Regenerate layout</button>
   </div>
-  <div class="backend-panels point-render-panels">${previews.map(({ name, primitive }) =>
-    `<section class="backend-panel"><strong>${name} · ${primitive}</strong>
-      <canvas width="480" height="340" aria-label="${name} circle preview"></canvas>
-      <p class="case-meta" role="status" aria-label="${name} preview status">Starting…</p></section>`
+  <div class="backend-panels point-render-panels">${previews.map(({ label }) =>
+    `<section class="backend-panel"><strong>${label}</strong>
+      <canvas width="480" height="340" aria-label="${label} circle preview"></canvas>
+      <p class="case-meta" role="status" aria-label="${label} status">Starting…</p></section>`
   ).join('')}</div>`
 
   const diameter = host.querySelector<HTMLInputElement>('#circle-diameter')!

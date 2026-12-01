@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import type { Engine, PublicGraphSession } from './frame'
 
@@ -15,7 +16,7 @@ export function createPackageView (host: HTMLElement): ExperimentInstance {
   const lanes = (['webgl', 'webgpu'] as const).map((engine): Lane => {
     const panel = document.createElement('section')
     const heading = document.createElement('h3')
-    heading.textContent = engine === 'webgl' ? 'WebGL Graph' : 'WebGPU Graph'
+    heading.textContent = cosmosGraphLabels[engine]
     const output = document.createElement('p')
     output.setAttribute('role', 'status')
     panel.append(heading, output); panels.append(panel)
@@ -33,7 +34,7 @@ export function createPackageView (host: HTMLElement): ExperimentInstance {
     lane.output.textContent = 'Loading package…'
     const frame = document.createElement('iframe')
     lane.frame = frame
-    frame.title = lane.engine === 'webgl' ? 'WebGL Graph' : 'WebGPU Graph'
+    frame.title = cosmosGraphLabels[lane.engine]
     frame.style.cssText = 'display:block;border:0;width:100%;height:240px'
     frame.onload = async (): Promise<void> => {
       let session: PublicGraphSession | undefined

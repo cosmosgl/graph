@@ -2,6 +2,7 @@ import type { Graph } from '../../../../../dist/index.js'
 import { waitForGpu } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import type { ExperimentInstance } from '../../runtime/experiment'
+import { cosmosGraphLabels, labBackendLabels } from '../../runtime/backend-labels'
 import { renderResultChart, type ResultChart } from '../../runtime/result-chart'
 import { ALPHA_MIN, cool } from '../combined-layout/data'
 import { denseFixtureParameters } from '../million-graph/dense-communities'
@@ -39,10 +40,10 @@ export function createLargeComparisonView (
     ${playbackMarkup}
     <button type="button" data-comparison-fit disabled>Fit</button></div>
     <div class="viewer-comparison-panels large-comparison-panels">
-      <section><h2>Production WebGL</h2><div class="large-comparison-surface" data-comparison-webgl></div>
+      <section><h2>${cosmosGraphLabels.webgl}</h2><div class="large-comparison-surface" data-comparison-webgl></div>
         <p class="comparison-step-rate" data-webgl-rate>— ${rateUnit}</p></section>
-      <section><h2>Lab WebGPU prototype</h2><div class="large-comparison-surface" data-comparison-webgpu>
-        <canvas aria-label="${title} in WebGPU"></canvas></div>
+      <section><h2>${labBackendLabels.webgpu}</h2><div class="large-comparison-surface" data-comparison-webgpu>
+        <canvas aria-label="${title} in ${labBackendLabels.webgpu}"></canvas></div>
         <p class="comparison-step-rate" data-webgpu-rate>— ${rateUnit}</p></section>
     </div>
     <p role="status" data-comparison-status>${kind === 'youtube' ? 'Loading the YouTube dataset…' : 'Loading the graphs…'}</p>
@@ -68,7 +69,7 @@ export function createLargeComparisonView (
   const gpuRate = host.querySelector<HTMLElement>('[data-webgpu-rate]')!
   const canvas = gpuSurface.querySelector('canvas')!
   const frame = document.createElement('iframe')
-  frame.title = `${title} in production WebGL`
+  frame.title = `${title} in ${cosmosGraphLabels.webgl}`
   frame.tabIndex = -1
   const events = new AbortController()
   const { signal } = events

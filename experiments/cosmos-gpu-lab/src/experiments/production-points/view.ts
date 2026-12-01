@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
 import { comparePoints } from './compare'
@@ -63,7 +64,7 @@ export function createPointsView (host: HTMLElement, caseId?: string): Experimen
   const lanes = (['webgl', 'webgpu'] as const).map((engine): Lane => {
     const panel = document.createElement('section')
     const heading = document.createElement('h3')
-    heading.textContent = engine === 'webgl' ? 'WebGL Graph' : 'WebGPU Graph'
+    heading.textContent = cosmosGraphLabels[engine]
     const surface = document.createElement('div')
     surface.className = 'points-comparison-surface'
     const status = document.createElement('p')
@@ -93,7 +94,7 @@ export function createPointsView (host: HTMLElement, caseId?: string): Experimen
     lane.status.textContent = 'Loading package…'
     const frame = document.createElement('iframe')
     lane.frame = frame
-    frame.title = `Point shapes rendered by the ${lane.engine === 'webgl' ? 'WebGL' : 'WebGPU'} Graph`
+    frame.title = `Point shapes · ${cosmosGraphLabels[lane.engine]}`
     frame.width = String(pointsViewport.width)
     frame.height = String(pointsViewport.height)
     frame.tabIndex = -1

@@ -5,7 +5,7 @@ import { cases } from './cases'
 export const experiment = defineExperiment({
   id: 'viewer-comparison',
   title: 'Graph interaction in WebGL and WebGPU',
-  summary: 'Compare clicks and drags on the same small graph in production WebGL and the Lab WebGPU prototype.',
+  summary: 'Compare clicks and drags on the same small graph in the WebGL Graph package and the Lab WebGPU prototype.',
   tags: ['integration', 'rendering', 'interaction'],
   presentation: 'demo',
   headerContent: 'question-only',

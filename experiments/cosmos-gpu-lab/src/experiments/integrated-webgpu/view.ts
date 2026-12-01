@@ -1,3 +1,4 @@
+import { labBackendLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { mountRunLayout, disposeRunLayout } from '../../runtime/run-layout'
 import { changedMembership } from '../cluster-attraction/study'
@@ -20,8 +21,8 @@ ${benchmarkView
     <button data-action="step" data-run-action="primary">Step</button>
     <button data-action="replace" data-run-action="primary">Reset</button>
     <button data-action="fit" data-run-action="primary">Fit</button></div>
-    <p role="status" data-run-part="status">Creating the integrated WebGPU runtime…</p>`}
-    <section data-run-part="visualization"><canvas width="960" height="600" aria-label="Interactive integrated WebGPU graph"
+    <p role="status" data-run-part="status">${labBackendLabels.webgpu} · Loading…</p>`}
+    <section data-run-part="visualization"><canvas width="960" height="600" aria-label="${labBackendLabels.webgpu} interactive graph"
       style="width:100%;aspect-ratio:8/5;display:block;touch-action:none"></canvas>
     ${benchmarkView
     ? '<p><a href="#/integrated-webgpu">Explore the interactive graph</a></p>'
@@ -68,7 +69,8 @@ ${benchmarkView
       const settings = runtime.composition?.settings
       const forceLabel = settings ? 'composed forces' : runtime.springOptimization === 'prefetch' ? 'core forces with hub prefetch' : 'core forces'
       const collisionLabel = settings?.collision ? ` · ${settings.hashedCollision ? 'hashed' : 'exact'} collision` : ''
-      status.textContent = failure || runtime.error || `${runtime.running ? 'Running' : 'Paused'} · tick ${runtime.tick} · ` +
+      status.textContent = failure || runtime.error ||
+        `${labBackendLabels.webgpu} · ${runtime.running ? 'Running' : 'Paused'} · tick ${runtime.tick} · ` +
         `${points.toLocaleString()} points · ${links.toLocaleString()} links · ${forceLabel}${collisionLabel}${
           runtime.feedback.length
             ? ` · selected ${runtime.renderer.selected < 0 ? 'none' : runtime.renderer.selected}`

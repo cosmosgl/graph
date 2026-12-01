@@ -1,3 +1,4 @@
+import { labBackendLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { mountRunLayout, disposeRunLayout } from '../../runtime/run-layout'
 import { graphRgba } from '../../runtime/palette'
@@ -13,8 +14,8 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     <button data-action="pause" data-run-action="primary">Pause</button>
     <button data-action="fit" data-run-action="primary">Fit graph</button>
     <button data-action="reset" data-run-action="primary">Reset Karate Club</button></div>
-    <p data-run-part="status" role="status">Loading the Karate Club graph…</p>
-    <section data-run-part="visualization"><canvas aria-label="Karate Club WebGPU graph" width="960" height="540"
+    <p data-run-part="status" role="status">${labBackendLabels.webgpu} · Loading Karate Club…</p>
+    <section data-run-part="visualization"><canvas aria-label="${labBackendLabels.webgpu} · Karate Club" width="960" height="540"
       style="width:100%;aspect-ratio:16/9;display:block;touch-action:none"></canvas>
       <p data-selection>Choose a circle or locate a member.</p>
       <p>34 members · 78 weighted links. Click a member to inspect; drag to move it. Drag empty space to pan; scroll to zoom.</p>
@@ -85,8 +86,9 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     host.querySelectorAll<HTMLButtonElement>('button').forEach(b => { b.disabled = busy && b.dataset.action !== 'cancel' })
     input.disabled = degree.disabled = busy; canvas.style.pointerEvents = busy ? 'none' : 'auto'
     if (!busy) {
-      status.textContent = failure || r.error || `${r.running ? 'Running' : 'Paused'} · tick ${r.tick} · ` +
-      `${degree.checked ? 'degree sizes' : 'uniform sizes'}`
+      status.textContent = failure || r.error ||
+        `${labBackendLabels.webgpu} · ${r.running ? 'Running' : 'Paused'} · tick ${r.tick} · ` +
+        `${degree.checked ? 'degree sizes' : 'uniform sizes'}`
     }
     const feedback = r.feedback.at(-1)
     host.querySelector<HTMLElement>('[data-input]')!.textContent = feedback

@@ -5,8 +5,8 @@ export const cases: ExperimentCase[] = [{
   title: 'Compare clicks and drags in WebGL and WebGPU',
   kind: 'compare',
   question: 'Does each viewer highlight the same point on the 34-point Karate Club graph?',
-  description: 'Production WebGL and the Lab WebGPU prototype both start with the same 34-point Karate Club graph.',
-  reference: 'Production WebGL with the same graph data, point styles and link styles.',
+  description: 'The WebGL Graph package and the Lab WebGPU prototype start with the same 34-point Karate Club graph.',
+  reference: 'The workspace WebGL Graph with the same graph data, point styles and link styles.',
   acceptance: 'The live views are for exploration. Separate recorded checks cover frame intervals, picking and fixed-position pixels.',
   recorded: {
     conclusion: 'Point clicks and drags worked in both panels. Applying production’s short-link opacity in the candidate ' +

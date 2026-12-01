@@ -1,4 +1,5 @@
 import { describeDevice, waitForGpu } from '../../gpu/luma'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
 import { cool } from '../combined-layout/data'
@@ -77,9 +78,10 @@ export async function createMillionGraphView (host: HTMLElement, study?: Study, 
     <figure data-run-part="visualization" class="million-graph-view">
       <div class="million-graph-surface">
         <canvas data-canvas width="${Math.round(viewport.width * viewport.pixelRatio)}"
-          height="${Math.round(viewport.height * viewport.pixelRatio)}" aria-label="WebGPU graph"></canvas>
+          height="${Math.round(viewport.height * viewport.pixelRatio)}" aria-label="${labBackendLabels.webgpu} graph"></canvas>
       </div>
       <figcaption>
+        <span>${labBackendLabels.webgpu}</span>
         <span data-status role="status" hidden></span>
         <span data-graph-help hidden>Drag to pan · Scroll to zoom · Click a point to select it</span>
       </figcaption>

@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
 import { compareCollision } from './compare'
@@ -36,7 +37,7 @@ export function createCollisionView (host: HTMLElement, caseId?: string): Experi
   const lanes = (['webgl', 'webgpu'] as const).map((engine): Lane => {
     const panel = document.createElement('section')
     const heading = document.createElement('h3')
-    heading.textContent = engine === 'webgl' ? 'WebGL Graph' : 'WebGPU Graph'
+    heading.textContent = cosmosGraphLabels[engine]
     const surface = document.createElement('div')
     surface.className = 'collision-graph-surface'
     const status = document.createElement('p')
@@ -67,7 +68,7 @@ export function createCollisionView (host: HTMLElement, caseId?: string): Experi
     release(lane)
     lane.status.textContent = 'Loading package…'
     const frame = document.createElement('iframe')
-    frame.title = `ForceCollision in the ${lane.engine === 'webgl' ? 'WebGL' : 'WebGPU'} Graph`
+    frame.title = `ForceCollision · ${cosmosGraphLabels[lane.engine]}`
     frame.width = String(collisionViewport.width)
     frame.height = String(collisionViewport.height)
     frame.tabIndex = -1

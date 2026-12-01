@@ -1,4 +1,5 @@
 import { checkResult, count as formatCount } from '../../runtime/result-format'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { mountRunLayout, disposeRunLayout, summarizeRun } from '../../runtime/run-layout'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { pointStylingExportContract } from '../../runtime/validation'
@@ -94,9 +95,9 @@ export async function createStylingView (host: HTMLElement, caseId: SecondarySty
     : ''}
     <section data-run-part="visualization"><p class="demo-note" data-inspect-feedback aria-live="polite"></p>
     <div class="backend-panels styling-panels">${(['webgl', 'webgpu'] as const).map(name => `<article class="backend-panel">
-      <div class="panel-heading"><h2>${name === 'webgl' ? 'Cosmos WebGL' : 'luma WebGPU'}</h2><span class="status" data-state="${name}">Starting…</span></div>
+      <div class="panel-heading"><h2>${labBackendLabels[name]}</h2><span class="status" data-state="${name}">Starting…</span></div>
       <div class="styling-viewport"><canvas width="${WIDTH}" height="${HEIGHT}" data-canvas="${name}"
-        aria-label="${name} styled points"></canvas>
+        aria-label="${labBackendLabels[name]} styled points"></canvas>
         <span class="styling-cursor" data-cursor="${name}" hidden></span></div>
       <p data-pick="${name}" class="styling-pick"></p><p class="demo-note" data-device="${name}"></p>
     </article>`).join('')}</div>
@@ -394,8 +395,8 @@ export async function createStylingView (host: HTMLElement, caseId: SecondarySty
           el(`[data-state="${name}"]`).textContent = 'Rendered'
           const heading = el(`[data-canvas="${name}"]`).closest('.backend-panel')!.querySelector('h2')!
           heading.textContent = variant !== 'production'
-            ? `${candidateLabel} ${name === 'webgl' ? 'WebGL' : 'WebGPU'} quads`
-            : name === 'webgl' ? 'Cosmos WebGL' : 'luma WebGPU'
+            ? `${labBackendLabels[name]} · ${candidateLabel} quads`
+            : labBackendLabels[name]
         } catch (error) {
           runError = String(error)
           errors[name] = String(error); el(`[data-state="${name}"]`).textContent = 'Failed'

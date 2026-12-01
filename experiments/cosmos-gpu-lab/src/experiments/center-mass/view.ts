@@ -62,10 +62,10 @@ export async function createCenterMassExperiment (host: HTMLElement): Promise<Ex
       data-run-part="visualization" class="backend-panels">
         <article class="backend-panel">
           <div class="panel-heading">
-            <h2>WebGL · additive blending</h2>
+            <h2>WebGL · additive blending harness</h2>
             <span data-status="webgl" class="status">Starting…</span>
           </div>
-          <canvas data-canvas="webgl" width="420" height="320" role="img" aria-label="WebGL points and calculated center"></canvas>
+          <canvas data-canvas="webgl" width="420" height="320" role="img" aria-label="WebGL harness points and calculated center"></canvas>
           <dl>
             <div><dt>Center</dt><dd data-output="webgl-center">—</dd></div>
             <div><dt>Tick + readback</dt><dd data-output="webgl-time">—</dd></div>
@@ -74,10 +74,10 @@ export async function createCenterMassExperiment (host: HTMLElement): Promise<Ex
 
         <article class="backend-panel">
           <div class="panel-heading">
-            <h2>WebGPU · two-stage reduction</h2>
+            <h2>WebGPU · two-stage reduction prototype</h2>
             <span data-status="webgpu" class="status">Starting…</span>
           </div>
-          <canvas data-canvas="webgpu" width="420" height="320" role="img" aria-label="WebGPU points and calculated center"></canvas>
+          <canvas data-canvas="webgpu" width="420" height="320" role="img" aria-label="WebGPU prototype points and calculated center"></canvas>
           <dl>
             <div><dt>Center</dt><dd data-output="webgpu-center">—</dd></div>
             <div><dt>Tick + readback</dt><dd data-output="webgpu-time">—</dd></div>

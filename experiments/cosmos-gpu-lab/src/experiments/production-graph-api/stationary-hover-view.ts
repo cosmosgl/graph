@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import { comparePixels } from '../../runtime/compare-pixels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
@@ -21,9 +22,9 @@ export function createStationaryHoverView (host: HTMLElement): ExperimentInstanc
   const panels = host.querySelector<HTMLElement>('.stationary-hover-panels')!
   const lanes = (['webgl', 'webgpu'] as const).map(engine => {
     const panel = document.createElement('section')
-    const name = engine === 'webgl' ? 'WebGL' : 'WebGPU'
+    const name = cosmosGraphLabels[engine]
     panel.innerHTML = `<h3>${name}</h3>
-      <div class="stationary-hover-surface" data-loading><canvas width="192" height="128" aria-label="${name} graph"></canvas></div>
+      <div class="stationary-hover-surface" data-loading><canvas width="192" height="128" aria-label="${name} frame"></canvas></div>
       <p data-ring></p><p data-events></p><p data-movement></p>`
     panels.append(panel)
     return {

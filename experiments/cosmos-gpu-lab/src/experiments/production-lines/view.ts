@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
 import { lineCases, type LineCase } from './fixture'
@@ -31,7 +32,7 @@ export function createLinesView (host: HTMLElement, caseId?: string): Experiment
   const lanes = (['webgl', 'webgpu'] as const).map(engine => {
     const panel = document.createElement('section')
     const title = document.createElement('h3')
-    title.textContent = engine === 'webgl' ? 'WebGL Graph' : 'WebGPU Graph'
+    title.textContent = cosmosGraphLabels[engine]
     const surface = document.createElement('div')
     surface.className = 'package-lines-surface'
     const status = document.createElement('p')

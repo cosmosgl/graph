@@ -1,4 +1,5 @@
 import type { ExperimentInstance } from '../../runtime/experiment'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
 import { graphPalette } from '../../runtime/palette'
 import { sharedView } from '../matched-layout/metrics'
@@ -21,10 +22,9 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     <button data-action="reset" data-run-action="primary">Reset</button>
     <p role="status" data-run-part="status">Preparing the comparison…</p>
     <section class="backend-panels many-body-panels" data-run-part="visualization">
-    ${['webgl', 'webgpu', 'cpu'].map(api => `<article class="backend-panel"><div class="panel-heading"><h2>${api === 'cpu'
-    ? 'CPU reference'
-    : api === 'webgl' ? 'Cosmos WebGL' : 'luma WebGPU'}</h2></div>
-      <canvas width="480" height="340" data-canvas="${api}" aria-label="${api} point attractors"></canvas></article>`).join('')}</section>
+    ${(['webgl', 'webgpu', 'cpu'] as const).map(api => `<article class="backend-panel">
+    <div class="panel-heading"><h2>${labBackendLabels[api]}</h2></div>
+      <canvas width="480" height="340" data-canvas="${api}" aria-label="${labBackendLabels[api]} point attractors"></canvas></article>`).join('')}</section>
     <div data-run-part="results" data-results></div>
     <section data-run-part="diagnostics"><p>Compare more target inputs and measure isolated GPU force cost. Keep this tab visible during timing.</p>
       <button data-action="study" data-run-action="diagnostic">Run full comparison</button>

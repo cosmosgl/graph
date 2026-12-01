@@ -1,3 +1,5 @@
+import { labBackendLabels } from './backend-labels'
+
 export const linkLanes = ['webgl', 'webgpu'] as const
 
 export function linkChoice (key: string, label: string, options: string[][]): string {
@@ -12,9 +14,9 @@ export const linkNames = { webgl: 'WebGL', webgpu: 'WebGPU' }
 export function linkPanels (width: number, height: number): string {
   return `<div data-run-part="visualization" class="shape-preview">
     <div class="backend-panels styling-panels">${linkLanes.map(lane => `<div class="backend-panel">
-      <strong>${linkNames[lane]}</strong>
+      <strong>${labBackendLabels[lane]}</strong>
       <div class="styling-viewport"><canvas data-canvas="${lane}" width="${width}" height="${height}" tabindex="0"
-        role="button" aria-pressed="false" aria-label="Pin pixel in ${linkNames[lane]} preview" aria-describedby="link-pixel-help"></canvas>
+        role="button" aria-pressed="false" aria-label="Pin pixel in ${labBackendLabels[lane]} preview" aria-describedby="link-pixel-help"></canvas>
         <span class="styling-cursor" data-cursor="${lane}" hidden></span></div>
       <p class="styling-pick" data-pick="${lane}"></p><p class="canvas-error" data-error="${lane}" hidden></p>
     </div>`).join('')}</div>

@@ -14,7 +14,7 @@ export const experiment = defineExperiment({
     kind: 'demonstrate',
     question: 'How does a highly connected hub move in the two viewers?',
     description: '1,000,000 points and 999,990 links. Press Run to watch the hub with 8,192 links move away from the rightmost community.',
-    reference: 'Production WebGL with the same starting positions, links, styles and camera.',
+    reference: 'The workspace WebGL Graph with the same starting positions, links, styles and camera.',
     acceptance: 'Start both simulations and watch the hub move. Use Fit to see all eight communities.',
     recorded: {
       conclusion: 'Both viewers kept the hub visible as it moved away from the rightmost community.',

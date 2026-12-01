@@ -3,6 +3,7 @@ import { nextFrame, type Integrated } from '../integrated-webgpu/runtime'
 import { percentiles } from '../integrated-webgpu/evaluate'
 import { fit, validateFrame } from '../integrated-webgpu/validation'
 import { stress, stressPairs } from '../matched-layout/metrics'
+import { viewerBackendLabel } from './report'
 import { LINK_VISIBILITY, styles } from './styles'
 import type { Production } from './production'
 export const protocol = 'Karate Club 34 points / 78 weighted links; seed 29471, default corrected candidate and matched core-force settings. ' +
@@ -38,6 +39,7 @@ export async function assessViewers (
   })
   for (const backend of ['Production WebGL', 'luma WebGPU']) {
     guard(); const webgl = backend === 'Production WebGL'
+    const label = viewerBackendLabel(backend)
     if (webgl) await gl.replace('karate')
     else {
       await gpu.replace('karate', 34)
@@ -51,7 +53,7 @@ export async function assessViewers (
     const advance = async (from: number, to: number): Promise<void> => {
       for (let i = from; i < to; i++) {
         guard(); await nextFrame(); await frame(true)
-        if (i % 120 === 0) progress(`${backend} · cooling ${i + 1}/${to}`)
+        if (i % 120 === 0) progress(`${label} · cooling ${i + 1}/${to}`)
       }
     }
     const measure = async (name: string, simulate: boolean): Promise<void> => {
@@ -62,10 +64,10 @@ export async function assessViewers (
       const within33 = intervals.filter(v => v <= 33).length / intervals.length
       record({ backend, window: name, intervals, p95: percentiles(intervals).p95, within33, pass: within33 >= 0.95 } satisfies FrameRow)
     }
-    await advance(0, 60); await fitView(); progress(`${backend} · early 300-frame window`)
+    await advance(0, 60); await fitView(); progress(`${label} · early 300-frame window`)
     await measure('Ticks 61–360', true); record({ backend, checkpoint: 360, actualTick: webgl ? gl.tick : gpu.tick, ...quality(await positions()) })
     await advance(360, 5000); await fitView(); record({ backend, checkpoint: 5000, actualTick: webgl ? gl.tick : gpu.tick, ...quality(await positions()) })
-    progress(`${backend} · cooled 300-redraw window`); await measure('Cooled redraw, simulation paused', false)
+    progress(`${label} · cooled 300-redraw window`); await measure('Cooled redraw, simulation paused', false)
     if (!webgl) record({ backend, pixelAudit: await validateFrame(gpu) })
   }
 }

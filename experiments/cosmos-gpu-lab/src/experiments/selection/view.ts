@@ -1,6 +1,7 @@
 import { createDevice } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import type { ExperimentInstance } from '../../runtime/experiment'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { createLiveChecks } from '../../runtime/live-checks'
 import { createSelectionWebGL, createSelectionWebGPU, type SelectionBackend } from './backend'
 import { selectionEnvironmentLabel } from './case'
@@ -123,7 +124,7 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     host.innerHTML = `<div class="choice-control selection-tools" role="group" aria-label="Selection tool">
       <div class="choice-options"><button type="button" data-tool="rect">Rectangle</button>
       <button type="button" data-tool="polygon">Lasso</button></div></div>
-      <div class="backend-panels selection-preview">${['WebGL', 'WebGPU'].map(name =>
+      <div class="backend-panels selection-preview">${[labBackendLabels.webgl, labBackendLabels.webgpu].map(name =>
     `<div class="backend-panel"><strong>${name}</strong><canvas aria-label="${name} selection preview"></canvas></div>`).join('')}</div>
       <p role="status"></p>
       <p class="case-meta">This v3.6.0 reference uses bounding boxes for rectangles and centers for lassos, with a 2,048-edge limit.

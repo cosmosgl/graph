@@ -1,4 +1,5 @@
 import type { ExperimentInstance } from '../../runtime/experiment'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { createResultTables } from '../../runtime/result-tables'
 import type { Snapshot } from '../straight-links/backend'
 import { FIXED_INPUTS, fixedInputProbe, type FixedRow } from './fixed-input'
@@ -8,7 +9,6 @@ import { roundingExample } from './rounding-example'
 
 const format = (value: number): string => Number.isFinite(value) ? String(value) : 'unavailable'
 const lanes = ['webgl', 'webgpu'] as const
-const names = { webgl: 'WebGL', webgpu: 'WebGPU' }
 const crop = { x: 76, y: 93, width: 48, height: 6 }
 
 function drawCrop (canvas: HTMLCanvasElement, snapshot: Snapshot): void {
@@ -147,8 +147,9 @@ export async function createSmoothstepView (host: HTMLElement): Promise<Experime
       <span class="line-edge-progress" aria-hidden="true">Comparing…</span>
       <div class="line-edge-samples" data-samples hidden>
         ${lanes.map(lane => `<figure class="line-edge-sample">
-          <figcaption><span>${names[lane]}</span><span data-score="${lane}"></span></figcaption>
-          <canvas data-canvas="${lane}" width="${crop.width * 10}" height="${crop.height * 10}" aria-label="${names[lane]} line pixels"></canvas>
+          <figcaption><span>${labBackendLabels[lane]}</span><span data-score="${lane}"></span></figcaption>
+          <canvas data-canvas="${lane}" width="${crop.width * 10}" height="${crop.height * 10}"
+            aria-label="${labBackendLabels[lane]} line pixels"></canvas>
         </figure>`).join('')}
         <p>The outline marks pixel (100, 96). A hard edge draws it at a score of 0.5 or higher.</p>
       </div>

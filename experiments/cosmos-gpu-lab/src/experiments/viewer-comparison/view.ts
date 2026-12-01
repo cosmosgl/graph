@@ -1,4 +1,5 @@
 import { mountRunLayout, disposeRunLayout } from '../../runtime/run-layout'
+import { cosmosGraphLabels, labBackendLabels } from '../../runtime/backend-labels'
 import { graphRgba } from '../../runtime/palette'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { createIntegrated, nextFrame, type Integrated } from '../integrated-webgpu/runtime'
@@ -25,8 +26,8 @@ export async function createView (host: HTMLElement, diagnostics = false): Promi
     <button data-action="fit" data-run-action="primary">Fit both</button></div>
     <p role="status" data-run-part="status">Loading the WebGL and WebGPU graphs…</p>
     <div data-run-part="visualization" class="viewer-comparison-panels" data-panels>
-      <section><h3>Production WebGL</h3><div data-webgl style="height:320px;position:relative"></div><p data-gl-status></p></section>
-      <section><h3>Lab WebGPU prototype</h3><canvas data-webgpu aria-label="Lab WebGPU prototype graph"
+      <section><h3>${cosmosGraphLabels.webgl}</h3><div data-webgl style="height:320px;position:relative"></div><p data-gl-status></p></section>
+      <section><h3>${labBackendLabels.webgpu}</h3><canvas data-webgpu aria-label="${labBackendLabels.webgpu}"
       style="display:block;height:320px;touch-action:none"></canvas><p data-gpu-status></p></section>
     </div><p class="demo-note" data-run-part="visualization">Click a point to highlight it. While running, move over a point before dragging it.</p>
     ${!diagnostics || typeof Element.prototype.moveBefore === 'function'
@@ -119,7 +120,7 @@ export async function createView (host: HTMLElement, diagnostics = false): Promi
   }
   const create = async (): Promise<void> => {
     const iframe = document.createElement('iframe')
-    iframe.title = 'Production Cosmos WebGL graph'
+    iframe.title = cosmosGraphLabels.webgl
     iframe.style.cssText = 'width:100%;height:100%;border:0;display:block'
     const loaded = new Promise<void>((resolve, reject) => {
       iframe.onload = (): void => resolve(); iframe.onerror = (): void => reject(new Error('Production WebGL frame failed to load'))

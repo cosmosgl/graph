@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import { mountRunLayout, disposeRunLayout } from '../../runtime/run-layout'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { combinedMetrics, positionStats } from './compare'
@@ -35,7 +36,7 @@ export function createForcesView (host: HTMLElement, caseId?: string): Experimen
   const lanes = (['webgl', 'webgpu'] as const).map(engine => {
     const section = document.createElement('section')
     const heading = document.createElement('h3')
-    heading.textContent = engine === 'webgl' ? 'WebGL Graph' : 'WebGPU Graph'
+    heading.textContent = cosmosGraphLabels[engine]
     const surface = document.createElement('div')
     const status = document.createElement('p')
     status.setAttribute('role', 'status')

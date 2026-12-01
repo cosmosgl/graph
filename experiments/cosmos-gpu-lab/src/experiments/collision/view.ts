@@ -1,4 +1,5 @@
 import { drawPoint } from '../../runtime/presentation'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { count as formatCount, milliseconds, scientific } from '../../runtime/result-format'
 import { mountRunLayout, disposeRunLayout, summarizeRun } from '../../runtime/run-layout'
 import { graphPalette, comparisonSeries, seriesKey } from '../../runtime/palette'
@@ -9,7 +10,7 @@ import { FIXTURES, TOPOLOGIES, COLLISION, overlap, radius, type Settings } from 
 import { createCollisionSession, type CollisionSession } from './session'
 import { COST_POLICY, collisionCostSummary, measureCollisionCost } from './timing'
 const NAMES = ['webgl', 'webgpu', 'cpu'] as const
-const LABELS = { webgl: 'Production GLSL · WebGL', webgpu: 'luma WebGPU', cpu: 'CPU reference' }
+const LABELS = { webgl: 'WebGL', webgpu: 'WebGPU', cpu: labBackendLabels.cpu }
 const num = scientific
 const ms = milliseconds
 export async function createCollisionView (host: HTMLElement): Promise<ExperimentInstance> {
@@ -74,8 +75,8 @@ export async function createCollisionView (host: HTMLElement): Promise<Experimen
     <p role="status" class="many-body-status" data-output="status"
       data-run-part="status">Preparing devices…</p>
     <section class="simulation-preview"><div class="backend-panels many-body-panels">${NAMES.map(name => `<article class="backend-panel">
-      <div class="panel-heading"><h2>${LABELS[name]}</h2><span class="status" data-state="${name}">Preparing</span></div>
-      <canvas width="480" height="340" data-canvas="${name}" aria-label="${LABELS[name]} collision discs"></canvas>
+      <div class="panel-heading"><h2>${labBackendLabels[name]}</h2><span class="status" data-state="${name}">Preparing</span></div>
+      <canvas width="480" height="340" data-canvas="${name}" aria-label="${labBackendLabels[name]} collision discs"></canvas>
       <p class="demo-note" data-info="${name}"></p></article>`).join('')}</div></section>
     <p class="demo-note" data-output="pipeline"></p></section>
     <section

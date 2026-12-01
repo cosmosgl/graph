@@ -1,4 +1,5 @@
 import { setStatus, drawPoint } from '../../runtime/presentation'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { scientific, milliseconds } from '../../runtime/result-format'
 import { mountRunLayout, disposeRunLayout, summarizeRun, recordVerdicts } from '../../runtime/run-layout'
 import { graphPalette } from '../../runtime/palette'
@@ -53,11 +54,12 @@ export async function createManyBodyExperiment (host: HTMLElement): Promise<Expe
     <p class="demo-note" data-output="mode"></p>
     <section
       data-run-part="visualization" class="backend-panels many-body-panels">
-      ${['WebGL', 'WebGPU', 'CPU'].map(name => `<article class="backend-panel">
+      ${[['WebGL', labBackendLabels.webgl], ['WebGPU', labBackendLabels.webgpu], ['CPU', labBackendLabels.cpu]]
+    .map(([name, label]) => `<article class="backend-panel">
         <div class="panel-heading"><div><p class="eyebrow">
           ${name === 'WebGL' ? 'Production GLSL · luma v10' : name === 'WebGPU' ? 'luma Kernel + RenderKernel' : 'Float32 operation reference'}</p>
-        <h2>${name}</h2></div><span class="status" data-status="${name}">Starting…</span></div>
-        <canvas data-canvas="${name}" width="480" height="340" aria-label="${name} point positions"></canvas>
+        <h2>${label}</h2></div><span class="status" data-status="${name}">Starting…</span></div>
+        <canvas data-canvas="${name}" width="480" height="340" aria-label="${label} point positions"></canvas>
         <p class="demo-note" data-info="${name}"></p>
       </article>`).join('')}
     </section>

@@ -14,7 +14,7 @@ export const experiment = defineExperiment({
     kind: 'demonstrate',
     question: 'How do the same eight communities look as they move?',
     description: 'Eight communities, 1,000,000 points, and 999,990 links. Both graphs start from the same layout.',
-    reference: 'Production WebGL with the same starting positions, links, styles and camera.',
+    reference: 'The workspace WebGL Graph with the same starting positions, links, styles and camera.',
     acceptance: 'Run both graphs, then zoom in to see the local links and how points move around their anchors.',
     recorded: {
       conclusion: 'Both viewers moved the free points and preserved all eight communities in the matched study.',

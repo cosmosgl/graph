@@ -1,4 +1,5 @@
 import { luma } from '@luma.gl/core'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { setStatus } from '../../runtime/presentation'
 import { milliseconds, scientific } from '../../runtime/result-format'
 import { mountRunLayout, disposeRunLayout, summarizeRun } from '../../runtime/run-layout'
@@ -91,12 +92,13 @@ export async function createWeightedLinksExperiment (host: HTMLElement): Promise
     </section>
     <section
       data-run-part="visualization" class="backend-panels">
-      ${['WebGL', 'WebGPU'].map(name => `<article class="backend-panel">
+      ${([['WebGL', labBackendLabels.webgl], ['WebGPU', labBackendLabels.webgpu]] as const).map(([name, label]) => `<article class="backend-panel">
         <div class="panel-heading"><div>
           <p class="eyebrow" data-kernel="${name}">
-            ${name === 'WebGL' ? 'luma Model · Cosmos directional GLSL' : 'luma v10 Kernel + RenderKernel'}</p><h2>${name}</h2>
+            ${name === 'WebGL' ? 'luma Model · Cosmos directional GLSL' : 'luma v10 Kernel + RenderKernel'}</p><h2>${label}</h2>
         </div><span class="status" data-status="${name}">Starting…</span></div>
-        <canvas data-canvas="${name}" width="480" height="340"></canvas><p class="demo-note" data-info="${name}"></p>
+        <canvas data-canvas="${name}" width="480" height="340" aria-label="${label} weighted links"></canvas>
+        <p class="demo-note" data-info="${name}"></p>
       </article>`).join('')}
     </section>
     <p class="demo-note"

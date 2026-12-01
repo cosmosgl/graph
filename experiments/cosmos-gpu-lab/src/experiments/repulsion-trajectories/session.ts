@@ -1,3 +1,4 @@
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { createFixture, PARAMETERS, type Fixture } from '../many-body/data'
 import { compareArray, type Snapshot } from '../many-body/reference'
 import { createGridWebGL } from '../many-body-grid/webgl'
@@ -10,7 +11,12 @@ import type { GridBackend } from '../many-body-grid/backend'
 import { displacement, shape } from './metrics'
 export const LANES = ['webgl', 'materialized', 'streamed'] as const
 export type Lane = typeof LANES[number]
-export const LABELS = { webgl: 'Production WebGL', materialized: 'WebGPU · full buffer', streamed: 'WebGPU · streamed', CPU: 'CPU reference' }
+export const LABELS = {
+  webgl: labBackendLabels.webgl,
+  materialized: 'WebGPU · full-buffer prototype',
+  streamed: 'WebGPU · streamed prototype',
+  CPU: labBackendLabels.cpu,
+}
 export type Settings = { fixture: Fixture; count: number; slots: number; precise: boolean }
 export type TrajectoryCheck = {
   name: Lane; frame: { bounds: number[]; seed: number; slots: number; precise: boolean };

@@ -1,4 +1,5 @@
 import type { DeviceInfo } from '@luma.gl/core'
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import type { Engine } from '../production-graph-api/frame'
 import { loadGraphPackage } from '../viewer-comparison/production-bundle'
 import { lineConfig, lineProbes, lineViewport, loadLines, moveEndpoint, type LineCase, type Probe } from './fixture'
@@ -18,7 +19,7 @@ export async function mountLinePreview (
   parent: HTMLElement, engine: Engine, ratio: 1 | 2, scene: LineCase | typeof motionCase, style: MotionStyle = 'dashed'
 ): Promise<LineSession> {
   const frame = document.createElement('iframe')
-  frame.title = `${engine === 'webgl' ? 'WebGL' : 'WebGPU'} ${scene} links`
+  frame.title = `${cosmosGraphLabels[engine]} · ${scene} links`
   frame.tabIndex = -1
   frame.width = String(lineViewport.width)
   frame.height = String(lineViewport.height)

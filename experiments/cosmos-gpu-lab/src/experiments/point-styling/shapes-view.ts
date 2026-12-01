@@ -1,4 +1,5 @@
 import type { ExperimentInstance } from '../../runtime/experiment'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { createLiveChecks } from '../../runtime/live-checks'
 import { mountPixelInspector } from '../../runtime/pixel-inspector'
 import type { Backend, Snapshot } from './backend'
@@ -11,7 +12,6 @@ import { createStylingWebGPU } from './webgpu'
 
 const lanes = ['webgl', 'webgpu'] as const
 type Lane = typeof lanes[number]
-const names = { webgl: 'Cosmos WebGL', webgpu: 'WebGPU' }
 const legends: Record<ShapeScene, string> = {
   shapes: 'The top row shows the eight filled shapes. The bottom row adds an inset stroke.',
   // eslint-disable-next-line @typescript-eslint/naming-convention -- Matches the scene ID.
@@ -53,9 +53,10 @@ export async function createShapesView (host: HTMLElement): Promise<ExperimentIn
       <div class="choice-controls shape-controls">${shapeControls('scene')}</div>
       <p class="visually-hidden" data-inspect-feedback aria-live="polite"></p>
       <div class="backend-panels styling-panels">${lanes.map(lane => `<div class="backend-panel">
-        <strong data-heading="${lane}">${names[lane]}</strong>
+        <strong data-heading="${lane}">${labBackendLabels[lane]}</strong>
         <div class="styling-viewport"><canvas width="${WIDTH}" height="${HEIGHT}" data-canvas="${lane}" tabindex="0"
-          role="button" aria-pressed="false" aria-label="Pin pixel in ${names[lane]} preview" aria-describedby="shape-scene shape-pixel-help"></canvas>
+          role="button" aria-pressed="false" aria-label="Pin pixel in ${labBackendLabels[lane]} preview"
+          aria-describedby="shape-scene shape-pixel-help"></canvas>
           <span class="styling-cursor" data-cursor="${lane}" hidden></span></div>
         <p data-pick="${lane}" class="styling-pick"></p><p data-error="${lane}" class="canvas-error" hidden></p></div>`).join('')}</div>
       <p role="status" data-preview-status>Preparing previews…</p>
@@ -99,7 +100,7 @@ export async function createShapesView (host: HTMLElement): Promise<ExperimentIn
       el(`[data-canvas="${lane}"]`).parentElement!.hidden = true
       const message = el(`[data-error="${lane}"]`)
       message.hidden = false
-      message.textContent = `${names[lane]} unavailable. ${error instanceof Error ? error.message : String(error)}`
+      message.textContent = `${labBackendLabels[lane]} unavailable. ${error instanceof Error ? error.message : String(error)}`
       checks?.disable(unavailable)
     }
   }
@@ -118,7 +119,7 @@ export async function createShapesView (host: HTMLElement): Promise<ExperimentIn
         const legend = el('#shape-scene')
         legend.textContent = legends[scene]
         legend.hidden = scene === 'shapes'
-        el('[data-heading="webgpu"]').textContent = `WebGPU · ${variant === 'explicit' ? 'closed' : 'half-open'} bounds`
+        el('[data-heading="webgpu"]').textContent = `${labBackendLabels.webgpu} · ${variant === 'explicit' ? 'closed' : 'half-open'} bounds`
         for (const lane of lanes) {
           const backend = backends[lane]
           if (!backend) continue

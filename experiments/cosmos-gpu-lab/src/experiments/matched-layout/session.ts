@@ -13,12 +13,13 @@ import { repulsionMethod } from '../combined-layout/repulsion-policy'
 import type { CombinedBackend } from '../combined-layout/backend'
 import type { CenterCostReport } from '../combined-layout/center-cost'
 import { validationContracts, type ValidationContract } from '../../runtime/validation'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { quality, stressPairs } from './metrics'
 import { assessMatchedEvidence, type MatchedAssessment } from './assessment'
 export const NAMES = ['webgl', 'webgpu', 'cpu'] as const
 export type Name = typeof NAMES[number]
 type GpuName = Exclude<Name, 'cpu'>
-export const LABELS: Record<Name, string> = { webgl: 'Production GLSL · WebGL', webgpu: 'luma WebGPU', cpu: 'CPU float32 model' }
+export const LABELS: Record<Name, string> = { ...labBackendLabels, cpu: 'CPU float32 model' }
 export type Settings = {
   count: number; fixture: 'chain' | 'communities' | 'star'; distribution: 'uniform' | 'clusters';
   ticks: number; checkpointEvery: number; preset: ProductionPreset; pinned: boolean; center?: number;

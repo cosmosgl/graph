@@ -1,3 +1,4 @@
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { compareArray, type Snapshot } from '../many-body/reference'
 import { compareArray as springCompare } from '../weighted-links/reference'
 import { frameFor, buildReference } from '../many-body-grid/data'
@@ -13,7 +14,7 @@ import { createCombinedWebGPU } from './webgpu'
 import type { CombinedBackend } from './backend'
 export const BACKENDS = ['webgl', 'webgpu'] as const
 export type Name = typeof BACKENDS[number]
-export const LABELS = { webgl: 'Production WebGL', webgpu: 'WebGPU · streamed', CPU: 'CPU reference' }
+export const LABELS = { webgl: labBackendLabels.webgl, webgpu: 'WebGPU · streamed prototype', CPU: labBackendLabels.cpu }
 export type StageCheck = {
   stage: Stage; forces: ReturnType<typeof springCompare>; positions: ReturnType<typeof springCompare>;
   structure?: ReturnType<typeof compareStructure>; centroidDifferences?: number; valid: boolean;

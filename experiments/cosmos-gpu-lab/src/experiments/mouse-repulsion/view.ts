@@ -1,4 +1,5 @@
 import type { ExperimentInstance } from '../../runtime/experiment'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
 import { createBackend, type Api, type MouseBackend } from './backend'
 import { DEFAULT_STRENGTH, movingFixture, screenToWorld, viewFor, type Camera, type Vector, type Viewport } from './data'
@@ -13,10 +14,10 @@ export async function createView (host: HTMLElement): Promise<ExperimentInstance
     <button data-run-action="primary" data-reset disabled>Reset</button>
     <p role="status" data-run-part="status">Preparing the pointer-force comparison…</p>
     <section data-run-part="visualization" class="backend-panels">
-      <article class="backend-panel"><h2>Production WebGL</h2>
-        <canvas width="480" height="340" data-webgl aria-label="Production WebGL mouse repulsion"></canvas></article>
-      <article class="backend-panel"><h2>WebGPU</h2>
-        <canvas width="480" height="340" data-webgpu aria-label="WebGPU mouse repulsion"></canvas></article>
+      <article class="backend-panel"><h2>${labBackendLabels.webgl}</h2>
+        <canvas width="480" height="340" data-webgl aria-label="${labBackendLabels.webgl} mouse repulsion"></canvas></article>
+      <article class="backend-panel"><h2>${labBackendLabels.webgpu}</h2>
+        <canvas width="480" height="340" data-webgpu aria-label="${labBackendLabels.webgpu} mouse repulsion"></canvas></article>
     </section>
     <p data-run-part="explanation">Move over either canvas holding the right button. The pointer pushes points while the main simulation is paused.
       Step and check applies one push at the last pointer position and compares with the CPU. Squares mark pinned points.</p>

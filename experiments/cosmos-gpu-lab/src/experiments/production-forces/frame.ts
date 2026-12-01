@@ -1,5 +1,6 @@
 import type { DeviceInfo } from '@luma.gl/core'
 import type { Graph, GraphConfig } from '../../../../../dist/index.js'
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import type { Engine } from '../production-graph-api/frame'
 import { loadGraphPackage } from '../viewer-comparison/production-bundle'
 import { forceConfig, loadForce, pointer, viewport, type ForceCase } from './fixture'
@@ -116,7 +117,7 @@ async function mountForce (host: HTMLDivElement, engine: Engine, fixture: ForceC
 /** Construct the same application in a separate package realm for each engine. */
 export async function createForcePreview (parent: HTMLElement, engine: Engine, fixture: ForceCase, options: PreviewOptions = {}): Promise<ForceSession> {
   const frame = document.createElement('iframe')
-  frame.title = `${engine === 'webgl' ? 'WebGL' : 'WebGPU'} force simulation`
+  frame.title = `Force simulation · ${cosmosGraphLabels[engine]}`
   frame.width = String(viewport.width)
   frame.height = String(viewport.height)
   frame.style.cssText = 'display:block;border:0;max-width:none'

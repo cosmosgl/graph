@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import { comparePixels } from '../../runtime/compare-pixels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import type { Engine } from './frame'
@@ -38,7 +39,7 @@ export function createPairedPickView<K extends string, R> (host: HTMLElement, se
   const lanes = (['webgl', 'webgpu'] as const).map(engine => {
     const panel = document.createElement('section')
     const title = document.createElement('h3')
-    title.textContent = engine === 'webgl' ? 'WebGL' : 'WebGPU'
+    title.textContent = cosmosGraphLabels[engine]
     const canvas = document.createElement('canvas')
     canvas.style.maxWidth = '100%'
     canvas.setAttribute('aria-label', `${title.textContent} frame`)

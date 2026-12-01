@@ -1,4 +1,5 @@
 import { setStatus, drawPoint } from '../../runtime/presentation'
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { count as formatCount, scientific, milliseconds } from '../../runtime/result-format'
 import { mountRunLayout, disposeRunLayout, summarizeRun, recordVerdicts } from '../../runtime/run-layout'
 import { graphPalette } from '../../runtime/palette'
@@ -78,9 +79,11 @@ export async function createGridExperiment (host: HTMLElement, options: {
       data-run-part="status">Preparing backends…</p>
     <p class="demo-note" data-output="grid" data-run-part="visualization"></p>
     <section
-      data-run-part="visualization" class="backend-panels many-body-panels">${['WebGL', 'WebGPU', 'CPU'].map(name => `<article class="backend-panel">
-      <div class="panel-heading"><h2>${name}</h2><span data-status="${name}" class="status">Starting…</span></div>
-      <canvas data-canvas="${name}" width="480" height="340" aria-label="${name} hierarchical positions"></canvas>
+      data-run-part="visualization" class="backend-panels many-body-panels">
+      ${[['WebGL', labBackendLabels.webgl], ['WebGPU', labBackendLabels.webgpu], ['CPU', labBackendLabels.cpu]]
+    .map(([name, label]) => `<article class="backend-panel">
+      <div class="panel-heading"><h2>${label}</h2><span data-status="${name}" class="status">Starting…</span></div>
+      <canvas data-canvas="${name}" width="480" height="340" aria-label="${label} hierarchical positions"></canvas>
       <p class="demo-note" data-info="${name}"></p></article>`).join('')}</section>
     <p class="demo-note" data-run-part="explanation">Each tick starts from CPU-model positions.
       Blue circles are free, yellow squares pinned; absent points are hidden.

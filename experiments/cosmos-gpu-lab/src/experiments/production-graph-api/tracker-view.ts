@@ -1,3 +1,4 @@
+import { cosmosGraphLabels } from '../../runtime/backend-labels'
 import type { ExperimentInstance } from '../../runtime/experiment'
 import { disposeRunLayout, mountRunLayout } from '../../runtime/run-layout'
 import { matchesTrackerSnapshot, runHeadlessTrackers, type TrackedGroup, type TrackerSample } from './headless-trackers'
@@ -22,7 +23,7 @@ export function createTrackerView (host: HTMLElement): ExperimentInstance {
     <div data-run-part="visualization">
       <p data-errors hidden></p>
       <table><caption>Point IDs and graph coordinates in the requested order</caption>
-        <thead><tr><th>Tracker</th><th>WebGL</th><th>WebGPU</th></tr></thead><tbody></tbody>
+        <thead><tr><th>Tracker</th><th>${cosmosGraphLabels.webgl}</th><th>${cosmosGraphLabels.webgpu}</th></tr></thead><tbody></tbody>
       </table></div>
     <p data-run-part="status" data-tracker-status></p>`
   mountRunLayout(host)
@@ -32,7 +33,6 @@ export function createTrackerView (host: HTMLElement): ExperimentInstance {
   const rows = host.querySelector('tbody')!
   const status = host.querySelector<HTMLElement>('[data-tracker-status]')!
   const engines = ['webgl', 'webgpu'] as const
-  const labels = { webgl: 'WebGL', webgpu: 'WebGPU' }
   const samples: Record<typeof engines[number], TrackerSample[]> = { webgl: [], webgpu: [] }
   let disposed = false
 
@@ -83,7 +83,7 @@ export function createTrackerView (host: HTMLElement): ExperimentInstance {
       try { samples[engine] = (await runHeadlessTrackers(engine)).samples } catch (error) {
         if (disposed) return
         const detail = document.createElement('span')
-        detail.textContent = `${labels[engine]} · ${error instanceof Error ? error.message : String(error)}`
+        detail.textContent = `${cosmosGraphLabels[engine]} · ${error instanceof Error ? error.message : String(error)}`
         errors.append(detail, document.createElement('br'))
         errors.hidden = false
       }

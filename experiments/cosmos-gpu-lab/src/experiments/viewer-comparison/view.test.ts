@@ -18,8 +18,13 @@ it('renders WebGL and WebGPU graphs through resize and data replacement', async 
   try {
     const view = await createView(host, true)
     destroyView = view.destroy
-    const frame = host.querySelector<HTMLIFrameElement>('iframe[title="Production Cosmos WebGL graph"]')!
+    const frame = host.querySelector<HTMLIFrameElement>('[data-webgl] iframe')!
     const candidate = host.querySelector<HTMLCanvasElement>('canvas[data-webgpu]')!
+    expect(Array.from(host.querySelectorAll('[data-panels] h3'), heading => heading.textContent)).toEqual([
+      'WebGL · Cosmos Graph', 'WebGPU · Lab prototype',
+    ])
+    expect(frame.title).toBe('WebGL · Cosmos Graph')
+    expect(candidate.getAttribute('aria-label')).toBe('WebGPU · Lab prototype')
     const control = await (frame.contentWindow as Window & { cosmosProduction: Promise<Production> }).cosmosProduction
     expect(control.canvas.isConnected).toBe(true)
     for (const element of [frame, candidate]) {

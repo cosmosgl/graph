@@ -1,3 +1,4 @@
+import { labBackendLabels } from '../../runtime/backend-labels'
 import { milliseconds, scientific } from '../../runtime/result-format'
 import { mountRunLayout, disposeRunLayout, summarizeRun } from '../../runtime/run-layout'
 import type { ExperimentInstance } from '../../runtime/experiment'
@@ -166,12 +167,12 @@ export async function createPerformanceLab (host: HTMLElement, caseId?: string):
       <section class="benchmark-preview"
       data-run-part="visualization" aria-label="Rendering benchmark preview">
         <article>
-          <span>WebGL 2 · point sprite</span>
-          <canvas data-canvas="webgl" width="480" height="270"></canvas>
+          <span>${labBackendLabels.webgl} · point sprite</span>
+          <canvas data-canvas="webgl" width="480" height="270" aria-label="${labBackendLabels.webgl} · point sprite"></canvas>
         </article>
         <article>
-          <span>WebGPU · instanced quad</span>
-          <canvas data-canvas="webgpu" width="480" height="270"></canvas>
+          <span>${labBackendLabels.webgpu} · instanced quad</span>
+          <canvas data-canvas="webgpu" width="480" height="270" aria-label="${labBackendLabels.webgpu} · instanced quad"></canvas>
         </article>
       </section>
 
@@ -257,10 +258,11 @@ export async function createPerformanceLab (host: HTMLElement, caseId?: string):
         value * report.parameters.iterationsPerSample >= MINIMUM_RELIABLE_BATCH_MILLISECONDS
       ))
     const rows = report.results.map(result => {
+      const label = result.backend === 'WebGL 2' ? labBackendLabels.webgl : labBackendLabels.webgpu
       if (result.status === 'unavailable') {
         return `
           <tr>
-            <th scope="row">${result.backend}</th>
+            <th scope="row">${label}</th>
             <td colspan="7" class="benchmark-error">${escapeHtml(result.error ?? 'Unavailable')}</td>
           </tr>
         `
@@ -275,7 +277,7 @@ export async function createPerformanceLab (host: HTMLElement, caseId?: string):
         : 'timing floor'
       return `
         <tr>
-          <th scope="row">${result.backend}</th>
+          <th scope="row">${label}</th>
           <td>${formatMilliseconds(result.setupMilliseconds)}</td>
           <td>${formatMilliseconds(result.submit?.p50)}</td>
           <td>${formatMilliseconds(result.submit?.p95)}</td>
