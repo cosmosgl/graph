@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { luma, type Device, type Texture } from '@luma.gl/core'
-import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/webgl'
+import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/core/webgl'
 
 import { GraphSimulation, type GraphSimulationConfig } from '@cosmos.gl/graph'
 import { readPixels } from '@/graph/helper'

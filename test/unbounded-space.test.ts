@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { luma, Texture, type Device } from '@luma.gl/core'
-import { webgl2Adapter } from '@luma.gl/webgl'
+import { webgl2Adapter } from '@luma.gl/core/webgl'
 
 import { Graph, defaultConfigValues, type GraphConfig } from '@cosmos.gl/graph'
 import { DataBounds, getBucketGridSize, type DataBoundsRunOptions } from '@/graph/modules/Shared/data-bounds'

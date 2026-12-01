@@ -222,7 +222,7 @@ export class Graph implements PositionTextureSource {
         this.updateCanvasTouchAction()
 
         // Wait for luma's first canvas measurement — but never wait longer than 500 ms.
-        // luma 9.3 sizes the drawing buffer from a ResizeObserver, which reports after the
+        // luma sizes the drawing buffer from a ResizeObserver, which reports after the
         // current frame's rAF callbacks; rendering before its first measurement draws into
         // the canvas's default 300×150 buffer, CSS-stretched to a one-frame "zoomed-in"
         // flash. The timeout keeps init going for canvases mounted in hidden containers,

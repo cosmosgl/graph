@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { luma, type Buffer, type Device } from '@luma.gl/core'
-import { webgl2Adapter } from '@luma.gl/webgl'
+import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { Graph } from '@cosmos.gl/graph'
 
 /** An external device lets the tests draw exact pixels and detect resources surviving graph destruction. */
