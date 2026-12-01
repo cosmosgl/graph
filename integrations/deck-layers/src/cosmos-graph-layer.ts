@@ -14,7 +14,6 @@ import type {
 } from '@deck.gl/core'
 import { Graph, defaultConfigValues } from '@cosmos.gl/graph'
 import type { GraphConfig } from '@cosmos.gl/graph'
-import { pickingBlendParameter, positionSourceMethod, requiredDeviceType } from './graph-host.js'
 
 /**
  * Binary styling channels for binary points, keyed by the accessor each one
@@ -99,7 +98,7 @@ export type CosmosGraphLayerConfig = Omit<GraphConfig, (typeof DECK_OWNED_CONFIG
  */
 export type CosmosGraphDataLoadedInfo<LinkDataT = unknown> = {
   /** The graph the data was loaded into: layer-created or provided. */
-  graph: Graph;
+  graph: Graph<boolean>;
   /**
    * The point positions were replaced, and with them possibly the point count.
    * Per-point arrays sent before this load may no longer line up.
@@ -230,8 +229,9 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
   /**
    * An application-owned headless `Graph` to draw instead of creating one:
    * `new Graph(null, config, devicePromise)` with the device from deck's
-   * `onDeviceInitialized`. The layer steps it while it runs (`pause()` it to
-   * take over stepping, then `deck.redraw()` after each manual `step()`) and
+   * `onDeviceInitialized`. Use `{ ...config, webgpu: true }` with a WebGPU device.
+   * The layer steps it while it runs (`pause()` it to take over stepping,
+   * then `deck.redraw()` after each manual `step()`) and
    * draws it; it never configures or destroys it — `config` and
    * `onGraphCreated` apply only to a layer-created graph, and teardown is the
    * application's, before `deck.finalize()`.
@@ -242,13 +242,14 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    * data and writes nothing. Several layers may draw one graph — it steps once
    * per frame however many draw it — as long as at most one of them loads data.
    */
-  graph?: Graph | null;
+  graph?: Graph<boolean> | null;
   /**
    * Called once with the layer-created `Graph` — the whole cosmos.gl API for
    * what the props do not cover: pause, pin, reheat, shapes, clusters, trackers,
-   * sparse position writes. Not called for a provided `graph`.
+   * sparse position writes. Its backend matches deck's device; check `graph.backend`
+   * before using a backend-specific method. Not called for a provided `graph`.
    */
-  onGraphCreated?: ((graph: Graph) => void) | null;
+  onGraphCreated?: ((graph: Graph<boolean>) => void) | null;
   /**
    * Called after each load of `points` or `links` into the graph, once the
    * graph holds the new data — and, with both load flags `false`, when only the
@@ -402,13 +403,13 @@ const toValueArray = <In>(
  * When each graph last stepped, by timeline time: layers drawing the same graph
  * share one step per frame instead of each taking their own.
  */
-const steppedAt = new WeakMap<Graph, number>()
+const steppedAt = new WeakMap<Graph<boolean>, number>()
 
 /**
  * Bounds reads on their way per graph, from every layer drawing it: while one is, no layer
  * steps the graph, or the read would wait for the step (`getBounds`).
  */
-const pendingBoundsReads = new WeakMap<Graph, number>()
+const pendingBoundsReads = new WeakMap<Graph<boolean>, number>()
 
 /**
  * Unseeded points are drawn in the middle half of the space, around the world origin
@@ -481,7 +482,7 @@ const linkAttributesOf = (links: unknown): CosmosLinkAttributes | undefined =>
 /**
  * The cosmos.gl graph layer: give it points and links, and cosmos.gl lays them
  * out and draws them under deck's camera. The layer creates a headless `Graph`
- * on deck's device (or draws the application's, via `graph`), loads the data —
+ * on deck's WebGL 2 or WebGPU device (or draws the application's, via `graph`), loads the data —
  * or, without `points`, leaves the graph's own data alone — advances the
  * simulation once per animation frame from deck's shared timeline while it runs
  * (deck goes idle when it settles), hands deck's view to cosmos.gl before each
@@ -510,9 +511,9 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   public static defaultProps = defaultProps
 
   declare public state: {
-    graph?: Graph;
+    graph?: Graph<boolean>;
     /** The `graph` prop this state was built from; `null` when the layer created its own. */
-    providedGraph: Graph | null;
+    providedGraph: Graph<boolean> | null;
     isReady: boolean;
     /** `points` changed before the graph was ready: load them once it is. */
     isIngestPending: boolean;
@@ -544,7 +545,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     /** The view was found unsupported and said so; said once. */
     viewWarned?: boolean;
     linksWarned?: boolean;
-    drag: { graph: Graph; index: number; wasPinned: boolean } | null;
+    drag: { graph: Graph<boolean>; index: number; wasPinned: boolean } | null;
     /**
      * This layer's last auto-highlight write was a hover. Several layers may draw one
      * graph, and the hover lives on the graph: only the layer holding it clears it.
@@ -559,9 +560,9 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
 
   public initializeState (): void {
     const { device, timeline } = this.context
-    if (device.type !== requiredDeviceType) {
+    if (device.type !== 'webgl' && device.type !== 'webgpu') {
       throw new Error(
-        `@cosmos.gl/deck-layers requires a '${requiredDeviceType}' device, got '${device.type}'`
+        `@cosmos.gl/deck-layers requires a WebGL 2 or WebGPU device, got '${device.type}'`
       )
     }
 
@@ -660,14 +661,15 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     const view = this._viewTransform(graph, viewport)
     if (!view) return
     graph.setViewTransform(view, [viewport.width, viewport.height])
-    // Deck's color and picking passes each supply their viewport's backing scale.
-    // An app-supplied Graph can have a different pixelRatio on the same device.
+    const pickingBlend = graph.backend === 'webgpu' ? opts.parameters?.blendConstant : opts.parameters?.blendColor
+    // WebGPU draws at the current Deck viewport's backing scale. An app-supplied
+    // Graph can have a different configured pixel ratio on the same device.
     const drawOptions = {
       pixelRatio: opts.shaderModuleProps?.project?.devicePixelRatio ?? this._pixelRatio(),
       // Deck uses alpha to identify the layer. Link IDs follow the point IDs.
       picking: opts.shaderModuleProps?.picking?.isActive
         ? {
-          alpha: opts.parameters?.[pickingBlendParameter]?.[3] ?? 1,
+          alpha: pickingBlend?.[3] ?? 1,
           linkIndexOffset: graph.graph.pointsNumber ?? 0,
         }
         : undefined,
@@ -771,7 +773,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   public getBounds (): [number[], number[]] | null {
     const { state } = this
     const graph = state?.graph
-    const positions = graph?.[positionSourceMethod]()
+    const positions = graph?.backend === 'webgpu' ? graph.getPointPositionBuffer() : graph?.getPointPositionTexture()
     if (graph && positions && positions.pointCount > 0) {
       if (positions.version !== state.measuredBoundsVersion && !state.isMeasuringBounds) this._measureBounds(graph, positions.version)
       if (state.measuredBounds !== undefined) return state.measuredBounds ?? this._spaceSquare()
@@ -822,7 +824,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * in. Pixels are relative to that viewport. Where the view cannot be derived the
    * point stays where it is.
    */
-  private _dragPosition (graph: Graph, info: PickingInfo): [number, number] | null {
+  private _dragPosition (graph: Graph<boolean>, info: PickingInfo): [number, number] | null {
     const viewport = info.viewport ?? this.context.viewport
     const view = this._viewTransform(graph, viewport)
     if (!view) return null
@@ -838,9 +840,12 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   /** Adopts the provided graph, or creates a headless one on deck's device when `provided` is `null`. */
-  private _attachGraph (provided: Graph | null): void {
+  private _attachGraph (provided: Graph<boolean> | null): void {
     const { device } = this.context
-    const graph = provided ?? new Graph(null, this._graphConfig(), Promise.resolve(device))
+    const graph = provided ?? new Graph(null, {
+      ...this._graphConfig(),
+      webgpu: device.type === 'webgpu',
+    }, Promise.resolve(device))
     this.setState({
       graph,
       providedGraph: provided,
@@ -913,7 +918,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * layer let go of the graph is dropped; an empty result (nothing to read, or the point
    * count changed under the copy) leaves the box as it was, and the next call asks again.
    */
-  private _measureBounds (graph: Graph, version: number): void {
+  private _measureBounds (graph: Graph<boolean>, version: number): void {
     const { state } = this
     const serial = state.loadSerial
     state.isMeasuringBounds = true
@@ -1037,7 +1042,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * adjustment). The space origin's pixel is returned too, for mapping the other way.
    */
   private _viewTransform (
-    graph: Graph,
+    graph: Graph<boolean>,
     viewport: Viewport
   ): { k: number; x: number; y: number; originX: number; originY: number } | null {
     // The engine's own origin, not the config's: it is what cosmos draws with, and it stays

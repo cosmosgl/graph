@@ -19,7 +19,9 @@ npm install @cosmos.gl/deck-layers@3.6.1 @cosmos.gl/graph@3.6.1 @deck.gl/core@~9
 
 Keep the `~9.3.0` ranges explicit so deck.gl and cosmos.gl share one compatible luma.gl
 installation. For a local `3.7.0-luma10.0` build, run `pnpm install` at the repository root.
-The workspace uses `@deck.gl/core@10.0.0-alpha.3` and luma.gl `10.0.0` for its WebGL stories.
+The workspace uses `@deck.gl/core@10.0.0-alpha.3` and luma.gl `10.0.0`. In the preview,
+`CosmosGraphLayer` uses the backend of Deck's device. The same layer works on WebGL 2
+and WebGPU. Use `deck.pickObjectAsync()` for programmatic picking on WebGPU.
 
 ## Your first graph
 
@@ -162,6 +164,11 @@ after each load and maps your data to them: `pointIndexById`, and `links`, the a
 the graph holds in its order (links that name no point are dropped). Send such arrays from
 there, and again on every reload.
 
+In the luma 10 preview, both callbacks report the active backend through `graph.backend`.
+Use `await graph.getPointPositionsAsync()` to read positions on either device. Narrow to
+`graph.backend === 'webgl'` for synchronous reads or a position texture, or to
+`graph.backend === 'webgpu'` for a position buffer.
+
 ```js
 let graph
 
@@ -255,6 +262,8 @@ and never writes into it or destroys it. Several layers can draw one graph; it s
 frame however many draw it. Loading new data does not reheat it: call `start()` after
 `render()`. `links` on such a layer is ignored, with a warning: load them into the graph. To
 step it yourself, `pause()` it, then `deck.redraw()` after each `step()`.
+With a WebGPU Deck device in the luma 10 preview, pass `{ ...config, webgpu: true }`
+as the constructor's second argument. Both backends require the exact Deck device.
 
 ```js
 const graph = new Graph(null, config, devicePromise) // from deck's onDeviceInitialized

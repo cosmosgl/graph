@@ -49,7 +49,7 @@ export const graphLayer = async (): Promise<{ div: HTMLDivElement; destroy: () =
   let links: StoryLink[] = []
   let clusterCount = 0
   let schemeIndex = 0
-  let graph: Graph | undefined
+  let graph: Graph<boolean> | undefined
   let disposed = false
   // The hubs are tracked for their labels: a point's index is its place in `points`
   const hubIndices = (): number[] => points.flatMap((point, index) => (point.id.startsWith('hub') ? [index] : []))

@@ -133,6 +133,11 @@ const createDeck = async (
   return { deck, container }
 }
 
+const webGLGraph = (graph: Graph<boolean>): Graph => {
+  if (graph.backend !== 'webgl') throw new Error('Expected Deck to create a WebGL Graph')
+  return graph
+}
+
 // All forces off: the simulation runs but nothing moves
 const STATIC: CosmosGraphLayerConfig = {
   rescalePositions: false,
@@ -161,7 +166,7 @@ it.skipIf(!inject('nativeProductionHost'))('restores the native production Graph
       points: { length: positions.length / 2, initialPositions: positions },
       links: new Float32Array([0, 1]),
       config: { ...STATIC, pointDefaultSize: 10, linkDefaultWidth: 6 },
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
       pickable: true,
     })])
     try {
@@ -241,7 +246,7 @@ describe('CosmosGraphLayer', () => {
         points: { length: 3, initialPositions: POSITIONS },
         links: new Float32Array([0, 1]),
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
         onGraphDataLoaded: (): void => { loaded = true },
       }),
     ])
@@ -293,7 +298,7 @@ describe('CosmosGraphLayer', () => {
         getPointPosition: (lngLat): [number, number] => toLayout(lngLat),
         modelMatrix: [512 / SPACE, 0, 0, 0, 0, 512 / SPACE, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
         config: { ...STATIC, spaceSize: SPACE },
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
         onGraphDataLoaded: (): void => { loaded = true },
       }),
     ], new MapView({ repeat: false }), { longitude: 20, latitude: 22, zoom: 1.4 })
@@ -325,7 +330,7 @@ describe('CosmosGraphLayer', () => {
         id: 'graph',
         points: { length: 3, initialPositions: POSITIONS },
         config: { ...STATIC, spaceSize: 0 },
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
         onGraphDataLoaded: (): void => { loaded = true },
       }),
     ])
@@ -385,7 +390,7 @@ describe('CosmosGraphLayer', () => {
       getLinkWidth: 3,
       updateTriggers: { getPointColor: scheme },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
     })
     const { deck, container } = await createDeck([graphLayer(0)])
     try {
@@ -424,7 +429,7 @@ describe('CosmosGraphLayer', () => {
         },
         links: { pairs: new Float32Array([0, 1]), attributes: { getLinkColor: { value: byteLinkColors, size: 4 } } },
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
       }),
     ])
     try {
@@ -462,7 +467,7 @@ describe('CosmosGraphLayer', () => {
       points,
       links,
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
     })
     const { deck, container } = await createDeck([graphLayer(STATIC)])
     try {
@@ -507,7 +512,7 @@ describe('CosmosGraphLayer', () => {
       getPointSize: 4,
       getLinkColor: [0, 0, 255, 255],
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
     })])
     try {
       await waitUntil(() => graph?.getPointSizes().length === 2, 'the first load')
@@ -576,7 +581,7 @@ describe('CosmosGraphLayer', () => {
       id: 'graph',
       points: { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) },
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
     })
     const { deck, container } = await createDeck([
       // enableZoom is deck's to decide: the type forbids it, a JS caller is stripped
@@ -624,7 +629,7 @@ describe('CosmosGraphLayer', () => {
         getPointPosition: (p): readonly [number, number] => p.position,
         getPointColor: pointColor,
         config: STATIC,
-        onGraphCreated: (graph): void => { created = graph },
+        onGraphCreated: (graph): void => { created = webGLGraph(graph) },
         onGraphDataLoaded: (info): void => {
           loads.push(info)
           heldPairs.push(Array.from(info.graph.graph.links ?? []))
@@ -826,7 +831,7 @@ describe('CosmosGraphLayer', () => {
           simulationDecay: 1000,
           randomSeed: 1,
         },
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
       }),
     ])
     try {
@@ -913,7 +918,7 @@ describe('CosmosGraphLayer', () => {
         getPointSize: 10,
         getLinkWidth: 6,
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
         pickable: true,
       }),
     ])
@@ -958,7 +963,7 @@ describe('CosmosGraphLayer', () => {
         getPointSize: 10,
         getLinkWidth: 6,
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
         pickable: true,
         autoHighlight: true,
       }),
@@ -996,7 +1001,7 @@ describe('CosmosGraphLayer', () => {
       points: { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) },
       getPointSize: 10,
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
       pickable: true,
       autoHighlight: true,
     })
@@ -1112,7 +1117,7 @@ describe('CosmosGraphLayer', () => {
         points: { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) },
         getPointSize: 10,
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = webGLGraph(created) },
         pickable: true,
         enablePointDrag: true,
         dragReheatAlpha: null,
@@ -1327,7 +1332,7 @@ describe('CosmosGraphLayer', () => {
       id: 'graph',
       points: { length: 4, initialPositions: positions },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
       onGraphDataLoaded: (): void => { loaded = true },
     })
     // Before deck has initialized it: the box of the positions it is about to load
@@ -1436,7 +1441,7 @@ describe('CosmosGraphLayer', () => {
       id: 'invalid',
       points: { length: 5 },
       config: { ...STATIC, spaceSize: 0 },
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
     })
     const second = await createDeck([invalid])
     try {
@@ -1460,7 +1465,7 @@ describe('CosmosGraphLayer', () => {
       id: 'graph',
       points: { length: 2, initialPositions: new Float32Array([0, 0, 100, 50]) },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
       onGraphDataLoaded: (): void => { loaded = true },
     })
     const { deck, container } = await createDeck([layer])
@@ -1500,7 +1505,7 @@ describe('CosmosGraphLayer', () => {
       id: 'graph',
       points: { length: 2, initialPositions: new Float32Array([0, 0, 100, 50]) },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
       onGraphDataLoaded: (): void => { loaded = true },
     })
     const { deck, container } = await createDeck([layer])
@@ -1540,7 +1545,7 @@ describe('CosmosGraphLayer', () => {
       id: 'graph',
       points: { length: 2, initialPositions: positions },
       config: { ...STATIC, enableSimulation: false },
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
       onGraphDataLoaded: (): void => { loads += 1 },
     })
     let layer = make(new Float32Array([0, 0, 100, 50]))
@@ -1603,7 +1608,7 @@ describe('CosmosGraphLayer', () => {
       id: 'graph',
       points: { length: 2, initialPositions: positions },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = webGLGraph(created) },
       onGraphDataLoaded: (): void => { loads += 1 },
     })
     const layer = make(new Float32Array([0, 0, 100, 50]))
@@ -1630,7 +1635,7 @@ describe('CosmosGraphLayer', () => {
       id: 'graph',
       points: { length: 3 },
       config: { ...STATIC, randomSeed: 7 },
-      onGraphDataLoaded: ({ graph }): void => { layouts.push(Array.from(graph.getPointPositionsArray())) },
+      onGraphDataLoaded: ({ graph }): void => { layouts.push(Array.from(webGLGraph(graph).getPointPositionsArray())) },
     })
     const { deck, container } = await createDeck([graphLayer()])
     try {

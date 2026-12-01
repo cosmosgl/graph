@@ -176,7 +176,7 @@ export const graphOnMap = async (): Promise<{ div: HTMLDivElement; destroy: () =
   // which the layer reports after each load: until a new set of links is in, the strengths
   // are for the old one, weighted by the travellers' current trips — for the frame or so
   // after a shuffle, an old away tie pulls by the new trip's progress.
-  let graph: Graph | undefined
+  let graph: Graph<boolean> | undefined
   let loadedLinks: readonly StoryLink[] = []
   const degree = new Map<string, number>()
   // cosmos.gl splits a spring's pull between its two ends by degree — the better-connected
