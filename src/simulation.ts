@@ -387,9 +387,10 @@ export class GraphSimulation implements PositionTextureSource {
   /**
    * Sets the links — flat `[source0, target0, source1, target1, …]` of point
    * indices, as in `Graph.setLinks`. Takes effect on the next `applyData()`, or on a
-   * config change that rebuilds (`spaceSize`, `enableSimulation`).
+   * config change that rebuilds (`spaceSize`, `enableSimulation`). A `Uint32Array` keeps
+   * indices above 2^24 exact (see `Graph.setLinks`).
    */
-  public setLinks (links: Float32Array): void {
+  public setLinks (links: Float32Array | Uint32Array): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setLinks(links))) return
     this.data.inputLinks = links
