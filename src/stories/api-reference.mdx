@@ -334,7 +334,9 @@ graph.render()
 
 This method sets the links (connections) between points in a cosmos.gl graph.
 
-* **`links`** (Float32Array): A Float32Array representing the connections between points in the format `[source1, target1, source2, target2, ..., sourceN, targetN]`, where `source` and `target` are the indices of the points being linked. Each pair of elements in the array represents a single link.
+* **`links`** (Float32Array or Uint32Array): The connections between points in the format `[source1, target1, source2, target2, ..., sourceN, targetN]`, where `source` and `target` are the indices of the points being linked. Each pair of elements in the array represents a single link.
+
+A Float32Array holds every integer only up to 16,777,216 (2^24). With more points than that, pass a Uint32Array: in a Float32Array, larger indices are rounded to a neighbouring integer and links attach to the wrong points.
 
 Each pair of elements in the array represents a single link between two points specified by their indices.
 

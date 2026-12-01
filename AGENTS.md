@@ -68,7 +68,8 @@ Entries live at `history/YYYY/YYYY-MM-DD-topic.md`; see `history/PROMPT.md` for 
 
 The engine ingests **flat typed arrays**, not objects. `setPointPositions(Float32Array)` is
 `[x0, y0, x1, y1, …]` (point count = length / 2) and establishes the index space everything else aligns
-to; `setLinks(Float32Array)` is `[src0, tgt0, src1, tgt1, …]` of **point indices**. Per-element visual
+to; `setLinks(Float32Array | Uint32Array)` is `[src0, tgt0, src1, tgt1, …]` of **point indices**
+(a `Uint32Array` keeps indices above 2^24 exact). Per-element visual
 channels (colors as RGBA in 0..1, sizes, widths, shapes) are parallel arrays. Presence of links ⇒ a
 graph visualization; positions only ⇒ a point/scatter visualization.
 
