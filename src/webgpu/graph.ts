@@ -130,6 +130,8 @@ export class Graph {
     })
   }
 
+  /** The graphics backend selected at construction. */
+  public get backend (): 'webgpu' { return 'webgpu' }
   public get isSimulationRunning (): boolean { return this.simulation.isSimulationRunning }
   public get progress (): number { return this.simulation.progress }
   public get maxPointSize (): number { return this.isDestroyed ? 0 : this.simulation.store.maxPointSize }

@@ -2,8 +2,8 @@
 
 ## Migrating a WebGL app to the luma 10 preview
 
-When testing local `3.7.0-luma10.0` builds, use `@luma.gl/core`, `@luma.gl/engine`
-and `@luma.gl/shaders` at `10.0.0`. Apps that import `webgl2Adapter` or `WebGLDevice`
+When testing local `3.7.0-luma10.0` builds, use `@luma.gl/core`, `@luma.gl/engine`,
+`@luma.gl/graph` and `@luma.gl/shaders` at `10.0.0`. Apps that import `webgl2Adapter` or `WebGLDevice`
 directly use `@luma.gl/core/webgl`. Imports from `@luma.gl/shadertools` move to
 `@luma.gl/shaders`.
 
@@ -11,9 +11,9 @@ With `CosmosGraphLayer`, install matching Graph and Deck Layers builds and use
 `@deck.gl/core@10.0.0-alpha.3`. A headless Graph that borrows Deck's device shares
 the host's luma.gl installation. Check the resolved core with `npm ls @luma.gl/core`.
 
-## Preparing an application for the WebGPU candidate
+## Switching a graph to WebGPU
 
-The private WebGPU candidate reads GPU positions and area selections asynchronously.
+The WebGPU backend reads GPU positions and area selections asynchronously.
 These calls also work on WebGL 3.6.1, so an application can migrate its callers
 before switching engines.
 
@@ -48,8 +48,8 @@ can continue to let Cosmos bind the current positions.
 If an application imports `getMaxPointSize(device, pixelRatio)`, read
 `graph.maxPointSize` instead. WebGL reports its device's point-sprite limit,
 and WebGPU reports `Infinity` because it draws point shapes and images with
-triangles. The low-level WebGL `readPixels(device, framebuffer, …)` export
-also goes away. For graph coordinates use the async position APIs above.
+triangles. The low-level `readPixels(device, framebuffer, …)` export takes a
+WebGL device. For graph coordinates use the async position APIs above.
 For a host-owned render target, copy the target to a readable buffer on the
 host's WebGPU device and await the buffer read.
 

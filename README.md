@@ -31,7 +31,21 @@ npm install @cosmos.gl/graph
 
 > **Note:** [luma.gl](https://luma.gl) (`@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools`, `@luma.gl/webgl`, compatible range `~9.3.0`) is a peer dependency. npm 7+ installs it automatically; with Yarn, or pnpm configurations that skip auto-installing peers, add the four packages explicitly at `~9.3.0` — a bare install gets a newer luma.gl. Keeping luma.gl as a peer lets cosmos.gl share one luma.gl installation — and one GPU `Device` — with hosts like deck.gl.
 
-The `3.7.0-luma10.0` workspace builds use luma.gl 10. See the [preview migration guide](./migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview) when testing local Graph and Deck Layers packages from this checkout.
+The `3.7.0-luma10.0` preview uses luma.gl 10 and includes both engines. `new Graph(container)` uses
+WebGL 2. To use WebGPU, pass `{ webgpu: true }` when constructing the graph.
+
+```ts
+import { Graph } from '@cosmos.gl/graph'
+
+const graph = new Graph(container, { webgpu: true })
+await graph.ready
+```
+
+An explicit WebGPU request rejects `ready` if WebGPU cannot initialize. For a headless graph, pass
+`null` as the container. If a host supplies the third argument, its device must match the selected
+backend. Use `graph.backend` to distinguish a position texture from a WebGPU position buffer, and
+use `getPointPositionsAsync()` for position reads on either engine.
+[Preview migration guide](./migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview)
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
 

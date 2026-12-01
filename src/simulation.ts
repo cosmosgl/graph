@@ -220,6 +220,8 @@ export class GraphSimulation implements PositionTextureSource {
         }
         return device
       }
+      if (device.type !== 'webgl') throw new Error('Cosmos requires a WebGL 2 device.')
+      if (device.isLost) throw new Error('Cannot initialize Cosmos on a lost WebGL 2 device.')
       this._device = device
 
       this.store.setWebGLMaxTextureSize(device.limits.maxTextureDimension2D)

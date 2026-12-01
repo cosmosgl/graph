@@ -21,6 +21,7 @@ import { Drag } from '@/graph/modules/Drag'
 import { GraphSimulation, type PointPositionTexture, type PositionTextureSource } from '@/graph/simulation'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
+import { Graph as WebGPUGraph } from './webgpu/graph'
 
 /** Touch/pen long-press → context menu thresholds. */
 const LONG_PRESS_DURATION_MS = 500
@@ -29,7 +30,7 @@ const LONG_PRESS_MOVE_THRESHOLD_PX = 10
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
 
-export class Graph implements PositionTextureSource {
+class WebGLGraph implements PositionTextureSource {
   /** Current graph configuration. Always fully populated with default values for any unset properties. */
   public config: GraphConfigInterface = createDefaultConfig()
   /** The data model holding the ingested input arrays (owned by the simulation). */
@@ -295,6 +296,9 @@ export class Graph implements PositionTextureSource {
     this.ready = setupPromise.then(() => undefined)
   }
 
+  /** The graphics backend selected at construction. */
+  public get backend (): 'webgl' { return 'webgl' }
+
   /**
    * Returns the current simulation progress
    */
@@ -318,6 +322,10 @@ export class Graph implements PositionTextureSource {
   public get maxPointSize (): number {
     if (this._isDestroyed) return 0
     return this.store.maxPointSize
+  }
+
+  public static [Symbol.hasInstance] (value: unknown): boolean {
+    return (this === graphConstructor && value instanceof WebGPUGraph) || Function.prototype[Symbol.hasInstance].call(this, value)
   }
 
   /**
@@ -3156,11 +3164,66 @@ export class Graph implements PositionTextureSource {
   }
 }
 
+/** Constructor options. Omit `webgpu` or pass `false` to use WebGL 2. */
+export type GraphOptions<WebGPU extends boolean = false> = GraphConfig & (
+  [WebGPU] extends [false] ? { webgpu?: false } : { webgpu: WebGPU }
+)
+
+/** A WebGL Graph by default, or a WebGPU Graph when annotated as `Graph<true>`. */
+export type Graph<WebGPU extends boolean = false> = WebGPU extends true ? WebGPUGraph : WebGLGraph
+
+type GraphContainer = HTMLDivElement | null | undefined
+
+interface GraphConstructor {
+  readonly prototype: Graph;
+
+  /**
+   * Select WebGPU at construction with `{ webgpu: true }`. A borrowed device must
+   * match the selected backend. Initialization failures reject `ready`.
+   * Pass `null` or `undefined` as the container to run without DOM rendering.
+   */
+  new <WebGPU extends boolean> (
+    div: GraphContainer,
+    options: GraphConfig & { webgpu: WebGPU },
+    devicePromise?: Promise<Device>
+  ): Graph<WebGPU>;
+
+  /** Create a WebGL 2 Graph. Pass `null` or `undefined` for a headless Graph. */
+  new (div: GraphContainer, options?: GraphOptions, devicePromise?: Promise<Device>): Graph;
+
+  [Symbol.hasInstance]<Prototype extends Graph> (
+    this: { prototype: Prototype }, value: unknown
+  ): value is Graph extends Prototype ? Graph<boolean> : Prototype;
+}
+
+const graphConstructor = new Proxy(WebGLGraph, {
+  construct (target, args: [GraphContainer, (GraphConfig & { webgpu?: boolean })?, Promise<Device>?], newTarget): Graph<boolean> {
+    const [div, options, devicePromise] = args
+    if (options && 'webgpu' in options) {
+      const { webgpu, ...config } = options
+      if (webgpu === true) {
+        if (newTarget !== graphConstructor) throw new Error('WebGPU selection requires constructing Graph directly.')
+        return new WebGPUGraph(div, config, devicePromise)
+      }
+      return Reflect.construct(target, [div, config, devicePromise], newTarget)
+    }
+    return Reflect.construct(target, args, newTarget)
+  },
+})
+
+// TypeScript shares the Graph name between instance types and the constructor.
+// eslint-disable-next-line no-redeclare
+export const Graph = graphConstructor as unknown as GraphConstructor
+
+// Preserve the identity of the published constructor on WebGL instances.
+Object.defineProperty(Graph.prototype, 'constructor', { value: Graph })
+
 export type { GraphConfig, GraphSimulationConfig, GraphSimulationConfigInterface, PointStrokeShade, RepulsionQuality } from './config'
 export { GraphSimulation } from './simulation'
 export type { PointPositionTexture, PositionTextureSource } from './simulation'
 export type { PositionsReadOptions } from './simulation'
 export type { PointTracker } from './modules/Points/point-tracker'
+export type { PointPositionBuffer } from './webgpu/simulation'
 export { PointShape, LinkStyle } from './modules/GraphData'
 export type { LinksByPoint } from './modules/GraphData'
 export { TransitionEasing } from './modules/Transition'
