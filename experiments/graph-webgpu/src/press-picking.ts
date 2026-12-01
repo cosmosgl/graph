@@ -26,7 +26,7 @@ interface PressPicking {
   readonly isPending: boolean;
   readonly canWritePoint: boolean;
   recordFrame: () => void;
-  afterRelease: (click: () => void) => void;
+  afterRelease: <T>(pick: () => Promise<T>) => Promise<T | null>;
   invalidate: () => void;
 }
 
@@ -41,6 +41,7 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
   const touchZoom: Listener | undefined = node.on('touchstart.zoom')
   let pending: Pending | undefined
   let lastRelease: Promise<void> | undefined
+  const cancelReleaseWaiters = new Set<() => void>()
   let generation = 0
   let canWritePoint = true
   let clickGuard: number | undefined
@@ -59,6 +60,8 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
   function invalidate (): void {
     generation++
     lastRelease = undefined
+    for (const cancel of cancelReleaseWaiters) cancel()
+    cancelReleaseWaiters.clear()
     clearPending()
   }
 
@@ -200,10 +203,19 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
       const move = pending?.moves.at(-1)
       if (move) move.drawn = true
     },
-    afterRelease (click: () => void): void {
-      const version = generation
-      if (lastRelease) lastRelease.then(() => { if (version === generation) click() }).catch(options.onError)
-      else click()
+    afterRelease<T> (pick: () => Promise<T>): Promise<T | null> {
+      const release = lastRelease
+      if (!release) return pick()
+      return new Promise((resolve, reject) => {
+        const cancel = (): void => { resolve(null) }
+        cancelReleaseWaiters.add(cancel)
+        release.then(() => {
+          if (cancelReleaseWaiters.delete(cancel)) resolve(pick())
+        }).catch(error => {
+          cancelReleaseWaiters.delete(cancel)
+          reject(error)
+        })
+      })
     },
     invalidate,
   }

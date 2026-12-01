@@ -23,6 +23,7 @@ import { PositionTransition, copyPositions } from './position-transition'
 import { LabelSampling } from './label-sampling'
 
 type PointerHit = { point?: number; link?: number; position?: Pair }
+type PendingClick = { event: MouseEvent; revision?: number; hit?: PointerHit | null }
 
 const showFPSMonitorKey = 'showFPSMonitor' satisfies keyof GraphConfig
 const pointSelectionModeKey = 'pointSelectionMode' satisfies keyof GraphConfig
@@ -73,6 +74,7 @@ export class Graph {
   private hoveredPoint?: number
   private hoveredLink?: number
   private shouldSuppressNextClick = false
+  private readonly pendingClicks: PendingClick[] = []
   private pressPicking?: ReturnType<typeof bindPressPicking>
   private dragged?: { index: number; pinned: boolean; offset: Pair }
 
@@ -566,6 +568,7 @@ export class Graph {
     this.fitRequest++
     this.revision++
     this.pending.length = 0
+    this.pendingClicks.length = 0
     cancelAnimationFrame(this.frame)
     clearTimeout(this.fitTimer)
     this.observer?.disconnect()
@@ -941,18 +944,39 @@ export class Graph {
       this.shouldSuppressNextClick = false
       return
     }
-    if (!this.canvas) return
+    if (!this.canvas || !this.pressPicking) return
     const pointer = getCanvasPointerPosition(this.canvas, event)
-    this.pressPicking?.afterRelease(() => {
-      this.pickAt(pointer).then(hit => {
-        if (!hit) return
-        const { point, link, position } = hit
+    const click: PendingClick = { event }
+    // Start each pick after its gesture dependency. Only callback delivery is ordered.
+    this.pendingClicks.push(click)
+    this.pressPicking.afterRelease(() => {
+      click.revision = this.revision
+      return this.pickAt(pointer)
+    }).catch(error => {
+      this.reportReadError(error)
+      return null
+    }).then(hit => {
+      click.hit = hit
+      this.deliverClicks()
+    })
+  }
+
+  private deliverClicks (): void {
+    // Callbacks can queue new clicks. Limit this pass to the current queue length.
+    for (let remaining = this.pendingClicks.length; remaining > 0 && this.pendingClicks.length > 0; remaining--) {
+      const { event, revision, hit } = this.pendingClicks[0]!
+      const stale = revision !== undefined && revision !== this.revision
+      if (!stale && hit === undefined) return
+      this.pendingClicks.shift()
+      if (!hit || stale || this.isDestroyed || this.simulation.device?.isLost) continue
+      const { point, link, position } = hit
+      try {
         this.config.onClick?.(point, position, event)
         if (point !== undefined && position) this.config.onPointClick?.(point, position, event)
         else if (link !== undefined) this.config.onLinkClick?.(link, event)
         else this.config.onBackgroundClick?.(event)
-      }).catch(error => this.reportReadError(error))
-    })
+      } catch (error) { this.reportReadError(error) }
+    }
   }
 
   private async onContextMenu (event: MouseEvent): Promise<void> {
