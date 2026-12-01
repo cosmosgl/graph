@@ -1,6 +1,6 @@
 # Exact link indices past 2^24 points
 
-**Change:** `fix(links): accept Uint32Array links — indices above 2^24 stay exact` (PR not opened yet)
+**PR:** [#309](https://github.com/cosmosgl/graph/pull/309)
 
 **Why:** `setLinks` took only a `Float32Array`, which holds every integer only up
 to 16,777,216 (2^24). Larger point indices were rounded to a neighbouring
