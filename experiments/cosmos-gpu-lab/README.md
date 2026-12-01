@@ -423,13 +423,14 @@ evidence when comparing the two engines in the Lab.
 1. The Lab port passed the comparison with the published `3.6.1` luma 9 bundle. Lab comparisons now
    run the port and WebGPU candidate on luma 10. Keep the production port and Lab fixes in separate
    commits. [Lab port checks](src/docs/production-audit.md#luma-10-webgl-port-checks)
-2. Create `preview/luma10` from `main` and bring over the production port and its compatibility fixes.
-   Run CI, pack the WebGL-only Graph and Deck Layers packages, and install them in an app outside the
-   repo with a Deck 10 WebGL2 device.
-3. On `preview/luma10`, move the private engine into `src/webgpu` and bring its browser suite into CI.
-   Build both engines into the ordinary Graph package. Use one `Graph` constructor with WebGL as the
-   default and `{ webgpu: true }` as the WebGPU choice. Use one `CosmosGraphLayer` that selects the
-   engine from Deck’s actual device.
+2. The WebGL-only checkpoint on `preview/luma10` passed local CI checks. Its Graph and Deck Layers
+   tarballs passed the clean-app checks on a Deck 10 WebGL2 device.
+   [Checkpoint evidence](src/docs/production-audit.md#webgl-only-preview-checkpoint)
+3. Start `integration/luma10-webgpu` from `preview/luma10`. Move the private engine into `src/webgpu`
+   and run both engine suites and the Lab's packaged checks against its builds. Fast-forward the
+   preview branch to the verified commits. Build both engines into the ordinary Graph package. Use
+   one `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the WebGPU choice.
+   Use one `CosmosGraphLayer` that selects the engine from Deck’s actual device.
    Build Pages and Storybook against the ordinary packages and exercise both modes.
    [Graph build](../../vite.config.ts) · [Deck build](../../integrations/deck-layers/vite.config.ts) · [CI](../../.github/workflows/ci.yml)
 4. Pack both public packages at `3.7.0-luma10.0`. Install the exact tarballs outside the workspace

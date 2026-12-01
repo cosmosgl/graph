@@ -1,11 +1,11 @@
 # WebGPU production audit
 
-**Target `3.7.0-luma10.0` under `luma10`.** Port WebGL to luma 10 in the Lab, then verify the production
-port on `preview/luma10`, a clean branch from `main`. Move WebGPU into `src` on that branch and ship
-both engines through one `Graph` constructor with WebGL as the default and `{ webgpu: true }` as the
-opt-in. Ship one `CosmosGraphLayer` that uses Deck's device. The private candidate already draws and
-simulates production-sized graphs on Apple M3. The preview needs evidence for both engines through
-the same installed packages.
+**Target `3.7.0-luma10.0` under `luma10`.** WebGL passed local qualification on `preview/luma10`, a
+clean branch from `main`. Next, rehearse the WebGPU source move in the Lab using an integration
+branch based on `preview/luma10`. Ship both engines through one `Graph` constructor with WebGL as
+the default and `{ webgpu: true }` as the opt-in. Ship one `CosmosGraphLayer` that uses Deck's
+device. The private candidate already draws and simulates production-sized graphs on Apple M3.
+The preview needs evidence for both engines through the same installed packages.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It
@@ -205,15 +205,15 @@ and devices.
 
 ### Preview release gates
 
-- **WebGL on luma 10.** The Lab port passed the published `3.6.1` comparison.
-  Run normal CI on `preview/luma10` and install its WebGL-only tarballs in a clean app.
-  Exercise float textures, framebuffer and blend state, synchronous and asynchronous reads, picking,
-  context ownership and recovery. Exercise both Graph ownership modes with a Deck 10 WebGL2 device.
+- **WebGL on luma 10.** The WebGL-only checkpoint passed the local CI checks and clean-app tests.
+  Run GitHub CI and repeat the WebGL package checks with the combined preview archives.
   Check color and picking at point edges when the pass uses a different device pixel ratio from
-  the Graph. [Porting guide](#/roadmap?section=porting-guide)
-- **Shared source and CI.** Move WebGPU into `src/webgpu` after the WebGL port. Build both engines from
-  the ordinary Graph package and run both browser suites in CI. Keep the default Pages and Storybook
-  examples on WebGL and use the public constructor option in the WebGPU examples.
+  the Graph. [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
+- **Shared source and CI.** Qualify the move to `src/webgpu` in the Lab using builds from
+  `integration/luma10-webgpu`. Carry the verified commits into `preview/luma10`. Build both engines
+  from the ordinary Graph package and run both browser suites in CI. Keep the default Pages and
+  Storybook examples on WebGL and use the public constructor option in the WebGPU examples.
+  [Integration checks](#/roadmap?section=rehearse-the-integration)
 - **Public constructor and Deck layer.** Install both exact tarballs outside the repo with strict
   peers and one luma core. Check the default constructor and `{ webgpu: true }` from the same import,
   including setters and `render()` before `ready`. Exercise both engines on one page and destroy one
@@ -329,8 +329,23 @@ A separate disposable port from `main` passed all 284 Chromium tests, typechecki
 builds, Pages and Storybook. One standalone scene matched the published `3.6.1` pixels byte for byte.
 The headless layout matched after 20 ticks. The WebGL-only rehearsal tarballs installed with strict
 peers and one luma core. Deck 10 drawing, picking, resize and teardown passed at 1× and 2× for both
-Graph owners. Chrome on Apple M3 rebuilt both setups after injected WebGL context loss. Repeat the
-source and package checks on the clean branch.
+Graph owners. Chrome on Apple M3 rebuilt both setups after injected WebGL context loss.
+
+### WebGL-only preview checkpoint
+
+The local `preview/luma10` branch starts from `main` at `8c9d2ca9`. The WebGL port (`3e4740ea`) and
+texture upload migration (`7740e0ed`) passed lint, typecheck, all 284 Chromium tests, the package and
+Pages builds, and the runtime dependency audit.
+
+The exact WebGL-only `3.7.0-luma10.0` tarballs installed with strict peers and one luma.gl `10.0.0`
+core shared with Deck `10.0.0-alpha.3`. With WebGPU unavailable, the clean app passed standalone
+rendering, headless simulation and custom position texture access. Both Deck ownership modes
+passed drawing, picking, resize and teardown at 1× and 2×, and both recovered after injected WebGL
+context loss in native Chrome on Apple M3.
+
+The installed standalone bundle matched published `3.6.1` byte for byte on the sampled frame and
+exactly on seeded headless positions at tick 20. Strict app typechecking passed with
+`skipLibCheck: true`. Full declaration checking reproduced the luma contact-shadow import error.
 
 ### Shared source checks
 

@@ -4,29 +4,31 @@ and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
-## Completed in the Lab
+## Completed checkpoints
 
 1. **Ported WebGL to luma 10 on `experiment/cosmos-gpu-lab`.** The port passed the published
    `3.6.1` comparison and now runs alongside the WebGPU candidate on luma 10 in Lab experiments.
    [Lab port checks](#/production-audit?section=luma-10-webgl-port-checks)
 
+2. **Qualified the WebGL-only checkpoint on `preview/luma10`.** The branch comes from `main`.
+   All 284 Chromium tests passed locally. The exact Graph and Deck Layers tarballs passed standalone,
+   headless, custom texture, and Deck 10 WebGL2 checks in a clean app with one luma core.
+   [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
+
 ## What remains
 
-2. **Verify the WebGL port on `preview/luma10`.** Create the branch from `main` and bring over the
-   port and any compatibility fixes it needs. Run the standard lint, typecheck, Chromium tests and
-   builds. Use `pnpm pack` to create local `.tgz` archives of the WebGL-only Graph and Deck Layers
-   packages. Install them in an app outside the repo and check standalone drawing, headless
-   simulation, custom texture access and the layer on a Deck 10 WebGL2 device.
-   [WebGL port checks](#/production-audit?section=luma-10-webgl-port-checks)
-3. **Move WebGPU into `src/webgpu` on `preview/luma10`.** Move the private engine out of
-   `experiments/graph-webgpu` and place it beside WebGL. Use the shared config, data model and CPU
-   helpers. Bring the WebGPU browser suite into CI before changing shared behavior.
+3. **Rehearse the shared architecture in the Lab.** Start `integration/luma10-webgpu` from
+   `preview/luma10`. Move the candidate into `src/webgpu` there with its shared dependencies and
+   browser tests. Point the Lab's packaged comparisons at builds from that branch and record the
+   commit and bundle hashes. Put production fixes and their regressions on the integration branch.
+   Fast-forward `preview/luma10` to the verified commits. [Integration checks](#rehearse-the-integration)
 4. **Make WebGPU available through the public API on `preview/luma10`.** Opt in with
    `new Graph(container, { webgpu: true })`. The existing `CosmosGraphLayer` uses Deck's device to
    choose the backend for the Graph it creates. Test both engines through the ordinary package builds.
    [Preview release gates](#/production-audit?section=preview-release-gates)
 5. **Publish both packages from `preview/luma10`.** Verify the exact `3.7.0-luma10.0` archives with
-   strict peer dependency checks, one shared luma core and the supported TypeScript settings.
+   strict peer dependency checks and one shared luma core. Resolve the TypeScript declaration issue
+   or document the supported compiler settings before publishing.
    Publish both with `--tag luma10` and verify `luma10` and `latest` for each package. Qualify stable
    WebGPU support separately. [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
@@ -56,10 +58,9 @@ disposes the graph or device it created. [Host ownership evidence](#/integrated-
 
 ## Dependency compatibility
 
-luma.gl 10.0.0 ships both adapters. A disposable port from `main` passed all 284 Chromium tests,
-including the WebGL layer tests on Deck 10. Keep luma external in module builds so Graph and a host
-share one compatible `@luma.gl/core` instance. [luma.gl upgrade guide](https://github.com/visgl/luma.gl/blob/v10.0.0/docs/upgrade-guide.md#package-imports) ·
-[WebGL port checks](#/production-audit?section=luma-10-webgl-port-checks)
+luma.gl 10.0.0 ships both adapters. Keep luma external in module builds so Graph and a host
+share one compatible `@luma.gl/core` instance. The WebGL-only preview tarballs resolved one core
+in the clean app. [luma.gl upgrade guide](https://github.com/visgl/luma.gl/blob/v10.0.0/docs/upgrade-guide.md#package-imports)
 
 Standalone and headless Graph need no Deck dependency. The Deck preview targets the tested
 `10.0.0-alpha.3` host. Deck 9 uses luma 9. Apps on the supported Deck 9.3 stack continue on the
@@ -71,6 +72,18 @@ the published peer ranges together. [Deck 10 alpha release](https://github.com/v
 while the graph is moving. [Performance report](#/performance?section=moving-click-latency)
 
 ## Porting guide
+
+### Rehearse the integration
+
+Keep the shared config, `GraphData`, and CPU-side camera, drag, and transition helpers. Verify the
+host contract for readiness, stepping, view transforms, drawing into a host pass, and teardown.
+Each engine owns its shaders, GPU resources, and readback. Carry shared changes with regression
+tests so the clean preview exercises the same behavior as the Lab build.
+
+Run the WebGL checkpoint suite and the moved WebGPU suite. In the Lab, compare the package builds
+through Graph API, Points, Lines, Forces and Collision. Use the existing private candidate as a
+reference. Once the public constructor is wired, test both engines on one page and both Deck Graph
+ownership modes using the combined package.
 
 ### Port the public behavior
 
@@ -90,7 +103,7 @@ interiors. Compare moving layouts at fixed ticks against their declared toleranc
 
 ### Verify the installed packages
 
-On `preview/luma10`, rerun normal CI and Pages builds for the combined preview. Install the exact
+On `preview/luma10`, run GitHub CI and Pages builds for the combined preview. Install the exact
 Graph and Deck Layers tarballs in a clean app with strict peer resolution and one luma.gl 10 core.
 Exercise the default constructor with WebGPU unavailable, opt in to WebGPU, and run both engines on
 one page with independent teardown. Check the standalone CDN artifact, headless simulation and host

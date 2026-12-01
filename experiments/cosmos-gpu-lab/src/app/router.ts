@@ -35,6 +35,7 @@ export function roadmapHref (section?: string): string {
 
 const roadmapSectionRedirects = new Map([
   ['how-to-read-coverage', 'feature-coverage'],
+  ['completed-in-the-lab', 'completed-checkpoints'],
   ['future-directions', 'what-remains'],
   ['optional-postprocessing-package', 'what-remains'],
   ['named-shader-hooks-and-external-effect-packages', 'what-remains'],
