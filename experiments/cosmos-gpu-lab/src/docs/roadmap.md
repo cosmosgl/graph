@@ -33,8 +33,8 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
 
 5. **Polish the WebGPU backend in the Lab.** Fix issues that affect the preview and validate the
    Graph and Deck packages on both backends with the Lab tests and experiments. Begin the shared
-   Graph architecture with headless host drawing. Use the qualified compiler settings for the
-   preview package checks.
+   Graph work by extracting WebGL's host-pass draw commands. Use the qualified compiler settings
+   for the preview package checks.
    [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
 
 6. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
@@ -79,20 +79,27 @@ disposes the graph or device it created. [Host ownership evidence](#/integrated-
 
 ### Shared Graph architecture
 
-Move shared Graph behavior into one controller in stages. Let it own the public lifecycle, config,
-camera, interaction, and decisions about when to draw. WebGL and WebGPU each handle their own GPU work.
+Use the existing `Graph` in `src/index.ts` as the skeleton for future refactoring. Keep its public
+methods in place and let them manage lifecycle, config, camera, interaction, and when to draw.
+Extract GPU work one operation at a time at the existing call sites. Each backend handles its own
+uploads, force passes, and readback. Verify the public behavior on both backends as each operation
+moves.
 
 - Keep shared feature rules in `src/modules/`. Place a feature's GLSL and WGSL implementations beside
   each other so changes to the feature can be reviewed together.
 - Keep device setup, buffer management, and readback utilities in the corresponding backend folders.
-- Give each feature only the data and GPU operations it needs. Extract that boundary from
-  `CoreModule`, which currently carries WebGL's `Points` implementation.
+- Give each feature only the data and GPU operations it needs. Narrow its use of `CoreModule`,
+  which currently carries WebGL's `Points` implementation, as the feature is integrated.
 
-Start with headless host drawing. Both backends use the host's camera and viewport. An explicit host
-pixel ratio takes precedence over the Graph's configured ratio for both drawing and picking in that
-pass. The host owns the render pass lifecycle. Verify the behavior through the public Graph methods
-and `CosmosGraphLayer` on both devices. The preview can ship with the verified portions of this
-architecture while the wider consolidation continues in the Lab.
+Start with headless host drawing by extracting just the WebGL commands from `drawToRenderPass()`.
+Graph resolves the draw options and the backend records the point and link draws. Both backends
+use the host's camera and viewport. An explicit host pixel ratio takes precedence over the Graph's
+configured ratio for both drawing and picking in that pass. The host owns the render pass lifecycle.
+Verify the behavior through the public Graph methods and `CosmosGraphLayer` on both devices.
+
+For the preview, one public constructor selects between two runtime implementations, with WebGL
+as the default and `{ webgpu: true }` as the opt-in. One `CosmosGraphLayer` works with either device.
+A single Graph implementation is the longer-term goal in the Lab.
 
 ## Dependency compatibility
 

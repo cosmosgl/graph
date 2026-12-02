@@ -28,18 +28,21 @@ const createHeadlessGraph = async (
 }
 
 describe('headless lifecycle', () => {
-  it('simulates without a div and without an internal render loop', async () => {
-    const graph = await createHeadlessGraph()
+  it('applies queued headless data and steps before ready resolves', async () => {
+    const graph = createContractGraph(null, { ...SIMULATION_CONFIG, rescalePositions: false })
     try {
-      const before = await graph.getPointPositionsAsync()
-      expect(before.length).toBe(POSITIONS.length)
+      expect(graph.isReady).toBe(false)
+      const positionsAtReady = graph.ready.then(() => graph.getPointPositionsAsync())
+      graph.setPointPositions(POSITIONS.slice())
+      graph.render()
       for (let i = 0; i < 20; i += 1) graph.step()
-      const after = await graph.getPointPositionsAsync()
-      let moved = 0
-      for (let i = 0; i < POSITIONS.length / 2; i += 1) {
-        if (Math.hypot((after[i * 2] as number) - (before[i * 2] as number), (after[i * 2 + 1] as number) - (before[i * 2 + 1] as number)) > 1) moved += 1
+      const after = await positionsAtReady
+      expect(after.length).toBe(POSITIONS.length)
+      for (let index = 0; index < POSITIONS.length; index += 2) {
+        const dx = (after[index] as number) - (POSITIONS[index] as number)
+        const dy = (after[index + 1] as number) - (POSITIONS[index + 1] as number)
+        expect(Math.hypot(dx, dy)).toBeGreaterThan(1)
       }
-      expect(moved).toBe(POSITIONS.length / 2)
       for (const value of after) {
         expect(Number.isFinite(value)).toBe(true)
         expect(value).toBeGreaterThanOrEqual(0)
