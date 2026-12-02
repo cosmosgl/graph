@@ -220,10 +220,9 @@ and devices.
 
 ### Stable release blockers
 
-- **Touch and pen input.** The WebGL canvas synthesizes a context menu after a stationary long press and
-  suppresses the following click. The candidate depends on native `contextmenu`. The candidate also
-  wires `onMouseMove` to `mousemove`, while WebGL dispatches primary pointer movement, including touch
-  and pen. Replay a stationary hold, a drifted hold, a tap, a drag and an ongoing pinch. Verify the
+- **Touch and pen long press.** The WebGL canvas synthesizes a context menu after a stationary long press
+  and suppresses the following click. WebGPU relies on the browser's `contextmenu` event. Replay a
+  stationary hold, a drifted hold, a tap, a drag and an ongoing pinch. Verify the
   event payload, expected callback, absence of a duplicate click and unchanged camera where applicable.
   [WebGL pointer
   handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L2340-L2388)
@@ -358,6 +357,10 @@ Shared browser tests exercise startup zoom through the public constructor on bot
 `userDriven: false`, whether it starts at the default zoom of `1` or an explicit `initialZoomLevel`.
 A headless Graph stays at zoom `1` and emits no startup zoom callbacks. The tests also cover silent
 host camera updates and wheel gestures that continue from the host view.
+
+Both backends call `onMouseMove` once per primary mouse, pen, or touch move with the original
+`PointerEvent`. Shared browser tests also verify that compatibility mouse events and secondary
+touch movement produce no additional callbacks.
 
 ### Lab integration rehearsal
 

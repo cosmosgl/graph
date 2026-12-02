@@ -54,7 +54,6 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
   document.body.append(host)
   const entered = vi.fn()
   const left = vi.fn()
-  const moved = vi.fn()
   const clicked = vi.fn()
   const graph = new Graph(host, {
     enableRenderLoop: false,
@@ -69,7 +68,6 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
     simulationRepulsion: 0,
     onPointMouseOver: entered,
     onPointMouseOut: left,
-    onMouseMove: moved,
     onPointClick: clicked,
   })
   graph.setPointPositions(Float32Array.of(40, 100, 160, 100), true)
@@ -89,7 +87,11 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
     await graph.ready
     const canvas = host.querySelector('canvas')!
     const { left: x, top: y } = canvas.getBoundingClientRect()
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 40, clientY: y + 60, bubbles: true, view: window }))
+    const position = { clientX: x + 40, clientY: y + 60, bubbles: true, view: window }
+    const moveMouse = (): void => {
+      canvas.dispatchEvent(new MouseEvent('mousemove', position))
+    }
+    moveMouse()
     await expect.poll(() => picks).toHaveBeenCalledOnce()
     graph.setPointPosition(0, 160, 100)
     for (const nextX of [100, 70, 40]) {
@@ -105,14 +107,10 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
     for (let i = 0; i < 4; i++) graph.renderOneFrame()
     expect(picks).toHaveBeenCalledTimes(2)
 
-    const repeat = (): void => {
-      canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 40, clientY: y + 60, bubbles: true, view: window }))
-    }
-    repeat()
-    repeat()
-    expect(moved).toHaveBeenCalledTimes(3)
+    moveMouse()
+    moveMouse()
     expect(picks).toHaveBeenCalledTimes(2)
-    canvas.dispatchEvent(new MouseEvent('click', { clientX: x + 40, clientY: y + 60, bubbles: true, view: window }))
+    canvas.dispatchEvent(new MouseEvent('click', position))
     await expect.poll(() => clicked.mock.calls.map(([id]) => id)).toEqual([1])
     expect(picks).toHaveBeenCalledTimes(3)
 
@@ -140,10 +138,10 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
     expect(left).toHaveBeenCalledOnce()
 
     // A moving canvas can deliver the same client coordinates at another local pixel.
-    repeat()
+    moveMouse()
     await expect.poll(() => entered.mock.calls.map(([id]) => id)).toEqual([1, 1])
     host.style.transform = 'translateX(30px)'
-    repeat()
+    moveMouse()
     await expect.poll(() => left).toHaveBeenCalledTimes(2)
   } finally {
     release()

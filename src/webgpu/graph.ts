@@ -1076,7 +1076,12 @@ export class Graph {
       if (event.isPrimary) this.shouldSuppressNextClick = false
       updateMouseRepulsion(event)
     }, options)
-    canvas.addEventListener('pointermove', updateMouseRepulsion, options)
+    canvas.addEventListener('pointermove', event => {
+      updateMouseRepulsion(event)
+      if (!event.isPrimary) return
+      const hovered = this.simulation.store.hoveredPoint
+      this.config.onMouseMove?.(hovered?.index, hovered?.position, event)
+    }, options)
     canvas.addEventListener('mousedown', updateMouseRepulsion, options)
     window.addEventListener('pointerup', event => { if (event.isPrimary && !(event.buttons & 2)) this.mouseRepulsion = undefined }, options)
     window.addEventListener('pointercancel', event => { if (event.isPrimary) this.mouseRepulsion = undefined }, options)
@@ -1094,11 +1099,8 @@ export class Graph {
       updateMouseRepulsion(event)
       cursor = event
       const local = getCanvasPointerPosition(canvas, event)
-      const hovered = this.simulation.store.hoveredPoint
-      this.config.onMouseMove?.(hovered?.index, hovered?.position, event)
-      // A browser can repeat mousemove at the click location. Keep delivering
-      // the event, but the same canvas pixel in the same scene needs one hover
-      // read. Clicks and presses still perform their own current-position pick.
+      // Repeated mouse moves at the same canvas pixel in the same scene share
+      // one hover read. Clicks and presses perform their own current-position pick.
       if (lastHover && lastHover.request === this.hoverRequest && lastHover.link === this.hoveredLink &&
         !this.hasHoverSceneChanged && !this.transition.isActive && positionVersion === this.getPointPositionBuffer()?.version) {
         if (lastHover.x === local[0] && lastHover.y === local[1]) return

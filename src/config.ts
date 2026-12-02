@@ -779,10 +779,9 @@ export interface GraphConfigInterface {
   ) => void;
 
   /**
-   * Callback function that will be called when mouse movement happens.
-   * If the mouse moves over a point, its index will be passed as the first argument,
-   * position as the second argument and the corresponding mouse event as the third argument:
-   * `(index: number | undefined, pointPosition: [number, number] | undefined, event: MouseEvent) => void`.
+   * Called when the primary mouse, pen, or touch pointer moves.
+   * Receives the last resolved hovered point's index and position, if available,
+   * followed by the original `PointerEvent` (a subtype of `MouseEvent`).
    * Default value: `undefined`
    */
   onMouseMove?: (
