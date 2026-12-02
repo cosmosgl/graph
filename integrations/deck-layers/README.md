@@ -20,13 +20,14 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 point is that cosmos, deck and the layer share **one** luma.gl device, which requires
 one luma.gl installation. deck.gl `~9.3` pairs with luma.gl `~9.3`.
 
-For local `3.7.0-luma10.0` builds, use matching Graph and Deck Layers packages with
-Deck `10.0.0-alpha.3` and luma.gl `10.0.0`. `CosmosGraphLayer` creates its Graph on Deck's WebGL 2
+See the [preview migration guide](../../migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview)
+for compatible Deck and luma.gl versions.
+
+`CosmosGraphLayer` creates its Graph on Deck's WebGL 2
 or WebGPU device. For an app-owned Graph, pass `null` as the container and borrow that same device.
 Select `{ webgpu: true }` if the device is WebGPU. In `onGraphCreated` and `onGraphDataLoaded`, use
 `graph.backend` before calling a backend-specific API. Use `deck.pickObjectAsync()` for programmatic
-WebGPU picking. See the
-[preview migration guide](../../migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview).
+WebGPU picking.
 
 ## CosmosGraphLayer
 
