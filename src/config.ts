@@ -576,6 +576,7 @@ export interface GraphConfigInterface {
   /**
    * Friction coefficient.
    * Values range from 0 (high friction, stops quickly) to 1 (no friction, keeps moving).
+   * A non-finite value uses the default when applying a force.
    * Default value: `0.85`
    */
   simulationFriction: number;
@@ -778,10 +779,9 @@ export interface GraphConfigInterface {
   ) => void;
 
   /**
-   * Callback function that will be called when mouse movement happens.
-   * If the mouse moves over a point, its index will be passed as the first argument,
-   * position as the second argument and the corresponding mouse event as the third argument:
-   * `(index: number | undefined, pointPosition: [number, number] | undefined, event: MouseEvent) => void`.
+   * Called when the primary mouse, pen, or touch pointer moves.
+   * Receives the last resolved hovered point's index and position, if available,
+   * followed by the original `PointerEvent` (a subtype of `MouseEvent`).
    * Default value: `undefined`
    */
   onMouseMove?: (
@@ -883,7 +883,10 @@ export interface GraphConfigInterface {
   onDragEnd?: (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => void;
 
   /**
-   * Show WebGL performance monitor.
+   * Show the performance monitor on a graph mounted in a container.
+   * On WebGPU it reports frame rate and CPU frame load only.
+   * With `enableRenderLoop` enabled, the graph keeps drawing while the monitor is visible,
+   * even after the simulation settles.
    * Default value: `false`
    */
   showFPSMonitor: boolean;
@@ -1089,6 +1092,11 @@ export function createDefaultConfig (): GraphConfigInterface {
  */
 export function resetConfigToDefaults (target: GraphConfigInterface): void {
   Object.assign(target, createDefaultConfig())
+}
+
+/** Apply the default before a GPU step multiplies velocity by friction. Even a resting point would move to NaN with non-finite friction. */
+export function getFriction (friction: number): number {
+  return Number.isFinite(friction) ? friction : defaultConfigValues.simulationFriction
 }
 
 /**

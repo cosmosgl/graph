@@ -25,6 +25,24 @@ export const QuickStart: Story = {
   },
 }
 
+export const QuickStartWebGPU: Story = {
+  ...createStory(async () => {
+    const story = quickStart(true)
+    try {
+      await story.graph.ready
+      return story
+    } catch (error) {
+      story.graph.destroy()
+      throw error
+    }
+  }),
+  name: 'Quick Start with WebGPU',
+  tags: ['beginner'],
+  parameters: {
+    sourceCode: [{ name: 'Story', code: quickStartStoryRaw }],
+  },
+}
+
 export const Actions: Story = {
   ...createStory(actions),
   tags: ['beginner', 'interactive', 'large-data'],

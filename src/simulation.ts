@@ -1,5 +1,5 @@
 import { Device, Framebuffer, luma, type Texture } from '@luma.gl/core'
-import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/webgl'
+import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/core/webgl'
 
 import { applyConfig, validateConfig, createDefaultConfig, GraphConfigInterface, type GraphSimulationConfig } from '@/graph/config'
 import { getMaxPointSize, readPixels, isPointAbsent } from '@/graph/helper'
@@ -216,13 +216,12 @@ export class GraphSimulation implements PositionTextureSource {
       if (this._isDestroyed) {
         // Only destroy the device if this instance owns it
         if (this.shouldDestroyDevice) {
-          // luma's device.destroy() leaves the canvas context's Resize/Intersection
-          // observers connected — stop them explicitly or they outlive the simulation.
-          device.canvasContext?.destroy()
           device.destroy()
         }
         return device
       }
+      if (device.type !== 'webgl') throw new Error('Cosmos requires a WebGL 2 device.')
+      if (device.isLost) throw new Error('Cannot initialize Cosmos on a lost WebGL 2 device.')
       this._device = device
 
       this.store.setWebGLMaxTextureSize(device.limits.maxTextureDimension2D)
@@ -754,9 +753,6 @@ export class GraphSimulation implements PositionTextureSource {
       })
       clearPass.end()
       this._device.submit()
-      // luma's device.destroy() leaves the canvas context's Resize/Intersection
-      // observers connected — stop them explicitly or they outlive the simulation.
-      this._device.canvasContext?.destroy()
       this._device.destroy()
     }
   }

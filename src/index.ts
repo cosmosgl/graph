@@ -1,7 +1,7 @@
 import { select, Selection } from 'd3-selection'
 import 'd3-transition'
 import { easeQuadInOut, easeQuadIn, easeQuadOut } from 'd3-ease'
-import { D3ZoomEvent, zoomIdentity } from 'd3-zoom'
+import { D3ZoomEvent } from 'd3-zoom'
 import { D3DragEvent } from 'd3-drag'
 import { Device, Framebuffer, type RenderPass } from '@luma.gl/core'
 
@@ -10,6 +10,7 @@ import { getRgbaColor, getMaxPointSize, readPixels, extractIndicesFromPixels, sa
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
 import { GraphData } from '@/graph/modules/GraphData'
 import { Lines } from '@/graph/modules/Lines'
+import { LongPress } from '@/graph/modules/LongPress'
 import { Points } from '@/graph/modules/Points'
 import { numberArraysEqual } from '@/graph/modules/Points/picking-utils'
 import {
@@ -21,17 +22,19 @@ import { Drag } from '@/graph/modules/Drag'
 import { GraphSimulation, type PointPositionTexture, type PositionTextureSource } from '@/graph/simulation'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
+import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
+import { GraphStartupQueue } from '@/graph/graph-startup'
+import { Graph as WebGPUGraph } from './webgpu/graph'
 
-/** Touch/pen long-press → context menu thresholds. */
-const LONG_PRESS_DURATION_MS = 500
-const LONG_PRESS_MOVE_THRESHOLD_PX = 10
+type SelectionRect = [[number, number], [number, number]]
+type SelectionPolygon = [number, number][]
 
-export class Graph implements PositionTextureSource {
+class WebGLGraph implements PositionTextureSource {
   /** Current graph configuration. Always fully populated with default values for any unset properties. */
   public config: GraphConfigInterface = createDefaultConfig()
   /** The data model holding the ingested input arrays (owned by the simulation). */
   public readonly graph: GraphData
-  /** Promise that resolves when the graph is fully initialized and ready to use */
+  /** Resolves after Graph setup and replay of queued calls. Setup failures reject the promise. */
   public readonly ready: Promise<void>
   /** Whether the graph has completed initialization */
   public isReady = false
@@ -45,8 +48,11 @@ export class Graph implements PositionTextureSource {
    * seeded random generator in `store`, and the data model.
    */
   public readonly simulation: GraphSimulation
+  private readonly startup = new GraphStartupQueue()
   /** The graph's one tracker, following the set given to `trackPointPositionsByIndices`. */
   private tracker: PointTracker | undefined
+  /** Invalidates position and area reads on explicit data replacement. */
+  private queryRevision = 0
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
   private attributionDivElement: HTMLElement | undefined
@@ -67,15 +73,15 @@ export class Graph implements PositionTextureSource {
   /** Set by the ResizeObserver; the next frame applies it via syncScreenSize(). */
   private _shouldSyncScreenSize = false
   private isRightClickMouse = false
-  /**
-   * Touch/pen long-press timer. Set on pointerdown for non-mouse pointers and
-   * cancelled on pointerup, pointercancel, or movement past
-   * LONG_PRESS_MOVE_THRESHOLD_PX. When it fires, the contextmenu callback chain
-   * runs and the synthesized click is suppressed.
-   */
-  private _longPressTimerId: number | undefined
-  private _longPressStartX = 0
-  private _longPressStartY = 0
+  private readonly longPress = new LongPress(event => {
+    if (this._isDestroyed) return
+    // Points can move beneath the pointer during the hold.
+    this.findHoveredItem(true)
+    this.requestRender()
+    this._shouldSuppressNextClick = true
+    this.fireContextMenu(event)
+  })
+
   /**
    * Set when long-press fires contextmenu (or a browser-dispatched contextmenu
    * handles itself) so the synthesized click that follows the same touch is
@@ -190,7 +196,7 @@ export class Graph implements PositionTextureSource {
     this.transition = new Transition(this.config)
     this.dragInstance = new Drag(this.store, this.config, this.transition)
 
-    const setupPromise = this.simulation.ready.then(async () => {
+    this.ready = this.simulation.ready.then(async () => {
       const device = this.simulation.device
       if (this._isDestroyed || !device) return
 
@@ -208,6 +214,7 @@ export class Graph implements PositionTextureSource {
 
         this.store.div = div as HTMLDivElement
         const deviceCanvas = deviceCanvasContext.canvas as HTMLCanvasElement
+        this.canvas = deviceCanvas
         // Ensure canvas is in the div
         if (deviceCanvas.parentNode !== this.store.div) {
           if (deviceCanvas.parentNode) {
@@ -218,11 +225,10 @@ export class Graph implements PositionTextureSource {
         this.addAttribution()
         deviceCanvas.style.width = '100%'
         deviceCanvas.style.height = '100%'
-        this.canvas = deviceCanvas
         this.updateCanvasTouchAction()
 
         // Wait for luma's first canvas measurement — but never wait longer than 500 ms.
-        // luma 9.3 sizes the drawing buffer from a ResizeObserver, which reports after the
+        // luma sizes the drawing buffer from a ResizeObserver, which reports after the
         // current frame's rAF callbacks; rendering before its first measurement draws into
         // the canvas's default 300×150 buffer, CSS-stretched to a one-frame "zoomed-in"
         // flash. The timeout keeps init going for canvases mounted in hidden containers,
@@ -279,16 +285,18 @@ export class Graph implements PositionTextureSource {
       // Zoom level 1 means no zoom (100% scale). defaultConfigValues.initialZoomLevel is undefined,
       // so we fall back to 1 here as the neutral zoom level when no initial zoom is configured.
       this.setZoomLevel(this.config.initialZoomLevel ?? 1)
+      this.startup.replay()
     })
       .catch(error => {
+        this.destroy()
         this.device = undefined
-        this.isReady = false
         console.error('Device initialization failed:', error)
         throw error
       })
-
-    this.ready = setupPromise.then(() => undefined)
   }
+
+  /** The graphics backend selected at construction. */
+  public get backend (): 'webgl' { return 'webgl' }
 
   /**
    * Returns the current simulation progress
@@ -313,6 +321,10 @@ export class Graph implements PositionTextureSource {
   public get maxPointSize (): number {
     if (this._isDestroyed) return 0
     return this.store.maxPointSize
+  }
+
+  public static [Symbol.hasInstance] (value: unknown): boolean {
+    return (this === graphConstructor && value instanceof WebGPUGraph) || Function.prototype[Symbol.hasInstance].call(this, value)
   }
 
   /**
@@ -388,6 +400,7 @@ export class Graph implements PositionTextureSource {
     if (this._isDestroyed) return
 
     if (this.ensureDevice(() => this.setPointPositions(pointPositions, dontRescale))) return
+    this.queryRevision++
     // The simulation ingests the array and marks its own update flags
     // (positions, sizes, forces, clusters)
     this.simulation.setPointPositions(pointPositions, dontRescale)
@@ -665,6 +678,7 @@ export class Graph implements PositionTextureSource {
   public setLinks (links: Float32Array): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setLinks(links))) return
+    this.queryRevision++
     // The simulation ingests the array and marks the link-force rebuild
     this.simulation.setLinks(links)
     this.isLinksUpdateNeeded = true
@@ -1364,20 +1378,14 @@ export class Graph implements PositionTextureSource {
    * The coordinates should be from 0 to the width/height of the canvas.
    * @returns Array of point indices matching the selection rule.
    */
-  public findPointsInRect (rect: [[number, number], [number, number]]): number[] {
-    if (this._isDestroyed) return []
-    if (!this.isReady || !this.device || !this.points) return []
+  public findPointsInRect (rect: SelectionRect): number[] {
+    const target = this.renderAreaQuery({ rect })
+    return target && this.device ? extractIndicesFromPixels(readPixels(this.device, target), this.graph.pointsNumber) : []
+  }
 
-    const [[x0, y0], [x1, y1]] = rect
-    const left = Math.min(x0, x1)
-    const right = Math.max(x0, x1)
-    const top = Math.min(y0, y1)
-    const bottom = Math.max(y0, y1)
-    const h = this.store.screenSize[1]
-    // Order bounds before the Y flip: the shader's clamp requires min <= max.
-    this.store.searchArea = [[left, h - bottom], [right, h - top]]
-    if (!this.points.findPointsInRect()) return []
-    return extractIndicesFromPixels(readPixels(this.device, this.points.searchFbo as Framebuffer), this.graph.pointsNumber)
+  /** Selects points in a rectangle and awaits the GPU copy. Returns null if the request cannot complete. */
+  public async findPointsInRectAsync (rect: SelectionRect): Promise<number[] | null> {
+    return await this.readAreaQuery(this.renderAreaQuery({ rect }))
   }
 
   /**
@@ -1399,20 +1407,15 @@ export class Graph implements PositionTextureSource {
    * The coordinates should be from 0 to the width/height of the canvas.
    * @returns Array of point indices matching the selection rule.
    */
-  public findPointsInPolygon (polygonPath: [number, number][]): number[] {
-    if (this._isDestroyed) return []
-    if (!this.isReady || !this.device || !this.points) return []
+  public findPointsInPolygon (polygonPath: SelectionPolygon): number[] {
+    const target = this.renderAreaQuery({ polygon: polygonPath })
+    return target && this.device ? extractIndicesFromPixels(readPixels(this.device, target), this.graph.pointsNumber) : []
+  }
 
-    if (polygonPath.length < 3) {
-      console.warn('Polygon path requires at least 3 points to form a polygon.')
-      return []
-    }
-
-    const h = this.store.screenSize[1]
-    const convertedPath = polygonPath.map(([x, y]) => [x, h - y] as [number, number])
-    this.points.updatePolygonPath(convertedPath)
-    if (!this.points.findPointsInPolygon()) return []
-    return extractIndicesFromPixels(readPixels(this.device, this.points.searchFbo as Framebuffer), this.graph.pointsNumber)
+  /** Selects points in a polygon and awaits the GPU copy. Returns null if the request cannot complete. */
+  public async findPointsInPolygonAsync (polygonPath: SelectionPolygon): Promise<number[] | null> {
+    if (polygonPath.length < 3) return []
+    return await this.readAreaQuery(this.renderAreaQuery({ polygon: polygonPath }))
   }
 
   /**
@@ -1525,6 +1528,15 @@ export class Graph implements PositionTextureSource {
   public getTrackedPointPositionsMap (options?: PositionsReadOptions): ReadonlyMap<number, [number, number]> {
     if (this._isDestroyed || !this.tracker) return new Map()
     return this.tracker.positions(options)
+  }
+
+  /** Captures the current tracked positions. Returns null if the request cannot complete. */
+  public async getTrackedPointPositionsMapAsync (): Promise<ReadonlyMap<number, [number, number]> | null> {
+    if (this._isDestroyed) return null
+    const { tracker, queryRevision } = this
+    if (!tracker) return new Map()
+    const positions = await tracker.positionsAsync?.()
+    return !this._isDestroyed && this.queryRevision === queryRevision && this.tracker === tracker ? positions ?? null : null
   }
 
   /**
@@ -1643,6 +1655,7 @@ export class Graph implements PositionTextureSource {
    */
   public stop (): void {
     if (this._isDestroyed) return
+    if (this.ensureDevice(() => this.stop())) return
     this.simulation.stop()
   }
 
@@ -1707,7 +1720,7 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Sets the view directly, bypassing the interactive zoom behavior — for hosts
+   * Sets the view directly without starting a zoom lifecycle — for hosts
    * (deck.gl layers, map renderers) that own the camera and want cosmos.gl's full
    * rendering (`drawToRenderPass`) to follow it. Updates everything the zoom
    * gesture would: the shader projection matrix, picking, point-radius zoom
@@ -1741,7 +1754,7 @@ export class Graph implements PositionTextureSource {
       this.store.updateScreenSize(width, height)
       if (width !== previousWidth || height !== previousHeight) this.points?.updateSampledPointsGrid()
     }
-    this.zoomInstance.applyEventTransform(zoomIdentity.translate(transform.x, transform.y).scale(transform.k))
+    this.zoomInstance.applyHostTransform(transform, this.canvas)
     // The view moved under the points — picking buffers rasterized for the old
     // view no longer match (same invalidation the zoom handler relies on).
     this.markPickingBuffersStale()
@@ -1771,34 +1784,29 @@ export class Graph implements PositionTextureSource {
    * @param renderPass - The host's open render pass to record into.
    * @param options - Set `points` or `links` to `false` to draw only the other; `picking`
    *   draws picking colors with the given `alpha`, links offset by `linkIndexOffset`.
+   *   Set `pixelRatio` to the host's backing pixels per CSS pixel for this pass.
    */
-  public drawToRenderPass (
-    renderPass: RenderPass,
-    options?: { points?: boolean; links?: boolean; picking?: { alpha: number; linkIndexOffset?: number } }
-  ): void {
+  public drawToRenderPass (renderPass: RenderPass, options?: GraphDrawOptions): void {
     if (this._isDestroyed || !this.device) return
     if (!this.store.pointsTextureSize) return
 
-    const shouldDrawLinks =
-      (options?.links ?? true) &&
-      this.config.renderLinks !== false &&
-      !!this.store.linksTextureSize &&
-      !!this.graph.linksNumber &&
-      this.graph.linksNumber > 0
+    const draw = resolveGraphDrawOptions(this.config, options)
+    const shouldDrawLinks = draw.links && !!this.store.linksTextureSize && (this.graph.linksNumber ?? 0) > 0
+    const scale = {
+      pixelRatio: draw.pixelRatio,
+      // The stored CSS limit uses the Graph's ratio. Keep the hardware limit fixed in backing pixels.
+      maxPointSize: this.store.maxPointSize * (this.config.pixelRatio / draw.pixelRatio),
+    }
 
-    if (options?.picking) {
-      const { alpha, linkIndexOffset = 0 } = options.picking
+    if (draw.picking) {
+      const { alpha, linkIndexOffset = 0 } = draw.picking
       // Points after links, as in the visible draw: where they overlap, the point is picked
-      if (shouldDrawLinks) this.lines?.drawPicking(renderPass, alpha, linkIndexOffset)
-      if (options.points ?? true) this.points?.drawPicking(renderPass, alpha)
+      if (shouldDrawLinks) this.lines?.drawPicking(renderPass, scale, alpha, linkIndexOffset)
+      if (draw.points) this.points?.drawPicking(renderPass, scale, alpha)
       return
     }
-    if (shouldDrawLinks) {
-      this.lines?.draw(renderPass)
-    }
-    if (options?.points ?? true) {
-      this.points?.draw(renderPass)
-    }
+    if (shouldDrawLinks) this.lines?.draw(renderPass, scale)
+    if (draw.points) this.points?.draw(renderPass, scale)
   }
 
   /**
@@ -1858,9 +1866,10 @@ export class Graph implements PositionTextureSource {
     if (this._isDestroyed) return
     this._isDestroyed = true
     this.isReady = false
+    this.startup.clear()
     this.transition.abort()
     window.clearTimeout(this._fitViewOnInitTimeoutID)
-    this.cancelLongPress()
+    this.longPress.cancel()
     this.stopFrames()
     this.resizeObserver?.disconnect()
     this.resizeObserver = undefined
@@ -1994,6 +2003,38 @@ export class Graph implements PositionTextureSource {
     return arr
   }
 
+  private renderAreaQuery (area: { rect: SelectionRect } | { polygon: SelectionPolygon }): Framebuffer | undefined {
+    if (this._isDestroyed || !this.isReady || !this.device || !this.points) return undefined
+    const h = this.store.screenSize[1]
+    if ('rect' in area) {
+      const [[x0, y0], [x1, y1]] = area.rect
+      const left = Math.min(x0, x1)
+      const right = Math.max(x0, x1)
+      const top = Math.min(y0, y1)
+      const bottom = Math.max(y0, y1)
+      // Order bounds before the Y flip so both read paths pass valid bounds to GLSL clamp.
+      this.store.searchArea = [[left, h - bottom], [right, h - top]]
+      return this.points.findPointsInRect() ? this.points.searchFbo : undefined
+    }
+    if (area.polygon.length < 3) {
+      console.warn('Polygon path requires at least 3 points to form a polygon.')
+      return undefined
+    }
+    this.points.updatePolygonPath(area.polygon.map(([x, y]) => [x, h - y]))
+    return this.points.findPointsInPolygon() ? this.points.searchFbo : undefined
+  }
+
+  private async readAreaQuery (target?: Framebuffer): Promise<number[] | null> {
+    const { points, queryRevision } = this
+    if (!target || !points) return null
+    const pointCount = this.graph.pointsNumber
+    const pointList = points.pointListVersion
+    const isCurrent = (): boolean => !this._isDestroyed && this.queryRevision === queryRevision &&
+      this.points === points && this.graph.pointsNumber === pointCount && points.pointListVersion === pointList
+    const pixels = await points.readFramebufferPixelsAsync(target, isCurrent)
+    return pixels && isCurrent() ? extractIndicesFromPixels(pixels, pointCount) : null
+  }
+
   /**
    * Restores init-only fields (`initialZoomLevel`, `randomSeed`, `attribution`)
    * to their pre-update values, preventing runtime changes via setConfig/setConfigPartial.
@@ -2023,6 +2064,7 @@ export class Graph implements PositionTextureSource {
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface): void {
     this.applyEnableSimulationConfigChange(prevConfig)
+    if (this._isDestroyed) return
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
       this.simulation.restartOccupancyMeasurement()
     }
@@ -2125,6 +2167,7 @@ export class Graph implements PositionTextureSource {
       this.store.adjustSpaceSize(this.config.spaceSize)
       this.syncScreenSize(true)
       this.update(this.store.isSimulationRunning ? this.store.alpha : 0)
+      if (this._isDestroyed) return
     }
     if (prevConfig.showFPSMonitor !== this.config.showFPSMonitor && !this._isHeadless) {
       if (this.config.showFPSMonitor) {
@@ -2177,11 +2220,14 @@ export class Graph implements PositionTextureSource {
     if (this.config.enableSimulation) {
       // Avoids running simulation against mid-interpolation positions.
       this.transition.end(true)
+      // onTransitionEnd may have destroyed the graph.
+      if (this._isDestroyed) return
       this.simulation.ensureSimulationModules()
       this.simulation.markForcesDirty()
       // The rebuild: resolves pending inputs, sizes the textures, builds the
       // simulation's resources and binds the programs, then reheats
       this.update(1)
+      if (this._isDestroyed) return
       this.store.simulationProgress = 0
       this.store.isSimulationRunning = true
       this._shouldForceHoverDetection = true
@@ -2195,6 +2241,7 @@ export class Graph implements PositionTextureSource {
     this.store.simulationProgress = 0
     this._shouldForceHoverDetection = true
     if (wasSimulationActive) this.config.onSimulationEnd?.()
+    if (this._isDestroyed) return
     this.simulation.destroySimulationModules()
   }
 
@@ -2205,18 +2252,9 @@ export class Graph implements PositionTextureSource {
    * @returns true if device was not ready and operation was queued, false if device is ready
    */
   private ensureDevice (callback: () => void): boolean {
-    if (!this.isReady) {
-      this.ready
-        .then(() => {
-          if (this._isDestroyed) return
-          callback()
-        })
-        .catch(error => {
-          console.error('Device initialization failed', error)
-        })
-      return true
-    }
-    return false
+    if (this.isReady) return false
+    this.startup.enqueue(callback)
+    return true
   }
 
   /**
@@ -2249,15 +2287,7 @@ export class Graph implements PositionTextureSource {
         this.updateMousePosition(event)
         this.isRightClickMouse = (event.buttons & 2) !== 0
 
-        // Cancel a pending long-press if the finger drifted past the threshold —
-        // the user is clearly panning/dragging, not holding to open a context menu.
-        if (this._longPressTimerId !== undefined) {
-          const dx = Math.abs(event.clientX - this._longPressStartX)
-          const dy = Math.abs(event.clientY - this._longPressStartY)
-          if (dx > LONG_PRESS_MOVE_THRESHOLD_PX || dy > LONG_PRESS_MOVE_THRESHOLD_PX) {
-            this.cancelLongPress()
-          }
-        }
+        this.longPress.move(event)
 
         this.config.onMouseMove?.(
           this.store.hoveredPoint?.index,
@@ -2271,7 +2301,7 @@ export class Graph implements PositionTextureSource {
         // Non-primary pointers (e.g. second finger of a pinch) leaving must not
         // flip _isPointerOnCanvas or clear hover — the primary pointer is still down.
         if (!event.isPrimary) return
-        this.cancelLongPress()
+        this.longPress.cancel(event.pointerId)
         this._isPointerOnCanvas = false
         // Touch tap: pointerdown → pointerup → pointerleave → click
         // Clearing here would empty hoveredPoint before click reads it.
@@ -2306,6 +2336,7 @@ export class Graph implements PositionTextureSource {
         this.requestRender()
       })
       .on('pointerdown.cosmos', (event: PointerEvent) => {
+        this.longPress.pointerDown(event)
         if (!event.isPrimary) return
         this.currentEvent = event
         // A new gesture starts fresh — drop any stale suppress flag.
@@ -2319,30 +2350,11 @@ export class Graph implements PositionTextureSource {
         this.findHoveredItem(true)
         // The immediate pick may have shown/moved the hover ring
         this.requestRender()
-
-        // Touch/pen long-press → contextmenu. The mouse path already gets
-        // contextmenu from the browser; this fills the gap for touch where
-        // long-press doesn't reliably dispatch contextmenu on canvas.
-        if (event.pointerType !== 'mouse') {
-          this._longPressStartX = event.clientX
-          this._longPressStartY = event.clientY
-          this.cancelLongPress()
-          this._longPressTimerId = window.setTimeout(() => {
-            this._longPressTimerId = undefined
-            if (this._isDestroyed) return
-            // Re-pick in case points moved during the hold (simulation may have
-            // shifted them under the stationary finger).
-            this.findHoveredItem(true)
-            this.requestRender()
-            this._shouldSuppressNextClick = true
-            this.fireContextMenu(event)
-          }, LONG_PRESS_DURATION_MS)
-        }
       })
       .on('pointerup.cosmos', (event: PointerEvent) => {
         if (!event.isPrimary) return
         // Finger lifted before the long-press window expired — it's a tap.
-        this.cancelLongPress()
+        this.longPress.cancel(event.pointerId)
         // pointermove normally updates this flag, but it doesn't fire on a still
         // release — without this line, forceMouse would keep running.
         this.isRightClickMouse = (event.buttons & 2) !== 0
@@ -2356,16 +2368,19 @@ export class Graph implements PositionTextureSource {
 
     this.zoomInstance.behavior
       .on('start.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+        if (this.zoomInstance.isApplyingHostTransform) return
         this.currentEvent = e
         this.requestRender()
       })
       .on('zoom.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+        if (this.zoomInstance.isApplyingHostTransform) return
         const userDriven = !!e.sourceEvent
         if (userDriven) this.updateMousePosition(e.sourceEvent)
         this.currentEvent = e
         this.requestRender()
       })
       .on('end.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+        if (this.zoomInstance.isApplyingHostTransform) return
         this.currentEvent = e
         // Force hover detection on next frame since zoom may have changed what's under the mouse
         this._shouldForceHoverDetection = true
@@ -2431,6 +2446,7 @@ export class Graph implements PositionTextureSource {
     // not animated — resolved first, its input would be skipped and its flag spent.
     if (!animate && this.transition.isPending) {
       this.transition.end(true)
+      if (this._isDestroyed) return
       this.transition.dequeueAll()
     }
     // Every rebuild comes through here, from render() or from a config change, so the
@@ -2780,20 +2796,9 @@ export class Graph implements PositionTextureSource {
 
   private onContextMenu (event: MouseEvent): void {
     event.preventDefault()
-    // The browser may fire contextmenu on its own during a long-press (Android
-    // Chrome does this on some elements). Cancel our timer so we don't also
-    // fire it, and suppress the click that some browsers still synthesize after.
-    this.cancelLongPress()
+    if (!this.longPress.acceptContextMenu(event)) return
     this._shouldSuppressNextClick = true
     this.fireContextMenu(event)
-  }
-
-  /** Clear the pending touch/pen long-press timer, if any. */
-  private cancelLongPress (): void {
-    if (this._longPressTimerId !== undefined) {
-      window.clearTimeout(this._longPressTimerId)
-      this._longPressTimerId = undefined
-    }
   }
 
   /**
@@ -3119,11 +3124,67 @@ export class Graph implements PositionTextureSource {
   }
 }
 
+/** Constructor options. Omit `webgpu` or pass `false` to use WebGL 2. */
+export type GraphOptions<WebGPU extends boolean = false> = GraphConfig & (
+  [WebGPU] extends [false] ? { webgpu?: false } : { webgpu: WebGPU }
+)
+
+/** A WebGL Graph by default, or a WebGPU Graph when annotated as `Graph<true>`. */
+export type Graph<WebGPU extends boolean = false> = WebGPU extends true ? WebGPUGraph : WebGLGraph
+
+type GraphContainer = HTMLDivElement | null | undefined
+
+interface GraphConstructor {
+  readonly prototype: Graph;
+
+  /**
+   * Select WebGPU at construction with `{ webgpu: true }`. A borrowed device must
+   * match the selected backend. Initialization failures reject `ready`.
+   * Pass `null` or `undefined` as the container to run without DOM rendering.
+   */
+  new <WebGPU extends boolean> (
+    div: GraphContainer,
+    options: GraphConfig & { webgpu: WebGPU },
+    devicePromise?: Promise<Device>
+  ): Graph<WebGPU>;
+
+  /** Create a WebGL 2 Graph. Pass `null` or `undefined` for a headless Graph. */
+  new (div: GraphContainer, options?: GraphOptions, devicePromise?: Promise<Device>): Graph;
+
+  [Symbol.hasInstance]<Prototype extends Graph> (
+    this: { prototype: Prototype }, value: unknown
+  ): value is Graph extends Prototype ? Graph<boolean> : Prototype;
+}
+
+const graphConstructor = new Proxy(WebGLGraph, {
+  construct (target, args: [GraphContainer, (GraphConfig & { webgpu?: boolean })?, Promise<Device>?], newTarget): Graph<boolean> {
+    const [div, options, devicePromise] = args
+    if (options && 'webgpu' in options) {
+      const { webgpu, ...config } = options
+      if (webgpu === true) {
+        if (newTarget !== graphConstructor) throw new Error('WebGPU selection requires constructing Graph directly.')
+        return new WebGPUGraph(div, config, devicePromise)
+      }
+      return Reflect.construct(target, [div, config, devicePromise], newTarget)
+    }
+    return Reflect.construct(target, args, newTarget)
+  },
+})
+
+// TypeScript shares the Graph name between instance types and the constructor.
+// eslint-disable-next-line no-redeclare
+export const Graph = graphConstructor as unknown as GraphConstructor
+
+// Preserve the identity of the published constructor on WebGL instances.
+Object.defineProperty(Graph.prototype, 'constructor', { value: Graph })
+
 export type { GraphConfig, GraphSimulationConfig, GraphSimulationConfigInterface, PointStrokeShade, RepulsionQuality } from './config'
+export type { GraphDrawOptions } from '@/graph/host-rendering'
 export { GraphSimulation } from './simulation'
 export type { PointPositionTexture, PositionTextureSource } from './simulation'
 export type { PositionsReadOptions } from './simulation'
 export type { PointTracker } from './modules/Points/point-tracker'
+export type { PointPositionBuffer } from './webgpu/simulation'
 export { PointShape, LinkStyle } from './modules/GraphData'
 export type { LinksByPoint } from './modules/GraphData'
 export { TransitionEasing } from './modules/Transition'

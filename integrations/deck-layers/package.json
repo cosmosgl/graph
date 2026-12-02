@@ -1,6 +1,6 @@
 {
   "name": "@cosmos.gl/deck-layers",
-  "version": "3.6.1",
+  "version": "3.7.0-luma10.0",
   "description": "A deck.gl layer that runs and draws a cosmos.gl graph — cosmos.gl's own renderer under deck's camera, on a shared luma.gl device",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,6 +17,7 @@
   ],
   "scripts": {
     "build": "vite build",
+    "pack:public": "node pack-public.mjs",
     "watch": "vite build --watch",
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "prepublishOnly": "node ../../scripts/check-lockstep.mjs && pnpm run build"
@@ -36,11 +37,11 @@
   "homepage": "https://cosmosgl.github.io/graph",
   "author": "cosmos.gl",
   "peerDependencies": {
-    "@cosmos.gl/graph": "workspace:^",
-    "@deck.gl/core": "~9.3.0",
-    "@luma.gl/core": "~9.3.0",
-    "@luma.gl/engine": "~9.3.0",
-    "@luma.gl/shadertools": "~9.3.0"
+    "@cosmos.gl/graph": "workspace:*",
+    "@deck.gl/core": "10.0.0-alpha.3",
+    "@luma.gl/core": "~10.0.0",
+    "@luma.gl/engine": "~10.0.0",
+    "@luma.gl/shaders": "~10.0.0"
   },
   "devDependencies": {
     "@cosmos.gl/graph": "workspace:^",
@@ -48,7 +49,7 @@
     "@deck.gl/layers": "catalog:",
     "@luma.gl/core": "catalog:",
     "@luma.gl/engine": "catalog:",
-    "@luma.gl/shadertools": "catalog:",
+    "@luma.gl/shaders": "catalog:",
     "@storybook/html": "^8.4.5",
     "typescript": "catalog:",
     "vite": "catalog:",

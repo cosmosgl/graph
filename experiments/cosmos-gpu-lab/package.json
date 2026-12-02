@@ -1,0 +1,34 @@
+{
+  "name": "@cosmos.gl/gpu-lab",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:gpu": "vitest run --config vitest.config.ts",
+    "benchmark:graph-frames": "node scripts/graph-frame-benchmark.mjs",
+    "benchmark:graph-forces": "node scripts/graph-force-benchmark.mjs",
+    "benchmark:graph-collision": "node scripts/graph-force-benchmark.mjs --collision",
+    "benchmark:collision-stages": "node scripts/graph-force-benchmark.mjs --collision-profile",
+    "benchmark:graph-drawing": "node scripts/graph-drawing-benchmark.mjs",
+    "benchmark:link-width": "node scripts/graph-link-width-benchmark.mjs",
+    "benchmark:packaged-forces": "node scripts/packaged-force-benchmark.mjs",
+    "typecheck": "node scripts/check-luma-api.mjs && tsc --noEmit",
+    "lint": "eslint --cache ./src --ext .ts --ignore-path ../../.gitignore"
+  },
+  "dependencies": {
+    "@luma.gl/core": "10.0.0",
+    "@luma.gl/engine": "10.0.0",
+    "@luma.gl/graph": "10.0.0",
+    "@luma.gl/shaders": "10.0.0",
+    "markdown-it": "14.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/markdown-it": "14.1.2",
+    "typescript": "7.0.2",
+    "vite": "catalog:"
+  }
+}

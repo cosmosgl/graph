@@ -1,0 +1,97 @@
+.performance-report .perf-matrix {
+  --perf-series-label: 3.45rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.performance-report .perf-matrix[data-series="phases"] { --perf-series-label: 4rem; }
+.performance-report .perf-matrix-group {
+  padding-block: 0.55rem;
+  border-top: 1px solid var(--control-border);
+}
+.performance-report .perf-matrix-group > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  margin-bottom: 0.2rem;
+}
+.performance-report .perf-matrix-group h3 {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.performance-report .perf-matrix-group > header > span {
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+}
+.performance-report .perf-matrix-metrics {
+  display: grid;
+  grid-template-columns: repeat(var(--perf-metric-count), minmax(0, 1fr));
+  gap: 0.45rem 1.15rem;
+}
+.performance-report .perf-matrix-cell {
+  min-width: 0;
+  margin: 0;
+}
+.performance-report .perf-matrix-cell figcaption {
+  font-size: var(--type-meta);
+  line-height: 1.4;
+  font-weight: 500;
+}
+.performance-report .perf-matrix-cell table {
+  width: 100%;
+  margin: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--type-meta);
+  line-height: 1.5;
+}
+.performance-report .perf-matrix-cell :is(td, th) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+  text-align: right;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.performance-report .perf-matrix-cell th:first-child { text-align: left; }
+.performance-report .perf-matrix-cell thead th,
+.performance-report .perf-matrix-cell tbody th,
+.performance-report .perf-matrix-cell td:last-child { color: var(--text-secondary); }
+.performance-report .perf-matrix-cell thead th:not(:first-child) { width: 7.4ch; }
+.performance-report .perf-matrix-series {
+  display: grid;
+  grid-template-columns: var(--perf-series-label) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem;
+}
+.performance-report .perf-matrix-track {
+  display: block;
+  height: 5px;
+  background: linear-gradient(var(--control-border), var(--control-border)) center / 100% 1px no-repeat;
+  box-shadow: inset 1px 0 var(--control-border), inset -1px 0 var(--control-border);
+}
+.performance-report .perf-matrix-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.performance-report .perf-matrix[data-series="engines"] tbody tr:first-child .perf-matrix-fill { background: var(--text-secondary); }
+.performance-report .perf-matrix[data-series="phases"] tbody tr:first-child .perf-matrix-fill { background: color-mix(in srgb, var(--accent) 65%, transparent); }
+
+@container (max-width: 850px) {
+  .performance-report .perf-matrix-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 450px) {
+  .performance-report .perf-matrix-metrics { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+  .performance-report .perf-matrix-cell {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 24%) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+}

@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 
 /**
  * Shared GLSL for the point shapes' geometry: the sizes each shape is drawn at in the sprite's

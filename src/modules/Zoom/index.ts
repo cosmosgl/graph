@@ -1,3 +1,5 @@
+import { select } from 'd3-selection'
+import 'd3-transition'
 import { zoom, ZoomTransform, zoomIdentity, D3ZoomEvent } from 'd3-zoom'
 import { mat3 } from 'gl-matrix'
 import { Store } from '@/graph/modules/Store'
@@ -34,6 +36,7 @@ export class Zoom {
       return (!event.ctrlKey || event.type === 'wheel') && ((event as MouseEvent).button ?? 0) === 0
     })
     .on('start', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+      if (this.isHostTransformInProgress) return
       this.isRunning = true
       // User-driven zooms (scroll, pinch) clear any programmatic override
       // so they fall back to the config value.
@@ -45,11 +48,13 @@ export class Zoom {
     })
     .on('zoom', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
       this.applyEventTransform(e.transform)
+      if (this.isHostTransformInProgress) return
 
       const userDriven = !!e.sourceEvent
       this.config.onZoom?.(e, userDriven)
     })
     .on('end', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+      if (this.isHostTransformInProgress) return
       this.isRunning = false
 
       const userDriven = !!e.sourceEvent
@@ -61,18 +66,39 @@ export class Zoom {
    * Stale value after transition ends is harmless since `isRunning` is `false` at that point.
    * Cleared on user-driven zoom start. */
   public shouldEnableSimulationDuringZoomOverride: boolean | undefined = undefined
+  private isHostTransformInProgress = false
 
   public constructor (store: Store, config: GraphConfigInterface) {
     this.store = store
     this.config = config
   }
 
+  public get isApplyingHostTransform (): boolean { return this.isHostTransformInProgress }
+
+  /** Applies a silent host view and rebases D3's gesture anchors. */
+  public applyHostTransform (transform: { k: number; x: number; y: number }, canvas?: HTMLCanvasElement): void {
+    const view = zoomIdentity.translate(transform.x, transform.y).scale(transform.k)
+    if (!canvas) {
+      this.applyEventTransform(view)
+      return
+    }
+
+    const selection = select<HTMLCanvasElement, undefined>(canvas)
+    // A previously started animation ends before the silent host write.
+    selection.interrupt()
+    this.isHostTransformInProgress = true
+    try {
+      selection.call(this.behavior.transform, view)
+    } finally {
+      this.isHostTransformInProgress = false
+    }
+  }
+
   /**
    * Makes `transform` the current view: stores it as `eventTransform` (read by
    * picking, radius scaling, and space↔screen conversion) and bakes it together
    * with the screen size into `store.transform`, the matrix every draw shader
-   * projects with. The d3-zoom `'zoom'` handler routes through here; hosts that
-   * drive the view themselves (`Graph.setViewTransform`) call it directly.
+   * projects with. The d3-zoom `'zoom'` handler and headless hosts use this path.
    */
   public applyEventTransform (transform: ZoomTransform): void {
     this.eventTransform = transform

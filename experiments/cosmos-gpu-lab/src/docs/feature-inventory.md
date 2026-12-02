@@ -1,0 +1,61 @@
+# Feature inventory data
+
+The WebGPU migration page reads these rows for the checklist, counts and search results.
+Give each feature a concise finding and any open check. Describe WebGL behavior only where it explains an observable difference.
+
+## Simulation
+
+| Feature | Production WebGL | Evidence and remaining validation |
+| --- | --- | --- |
+| **Gravity** · `simulationGravity` |  | Gravity preserved pins and absence in the packaged fixture. Both packages ran it with all eight forces through 100 ticks on million-point graphs. [Gravity fixture](#/production-forces?section=try-gravity) · [Combined forces](#/production-forces?section=doc-results-all-eight-forces-together) |
+| **Center** · `simulationCenter` | WebGL sums with additive blending. | The candidate uses a parallel float32 reduction. The small packaged fixture differed by at most one float32 step. Longer runs across more settings remain open. [Packaged force results](#/production-forces?section=doc-results) · [Why the sum differs](#/production-audit?section=deliberate-simulation-and-update-differences) |
+| **Many-body repulsion** · `simulationRepulsion` |  | Both packages preserved pins and absence around the 4,096-slot cutoff. The 22,500-point lasso replay closely matched expansion and late motion within clusters. [Lasso results](#/production-forces?section=doc-results-lasso-selection-in-both-storybooks) · [Combined forces](#/production-forces?section=doc-results-all-eight-forces-together) |
+| **Link springs** · `simulationLinkSpring` |  | Both packages preserved link endpoints through edits on the million-point dense and hub graphs. Relative frame speed remains open. [Weighted spring fixture](#/production-forces?section=try-springs) · [Timings](#/production-forces?section=doc-scale-timing) |
+| **Cluster attraction** · `simulationCluster` |  | Both packages matched live membership and target edits on M3. A missing or nonfinite target falls back to the cluster centroid. [Live-edit results](#/production-forces?section=doc-results) · [Center-sum check](#/integrated-webgpu?section=doc-composed-interaction-native-resident-results) |
+| **Per-point attractors** · `simulationAttractor` |  | Live edits, restart and clearing matched at eight checkpoints on M3. On SwiftShader, one point coordinate differed by one float32 step after restart. [Live-edit results](#/production-forces?section=doc-results) · [Combined forces](#/production-forces?section=doc-results-all-eight-forces-together) |
+| **Mouse repulsion** · `simulationRepulsionFromMouse` |  | After the pointer fix, 39 of 999,999 live points per M3 fixture differed by more than one backing pixel on the first step. The maximum was 2.83 pixels. [Pointer replay](#/production-forces?section=doc-results-all-eight-forces-together) |
+| **Collision** · `simulationCollision` |  | Both packages passed the million-point layout checks through tick 100. An unused default point size no longer changes the WebGPU collision layout. [Hashed collision](#/collision?section=doc-hashed-findings) · [Packaged layouts](#/production-forces?section=doc-results-one-million-points-through-tick-100) · [Grid sizing](#/production-force-collision?section=doc-results-collision-grid-sizing) |
+| **Integration and friction** |  | The corrected integrator passed selected trajectory checks. Numerical guards with all production forces remain open. [Trajectory checks](#/combined-layout?section=doc-gravity-trig) |
+| **Cooling and lifecycle** |  | Two 5,000-tick runs stayed stable and reheated at 8,192 points. Runs this long at larger sizes remain open. [Cooling checks](#/integrated-webgpu?section=doc-composed-interaction) |
+| **Pinning and dragging** |  | Deck drags in the main view and thumbnail moved the point, released its pin and left it pickable at the new position. [Packed Deck checks](#/integrated-webgpu?section=doc-host-ownership) |
+| **Point-count and position updates** |  | Both packages applied the latest position in all 12 M3 config-rebuild cases. The sparse replay checks absence and reusing an index at a new position. [Sparse transitions](#/production-graph-api?section=try-sparse-transition) |
+
+## Points
+
+| Feature | Production WebGL | Evidence and remaining validation |
+| --- | --- | --- |
+| **Circle primitive** |  | The packaged circles matched across tested fractional sizes and positions. The 32 CSS-pixel circle at a tile boundary matched at 1× and 2× after correction. [Point results](#/production-points?section=doc-results) · [Curve and point](#/production-graph-api?section=try-curved-link-crossing) |
+| **Other shapes** |  | All eight shapes matched pixel for pixel with opaque fills and a fixed camera on M3 and SwiftShader. Picking across all moving shapes remains open. [Packaged frames](#/production-points?section=doc-results) |
+| **Colors, sizes and opacity** | WebGL restarts interrupted style transitions from the previous target. | WebGPU continues from the currently displayed size and color. The packaged replay checked diameter, edges and link gradients at both pixel ratios. [Interrupted style edit](#/production-graph-api?section=try-point-style-updates) |
+| **Antialiasing and tiny points** |  | Thin circles stayed visible at 1× and 2×. Edge differences stayed within one device pixel on M3. Moving subpixel points remain open. [Edge checks](#/point-shapes?section=doc-shapes-evidence-one-device-pixel-boundary-check) |
+| **Inside strokes** |  | Fill and inset strokes passed for all eight tested shapes at 1× and 2×. More stroke colors and transitions remain open. [Inset stroke checks](#/point-shapes?section=doc-automated-cases) |
+| **Images and icons** |  | The packaged crossing checked a 96 CSS-pixel point image over a moving link, including transparent regions and a click near the image edge. [Image crossing](#/production-graph-api?section=try-curved-link-image-crossing) |
+| **Highlighting and greyout** |  | Both packages applied greyout during a color transition and restored the intermediate color when cleared. Some polygon masks still failed in isolated checks. [Style replay](#/production-graph-api?section=doc-method-change-only-point-colors-and-sizes) · [Overlay checks](#/point-rings-greyout?section=doc-effects-evidence) |
+| **Hover, focus and outline rings** |  | A stationary cursor received seven expected hover callbacks while points and camera moved. The ring frames matched at 1× and 2× on M3. [Hover replay](#/production-graph-api?section=try-stationary-hover) · [Other ring combinations](#/point-rings-greyout?section=doc-effects-evidence) |
+| **Custom drawing order** |  | Forward and reverse drawing orders returned the expected IDs. Arbitrary reorderings and live updates remain open. [Drawing-order checks](#/point-picking?section=doc-picking-evidence) |
+| **Occlusion optimization** |  | The optimized 200,000-point WebGPU draw matched every pixel of its previous draw on M3 with opaque and mixed-alpha colors. [Point-only results](#/production-points?section=doc-results-point-only-occlusion) |
+
+## Links
+
+| Feature | Production WebGL | Evidence and remaining validation |
+| --- | --- | --- |
+| **Straight links from simulated positions** |  | After eight force ticks, both packages drew and picked the link at its new midpoint. Its old midpoint returned background. [Moving link replay](#/production-forces?section=try-combined) |
+| **Curved links** |  | Solid curves stayed within the visual tolerance and preserved padded click targets as endpoints moved. Crossing cases checked which object paints and picks on top. [Lines results](#/production-lines?section=doc-results) · [Crossing replay](#/production-graph-api?section=try-curved-link-crossing) |
+| **Widths and zoom scaling** |  | Thin and capped straight links passed the bounded checks. Curved links were checked at selected zooms and pixel ratios. Broader transforms remain open. [Straight links](#/straight-links?section=doc-automated-cases) · [Curved links](#/curved-links?section=doc-case-evidence) |
+| **Colors and endpoint gradients** |  | Both packages matched endpoint gradients through movement. Changing point colors also updated the gradient without uploading links on WebGPU. [Gradient results](#/production-lines?section=doc-results) · [Point-style replay](#/production-graph-api?section=try-point-style-updates) |
+| **Solid, dashed and dotted styles** |  | Dash and dot gaps stayed clickable. Both draw orders were checked at a dashed-over-solid crossing. Moving caps can still differ within one device pixel. [Lines results](#/production-lines?section=doc-results) · [Crossing replay](#/production-graph-api?section=try-styled-link-crossing) |
+| **Arrowheads** |  | Translucent arrows matched in both draw orders at 1× and 2× on M3 and SwiftShader. Curved and short links have separate sizing checks. [Arrow crossing](#/production-graph-api?section=try-translucent-arrow-crossing) |
+| **Opacity, antialiasing and blending modes** |  | The solid-link checks covered soft and hard edges and foreground opacity. In Explore Connections, hover and focus dimmed the other link and clearing the highlight restored it. [Solid-link checks](#/straight-links?section=doc-automated-cases) |
+| **Distance-based visibility** |  | Moving link interiors matched in two Karate Club styles. Opacity thresholds across more styles and view settings remain open. [Link visibility results](#/viewer-comparison?section=doc-findings-circles-solid-links-and-clicks-during-motion) |
+| **Highlight, hover and focus** |  | Both packages returned the same IDs through hover, focus and clearing. Stroke profiles matched at 1× and differed by one color level at seven 2× edge samples. [Packaged Lines](#/production-lines?section=doc-results) |
+
+## Interaction
+
+| Feature | Production WebGL | Evidence and remaining validation |
+| --- | --- | --- |
+| **Transitions and point exits** |  | The packaged replay checks paint, picks and both area tools during removal and interrupted restoration. [Point removal and restoration](#/production-graph-api?section=try-sparse-transition) |
+| **Zoom, pan, fit-to-view and resize** |  | Both packages fit a two-million-unit layout and picked the visible points while ignoring an absent slot. Deck also drew and picked after resize. [Deck resize checks](#/integrated-webgpu?section=doc-host-ownership) |
+| **Point and link picking** | WebGL holds the last pick during a point-size transition. | Both packages passed 588 Lines targets and 288 million-point clicks. WebGPU also updates picks during size transitions. Relative moving-click latency remains unassessed. [Lines checks](#/production-lines?section=doc-results) · [Size transition](#/production-graph-api?section=try-point-style-updates) · [Click timings](#/performance?section=moving-click-latency) |
+| **Rectangle and polygon selection** |  | Both packages matched expected footprint and center selections at 1× and 2× and their own fixed-tick YouTube lasso snapshots. WebGPU completed every moving million-point rectangle release. WebGL timed out on those releases. [Selection checks](#/production-graph-api?section=doc-method-change-only-point-colors-and-sizes) · [Lassos](#/production-graph-api?section=doc-youtube-selection-a-256-vertex-lasso-on-the-moving-youtube-graph) · [Moving rectangles](#/production-graph-api?section=doc-youtube-selection-continuously-moving-million-point-rectangles-on-the-signed-packages) · [Ten-million-point result](#/roadmap?section=full-size-website-checks) |
+| **Position tracking and label sampling** |  | WebGPU returned all 1,000 tracked positions at the tested YouTube sizes. Headless tracker groups stayed independent through edits and teardown. Screen-space sampling at scale remains open. [YouTube tracking](#/production-graph-api?section=doc-youtube-selection) · [Headless trackers](#/production-graph-api?section=try-headless-trackers) |
+| **Host rendering and shared resources** |  | Both Deck ownership modes drew, picked and resized with correct teardown. Both restored a 65,536-point checkpoint after device loss. [Packed ownership checks](#/integrated-webgpu?section=doc-host-ownership-packed-webgpu-graph-and-cosmosgraphlayer) · [Recovery replay](#/integrated-webgpu?section=doc-host-ownership-recovery-after-the-config-callback-and-deck-drag-fixes) |

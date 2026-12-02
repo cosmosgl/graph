@@ -82,9 +82,12 @@ Requires Node ≥ 22, pnpm ≥ 10 (the repo is a pnpm workspace: the root is the
 - `pnpm run build` — production build (Vite, ES + UMD).
 - `pnpm run watch` — rebuild on change.
 - `pnpm run lint` — ESLint over `src` (`lint-staged` runs on commit).
-- `pnpm test` — the vitest browser suite (real WebGL 2 in headless Chromium): engine host-embedding
-  contracts and the deck-layers runtime tests (data loading and style channels, the view handed
-  to cosmos, config, simulation stepping, picking, hover and drag).
+- `pnpm test` — the Graph and Deck browser suite in Playwright Chromium, with WebGL and WebGPU
+  configured in `vitest.config.ts`. `pnpm run test:watch` watches both. Put shared public behaviors
+  in `test/contracts/`, where they run against both backends. Shared Graph tests use
+  `test/graph-contract.ts` to select the backend through the public constructor. Native resource
+  and API checks live in `test/webgl/` and `test/webgpu/`. Tests of pure logic in `test/unit/` run
+  once. On machines without a WebGPU-capable GPU, use `COSMOS_TEST_SWIFTSHADER=1 pnpm test`, as CI does.
 - `pnpm run typecheck` — `tsc --noEmit` over everything we author, stories and `test/` included
   (the base `tsconfig.json` drives declaration emit, so it is scoped to what ships and excludes
   `src/stories`; `tsconfig.typecheck.json` widens the program). **Ensure the project lints,
@@ -115,3 +118,10 @@ the mechanic; close with the resulting guarantee. Wrap ~72 columns. The model to
 
 After a cosmos.gl behavior / config / public-API change, add or update the `history/` entry (`/history`).
 Repo tooling (CI, `engines`, build scripts) and small fixes don't warrant one.
+
+For fixes confined to the private WebGPU candidate, record the behavior in the
+regression test and the reason in the commit. Choose regressions by the distinct
+failures they catch. Document deliberate differences from WebGL beside the feature
+comparison. The production PR should include one concise history entry explaining
+the switch and its lasting tradeoffs. The usual history guidance applies to changes
+that also affect the public Graph or Deck packages before cutover.
