@@ -1657,6 +1657,7 @@ class WebGLGraph implements PositionTextureSource {
    */
   public stop (): void {
     if (this._isDestroyed) return
+    if (this.ensureDevice(() => this.stop())) return
     this.simulation.stop()
   }
 

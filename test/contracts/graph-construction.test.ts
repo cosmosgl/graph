@@ -44,3 +44,23 @@ it('discards queued work when destroyed before the device is ready', async () =>
     graph.destroy()
   }
 })
+
+it.each([
+  { first: 'start', second: 'stop', running: false },
+  { first: 'stop', second: 'start', running: true },
+] as const)('replays $first then $second in order before the device is ready', async ({ first, second, running }) => {
+  const graph = createContractGraph(null, { rescalePositions: false })
+  const positions = Float32Array.of(1000, 1000, 1050, 1000)
+  try {
+    graph.setPointPositions(positions)
+    graph.render(1, 0)
+    graph[first]()
+    graph[second]()
+
+    await graph.ready
+    expect(graph.isSimulationRunning).toBe(running)
+    expect(await graph.getPointPositionsAsync()).toEqual(positions)
+  } finally {
+    graph.destroy()
+  }
+})
