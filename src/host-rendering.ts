@@ -9,7 +9,7 @@ export interface GraphDrawOptions {
   picking?: { alpha: number; linkIndexOffset?: number };
 }
 
-type ResolvedGraphDrawOptions = Required<Omit<GraphDrawOptions, 'picking'>> & Pick<GraphDrawOptions, 'picking'>
+export type ResolvedGraphDrawOptions = Required<Omit<GraphDrawOptions, 'picking'>> & Pick<GraphDrawOptions, 'picking'>
 
 export function resolveGraphDrawOptions (
   config: Pick<GraphConfigInterface, 'pixelRatio' | 'renderLinks'>, options?: GraphDrawOptions

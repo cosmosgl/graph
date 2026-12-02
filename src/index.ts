@@ -24,6 +24,7 @@ import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
+import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { Graph as WebGPUGraph } from './webgpu/graph'
 
 type SelectionRect = [[number, number], [number, number]]
@@ -1791,22 +1792,11 @@ class WebGLGraph implements PositionTextureSource {
     if (!this.store.pointsTextureSize) return
 
     const draw = resolveGraphDrawOptions(this.config, options)
-    const shouldDrawLinks = draw.links && !!this.store.linksTextureSize && (this.graph.linksNumber ?? 0) > 0
-    const scale = {
-      pixelRatio: draw.pixelRatio,
-      // The stored CSS limit uses the Graph's ratio. Keep the hardware limit fixed in backing pixels.
-      maxPointSize: this.store.maxPointSize * (this.config.pixelRatio / draw.pixelRatio),
-    }
-
-    if (draw.picking) {
-      const { alpha, linkIndexOffset = 0 } = draw.picking
-      // Points after links, as in the visible draw: where they overlap, the point is picked
-      if (shouldDrawLinks) this.lines?.drawPicking(renderPass, scale, alpha, linkIndexOffset)
-      if (draw.points) this.points?.drawPicking(renderPass, scale, alpha)
-      return
-    }
-    if (shouldDrawLinks) this.lines?.draw(renderPass, scale)
-    if (draw.points) this.points?.draw(renderPass, scale)
+    const lines = this.store.linksTextureSize && (this.graph.linksNumber ?? 0) > 0 ? this.lines : undefined
+    recordWebGLDraw(renderPass, draw, this.points, lines, {
+      pixelRatio: this.config.pixelRatio,
+      maxPointSize: this.store.maxPointSize,
+    })
   }
 
   /**
