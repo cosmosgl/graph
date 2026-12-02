@@ -22,6 +22,7 @@ import { GraphSimulation, type PointPositionTexture, type PositionTextureSource 
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
+import { GraphStartupQueue } from '@/graph/graph-startup'
 import { Graph as WebGPUGraph } from './webgpu/graph'
 
 /** Touch/pen long-press → context menu thresholds. */
@@ -36,7 +37,7 @@ class WebGLGraph implements PositionTextureSource {
   public config: GraphConfigInterface = createDefaultConfig()
   /** The data model holding the ingested input arrays (owned by the simulation). */
   public readonly graph: GraphData
-  /** Promise that resolves when the graph is fully initialized and ready to use */
+  /** Resolves after Graph setup and replay of queued calls. Setup failures reject the promise. */
   public readonly ready: Promise<void>
   /** Whether the graph has completed initialization */
   public isReady = false
@@ -50,6 +51,7 @@ class WebGLGraph implements PositionTextureSource {
    * seeded random generator in `store`, and the data model.
    */
   public readonly simulation: GraphSimulation
+  private readonly startup = new GraphStartupQueue()
   /** The graph's one tracker, following the set given to `trackPointPositionsByIndices`. */
   private tracker: PointTracker | undefined
   /** Invalidates position and area reads on explicit data replacement. */
@@ -197,7 +199,7 @@ class WebGLGraph implements PositionTextureSource {
     this.transition = new Transition(this.config)
     this.dragInstance = new Drag(this.store, this.config, this.transition)
 
-    const setupPromise = this.simulation.ready.then(async () => {
+    this.ready = this.simulation.ready.then(async () => {
       const device = this.simulation.device
       if (this._isDestroyed || !device) return
 
@@ -215,6 +217,7 @@ class WebGLGraph implements PositionTextureSource {
 
         this.store.div = div as HTMLDivElement
         const deviceCanvas = deviceCanvasContext.canvas as HTMLCanvasElement
+        this.canvas = deviceCanvas
         // Ensure canvas is in the div
         if (deviceCanvas.parentNode !== this.store.div) {
           if (deviceCanvas.parentNode) {
@@ -225,7 +228,6 @@ class WebGLGraph implements PositionTextureSource {
         this.addAttribution()
         deviceCanvas.style.width = '100%'
         deviceCanvas.style.height = '100%'
-        this.canvas = deviceCanvas
         this.updateCanvasTouchAction()
 
         // Wait for luma's first canvas measurement — but never wait longer than 500 ms.
@@ -286,15 +288,14 @@ class WebGLGraph implements PositionTextureSource {
       // Zoom level 1 means no zoom (100% scale). defaultConfigValues.initialZoomLevel is undefined,
       // so we fall back to 1 here as the neutral zoom level when no initial zoom is configured.
       this.setZoomLevel(this.config.initialZoomLevel ?? 1)
+      this.startup.replay()
     })
       .catch(error => {
+        this.destroy()
         this.device = undefined
-        this.isReady = false
         console.error('Device initialization failed:', error)
         throw error
       })
-
-    this.ready = setupPromise.then(() => undefined)
   }
 
   /** The graphics backend selected at construction. */
@@ -1868,6 +1869,7 @@ class WebGLGraph implements PositionTextureSource {
     if (this._isDestroyed) return
     this._isDestroyed = true
     this.isReady = false
+    this.startup.clear()
     this.transition.abort()
     window.clearTimeout(this._fitViewOnInitTimeoutID)
     this.cancelLongPress()
@@ -2253,18 +2255,9 @@ class WebGLGraph implements PositionTextureSource {
    * @returns true if device was not ready and operation was queued, false if device is ready
    */
   private ensureDevice (callback: () => void): boolean {
-    if (!this.isReady) {
-      this.ready
-        .then(() => {
-          if (this._isDestroyed) return
-          callback()
-        })
-        .catch(error => {
-          console.error('Device initialization failed', error)
-        })
-      return true
-    }
-    return false
+    if (this.isReady) return false
+    this.startup.enqueue(callback)
+    return true
   }
 
   /**

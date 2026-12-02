@@ -6,6 +6,13 @@ calls keep using WebGL 2. Both engines ship in the same `3.7.0-luma10.0` package
 `ready` promise reports startup failures, including a borrowed device of the
 wrong backend. Construct a new Graph to switch engines.
 
+An app can register a `ready` listener before queuing its initial layout. Both
+backends replay those calls in order before notifying the listener. If a queued
+call throws, Graph reports the error to the console and continues the remaining
+calls while the instance is live. A failure to set up the device or renderer
+rejects `ready` and releases Graph-owned resources. This gives apps a way to
+distinguish an operation they can retry from a Graph that failed to initialize.
+
 The engines share graph data, config and CPU-side rules. They own their GPU
 resources separately. A custom renderer can use `graph.backend` to choose a
 WebGL position texture or a WebGPU storage buffer. The async position and

@@ -5,6 +5,7 @@ import 'd3-transition'
 import { zoomIdentity, type ZoomTransform } from 'd3-zoom'
 import { applyConfig, createDefaultConfig, resetConfigToDefaults, validateConfig, type GraphConfig } from '@/graph/config'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
+import { GraphStartupQueue } from '@/graph/graph-startup'
 import { Zoom } from '@/graph/modules/Zoom'
 import { Drag } from '@/graph/modules/Drag'
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
@@ -38,13 +39,14 @@ export class Graph {
   public readonly config = createDefaultConfig()
   public readonly simulation: GraphSimulation
   public readonly graph: GraphData
+  /** Resolves after Graph setup and replay of queued calls. Setup failures reject the promise. */
   public readonly ready: Promise<void>
   public isReady = false
   private readonly camera: Zoom
   private readonly transition = new Transition(this.config)
   private readonly drag: Drag
   private readonly listeners = new AbortController()
-  private readonly pending: Array<() => void> = []
+  private readonly startup = new GraphStartupQueue()
   private canvas?: HTMLCanvasElement
   private fpsMonitor?: FPSMonitor
   private attribution?: HTMLDivElement
@@ -121,10 +123,7 @@ export class Graph {
       }
       this.isReady = true
       if (this.config.initialZoomLevel !== undefined) this.setZoomLevel(this.config.initialZoomLevel)
-      // A callback can destroy the graph while these calls replay. destroy()
-      // clears this same array, so later setters never reach a released device.
-      for (const operation of this.pending) operation()
-      this.pending.length = 0
+      this.startup.replay()
     }).catch(error => {
       this.destroy()
       throw error
@@ -573,7 +572,7 @@ export class Graph {
     this.isReady = false
     this.fitRequest++
     this.revision++
-    this.pending.length = 0
+    this.startup.clear()
     this.pendingClicks.length = 0
     cancelAnimationFrame(this.frame)
     clearTimeout(this.fitTimer)
@@ -637,7 +636,7 @@ export class Graph {
   private whenReady (operation: () => void): void {
     if (this.isDestroyed) return
     if (this.isReady) operation()
-    else this.pending.push(operation)
+    else this.startup.enqueue(operation)
   }
 
   private view (pixelRatio = this.config.pixelRatio): GraphView {
