@@ -19,7 +19,6 @@ in float instanceSourceIndices;
 in float instanceTargetIndices;
 in vec4 instanceColors;
 in float instanceWidths;
-in vec3 instancePickingColors;
 
 uniform sampler2D positionsTexture;
 
@@ -83,7 +82,7 @@ void main(void) {
   geometry.position = mix(sourceCommonspace, targetCommonspace, segmentIndex);
   uv = positions.xy;
   geometry.uv = uv;
-  geometry.pickingColor = instancePickingColors;
+  geometry.pickingColor = picking_getPickingColorFromInstanceID();
 
   float widthPixels = project_size_to_pixel(instanceWidths, linksLayer.widthUnits);
 

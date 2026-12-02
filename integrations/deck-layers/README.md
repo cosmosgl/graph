@@ -10,13 +10,22 @@ Versions are released in lockstep with `@cosmos.gl/graph` — install matching v
 
 ## Install
 
+The stable cosmos.gl **3.6.x** line uses **deck.gl 9.3.x** and **luma.gl 9.3.x**.
+
 ```bash
 npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.gl/core@~9.3.0 @luma.gl/engine@~9.3.0 @luma.gl/shadertools@~9.3.0 @luma.gl/webgl@~9.3.0
 ```
 
-`@cosmos.gl/graph`, `@deck.gl/core` and `@luma.gl/*` are peer dependencies: the whole
-point is that cosmos, deck and the layer share **one** luma.gl device, which requires
-one luma.gl installation. deck.gl `~9.3` pairs with luma.gl `~9.3`.
+cosmos.gl **3.7** uses **deck.gl 10.0.0-alpha.3** and **luma.gl 10.0.x**.
+Install both cosmos.gl packages with the `luma10` npm tag.
+
+```bash
+npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-alpha.3
+```
+
+`@cosmos.gl/graph`, `@deck.gl/core` and the luma.gl packages are peer dependencies.
+Keep one copy of `@luma.gl/core` so Graph and deck.gl can share a GPU device.
+For updated imports, see the [luma.gl 10 migration guide](https://github.com/cosmosgl/graph/blob/preview/luma10/migration-notes.md).
 
 ## CosmosGraphLayer
 

@@ -17,7 +17,6 @@ in vec3 positions;
 
 in float instanceSizes;
 in vec4 instanceColors;
-in vec3 instancePickingColors;
 
 uniform sampler2D positionsTexture;
 
@@ -46,7 +45,7 @@ void main(void) {
   }
 
   geometry.worldPosition = vec3(pointPosition.xy, 0.0);
-  geometry.pickingColor = instancePickingColors;
+  geometry.pickingColor = picking_getPickingColorFromInstanceID();
 
   // instanceSizes is a diameter; the quad expands by radius
   outerRadiusPixels = project_size_to_pixel(instanceSizes * 0.5, pointsLayer.sizeUnits);

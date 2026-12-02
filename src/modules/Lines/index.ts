@@ -14,7 +14,7 @@ import { resolvePickedLinkIndex } from '@/graph/modules/Points/picking-utils'
 import { defaultConfigValues, EXIT_DEFAULT_COLOR_CHANNEL, EDGE_RAMP_PX } from '@/graph/variables'
 import { getCurveLineGeometry } from '@/graph/modules/Lines/geometry'
 import { updateAttributeBuffer, updateAttributeBuffers } from '@/graph/modules/Shared/buffer'
-import { getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
+import { createTextureWithData, getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
 import { ensureVec2, ensureVec4, glslFloatLiteral } from '@/graph/modules/Shared/uniform-utils'
 import { readPixels, getRgbaColor } from '@/graph/helper'
 
@@ -437,8 +437,7 @@ export class Lines extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.linkIndexTexture.copyImageData({
-        data: new Float32Array(screenWidth * screenHeight * 4).fill(0),
+      this.linkIndexTexture.writeData(new Float32Array(screenWidth * screenHeight * 4).fill(0), {
         bytesPerRow: getBytesPerRow('rgba32float', screenWidth),
         mipLevel: 0,
         x: 0,
@@ -698,14 +697,6 @@ export class Lines extends CoreModule {
       }
     }
 
-    const copyData = {
-      data: state,
-      bytesPerRow: getBytesPerRow('rgba32float', textureSize),
-      mipLevel: 0,
-      x: 0,
-      y: 0,
-    }
-
     if (!this.linkStatusTexture || this.linkStatusTexture.width !== textureSize || this.linkStatusTexture.height !== textureSize) {
       if (this.linkStatusTexture && !this.linkStatusTexture.destroyed) {
         this.linkStatusTexture.destroy()
@@ -716,10 +707,13 @@ export class Lines extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.linkStatusTexture.copyImageData(copyData)
-    } else {
-      this.linkStatusTexture.copyImageData(copyData)
     }
+    this.linkStatusTexture.writeData(state, {
+      bytesPerRow: getBytesPerRow('rgba32float', textureSize),
+      mipLevel: 0,
+      x: 0,
+      y: 0,
+    })
   }
 
   public updateCurveLineGeometry (): void {
@@ -1248,13 +1242,12 @@ export class Lines extends CoreModule {
   // the placeholder — the isLinkHighlightingActive uniform guards that branch.
   private ensureLinkStatusPlaceholder (): void {
     if (this.linkStatusTexture && !this.linkStatusTexture.destroyed) return
-    this.linkStatusTexture = this.device.createTexture({
+    this.linkStatusTexture = createTextureWithData(this.device, {
       width: 1,
       height: 1,
       format: 'rgba32float',
       usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
-      data: new Float32Array(4).fill(0),
-    })
+    }, new Float32Array(4))
     this.linkStatusTextureSize = 0
   }
 
