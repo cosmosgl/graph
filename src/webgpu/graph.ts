@@ -2,7 +2,7 @@ import type { Device, RenderPass } from '@luma.gl/core'
 import { easeQuadIn, easeQuadInOut, easeQuadOut } from 'd3-ease'
 import { select } from 'd3-selection'
 import 'd3-transition'
-import { zoomIdentity, type ZoomTransform } from 'd3-zoom'
+import type { ZoomTransform } from 'd3-zoom'
 import { applyConfig, createDefaultConfig, resetConfigToDefaults, validateConfig, type GraphConfig } from '@/graph/config'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
@@ -453,7 +453,8 @@ export class Graph {
     this.whenReady(() => {
       this.fitRequest++
       if (size) this.simulation.store.updateScreenSize(...size)
-      this.applyView(zoomIdentity.translate(transform.x, transform.y).scale(transform.k), 0)
+      this.camera.applyHostTransform(transform, this.canvas)
+      if (this.canvas) this.updateViewAfterTransform()
     })
   }
 
@@ -849,6 +850,12 @@ export class Graph {
     else selection.call(this.camera.behavior.transform, transform)
   }
 
+  private updateViewAfterTransform (): void {
+    this.hasHoverSceneChanged = true
+    this.hoverRequest++
+    this.requestFrame()
+  }
+
   private fitResult (ids: readonly number[] | undefined, duration: number, padding: number, enableSimulation: boolean): void {
     this.readViewPositions(() => {
       if (this.transition.isActiveFor(TransitionProperty.Positions)) {
@@ -1129,11 +1136,10 @@ export class Graph {
       this.requestFrame()
     })
     this.camera.behavior.on('zoom.webgpu', event => {
+      if (this.camera.isApplyingHostTransform) return
       if (event.sourceEvent) this.fitRequest++
       if (cursor && event.sourceEvent && 'clientX' in event.sourceEvent) cursor = event.sourceEvent
-      this.hasHoverSceneChanged = true
-      this.hoverRequest++
-      this.requestFrame()
+      this.updateViewAfterTransform()
     })
     const node = select<HTMLCanvasElement, undefined>(canvas)
     node.call(behavior).call(this.camera.behavior)

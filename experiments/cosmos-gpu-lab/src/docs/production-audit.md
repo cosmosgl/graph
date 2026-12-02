@@ -229,13 +229,10 @@ and devices.
   handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L2340-L2388)
   · [WebGPU pointer
   handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L1001-L1028)
-- **Zoom callback lifecycle.** At initialization the paired WebGL run emitted `onZoomStart`, `onZoom`
-  and `onZoomEnd` while the candidate emitted none. A standalone `setViewTransform()` emitted all three
-  on the candidate and none on WebGL. Cover initialization with default and explicit zoom, a silent host
-  transform and a user gesture. Record the intended public callback contract. [WebGL view
-  transform](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L1740-L1753)
-  · [WebGPU view
-  transform](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L434-L439)
+- **Initial zoom callbacks.** With the default initial zoom, the WebGL run emitted `onZoomStart`, `onZoom`
+  and `onZoomEnd`. WebGPU emitted none. Cover initialization with default and explicit zoom and
+  record the intended startup callback contract. The shared browser tests now cover silent host
+  camera updates and wheel gestures that continue from the host view.
 - **Stable support matrix.** Existing comparisons use selected 3.6.1 builds, Chromium on Apple M3 and
   SwiftShader, and a narrower recovery replay in other browsers. Replay the stable candidate on the
   declared browser and adapter matrix, including physical mobile gestures and a second physical GPU

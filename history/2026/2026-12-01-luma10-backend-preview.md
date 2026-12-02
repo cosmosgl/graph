@@ -33,6 +33,11 @@ Both backends apply the host's pixel ratio to each draw and pick pass so points
 and links stay aligned with the viewport. A pass-specific ratio leaves the
 Graph's canvas configuration and the next pass's default scale intact.
 
+On a mounted Graph, a host camera update sets the starting point for the next
+gesture. A wheel event continues from the supplied scale and keeps the same
+world point under the cursor. The host update is silent. An animation it
+interrupts still emits its matching end callback.
+
 The Quick Start with WebGPU story shows the constructor option. Browser tests
 exercise both engines on one page, a WebGL browser without WebGPU, and both
 owners of a headless Graph in Deck.

@@ -1,7 +1,7 @@
 import { select, Selection } from 'd3-selection'
 import 'd3-transition'
 import { easeQuadInOut, easeQuadIn, easeQuadOut } from 'd3-ease'
-import { D3ZoomEvent, zoomIdentity } from 'd3-zoom'
+import { D3ZoomEvent } from 'd3-zoom'
 import { D3DragEvent } from 'd3-drag'
 import { Device, Framebuffer, type RenderPass } from '@luma.gl/core'
 
@@ -1723,7 +1723,7 @@ class WebGLGraph implements PositionTextureSource {
   }
 
   /**
-   * Sets the view directly, bypassing the interactive zoom behavior — for hosts
+   * Sets the view directly without starting a zoom lifecycle — for hosts
    * (deck.gl layers, map renderers) that own the camera and want cosmos.gl's full
    * rendering (`drawToRenderPass`) to follow it. Updates everything the zoom
    * gesture would: the shader projection matrix, picking, point-radius zoom
@@ -1757,7 +1757,7 @@ class WebGLGraph implements PositionTextureSource {
       this.store.updateScreenSize(width, height)
       if (width !== previousWidth || height !== previousHeight) this.points?.updateSampledPointsGrid()
     }
-    this.zoomInstance.applyEventTransform(zoomIdentity.translate(transform.x, transform.y).scale(transform.k))
+    this.zoomInstance.applyHostTransform(transform, this.canvas)
     // The view moved under the points — picking buffers rasterized for the old
     // view no longer match (same invalidation the zoom handler relies on).
     this.markPickingBuffersStale()
@@ -2397,16 +2397,19 @@ class WebGLGraph implements PositionTextureSource {
 
     this.zoomInstance.behavior
       .on('start.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+        if (this.zoomInstance.isApplyingHostTransform) return
         this.currentEvent = e
         this.requestRender()
       })
       .on('zoom.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+        if (this.zoomInstance.isApplyingHostTransform) return
         const userDriven = !!e.sourceEvent
         if (userDriven) this.updateMousePosition(e.sourceEvent)
         this.currentEvent = e
         this.requestRender()
       })
       .on('end.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+        if (this.zoomInstance.isApplyingHostTransform) return
         this.currentEvent = e
         // Force hover detection on next frame since zoom may have changed what's under the mouse
         this._shouldForceHoverDetection = true
