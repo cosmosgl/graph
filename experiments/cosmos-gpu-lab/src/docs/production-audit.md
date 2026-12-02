@@ -206,12 +206,12 @@ and devices.
 - **Hosted CI.** The combined package builds, Pages, Storybook and both browser suites passed
   locally. Run the same checks in GitHub CI on the commits used to release.
   [Combined preview checks](#/production-audit?section=combined-preview-qualification)
-- **Deck declaration compatibility.** The combined preview pair passes strict app typechecking with
-  `skipLibCheck: true`. Full dependency declaration checking still reports `TS2307` in luma.gl
-  engine 10.0.0's contact-shadow declaration. That declaration imports a shader subpath missing
-  from the package's exports. The clean app also reported missing D3 and WebGPU types and the
-  float16 library declaration. Qualify a fixed dependency set or document the supported compiler
-  configuration before publishing.
+- **TypeScript support.** The fresh Lab tarballs pass strict browser app checking with
+  `skipLibCheck: true` on TypeScript 5.9.3, 6.0.3, and 7.0.2. Full checks pass for Graph-only apps
+  on 6.0.3 and 7.0.2 with pinned declarations. Deck Layers with luma.gl `10.0.0` still reports
+  `TS2307` for the unexported contact-shadow shader subpath, including in a WebGL-only Deck app.
+  Repeat the supported checks on the exact release tarballs.
+  [Compiler profiles and evidence](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/experiments/cosmos-gpu-lab/README.md#typescript-support-for-the-luma-10-preview)
 - **Preview support and recovery.** Document the tested browser, adapter and minimum capacity for
   each backend. The combined checks cover startup without WebGPU, mismatched host devices, and
   WebGL recovery for both Deck ownership modes. Replay WebGPU Deck recovery with the combined

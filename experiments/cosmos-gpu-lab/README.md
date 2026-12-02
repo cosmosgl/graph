@@ -428,14 +428,77 @@ names and provides a reference for the combined builds.
    and one `CosmosGraphLayer` through the ordinary packages. The combined checkpoint at `a7d89845`
    passed clean-app installation with strict peers and one luma core.
    [Combined checks](src/docs/production-audit.md#combined-preview-qualification)
-4. Finish the preview work in the Lab and settle the TypeScript support policy. Preserve the tested
-   checkpoint and rebuild `preview/luma10` from the then-current `main` with the production WebGL,
-   Graph and Deck changes and their tests. [Release sequence](src/docs/roadmap.md#what-remains)
+4. Finish the preview work in the Lab and carry forward the qualified TypeScript settings. Preserve
+   the tested checkpoint and rebuild `preview/luma10` from the then-current `main` with the production
+   WebGL, Graph and Deck changes and their tests. [Release sequence](src/docs/roadmap.md#what-remains)
 5. Run hosted CI and test the exact release tarballs in a clean app. The Deck package uses `workspace:*`
    for the Graph peer so packing writes the exact version. Keep the tarball and baseline hashes with
    the release checks. Publish the qualified pair under `luma10` and verify `luma10` and `latest` for
    both packages. Preview users can return to the stable Graph and Deck pair with its luma 9 peers.
    [Lockstep check](../../scripts/check-lockstep.mjs)
+
+#### TypeScript support for the luma 10 preview
+
+The `3.7.0-luma10.0` browser preview supports strict application checking with
+`skipLibCheck: true`. A clean app built from the Graph and Deck Layers tarballs
+passed with TypeScript 5.9.3, 6.0.3, and 7.0.2, Deck `10.0.0-alpha.3`, and one
+luma.gl `10.0.0` installation. The app checks both Graph backends and both Deck
+Graph ownership modes. All three compilers still rejected incorrect Graph and
+Deck config values in app code.
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  }
+}
+```
+
+| Consumer and declaration settings | TypeScript 5.9.3 | TypeScript 6.0.3 | TypeScript 7.0.2 |
+| --- | --- | --- | --- |
+| Graph and Deck, `skipLibCheck: true` | Pass | Pass | Pass |
+| Graph and Deck, full checks with the compiler’s DOM declarations | Fails | Fails | Fails |
+| Graph and Deck, full checks with explicit declarations below | Fails | Fails | Fails |
+| Graph only, full checks with explicit declarations below | Fails | Pass | Pass |
+
+Use `skipLibCheck: true` with Deck Layers on this dependency set, including apps
+that use only Deck's WebGL adapter. Even with the explicit declarations,
+luma.gl engine `10.0.0` imports a contact-shadow declaration from a shader
+subpath that `@luma.gl/shaders` does not export (`TS2307`). The default full
+check also reports missing D3 and WebGPU types. TypeScript 5.9.3 additionally
+lacks the `es2025.float16` library required by transitive dependencies.
+
+For full declaration checking in a Graph-only app, use the tested TypeScript
+6.0.3 or 7.0.2 profile. This example pins 6.0.3 along with the required types.
+
+```sh
+npm install --save-dev --save-exact typescript@6.0.3 @types/d3-drag@3.0.7 @types/d3-zoom@3.0.9 @types/node@22.20.7 @types/web@0.0.250 @webgpu/types@0.1.74
+```
+
+Save this as `tsconfig.dependencies.json` and run
+`npx tsc -p tsconfig.dependencies.json`.
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["@types/web", "@webgpu/types"],
+    "skipLibCheck": false
+  }
+}
+```
+
+The Lab run from `0d88fe70` records the fresh tarballs, SHA-256 digests, consumer
+source, lockfiles, and compiler outputs in
+`captures/typescript-preview-0d88fe70.GVg8Vl/`. Repeat the supported checks with
+the exact release tarballs and dependency versions before publishing.
 
 #### Disposable public-package rehearsal
 
@@ -459,7 +522,7 @@ porting and strict consumer checks separately under
 
 #### TypeScript consumers and the default CI suite
 
-A clean app installed both rehearsal tarballs with `npm install --strict-peer-deps`.
+A clean app installed both archived WebGPU-only rehearsal tarballs with `npm install --strict-peer-deps`.
 TypeScript 5.9.3 accepted the published API with the fixture's `strict: true`
 and `skipLibCheck: true`. The production build succeeded, the npm runtime
 audit found zero advisories, and the classic script at `dist/index.min.js`

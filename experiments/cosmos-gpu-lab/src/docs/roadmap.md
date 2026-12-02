@@ -33,8 +33,8 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
 
 5. **Polish the WebGPU backend in the Lab.** Fix issues that affect the preview and validate the
    Graph and Deck packages on both backends with the Lab tests and experiments. Begin the shared
-   Graph architecture with headless host drawing. Resolve the TypeScript declaration issue or
-   document the supported compiler settings.
+   Graph architecture with headless host drawing. Use the qualified compiler settings for the
+   preview package checks.
    [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
 
 6. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
