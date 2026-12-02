@@ -6,6 +6,7 @@ import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '@/graph/config'
 import { clamp, getRgbaColor } from '@/graph/helper'
+import type { GraphDrawOptions } from '@/graph/host-rendering'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '@/graph/modules/Points/picking-utils'
@@ -51,14 +52,6 @@ export interface GraphView {
     origin: readonly [number, number];
     transform: readonly [number, number, number, number]; // x/y scale and x/y translation
   };
-}
-
-export interface GraphDrawOptions {
-  points?: boolean;
-  links?: boolean;
-  /** Backing pixels per CSS pixel in the host viewport. Defaults to the Graph's pixelRatio. */
-  pixelRatio?: number;
-  picking?: { alpha: number; linkIndexOffset?: number };
 }
 
 export type GraphPick =

@@ -49,6 +49,7 @@ export const miniGraphs = async (): Promise<{ div: HTMLDivElement; destroy: () =
   const devicePromise = new Promise<Device>((resolve) => {
     deck = new Deck({
       ...host.props,
+      useDevicePixels: window.devicePixelRatio || 1,
       views: [
         new OrthographicView({ id: 'main', controller: true, flipY: false }),
         // Thumbnails clear their rectangle to the page background, or the main view shows through
@@ -73,6 +74,8 @@ export const miniGraphs = async (): Promise<{ div: HTMLDivElement; destroy: () =
     const data = generateMeshData(recipe.size, recipe.size, recipe.clusters, recipe.wholeness)
     const graph = new Graph(null, {
       spaceSize,
+      // Deck supplies the backing scale for each view, even on a high-DPI canvas.
+      pixelRatio: 1,
       simulationLinkDistance: 1,
       simulationLinkSpring: 2,
       simulationFriction: 0.7,

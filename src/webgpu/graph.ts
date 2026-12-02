@@ -4,6 +4,7 @@ import { select } from 'd3-selection'
 import 'd3-transition'
 import { zoomIdentity, type ZoomTransform } from 'd3-zoom'
 import { applyConfig, createDefaultConfig, resetConfigToDefaults, validateConfig, type GraphConfig } from '@/graph/config'
+import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { Zoom } from '@/graph/modules/Zoom'
 import { Drag } from '@/graph/modules/Drag'
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
@@ -15,7 +16,7 @@ import { defaultConfigValues } from '@/graph/variables'
 import { clientToCanvasPosition, getCanvasPointerPosition } from './canvas-pointer'
 import { endIfCooled, GraphSimulation, type PointPositionBuffer } from './simulation'
 import { captureFitTargets } from './simulation-data'
-import { GraphRenderer, type GraphDrawOptions, type GraphView } from './renderer'
+import { GraphRenderer, type GraphView } from './renderer'
 import { bindPressPicking } from './press-picking'
 import { AreaSelection, type Area, type Pair } from './modules/Points/area-selection'
 import type { PointTracker } from './modules/Points/point-tracker'
@@ -276,8 +277,9 @@ export class Graph {
   /** Record into the host's open pass using the viewport supplied to setViewTransform(). */
   public drawToRenderPass (pass: RenderPass, options?: GraphDrawOptions): void {
     if (!this.hasRendered || this.isDestroyed) return
-    const view = this.view(options?.pixelRatio)
-    if (view.width > 0 && view.height > 0) this.renderer?.drawToRenderPass(pass, view, options)
+    const draw = resolveGraphDrawOptions(this.config, options)
+    const view = this.view(draw.pixelRatio)
+    if (view.width > 0 && view.height > 0) this.renderer?.drawToRenderPass(pass, view, draw)
   }
 
   public setHostHoveredPoint (index?: number): void {

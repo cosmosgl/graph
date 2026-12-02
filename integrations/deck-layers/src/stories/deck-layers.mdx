@@ -264,6 +264,9 @@ frame however many draw it. Loading new data does not reheat it: call `start()` 
 step it yourself, `pause()` it, then `deck.redraw()` after each `step()`.
 With a WebGPU Deck device in the luma 10 preview, pass `{ ...config, webgpu: true }`
 as the constructor's second argument. Both backends require the exact Deck device.
+The layer uses Deck's viewport pixel ratio for drawing and picking. The Mini graphs
+story sets the app-owned Graphs' `pixelRatio` to `1`, so a high-DPI display shows
+how drawing and picking follow Deck's viewport scale.
 
 ```js
 const graph = new Graph(null, config, devicePromise) // from deck's onDeviceInitialized

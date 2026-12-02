@@ -3,6 +3,12 @@ import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { Graph, LinkStyle } from '../../src/webgpu'
 import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
+import { testHostDrawPixelRatio } from '../host-draw'
+
+testHostDrawPixelRatio(async () => {
+  const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })
+  return { device, destroy: (): void => device.destroy() }
+})
 
 it('preserves each explicit encoder’s color, camera and pick ID in either submission order', async () => {
   const width = 128

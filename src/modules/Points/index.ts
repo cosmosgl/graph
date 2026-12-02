@@ -146,6 +146,12 @@ type DrawUniforms = {
 type DrawVertexValues = Omit<DrawUniforms['drawVertexUniforms'], 'skipHighlighted' | 'skipGreyed'>
 type DrawFragmentValues = Omit<DrawUniforms['drawFragmentUniforms'], 'pickingAlpha' | 'pickingIndexOffset'>
 
+/** The backing scale and size cap in CSS pixels for one WebGL draw. */
+export interface WebGLDrawScale {
+  pixelRatio: number;
+  maxPointSize: number;
+}
+
 export class Points extends CoreModule implements PointTrackerHost {
   public transition: Transition | undefined
   public currentPositionFbo: Framebuffer | undefined
@@ -2068,7 +2074,7 @@ export class Points extends CoreModule implements PointTrackerHost {
    * and no blending — the sibling of the engine's own index pass, in the encoding deck.gl
    * and most hosts decode. Runs over the visible draw's buffers and textures. @internal
    */
-  public drawPicking (renderPass: RenderPass, alpha: number, indexOffset = 0): void {
+  public drawPicking (renderPass: RenderPass, scale: WebGLDrawScale, alpha: number, indexOffset = 0): void {
     const { data, store } = this
     this.ensureDrawVariant()
     if (!this.targetColorBuffer) this.updateColor()
@@ -2111,7 +2117,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.drawPickingCommand.setAttributes(this.getDrawCommandAttributes())
     this.drawPickingCommand.setVertexCount(data.pointsNumber)
 
-    const { vertex, fragment } = this.getDrawUniforms()
+    const { vertex, fragment } = this.getDrawUniforms(scale)
     const pickingFragment = { ...fragment, renderMode: 3, pickingAlpha: alpha, pickingIndexOffset: indexOffset }
     this.drawPickingCommand.setBindings(this.getDrawTextureBindings())
     // The visible draw's layering: greyed points first, highlighted on top, so the host
@@ -2128,7 +2134,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     }
   }
 
-  public draw (renderPass: RenderPass): void {
+  public draw (renderPass: RenderPass, scale: WebGLDrawScale): void {
     const { data, config, store } = this
     this.ensureDrawVariant()
     if (!this.targetColorBuffer) this.updateColor()
@@ -2164,7 +2170,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     // Update vertex count dynamically
     this.drawCommand.setVertexCount(data.pointsNumber)
 
-    const { vertex: baseVertexUniforms, fragment: baseFragmentUniforms } = this.getDrawUniforms()
+    const { vertex: baseVertexUniforms, fragment: baseFragmentUniforms } = this.getDrawUniforms(scale)
     const textureBindings = this.getDrawTextureBindings()
 
     const hasHighlighting = config.highlightedPointIndices !== undefined
@@ -2272,9 +2278,11 @@ export class Points extends CoreModule implements PointTrackerHost {
       hostIndex < (this.data.pointsNumber ?? 0)
       ? hostIndex
       : undefined
-    if (pointerHovered !== undefined) this.drawPointRing(renderPass, pointerHovered, store.hoveredPointRingColor)
-    if (hostHovered !== undefined && hostHovered !== pointerHovered) this.drawPointRing(renderPass, hostHovered, store.hoveredPointRingColor)
-    if (store.focusedPoint) this.drawPointRing(renderPass, store.focusedPoint.index, store.focusedPointRingColor)
+    if (pointerHovered !== undefined) this.drawPointRing(renderPass, pointerHovered, store.hoveredPointRingColor, scale)
+    if (hostHovered !== undefined && hostHovered !== pointerHovered) {
+      this.drawPointRing(renderPass, hostHovered, store.hoveredPointRingColor, scale)
+    }
+    if (store.focusedPoint) this.drawPointRing(renderPass, store.focusedPoint.index, store.focusedPointRingColor, scale)
   }
 
   /**
@@ -3455,7 +3463,7 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   /** Draws one ring around point `index`, in `color` — the hover and focus rings alike. */
-  private drawPointRing (renderPass: RenderPass, index: number, color: number[]): void {
+  private drawPointRing (renderPass: RenderPass, index: number, color: number[], scale: WebGLDrawScale): void {
     const { config, store } = this
     if (!this.drawHighlightedCommand || !this.drawHighlightedUniformStore) return
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return
@@ -3471,7 +3479,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         screenSize: ensureVec2(store.screenSize, [0, 0]),
         scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0,
         pointIndex: index,
-        maxPointSize: store.maxPointSize,
+        maxPointSize: scale.maxPointSize,
         color: ensureVec4(color, [0, 0, 0, 1]),
         universalPointOpacity: config.pointOpacity,
         // -1 is a sentinel value for the shader: when greyoutOpacity is -1, the shader skips opacity override (i.e. "not set")
@@ -3484,7 +3492,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         animateSizes: this.shouldAnimatePointSizes ? 1 : 0,
         pointDefaultSize: config.pointDefaultSize,
         width: 0.85,
-        pixelRatio: config.pixelRatio,
+        pixelRatio: scale.pixelRatio,
       },
     })
     // Update texture bindings dynamically
@@ -3893,13 +3901,13 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   /** The uniforms every points draw shares — the visible passes and the host picking pass. */
-  private getDrawUniforms (): {
+  private getDrawUniforms (scale: WebGLDrawScale): {
     vertex: DrawVertexValues;
     fragment: DrawFragmentValues;
     } {
     const { data, config, store } = this
     const vertex: DrawVertexValues = {
-      ratio: config.pixelRatio,
+      ratio: scale.pixelRatio,
       transformationMatrix: store.transformationMatrix4x4,
       pointsTextureSize: store.pointsTextureSize ?? 0,
       sizeScale: config.pointSizeScale,
@@ -3908,7 +3916,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       greyoutColor: ensureVec4(store.greyoutPointColor, [-1, -1, -1, -1]),
       backgroundColor: ensureVec4(store.backgroundColor, [0, 0, 0, 1]),
       scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0, // Convert boolean to float
-      maxPointSize: store.maxPointSize,
+      maxPointSize: scale.maxPointSize,
       isDarkenGreyout: (store.isDarkenGreyout ?? false) ? 1 : 0, // Convert boolean to float
       hasImages: (this.imageCount > 0) ? 1 : 0, // Convert boolean to float
       imageCount: this.imageCount,

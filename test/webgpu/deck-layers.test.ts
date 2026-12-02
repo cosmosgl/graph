@@ -156,6 +156,8 @@ it('draws and drags an application-owned WebGPU graph and leaves it live after d
 
     const point = await deck.pickObjectAsync({ x: 60, y: 100 })
     expect(point).toMatchObject({ elementType: 'point', index: 0 })
+    expect(await deck.pickObjectAsync({ x: 60, y: 112, radius: 0 })).toBeNull()
+    expect(graph.config.pixelRatio).toBe(2)
     expect(layer.onDragStart(point!, {})).toBe(true)
     // Deck reuses its asynchronous pointer-down pick for later drag events.
     expect(layer.onDrag(point!, { offsetCenter: { x: 50, y: 80 } })).toBe(true)

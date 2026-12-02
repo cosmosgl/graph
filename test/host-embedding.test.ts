@@ -3,6 +3,7 @@ import { luma, type Device } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/core/webgl'
 
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
+import { testHostDrawPixelRatio } from './host-draw'
 
 /**
  * Host-embedding contract tests. Everything runs headless (`new Graph(null, …)`)
@@ -50,6 +51,8 @@ const createExternalDevice = async (): Promise<{ device: Device; destroy: () => 
     },
   }
 }
+
+testHostDrawPixelRatio(createExternalDevice)
 
 describe('headless lifecycle', () => {
   it('simulates without a div and without an internal render loop', async () => {

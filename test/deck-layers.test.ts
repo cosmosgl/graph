@@ -739,7 +739,7 @@ describe('CosmosGraphLayer', () => {
   it('draws a provided graph without configuring, loading into, or destroying it', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const provided = new Graph(null, { ...STATIC, simulationLinkDistance: 77 }, devicePromise)
+    const provided = new Graph(null, { ...STATIC, simulationLinkDistance: 77, pointDefaultSize: 16, pixelRatio: 2 }, devicePromise)
     const colors = new Float32Array([1, 0, 0, 1, 0, 1, 0, 1])
     provided.setPointPositions(POSITIONS.slice(0, 4))
     provided.setPointColors(colors)
@@ -750,9 +750,11 @@ describe('CosmosGraphLayer', () => {
       await provided.ready
       // No `points`: the layer draws what the graph holds. Its own accessors and config do not apply
       deck.setProps({
+        useDevicePixels: false,
         layers: [new CosmosGraphLayer({
           id: 'graph',
           graph: provided,
+          pickable: true,
           links: new Float32Array([1, 0]),
           getPointColor: [0, 0, 255, 255],
           config: { simulationLinkDistance: 5 },
@@ -769,6 +771,10 @@ describe('CosmosGraphLayer', () => {
       const [cx, cy] = provided.spaceToScreenPosition([1000, 1000])
       expect(cx).toBeCloseTo(CENTER.x, 3)
       expect(cy).toBeCloseTo(CENTER.y, 3)
+      expect(deck.pickObject({ ...CENTER, radius: 0 })).toMatchObject({ elementType: 'point', index: 0 })
+      // At Deck's 1× scale a 16px point ends before this pixel, even on a 2× Graph.
+      expect(deck.pickObject({ x: CENTER.x, y: CENTER.y + 12, radius: 0 })).toBeNull()
+      expect(provided.config.pixelRatio).toBe(2)
 
       // Removing the layer leaves the application's graph alone
       const destroy = vi.spyOn(provided, 'destroy')

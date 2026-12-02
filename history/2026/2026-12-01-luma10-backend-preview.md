@@ -16,6 +16,11 @@ camera, draw pass and picking pass. An app can also supply a headless Graph
 that borrows that exact device. The layer destroys the Graph it creates and
 the application owns the lifetime of a supplied Graph.
 
+The host can draw the same Graph into viewports with different backing scales.
+Both backends apply the host's pixel ratio to each draw and pick pass so points
+and links stay aligned with the viewport. A pass-specific ratio leaves the
+Graph's canvas configuration and the next pass's default scale intact.
+
 The Quick Start with WebGPU story shows the constructor option. Browser tests
 exercise both engines on one page, a WebGL browser without WebGPU, and both
 owners of a headless Graph in Deck.

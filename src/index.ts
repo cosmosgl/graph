@@ -21,6 +21,7 @@ import { Drag } from '@/graph/modules/Drag'
 import { GraphSimulation, type PointPositionTexture, type PositionTextureSource } from '@/graph/simulation'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
+import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { Graph as WebGPUGraph } from './webgpu/graph'
 
 /** Touch/pen long-press → context menu thresholds. */
@@ -1784,34 +1785,29 @@ class WebGLGraph implements PositionTextureSource {
    * @param renderPass - The host's open render pass to record into.
    * @param options - Set `points` or `links` to `false` to draw only the other; `picking`
    *   draws picking colors with the given `alpha`, links offset by `linkIndexOffset`.
+   *   Set `pixelRatio` to the host's backing pixels per CSS pixel for this pass.
    */
-  public drawToRenderPass (
-    renderPass: RenderPass,
-    options?: { points?: boolean; links?: boolean; picking?: { alpha: number; linkIndexOffset?: number } }
-  ): void {
+  public drawToRenderPass (renderPass: RenderPass, options?: GraphDrawOptions): void {
     if (this._isDestroyed || !this.device) return
     if (!this.store.pointsTextureSize) return
 
-    const shouldDrawLinks =
-      (options?.links ?? true) &&
-      this.config.renderLinks !== false &&
-      !!this.store.linksTextureSize &&
-      !!this.graph.linksNumber &&
-      this.graph.linksNumber > 0
+    const draw = resolveGraphDrawOptions(this.config, options)
+    const shouldDrawLinks = draw.links && !!this.store.linksTextureSize && (this.graph.linksNumber ?? 0) > 0
+    const scale = {
+      pixelRatio: draw.pixelRatio,
+      // The stored CSS limit uses the Graph's ratio. Keep the hardware limit fixed in backing pixels.
+      maxPointSize: this.store.maxPointSize * (this.config.pixelRatio / draw.pixelRatio),
+    }
 
-    if (options?.picking) {
-      const { alpha, linkIndexOffset = 0 } = options.picking
+    if (draw.picking) {
+      const { alpha, linkIndexOffset = 0 } = draw.picking
       // Points after links, as in the visible draw: where they overlap, the point is picked
-      if (shouldDrawLinks) this.lines?.drawPicking(renderPass, alpha, linkIndexOffset)
-      if (options.points ?? true) this.points?.drawPicking(renderPass, alpha)
+      if (shouldDrawLinks) this.lines?.drawPicking(renderPass, scale, alpha, linkIndexOffset)
+      if (draw.points) this.points?.drawPicking(renderPass, scale, alpha)
       return
     }
-    if (shouldDrawLinks) {
-      this.lines?.draw(renderPass)
-    }
-    if (options?.points ?? true) {
-      this.points?.draw(renderPass)
-    }
+    if (shouldDrawLinks) this.lines?.draw(renderPass, scale)
+    if (draw.points) this.points?.draw(renderPass, scale)
   }
 
   /**
@@ -3219,6 +3215,7 @@ export const Graph = graphConstructor as unknown as GraphConstructor
 Object.defineProperty(Graph.prototype, 'constructor', { value: Graph })
 
 export type { GraphConfig, GraphSimulationConfig, GraphSimulationConfigInterface, PointStrokeShade, RepulsionQuality } from './config'
+export type { GraphDrawOptions } from '@/graph/host-rendering'
 export { GraphSimulation } from './simulation'
 export type { PointPositionTexture, PositionTextureSource } from './simulation'
 export type { PositionsReadOptions } from './simulation'

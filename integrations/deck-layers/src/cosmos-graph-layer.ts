@@ -662,7 +662,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     if (!view) return
     graph.setViewTransform(view, [viewport.width, viewport.height])
     const pickingBlend = graph.backend === 'webgpu' ? opts.parameters?.blendConstant : opts.parameters?.blendColor
-    // WebGPU draws at the current Deck viewport's backing scale. An app-supplied
+    // Draw at the current Deck viewport's backing scale. An app-supplied
     // Graph can have a different configured pixel ratio on the same device.
     const drawOptions = {
       pixelRatio: opts.shaderModuleProps?.project?.devicePixelRatio ?? this._pixelRatio(),
