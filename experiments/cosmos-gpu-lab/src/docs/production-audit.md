@@ -1,9 +1,9 @@
 # WebGPU production audit
 
 **Target `3.7.0-luma10.0` under `luma10`.** The Lab uses the verified `src/webgpu` engine and tests
-both backends through one Graph package. The Graph and Deck commits and their tests are on
-`preview/luma10`. The exact preview tarballs passed the native clean-app checks. Hosted CI and the
-TypeScript support decision remain before publication.
+both backends through one Graph package. The tarballs from the combined checkpoint at `a7d89845`
+passed the native clean-app checks. The roadmap tracks the remaining Lab work, the rebuild of
+`preview/luma10` from `main`, and verification of the release tarballs.
 [Migration roadmap](#/roadmap) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 This audit compares the public WebGL 3.6.1 source and the private WebGPU candidate at `70e1e830`. It

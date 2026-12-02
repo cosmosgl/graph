@@ -425,15 +425,17 @@ names and provides a reference for the combined builds.
    tarballs passed the clean-app checks on a Deck 10 WebGL2 device.
    [Checkpoint evidence](src/docs/production-audit.md#webgl-only-preview-checkpoint)
 3. The verified `src/webgpu` engine is the Lab's WebGPU source. The Lab tested one `Graph` constructor
-   and one `CosmosGraphLayer` through the ordinary packages. `preview/luma10` includes the focused
-   Graph and Deck commits with their tests. [Combined checks](src/docs/production-audit.md#combined-preview-qualification)
-4. The exact `3.7.0-luma10.0` tarballs passed clean-app installation with strict peers and one luma
-   core. The Deck package uses `workspace:*` for the Graph peer so packing writes the exact version.
-   Keep the tarball and baseline hashes with the release checks.
+   and one `CosmosGraphLayer` through the ordinary packages. The combined checkpoint at `a7d89845`
+   passed clean-app installation with strict peers and one luma core.
+   [Combined checks](src/docs/production-audit.md#combined-preview-qualification)
+4. Finish the preview work in the Lab and settle the TypeScript support policy. Preserve the tested
+   checkpoint and rebuild `preview/luma10` from the then-current `main` with the production WebGL,
+   Graph and Deck changes and their tests. [Release sequence](src/docs/roadmap.md#what-remains)
+5. Run hosted CI and test the exact release tarballs in a clean app. The Deck package uses `workspace:*`
+   for the Graph peer so packing writes the exact version. Keep the tarball and baseline hashes with
+   the release checks. Publish the qualified pair under `luma10` and verify `luma10` and `latest` for
+   both packages. Preview users can return to the stable Graph and Deck pair with its luma 9 peers.
    [Lockstep check](../../scripts/check-lockstep.mjs)
-5. Run hosted CI and settle the TypeScript support policy. Publish the qualified pair from
-   `preview/luma10` under `luma10` and verify `luma10` and `latest` for both packages. Preview users
-   can return to the stable Graph and Deck pair with its luma 9 peers.
 
 #### Disposable public-package rehearsal
 

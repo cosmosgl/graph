@@ -4,36 +4,54 @@ and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
+Continue development and validation on `experiment/cosmos-gpu-lab`. The current `preview/luma10`
+tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for release review, rebuild
+`preview/luma10` from the then-current `main`.
+
 ## Completed checkpoints
 
 1. **Ported WebGL to luma 10 on `experiment/cosmos-gpu-lab`.** The port passed the published
    `3.6.1` comparison and now runs alongside the WebGPU candidate on luma 10 in Lab experiments.
    [Lab port checks](#/production-audit?section=luma-10-webgl-port-checks)
 
-2. **Qualified the WebGL-only checkpoint on `preview/luma10`.** The branch comes from `main`.
+2. **Qualified a WebGL-only build from `main`.** This was the first checkpoint on `preview/luma10`.
    All 284 Chromium tests passed locally. The exact Graph and Deck Layers tarballs passed standalone,
    headless, custom texture, and Deck 10 WebGL2 checks in a clean app with one luma core.
    [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
 
 3. **Qualified the WebGPU source move in the Lab.** The engine and its browser suite moved into
-   the production source tree on `integration/luma10-webgpu`. The Lab ran the sealed builds and
-   the integration branch fixed a device-loss resize race with a regression test.
-   `preview/luma10` now includes those verified commits. [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
+   the production source tree on the temporary `integration/luma10-webgpu` branch. The Lab tested
+   those builds and caught a device-loss resize race, which was fixed and covered by a regression
+   test. [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
 
-4. **Integrated Graph and Deck in the Lab and promoted them to `preview/luma10`.** The Lab now
-   uses the verified `src/webgpu` engine. Graph and Deck were tested through the ordinary package
-   builds and brought to the preview in separate commits with their browser tests. The exact
-   preview tarballs passed the native clean-app checks for both backends and both Deck Graph
-   owners. [Combined preview checks](#/production-audit?section=combined-preview-qualification)
+4. **Qualified the combined Graph and Deck checkpoint.** The Lab uses `src/webgpu` and tests both
+   engines through the ordinary package builds. Tarballs packed from the combined checkpoint passed
+   the native clean-app checks for both backends and both Deck Graph ownership modes.
+   [Combined preview checks](#/production-audit?section=combined-preview-qualification)
 
 ## What remains
 
-5. **Publish both packages from `preview/luma10`.** Run hosted CI for the release commits. Use the
-   exact `3.7.0-luma10.0` archives that passed the clean-app checks. Resolve the TypeScript
-   declaration issue or document the supported compiler settings before publishing.
-   Publish both with `--tag luma10` and verify `luma10` and `latest` for each package. Qualify stable
-   WebGPU support separately.
-   [Preview release gates](#/production-audit?section=preview-release-gates) · [Stable release blockers](#/production-audit?section=stable-release-blockers)
+5. **Polish the WebGPU backend in the Lab.** Fix issues that affect the preview and validate the
+   Graph and Deck packages on both backends with the Lab tests and experiments. Begin the shared
+   Graph architecture with headless host drawing. Resolve the TypeScript declaration issue or
+   document the supported compiler settings.
+   [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
+
+6. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
+   reproducibility. Bring over the verified production code, docs and tests in three focused commits.
+   Keep the experiments and rehearsal history in the Lab.
+
+   - Port WebGL to luma.gl 10, including the texture uploads.
+   - Add opt-in WebGPU to `Graph`, including the shared code and Graph regression tests.
+   - Support both devices in `CosmosGraphLayer`, with tests for layer-owned and app-owned Graphs.
+
+7. **Qualify the rebuilt release branch.** Run hosted CI and pack Graph and Deck Layers as
+   `3.7.0-luma10.0` from the release commit. Rerun the clean-app checks with those exact tarballs.
+   [Installed-package checks](#verify-the-installed-packages)
+
+8. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
+   `latest` for each package. Qualify stable WebGPU support separately.
+   [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
 ## Package architecture
 
@@ -59,6 +77,23 @@ when it creates a headless Graph. An app-supplied Graph must use that exact devi
 the simulation on Deck's timeline and draws with Deck's camera into its render pass. Each owner
 disposes the graph or device it created. [Host ownership evidence](#/integrated-webgpu?section=doc-host-ownership)
 
+### Shared Graph architecture
+
+Move shared Graph behavior into one controller in stages. Let it own the public lifecycle, config,
+camera, interaction, and decisions about when to draw. WebGL and WebGPU each handle their own GPU work.
+
+- Keep shared feature rules in `src/modules/`. Place a feature's GLSL and WGSL implementations beside
+  each other so changes to the feature can be reviewed together.
+- Keep device setup, buffer management, and readback utilities in the corresponding backend folders.
+- Give each feature only the data and GPU operations it needs. Extract that boundary from
+  `CoreModule`, which currently carries WebGL's `Points` implementation.
+
+Start with headless host drawing. Both backends use the host's camera and viewport. An explicit host
+pixel ratio takes precedence over the Graph's configured ratio for both drawing and picking in that
+pass. The host owns the render pass lifecycle. Verify the behavior through the public Graph methods
+and `CosmosGraphLayer` on both devices. The preview can ship with the verified portions of this
+architecture while the wider consolidation continues in the Lab.
+
 ## Dependency compatibility
 
 luma.gl 10.0.0 ships both adapters. Keep luma external in module builds so Graph and a host
@@ -83,11 +118,10 @@ host contract for readiness, stepping, view transforms, drawing into a host pass
 Each engine owns its shaders, GPU resources, and readback. Carry shared changes with regression
 tests so the clean preview exercises the same behavior as the Lab build.
 
-Align the Lab with the verified `src/webgpu` source. Run the WebGL and WebGPU browser suites, and
-compare the ordinary Graph build through Graph API, Points, Lines, Forces and Collision. Use the
-recorded private candidate build for historical comparisons. Test both engines on one page and
-both Deck Graph ownership modes using the combined packages. Apply the tested Graph and Deck
-commits to `preview/luma10` and rerun the package checks on that branch.
+Use `src/webgpu` in the Lab. Run the WebGL and WebGPU browser suites, and compare the ordinary Graph
+build through Graph API, Points, Lines, Forces and Collision. Use the recorded private candidate
+build for historical comparisons. Test both engines on one page and both Deck Graph ownership modes
+using the combined packages. Finish these checks in the Lab before rebuilding `preview/luma10`.
 
 ### Port the public behavior
 
@@ -107,8 +141,8 @@ interiors. Compare moving layouts at fixed ticks against their declared toleranc
 
 ### Verify the installed packages
 
-On `preview/luma10`, run GitHub CI and Pages builds for the combined preview. Install the exact
-Graph and Deck Layers tarballs in a clean app with strict peer resolution and one luma.gl 10 core.
+On the rebuilt `preview/luma10`, run GitHub CI and Pages builds for the combined preview. Install the
+exact release tarballs in a clean app with strict peer resolution and one luma.gl 10 core.
 Exercise the default constructor with WebGPU unavailable, opt in to WebGPU, and run both engines on
 one page with independent teardown. Check the standalone CDN artifact, headless simulation and host
 drawing. On both Deck device types, check drawing, picking, resize, teardown and recovery with each
@@ -117,10 +151,10 @@ Graph owner. Record the version and SHA-256 of the published WebGL/luma 9 bundle
 
 ## Recorded qualification
 
-- **Packages and stories.** The exact combined preview tarballs installed with strict peers and one
-  luma core. The packed app ran both engines on one page and both ownership modes on each Deck
-  device type. The built Storybook ran the default Quick Start, the WebGPU Quick Start, and the Deck
-  story. [Combined preview checks](#/production-audit?section=combined-preview-qualification)
+- **Packages and stories.** The combined checkpoint tarballs installed with strict peers and one
+  luma core. The packed app ran both engines on one page and both ownership modes on each Deck device
+  type. The built Storybook ran the default Quick Start, the WebGPU Quick Start, and the Deck story.
+  [Combined preview checks](#/production-audit?section=combined-preview-qualification)
 - **Layout.** The million-point dense and hub layouts passed the 100-tick checks on M3. The
   largest root-mean-square position difference was under 0.256% of the WebGL layout radius,
   with 5% allowed. [Force results](#/production-forces?section=doc-results-all-eight-forces-together)
