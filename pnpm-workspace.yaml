@@ -5,8 +5,8 @@ packages:
   - integrations/*
   - website
 
-# Match the preview peer pins so Graph and Deck share one @luma.gl/core
-# when they share a Device. Deck 10.0.0-alpha.3 is the qualified Deck host.
+# Pin the Luma and Deck versions used for development and CI.
+# Graph and Deck must resolve one @luma.gl/core when they share a Device.
 catalog:
   '@deck.gl/core': 10.0.0-alpha.3
   '@deck.gl/layers': 10.0.0-alpha.3
