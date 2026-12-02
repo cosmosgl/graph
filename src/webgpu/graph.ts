@@ -1079,10 +1079,8 @@ export class Graph {
       this.requestFrame()
     }
     canvas.addEventListener('pointerdown', event => {
-      if (event.isPrimary) {
-        this.shouldSuppressNextClick = false
-        this.longPress.start(event)
-      }
+      this.longPress.pointerDown(event)
+      if (event.isPrimary) this.shouldSuppressNextClick = false
       updateMouseRepulsion(event)
     }, options)
     canvas.addEventListener('pointermove', event => {

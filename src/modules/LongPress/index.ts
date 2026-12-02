@@ -13,7 +13,12 @@ export class LongPress {
 
   public constructor (private readonly onHold: (event: PointerEvent) => void) {}
 
-  public start (event: PointerEvent): void {
+  public pointerDown (event: PointerEvent): void {
+    if (!event.isPrimary) {
+      if (event.pointerType === 'touch' && this.press?.event.pointerType === 'touch') this.cancel()
+      return
+    }
+
     this.cancel()
     this.press = undefined
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return

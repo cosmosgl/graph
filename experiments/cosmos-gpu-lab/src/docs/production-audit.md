@@ -360,7 +360,8 @@ touch movement produce no additional callbacks.
 Shared browser tests hold a touch or pen over a point with no native `contextmenu` event, with one
 before the fallback, and with one after the fallback and pointer release. Both backends deliver
 one point context-menu callback, suppress the hold's click, and deliver the next tap and right-click
-normally.
+normally. A second touch cancels the pending hold, so a two-finger gesture can start without opening
+a fallback menu.
 
 ### Lab integration rehearsal
 

@@ -2336,6 +2336,7 @@ class WebGLGraph implements PositionTextureSource {
         this.requestRender()
       })
       .on('pointerdown.cosmos', (event: PointerEvent) => {
+        this.longPress.pointerDown(event)
         if (!event.isPrimary) return
         this.currentEvent = event
         // A new gesture starts fresh — drop any stale suppress flag.
@@ -2349,8 +2350,6 @@ class WebGLGraph implements PositionTextureSource {
         this.findHoveredItem(true)
         // The immediate pick may have shown/moved the hover ring
         this.requestRender()
-
-        this.longPress.start(event)
       })
       .on('pointerup.cosmos', (event: PointerEvent) => {
         if (!event.isPrimary) return

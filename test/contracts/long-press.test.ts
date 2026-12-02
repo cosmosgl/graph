@@ -1,43 +1,63 @@
 import { expect, it, vi } from 'vitest'
+import type { Graph, GraphConfig } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
+
+type Position = [number, number]
+
+interface LongPressFixture {
+  graph: Graph<boolean>;
+  canvas: HTMLCanvasElement;
+  position: (point: Position) => MouseEventInit;
+  dispatchPointer: (type: 'pointerdown' | 'pointerup', point: Position, pointerId: number, isPrimary?: boolean) => void;
+}
+
+const hold: Position = [32, 64]
+const tap: Position = [96, 64]
 
 const cases = ['touch', 'pen'].flatMap(pointerType =>
   ['fallback only', 'native before fallback', 'native after fallback'].map(timing => ({ pointerType, timing }))
 )
 
-it.each(cases)('opens one context menu on a $pointerType hold ($timing)', async ({ pointerType, timing }) => {
+async function withLongPressGraph (
+  pointerType: string, config: GraphConfig, exercise: (fixture: LongPressFixture) => Promise<void>
+): Promise<void> {
   const host = document.createElement('div')
   host.style.cssText = 'width:128px;height:128px'
   document.body.append(host)
-  const onPointContextMenu = vi.fn()
-  const onClick = vi.fn()
   const graph = createContractGraph(host, {
     pixelRatio: 1,
     fitViewOnInit: false,
     rescalePositions: false,
     enableSimulation: false,
-    onPointContextMenu,
-    onClick,
+    ...config,
   })
   try {
     await graph.ready
     graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
-    const hold: [number, number] = [32, 64]
-    const tap: [number, number] = [96, 64]
     graph.setPointPositions(Float32Array.of(...graph.screenToSpacePosition(hold), ...graph.screenToSpacePosition(tap)), true)
     graph.render(0, 0)
 
     const canvas = host.querySelector('canvas')!
     const { left, top } = canvas.getBoundingClientRect()
-    const position = ([x, y]: [number, number]): MouseEventInit => ({
+    const position = ([x, y]: Position): MouseEventInit => ({
       clientX: left + x, clientY: top + y, view: window, bubbles: true,
     })
-    const dispatchPointer = (type: 'pointerdown' | 'pointerup', point: [number, number], pointerId: number): void => {
+    const dispatchPointer: LongPressFixture['dispatchPointer'] = (type, point, pointerId, isPrimary = true) => {
       canvas.dispatchEvent(new PointerEvent(type, {
-        ...position(point), pointerType, pointerId, isPrimary: true, buttons: type === 'pointerdown' ? 1 : 0,
+        ...position(point), pointerType, pointerId, isPrimary, buttons: type === 'pointerdown' ? 1 : 0,
       }))
     }
+    await exercise({ graph, canvas, position, dispatchPointer })
+  } finally {
+    graph.destroy()
+    host.remove()
+  }
+}
 
+it.each(cases)('opens one context menu on a $pointerType hold ($timing)', async ({ pointerType, timing }) => {
+  const onPointContextMenu = vi.fn()
+  const onClick = vi.fn()
+  await withLongPressGraph(pointerType, { onPointContextMenu, onClick }, async ({ canvas, position, dispatchPointer }) => {
     const holdPointerId = 2
     const nativeMenu = new PointerEvent('contextmenu', {
       ...position(hold), pointerType, pointerId: holdPointerId, button: 2, cancelable: true,
@@ -68,8 +88,32 @@ it.each(cases)('opens one context menu on a $pointerType hold ($timing)', async 
     await expect.poll(() => onPointContextMenu.mock.calls.some(([, , event]) => event === rightClick)).toBe(true)
     expect(onPointContextMenu.mock.calls.map(([index]) => index)).toEqual([0, 1])
     expect(onClick).toHaveBeenCalledOnce()
-  } finally {
-    graph.destroy()
-    host.remove()
-  }
+  })
+})
+
+it('cancels the pending long press when a second finger touches the canvas', async () => {
+  const onContextMenu = vi.fn()
+  const onClick = vi.fn()
+  await withLongPressGraph('touch', { onContextMenu, onClick }, async ({ graph, canvas, position, dispatchPointer }) => {
+    dispatchPointer('pointerdown', hold, 2)
+    dispatchPointer('pointerdown', tap, 3, false)
+    await new Promise<void>(resolve => { window.setTimeout(resolve, 550) })
+
+    // A menu that slipped through may still be picking a point on the GPU.
+    const fence = graph.simulation.device!.createFence()
+    try {
+      await fence.signaled
+    } finally {
+      fence.destroy()
+    }
+    expect(onContextMenu).not.toHaveBeenCalled()
+
+    dispatchPointer('pointerup', tap, 3, false)
+    dispatchPointer('pointerup', hold, 2)
+    dispatchPointer('pointerdown', tap, 4)
+    dispatchPointer('pointerup', tap, 4)
+    canvas.dispatchEvent(new MouseEvent('click', position(tap)))
+    await expect.poll(() => onClick.mock.calls.map(([index]) => index)).toEqual([1])
+    expect(onContextMenu).not.toHaveBeenCalled()
+  })
 })
