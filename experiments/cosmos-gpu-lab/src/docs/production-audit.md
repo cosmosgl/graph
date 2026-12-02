@@ -220,14 +220,9 @@ and devices.
 
 ### Stable release blockers
 
-- **Touch and pen long press.** The WebGL canvas synthesizes a context menu after a stationary long press
-  and suppresses the following click. WebGPU relies on the browser's `contextmenu` event. Replay a
-  stationary hold, a drifted hold, a tap, a drag and an ongoing pinch. Verify the
-  event payload, expected callback, absence of a duplicate click and unchanged camera where applicable.
-  [WebGL pointer
-  handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L2340-L2388)
-  · [WebGPU pointer
-  handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L1001-L1028)
+- **Touch and pen gesture coverage.** Verify native `contextmenu` ordering around the hold timer,
+  cancellation on pointer drift or interruption, and interaction with dragging and pinch on physical
+  devices. Check which callbacks fire, what they receive, and whether the camera moves as expected.
 - **Stable support matrix.** Existing comparisons use selected 3.6.1 builds, Chromium on Apple M3 and
   SwiftShader, and a narrower recovery replay in other browsers. Replay the stable candidate on the
   declared browser and adapter matrix, including physical mobile gestures and a second physical GPU
@@ -361,6 +356,10 @@ host camera updates and wheel gestures that continue from the host view.
 Both backends call `onMouseMove` once per primary mouse, pen, or touch move with the original
 `PointerEvent`. Shared browser tests also verify that compatibility mouse events and secondary
 touch movement produce no additional callbacks.
+
+The same browser contract holds a touch or pen over a point without a native `contextmenu` event.
+Both backends deliver one point context-menu callback, suppress the hold's click, and deliver the
+next short tap normally.
 
 ### Lab integration rehearsal
 

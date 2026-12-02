@@ -10,6 +10,7 @@ import { getRgbaColor, getMaxPointSize, readPixels, extractIndicesFromPixels, sa
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
 import { GraphData } from '@/graph/modules/GraphData'
 import { Lines } from '@/graph/modules/Lines'
+import { LongPress } from '@/graph/modules/LongPress'
 import { Points } from '@/graph/modules/Points'
 import { numberArraysEqual } from '@/graph/modules/Points/picking-utils'
 import {
@@ -24,10 +25,6 @@ import type { PointTracker } from '@/graph/modules/Points/point-tracker'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { Graph as WebGPUGraph } from './webgpu/graph'
-
-/** Touch/pen long-press → context menu thresholds. */
-const LONG_PRESS_DURATION_MS = 500
-const LONG_PRESS_MOVE_THRESHOLD_PX = 10
 
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
@@ -76,15 +73,15 @@ class WebGLGraph implements PositionTextureSource {
   /** Set by the ResizeObserver; the next frame applies it via syncScreenSize(). */
   private _shouldSyncScreenSize = false
   private isRightClickMouse = false
-  /**
-   * Touch/pen long-press timer. Set on pointerdown for non-mouse pointers and
-   * cancelled on pointerup, pointercancel, or movement past
-   * LONG_PRESS_MOVE_THRESHOLD_PX. When it fires, the contextmenu callback chain
-   * runs and the synthesized click is suppressed.
-   */
-  private _longPressTimerId: number | undefined
-  private _longPressStartX = 0
-  private _longPressStartY = 0
+  private readonly longPress = new LongPress(event => {
+    if (this._isDestroyed) return
+    // Points can move beneath the pointer during the hold.
+    this.findHoveredItem(true)
+    this.requestRender()
+    this._shouldSuppressNextClick = true
+    this.fireContextMenu(event)
+  })
+
   /**
    * Set when long-press fires contextmenu (or a browser-dispatched contextmenu
    * handles itself) so the synthesized click that follows the same touch is
@@ -1872,7 +1869,7 @@ class WebGLGraph implements PositionTextureSource {
     this.startup.clear()
     this.transition.abort()
     window.clearTimeout(this._fitViewOnInitTimeoutID)
-    this.cancelLongPress()
+    this.longPress.cancel()
     this.stopFrames()
     this.resizeObserver?.disconnect()
     this.resizeObserver = undefined
@@ -2290,15 +2287,7 @@ class WebGLGraph implements PositionTextureSource {
         this.updateMousePosition(event)
         this.isRightClickMouse = (event.buttons & 2) !== 0
 
-        // Cancel a pending long-press if the finger drifted past the threshold —
-        // the user is clearly panning/dragging, not holding to open a context menu.
-        if (this._longPressTimerId !== undefined) {
-          const dx = Math.abs(event.clientX - this._longPressStartX)
-          const dy = Math.abs(event.clientY - this._longPressStartY)
-          if (dx > LONG_PRESS_MOVE_THRESHOLD_PX || dy > LONG_PRESS_MOVE_THRESHOLD_PX) {
-            this.cancelLongPress()
-          }
-        }
+        this.longPress.move(event)
 
         this.config.onMouseMove?.(
           this.store.hoveredPoint?.index,
@@ -2312,7 +2301,7 @@ class WebGLGraph implements PositionTextureSource {
         // Non-primary pointers (e.g. second finger of a pinch) leaving must not
         // flip _isPointerOnCanvas or clear hover — the primary pointer is still down.
         if (!event.isPrimary) return
-        this.cancelLongPress()
+        this.longPress.cancel(event.pointerId)
         this._isPointerOnCanvas = false
         // Touch tap: pointerdown → pointerup → pointerleave → click
         // Clearing here would empty hoveredPoint before click reads it.
@@ -2361,29 +2350,12 @@ class WebGLGraph implements PositionTextureSource {
         // The immediate pick may have shown/moved the hover ring
         this.requestRender()
 
-        // Touch/pen long-press → contextmenu. The mouse path already gets
-        // contextmenu from the browser; this fills the gap for touch where
-        // long-press doesn't reliably dispatch contextmenu on canvas.
-        if (event.pointerType !== 'mouse') {
-          this._longPressStartX = event.clientX
-          this._longPressStartY = event.clientY
-          this.cancelLongPress()
-          this._longPressTimerId = window.setTimeout(() => {
-            this._longPressTimerId = undefined
-            if (this._isDestroyed) return
-            // Re-pick in case points moved during the hold (simulation may have
-            // shifted them under the stationary finger).
-            this.findHoveredItem(true)
-            this.requestRender()
-            this._shouldSuppressNextClick = true
-            this.fireContextMenu(event)
-          }, LONG_PRESS_DURATION_MS)
-        }
+        this.longPress.start(event)
       })
       .on('pointerup.cosmos', (event: PointerEvent) => {
         if (!event.isPrimary) return
         // Finger lifted before the long-press window expired — it's a tap.
-        this.cancelLongPress()
+        this.longPress.cancel(event.pointerId)
         // pointermove normally updates this flag, but it doesn't fire on a still
         // release — without this line, forceMouse would keep running.
         this.isRightClickMouse = (event.buttons & 2) !== 0
@@ -2828,17 +2800,9 @@ class WebGLGraph implements PositionTextureSource {
     // The browser may fire contextmenu on its own during a long-press (Android
     // Chrome does this on some elements). Cancel our timer so we don't also
     // fire it, and suppress the click that some browsers still synthesize after.
-    this.cancelLongPress()
+    this.longPress.cancel()
     this._shouldSuppressNextClick = true
     this.fireContextMenu(event)
-  }
-
-  /** Clear the pending touch/pen long-press timer, if any. */
-  private cancelLongPress (): void {
-    if (this._longPressTimerId !== undefined) {
-      window.clearTimeout(this._longPressTimerId)
-      this._longPressTimerId = undefined
-    }
   }
 
   /**

@@ -38,6 +38,10 @@ gesture. A wheel event continues from the supplied scale and keeps the same
 world point under the cursor. The host update is silent. An animation it
 interrupts still emits its matching end callback.
 
+A browser may skip the native context-menu event for a stationary touch or pen
+hold. Both engines now use the same fallback so an app can open a point menu
+without also activating the point. The next short tap clicks normally.
+
 The Quick Start with WebGPU story shows the constructor option. Browser tests
 exercise both engines on one page, a WebGL browser without WebGPU, and both
 owners of a headless Graph in Deck.

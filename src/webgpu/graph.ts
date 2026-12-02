@@ -9,6 +9,7 @@ import { GraphStartupQueue } from '@/graph/graph-startup'
 import { Zoom } from '@/graph/modules/Zoom'
 import { Drag } from '@/graph/modules/Drag'
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
+import { LongPress } from '@/graph/modules/LongPress'
 import { Transition, TransitionProperty } from '@/graph/modules/Transition'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { isPointAbsent, sanitizeHtml } from '@/graph/helper'
@@ -76,6 +77,10 @@ export class Graph {
   private refreshHoverAfterDraw?: (sceneChanged: boolean) => void
   private hoveredPoint?: number
   private hoveredLink?: number
+  private readonly longPress = new LongPress(event => {
+    this.fireContextMenu(event).catch(error => this.reportReadError(error))
+  })
+
   private shouldSuppressNextClick = false
   private readonly pendingClicks: PendingClick[] = []
   private pressPicking?: ReturnType<typeof bindPressPicking>
@@ -577,6 +582,7 @@ export class Graph {
     this.pendingClicks.length = 0
     cancelAnimationFrame(this.frame)
     clearTimeout(this.fitTimer)
+    this.longPress.cancel()
     this.observer?.disconnect()
     this.fpsMonitor?.destroy()
     this.fpsMonitor = undefined
@@ -1011,8 +1017,8 @@ export class Graph {
     }
   }
 
-  private async onContextMenu (event: MouseEvent): Promise<void> {
-    event.preventDefault()
+  private async fireContextMenu (event: MouseEvent): Promise<void> {
+    // Release can generate a click before the GPU pick resolves.
     this.shouldSuppressNextClick = true
     const { canvas, config } = this
     if (!canvas || !(config.onContextMenu || config.onPointContextMenu || config.onLinkContextMenu || config.onBackgroundContextMenu)) return
@@ -1073,18 +1079,29 @@ export class Graph {
       this.requestFrame()
     }
     canvas.addEventListener('pointerdown', event => {
-      if (event.isPrimary) this.shouldSuppressNextClick = false
+      if (event.isPrimary) {
+        this.shouldSuppressNextClick = false
+        this.longPress.start(event)
+      }
       updateMouseRepulsion(event)
     }, options)
     canvas.addEventListener('pointermove', event => {
       updateMouseRepulsion(event)
       if (!event.isPrimary) return
+      this.longPress.move(event)
       const hovered = this.simulation.store.hoveredPoint
       this.config.onMouseMove?.(hovered?.index, hovered?.position, event)
     }, options)
     canvas.addEventListener('mousedown', updateMouseRepulsion, options)
-    window.addEventListener('pointerup', event => { if (event.isPrimary && !(event.buttons & 2)) this.mouseRepulsion = undefined }, options)
-    window.addEventListener('pointercancel', event => { if (event.isPrimary) this.mouseRepulsion = undefined }, options)
+    window.addEventListener('pointerup', event => {
+      this.longPress.cancel(event.pointerId)
+      if (event.isPrimary && !(event.buttons & 2)) this.mouseRepulsion = undefined
+    }, options)
+    window.addEventListener('pointercancel', event => {
+      this.longPress.cancel(event.pointerId)
+      if (event.isPrimary) this.mouseRepulsion = undefined
+    }, options)
+    canvas.addEventListener('pointerleave', event => { this.longPress.cancel(event.pointerId) }, options)
     window.addEventListener('mouseup', () => { this.mouseRepulsion = undefined }, options)
     const leave = (event?: MouseEvent): void => {
       cursor = pointerEvent = undefined
@@ -1092,7 +1109,11 @@ export class Graph {
       this.mouseRepulsion = undefined
       this.clearHover(event)
     }
-    window.addEventListener('blur', () => { leave(); this.simulation.store.isSpaceKeyPressed = false }, options)
+    window.addEventListener('blur', () => {
+      this.longPress.cancel()
+      leave()
+      this.simulation.store.isSpaceKeyPressed = false
+    }, options)
     window.addEventListener('keydown', event => { if (event.code === 'Space') this.simulation.store.isSpaceKeyPressed = true }, options)
     window.addEventListener('keyup', event => { if (event.code === 'Space') this.simulation.store.isSpaceKeyPressed = false }, options)
     canvas.addEventListener('mousemove', event => {
@@ -1114,7 +1135,9 @@ export class Graph {
     canvas.addEventListener('mouseleave', leave, options)
     canvas.addEventListener('click', event => this.onClick(event), options)
     canvas.addEventListener('contextmenu', event => {
-      this.onContextMenu(event).catch(error => this.reportReadError(error))
+      event.preventDefault()
+      this.longPress.cancel()
+      this.fireContextMenu(event).catch(error => this.reportReadError(error))
     }, options)
     const behavior = this.drag.behavior.container(canvas)
     behavior.filter(event => this.config.enableDrag && !event.ctrlKey && !event.button)
