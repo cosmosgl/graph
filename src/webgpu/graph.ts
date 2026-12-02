@@ -122,7 +122,7 @@ export class Graph {
         if (this.config.showFPSMonitor) this.fpsMonitor = new FPSMonitor(null, container)
       }
       this.isReady = true
-      if (this.config.initialZoomLevel !== undefined) this.setZoomLevel(this.config.initialZoomLevel)
+      this.setZoomLevel(this.config.initialZoomLevel ?? 1)
       this.startup.replay()
     }).catch(error => {
       this.destroy()

@@ -237,6 +237,8 @@ it('resolves the pressed point, buffers early movement, preserves grab offset an
   graph.render()
   try {
     await graph.ready
+    onZoomStart.mockClear()
+    onZoom.mockClear()
     const canvas = host.querySelector('canvas')!
     const mouse = canvasMouse(canvas)
     // Prime the old hover on point 0. Press directly on point 1 with no intervening mousemove.

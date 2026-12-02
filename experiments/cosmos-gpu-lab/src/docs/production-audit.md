@@ -229,10 +229,6 @@ and devices.
   handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/src/index.ts#L2340-L2388)
   · [WebGPU pointer
   handlers](https://github.com/cosmosgl/graph/blob/65a0573bfc0be69c1ab176810c6b16fc3b23a19c/experiments/graph-webgpu/src/graph.ts#L1001-L1028)
-- **Initial zoom callbacks.** With the default initial zoom, the WebGL run emitted `onZoomStart`, `onZoom`
-  and `onZoomEnd`. WebGPU emitted none. Cover initialization with default and explicit zoom and
-  record the intended startup callback contract. The shared browser tests now cover silent host
-  camera updates and wheel gestures that continue from the host view.
 - **Stable support matrix.** Existing comparisons use selected 3.6.1 builds, Chromium on Apple M3 and
   SwiftShader, and a narrower recovery replay in other browsers. Replay the stable candidate on the
   declared browser and adapter matrix, including physical mobile gestures and a second physical GPU
@@ -356,6 +352,12 @@ with ES2022 library declarations and the existing ES2019 target. In Chromium, bo
 positions before `ready` and returned them on the same page. The WebGL graph accepted a further update
 after the WebGPU graph was destroyed. The check instantiated each concrete Graph. The public
 constructor and Deck layer still need installed-package coverage.
+
+Shared browser tests exercise startup zoom through the public constructor on both backends. Before
+`ready` resolves, a mounted Graph emits `onZoomStart`, `onZoom`, and `onZoomEnd` in order with
+`userDriven: false`, whether it starts at the default zoom of `1` or an explicit `initialZoomLevel`.
+A headless Graph stays at zoom `1` and emits no startup zoom callbacks. The tests also cover silent
+host camera updates and wheel gestures that continue from the host view.
 
 ### Lab integration rehearsal
 
