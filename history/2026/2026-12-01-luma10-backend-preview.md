@@ -16,6 +16,11 @@ camera, draw pass and picking pass. An app can also supply a headless Graph
 that borrows that exact device. The layer destroys the Graph it creates and
 the application owns the lifetime of a supplied Graph.
 
+A failed first dataset could leave a layer waiting even though its Graph was
+ready. The layer now records device readiness before loading the dataset. Deck
+reports a rejected first load through `onError`, and the same layer can accept
+corrected data on its existing Graph.
+
 The host can draw the same Graph into viewports with different backing scales.
 Both backends apply the host's pixel ratio to each draw and pick pass so points
 and links stay aligned with the viewport. A pass-specific ratio leaves the

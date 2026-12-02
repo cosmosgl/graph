@@ -682,6 +682,51 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
+  it('reports a first data load failure and draws corrected data on the same graph', async () => {
+    type Point = { position?: readonly [number, number] }
+    const { deck, container, devicePromise } = createDeckDevice()
+    const graph = new Graph(null, STATIC, devicePromise)
+    const onGraphDataLoaded = vi.fn<(info: CosmosGraphDataLoadedInfo) => void>()
+    const onError = vi.fn<(error: Error) => void>()
+    const layerFor = (points: Point[]): CosmosGraphLayer<Point> => new CosmosGraphLayer<Point>({
+      id: 'retry-first-load',
+      graph,
+      points,
+      getPointPosition: (point): readonly [number, number] => {
+        if (!point.position) throw new Error('Initial point has no coordinates')
+        return point.position
+      },
+      pickable: true,
+      onGraphDataLoaded,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(1050, 1000))
+      graph.render()
+
+      const rejected = layerFor([{}])
+      deck.setProps({ onError, layers: [rejected] })
+      await waitUntil(() => onError.mock.calls.length > 0, 'the first load error')
+      expect(rejected.isLoaded).toBe(false)
+      expect(onError.mock.calls[0]?.[0].message).toContain('Initial point has no coordinates')
+      expect(onGraphDataLoaded).not.toHaveBeenCalled()
+      // Only the layer's successfully loaded data should be pickable.
+      expect(deck.pickObject(worldToScreen(1050, 1000))).toBeNull()
+
+      const corrected = layerFor([{ position: [1000, 1000] }])
+      deck.setProps({ layers: [corrected] })
+      await waitUntil(() => corrected.isLoaded, 'the corrected load')
+      await waitUntil(() => deck.pickObject(CENTER)?.index === 0, 'the corrected pick')
+      expect(onGraphDataLoaded).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ graph, pointsLoaded: true }))
+      expect(onError).toHaveBeenCalledOnce()
+      expect(deck.pickObject(CENTER)).toMatchObject({ elementType: 'point', index: 0 })
+    } finally {
+      graph.destroy()
+      deck.finalize()
+      container.remove()
+    }
+  })
+
   it('reports a provided graph and an id-only remap, and survives a callback that throws', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
     const provided = new Graph(null, STATIC, devicePromise)

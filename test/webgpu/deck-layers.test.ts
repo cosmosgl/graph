@@ -124,6 +124,72 @@ it('selects WebGPU on Deck’s device, draws with two distinct picking IDs and r
   }
 })
 
+it('recovers the same Deck layer and Graph after an oversized first WebGPU load', async () => {
+  const { deck, device, errors, isInitialized, close } = await createDeck()
+  // Limit the advertised capacity so a small fixture exercises the upload rejection.
+  Object.defineProperty(device, 'limits', {
+    value: Object.create(device.limits, { maxStorageBufferBindingSize: { value: 65536 } }),
+  })
+  const graphCreated = vi.fn<(graph: Graph<boolean>) => void>()
+  const graphLoaded = vi.fn()
+  const onError = vi.fn<(error: Error) => void>()
+  const props = {
+    id: 'recovering-graph',
+    config: { ...STATIC, pointDefaultColor: '#ff0000' },
+    onGraphCreated: graphCreated,
+    onGraphDataLoaded: graphLoaded,
+    pickable: true,
+  }
+  const first = new CosmosGraphLayer({
+    ...props,
+    points: { length: 4097, initialPositions: new Float32Array(4097 * 2).fill(1000) },
+  })
+  const corrected = new CosmosGraphLayer({
+    ...props,
+    points: { length: 2, initialPositions: POSITIONS },
+    links: Float32Array.of(0, 1),
+  })
+  try {
+    await expect.poll(isInitialized).toBe(true)
+    deck.setProps({ onError, layers: [first] })
+    await expect.poll(() => onError.mock.calls.length).toBe(1)
+
+    expect(onError.mock.calls[0]![0].message).toMatch(/Point position buffer requires 65552 bytes of storage .*65536/)
+    expect(graphCreated).toHaveBeenCalledOnce()
+    const graph = graphCreated.mock.calls[0]![0]
+    await graph.ready
+    expect(first.isLoaded).toBe(false)
+    expect(graphLoaded).not.toHaveBeenCalled()
+
+    deck.setProps({ layers: [corrected] })
+    await expect.poll(() => corrected.isLoaded).toBe(true)
+    expect(corrected.state.graph).toBe(graph)
+    expect(graphCreated).toHaveBeenCalledOnce()
+    expect(graphLoaded).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ graph }))
+    expect(await graph.getPointPositionsAsync()).toEqual(POSITIONS)
+    deck.redraw('recovered graph')
+    const readback = new OffscreenCanvas(1, 1).getContext('2d')!
+    await expect.poll(() => {
+      readback.drawImage(deck.getCanvas()!, -60, -100)
+      return Array.from(readback.getImageData(0, 0, 1, 1).data)
+    }).toEqual([255, 0, 0, 255])
+    expect(await deck.pickObjectAsync({ x: 60, y: 100 })).toMatchObject({
+      layer: { id: corrected.id }, elementType: 'point', index: 0,
+    })
+    expect(await deck.pickObjectAsync({ x: 100, y: 100 })).toMatchObject({
+      layer: { id: corrected.id }, elementType: 'link', index: 0,
+    })
+
+    deck.setProps({ layers: [] })
+    await expect.poll(() => graph.isReady).toBe(false)
+    expect(device.isLost).toBe(false)
+    expect(onError).toHaveBeenCalledOnce()
+    expect(errors).toEqual([])
+  } finally {
+    close()
+  }
+})
+
 it('draws and drags an application-owned WebGPU graph and leaves it live after detach', async () => {
   const { deck, device, errors, isInitialized, close } = await createDeck()
   const graph = new Graph(null, { ...STATIC, pixelRatio: 2, webgpu: true }, Promise.resolve(device))

@@ -261,7 +261,8 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    * The first call comes when the graph is ready (and again after a `graph`
    * swap), later ones during deck's layer update. Calls on `info.graph` are
    * fine in either; defer anything that changes layer props. A throw goes to
-   * deck's `onError`, and the load stands.
+   * deck's `onError`, and the load stands. A rejected dataset also goes to
+   * deck's `onError`. Supply corrected data on the same layer to retry.
    */
   onGraphDataLoaded?: ((info: CosmosGraphDataLoadedInfo<LinkDataT>) => void) | null;
 }
@@ -555,7 +556,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   public get isLoaded (): boolean {
-    return super.isLoaded && Boolean(this.state?.isReady)
+    return super.isLoaded && this._canUseGraph()
   }
 
   public initializeState (): void {
@@ -654,8 +655,8 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     shaderModuleProps?: { picking?: { isActive?: number | boolean }; project?: { devicePixelRatio?: number } };
     parameters?: { blendColor?: number[]; blendConstant?: number[] };
   }): void {
-    const { graph, isReady } = this.state
-    if (!graph || !isReady) return
+    const { graph } = this.state
+    if (!graph || !this._canUseGraph()) return
 
     const { viewport } = this.context
     const view = this._viewTransform(graph, viewport)
@@ -804,8 +805,8 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * `highlightColor` does not apply.
    */
   protected _updateAutoHighlight (info: PickingInfo): void {
-    const { graph, isReady } = this.state
-    if (!graph || !isReady) return
+    const { graph } = this.state
+    if (!graph || !this._canUseGraph()) return
     const type = info.picked && info.index >= 0 ? (info as CosmosGraphPickingInfo).elementType : undefined
     const pointIndex = type === 'point' ? info.index : undefined
     const linkIndex = type === 'link' ? info.index : undefined
@@ -839,6 +840,11 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     drag.graph.setPinnedPoint(drag.index, drag.wasPinned)
   }
 
+  private _canUseGraph (): boolean {
+    const { state } = this
+    return Boolean(state?.isReady && (!this.props.points || state.hasLoaded))
+  }
+
   /** Adopts the provided graph, or creates a headless one on deck's device when `provided` is `null`. */
   private _attachGraph (provided: Graph<boolean> | null): void {
     const { device } = this.context
@@ -870,9 +876,13 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
         )
         return
       }
-      // Only now may the layer touch the graph's data
-      if (layer.state.isIngestPending) {
-        layer.state.isIngestPending = false
+      // Device attachment succeeds independently of the first dataset. A failed
+      // upload leaves later prop updates free to try again on this Graph.
+      const loadPending = layer.state.isIngestPending
+      layer.setState({ isReady: true, isIngestPending: false })
+      if (!loadPending) return
+
+      try {
         layer._load({
           pointsChanged: true,
           linksChanged: true,
@@ -884,8 +894,9 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
           linkColorUnset: false,
           linkWidthUnset: false,
         })
+      } catch (error) {
+        layer.raiseError(error instanceof Error ? error : new Error(String(error)), 'loading initial graph data')
       }
-      layer.setState({ isReady: true })
     }).catch((error: Error) => {
       console.error('@cosmos.gl/deck-layers: the graph failed to initialize', error)
     })
@@ -1092,8 +1103,8 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   private _onTimelineTick (time: number): void {
-    const { graph, isReady } = this.state ?? {}
-    if (!graph || !isReady || !graph.isSimulationRunning) return
+    const graph = this.state?.graph
+    if (!graph || !this._canUseGraph() || !graph.isSimulationRunning) return
     // One step per frame per graph, however many layers draw it — and none while a bounds
     // read of any of them is on its way, which would otherwise wait for the step (getBounds)
     if (steppedAt.get(graph) !== time && !pendingBoundsReads.get(graph)) {

@@ -164,6 +164,9 @@ after each load and maps your data to them: `pointIndexById`, and `links`, the a
 the graph holds in its order (links that name no point are dropped). Send such arrays from
 there, and again on every reload.
 
+If the first dataset fails to load, Deck reports the error through `onError`. Supply corrected
+data under the same layer `id` to retry. `onGraphDataLoaded` fires after the successful load.
+
 In the luma 10 preview, both callbacks report the active backend through `graph.backend`.
 Use `await graph.getPointPositionsAsync()` to read positions on either device. Narrow to
 `graph.backend === 'webgl'` for synchronous reads or a position texture, or to
