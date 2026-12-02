@@ -884,7 +884,10 @@ export interface GraphConfigInterface {
   onDragEnd?: (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => void;
 
   /**
-   * Show the graph's frame rate and CPU frame load. A headless graph has no monitor.
+   * Show the performance monitor on a graph mounted in a container.
+   * On WebGPU it reports frame rate and CPU frame load only.
+   * With `enableRenderLoop` enabled, the graph keeps drawing while the monitor is visible,
+   * even after the simulation settles.
    * Default value: `false`
    */
   showFPSMonitor: boolean;
