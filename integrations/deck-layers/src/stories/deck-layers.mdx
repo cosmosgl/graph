@@ -10,13 +10,20 @@ thousands of points stay interactive and every cosmos.gl rendering option is at 
 
 ## Install
 
+The stable cosmos.gl **3.6.x** line uses **deck.gl 9.3.x** and **luma.gl 9.3.x**.
+
 ```bash
 npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.gl/core@~9.3.0 @luma.gl/engine@~9.3.0 @luma.gl/shadertools@~9.3.0 @luma.gl/webgl@~9.3.0
 ```
 
-Install matching versions of the two: they are released together. Name deck.gl and luma.gl at
-`~9.3.0` even if your app has them already: deck.gl 9.3 takes luma.gl with a caret that resolves
-to 9.4 today, and the layer needs one luma.gl copy inside `~9.3.0`.
+cosmos.gl **3.7** uses **deck.gl 10.0.0-alpha.3** and **luma.gl 10.0.x**.
+Install both cosmos.gl packages with the `luma10` npm tag.
+
+```bash
+npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-alpha.3
+```
+
+Keep one copy of `@luma.gl/core` so Graph and deck.gl can share a GPU device.
 
 ## Your first graph
 
