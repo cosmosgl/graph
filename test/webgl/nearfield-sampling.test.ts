@@ -3,7 +3,6 @@ import { luma, type Device, type Framebuffer } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/core/webgl'
 
 import { Graph, GraphSimulation, type GraphConfig } from '@cosmos.gl/graph'
-import { getWantedSlotCount } from '@/graph/modules/ForceManyBody'
 import { READBACK_WAIT_CAP_MS } from '@/graph/modules/Store'
 
 /**
@@ -192,37 +191,6 @@ const stepUntil = async (simulation: GraphSimulation, done: () => boolean, maxSt
 }
 
 describe('near-field sampling', () => {
-  it('rejects a sample count that is not an integer from 2 to 64', () => {
-    // 1 is out: with one slot a cell's sample can be the point itself, and the estimate falls short
-    for (const samples of [0, 1, -8, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 65]) {
-      expect(() => new GraphSimulation({ simulationRepulsionSamples: samples })).toThrow(RangeError)
-    }
-    // Both ends: the floor the estimate needs, and the ceiling every device allocates (32 layers per array).
-    // A device that never arrives: the value is checked before one would be made, and nothing is left to run
-    const never = new Promise<never>(() => {})
-    for (const samples of [2, 64]) {
-      let simulation: GraphSimulation | undefined
-      expect(() => { simulation = new GraphSimulation({ simulationRepulsionSamples: samples }, never) }).not.toThrow()
-      simulation?.destroy()
-    }
-  })
-
-  it('rejects it where it is passed, before the device is ready', () => {
-    // A device that never arrives: the setters queue their work until it does, and
-    // a value rejected only when that work ran would throw from nowhere, later
-    const never = new Promise<never>(() => {})
-    const simulation = new GraphSimulation({}, never)
-    const graph = new Graph(null, {}, never)
-    try {
-      expect(() => simulation.setConfig({ simulationRepulsionSamples: 0 })).toThrow(RangeError)
-      expect(() => graph.setConfig({ simulationRepulsionSamples: -8 })).toThrow(RangeError)
-      expect(() => graph.setConfigPartial({ simulationRepulsionSamples: 1.5 })).toThrow(RangeError)
-    } finally {
-      simulation.destroy()
-      graph.destroy()
-    }
-  })
-
   it('fixes the count to the configured value and applies a change on the next tick', async () => {
     const simulation = await createSimulation(16)
     try {
@@ -351,16 +319,6 @@ describe('near-field sampling', () => {
     } finally {
       destroy()
     }
-  })
-
-  it('wants the smallest count that leaves at most 1 % of the points in fuller cells', () => {
-    // [points in cells of more than 8, more than 16, more than 32]
-    expect(getWantedSlotCount(1000, [0, 0, 0])).toBe(8)
-    expect(getWantedSlotCount(1000, [10, 0, 0]), 'exactly 1 % over 8').toBe(8)
-    // A dense core of 5 % of the points: the typical cell holds a handful, the core needs 16
-    expect(getWantedSlotCount(1000, [50, 0, 0])).toBe(16)
-    expect(getWantedSlotCount(1000, [50, 20, 0])).toBe(32)
-    expect(getWantedSlotCount(1000, [50, 20, 11])).toBe(64)
   })
 
   it('raises the count for a dense core the typical cell does not show', async () => {

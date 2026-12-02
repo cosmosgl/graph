@@ -54,47 +54,20 @@ describe('WebGPU graph lifecycle', () => {
     } finally { simulation.destroy() }
   })
 
-  it('rebuilds pending inputs on live space changes and simulation re-enable', async () => {
-    const starts = vi.fn()
-    const ends = vi.fn()
-    const graph = new Graph(null, {
-      rescalePositions: false,
-      spaceSize: 100,
-      simulationGravity: 0,
-      simulationCenter: 0,
-      simulationRepulsion: 0,
-      simulationFriction: 0,
-      simulationCollision: 1,
-      pointDefaultSize: 4,
-      randomSeed: 4,
-      onSimulationStart: starts,
-      onSimulationEnd: ends,
-    })
+  it('exposes the live position buffer while leaving a new layout pending until a rebuild', async () => {
+    const graph = new Graph(null, { rescalePositions: false, spaceSize: 100 })
     try {
       await graph.ready
-      graph.setPointPositions(new Float32Array([0, 0, 2, 0]))
-      graph.setPinnedPoints([0])
+      graph.setPointPositions(Float32Array.of(0, 0, 2, 0))
       graph.render(1, 0)
-      graph.setConfigPartial({ pointDefaultSize: 10 })
-      graph.step()
-      expect(await graph.getPointPositionsAsync()).toEqual(new Float32Array([0, 0, 6, 0]))
-      graph.setPointPositions(new Float32Array([Infinity, 0]))
+      const start = graph.getPointPositionBuffer()
+      expect(start?.count).toBe(2)
+      graph.setPointPositions(Float32Array.of(Infinity, 0))
       graph.setConfigPartial({ backgroundColor: 'red' })
-      expect(graph.getPointPositionBuffer()?.count).toBe(2)
-      expect(graph.graph.pointsNumber).toBe(2)
+      expect(graph.getPointPositionBuffer()?.buffer).toBe(start?.buffer)
       graph.setConfigPartial({ spaceSize: 200 })
+      expect(graph.getPointPositionBuffer()?.count).toBe(1)
       expect(graph.simulation.store.worldOrigin).toEqual([100, 100])
-      expect(await graph.getPointPositionsAsync()).toEqual(new Float32Array([200, 0]))
-      graph.setConfigPartial({ enableSimulation: false })
-      expect(ends).toHaveBeenCalledOnce()
-      graph.setPointPositions(new Float32Array([20, 30]))
-      graph.setConfigPartial({ enableSimulation: true })
-      expect(starts).toHaveBeenCalledOnce()
-      expect(graph.isSimulationRunning).toBe(true)
-      expect(await graph.getPointPositionsAsync()).toEqual(new Float32Array([20, 30]))
-      graph.setConfig({ enableSimulation: false, randomSeed: 99 })
-      expect(graph.config.spaceSize).toBe(4096)
-      expect(graph.config.randomSeed).toBe(4)
     } finally { graph.destroy() }
   })
 

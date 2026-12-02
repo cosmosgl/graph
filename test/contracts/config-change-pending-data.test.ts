@@ -1,6 +1,7 @@
-import { Buffer, Texture } from '@luma.gl/core'
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, GraphSimulation, TransitionEasing, type GraphConfig } from '../../src/webgpu'
+import { TransitionEasing, type Graph, type GraphConfig } from '@cosmos.gl/graph'
+import { createContractGraph } from '../graph-contract'
+import { createHostTarget } from '../host-target'
 
 const config: GraphConfig = {
   spaceSize: 2048,
@@ -21,7 +22,7 @@ const colors = Float32Array.of(1, 0, 0, 1, 0, 1, 0, 1)
 const sizes = Float32Array.of(24, 8)
 const widths = Float32Array.of(12)
 
-async function expectUploadedPixels (graph: Graph): Promise<void> {
+async function expectUploadedPixels (graph: Graph<boolean>): Promise<void> {
   const device = graph.simulation.device!
   const width = 96
   const height = 64
@@ -32,33 +33,28 @@ async function expectUploadedPixels (graph: Graph): Promise<void> {
     y: 32 - (size - 1000 + (height - size) / 2),
   }, [width, height])
   expect(graph.spaceToScreenPosition([1000, 1000])).toEqual([16, 32])
-  const texture = device.createTexture({ width, height, format: 'rgba8unorm', usage: Texture.RENDER | Texture.COPY_SRC })
-  const target = device.createFramebuffer({ width, height, colorAttachments: [texture] })
-  const bytesPerRow = 512
-  const buffer = device.createBuffer({ byteLength: bytesPerRow * height, usage: Buffer.COPY_DST | Buffer.COPY_SRC })
+  const target = createHostTarget(device, width, height)
   try {
-    const pass = device.beginRenderPass({ framebuffer: target, clearColor: [0, 0, 0, 0] })
+    const pass = device.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 0] })
     try { graph.drawToRenderPass(pass) } finally { pass.end() }
-    device.commandEncoder.copyTextureToBuffer({ sourceTexture: texture, destinationBuffer: buffer, width, height, bytesPerRow })
-    device.submit()
-    const bytes = await buffer.readAsync()
-    const pixel = (x: number, y: number): number[] => Array.from(bytes.slice(y * bytesPerRow + x * 4, y * bytesPerRow + x * 4 + 4))
+    const bytes = await target.read()
+    const pixel = (x: number, y: number): number[] => target.pixel(bytes, x, y)
     expect(pixel(16, 22)).toEqual([255, 0, 0, 255]) // inside the enlarged first point
     expect(pixel(80, 32)).toEqual([0, 255, 0, 255])
     expect(pixel(48, 35)).toEqual([0, 0, 255, 255]) // inside the widened link
     expect(pixel(48, 43)).toEqual([0, 0, 0, 0])
-  } finally { buffer.destroy(); target.destroy(); texture.destroy() }
+  } finally { target.destroy() }
 }
 
-describe('public data and config calls before the device is ready', () => {
+describe('rebuilding Graph configuration', () => {
   describe.each(rebuilds)('rebuilding for $name', ({ change }) => {
     it.each([true, false])('commits pending locations, topology and styles, queued before ready: %s', async beforeReady => {
-      const graph = new Graph(null, config)
+      const graph = createContractGraph(null, config)
       try {
         if (!beforeReady) await graph.ready
         graph.setPointPositions(Float32Array.of(960, 1000))
         graph.render(undefined, 0)
-        graph.setPointPositions(positions)
+        graph.setPointPositions(positions.slice())
         graph.setLinks(Float32Array.of(0, 1))
         graph.setPointColors(colors)
         graph.setLinkColors(Float32Array.of(0, 0, 1, 1))
@@ -78,28 +74,14 @@ describe('public data and config calls before the device is ready', () => {
       } finally { graph.destroy() }
     })
 
-    it('applies pending standalone positions and links at the config change', async () => {
-      const simulation = new GraphSimulation(config)
-      try {
-        simulation.setPointPositions(Float32Array.of(900, 900))
-        simulation.applyData()
-        simulation.setPointPositions(positions)
-        simulation.setLinks(Float32Array.of(0, 1))
-        simulation.setConfig({ ...config, ...change })
-        await simulation.ready
-        expect(await simulation.getPointPositionsAsync()).toEqual(positions)
-        expect(simulation.data.getConnectedPointIndices(0)).toEqual([0, 1])
-      } finally { simulation.destroy() }
-    })
-
     it('leaves setters made after the rebuild pending for the next render', async () => {
       const host = document.createElement('div')
       host.style.cssText = 'width:200px;height:200px'
       document.body.append(host)
       const starts = vi.fn()
-      const graph = new Graph(host, { ...config, pointDefaultSize: 8, linkDefaultWidth: 1, onTransitionStart: starts })
+      const graph = createContractGraph(host, { ...config, pointDefaultSize: 8, linkDefaultWidth: 1, onTransitionStart: starts })
       try {
-        graph.setPointPositions(positions)
+        graph.setPointPositions(positions.slice())
         graph.setLinks(Float32Array.of(0, 1))
         graph.render(undefined, 0)
         graph.setConfigPartial(change)
@@ -122,7 +104,7 @@ describe('public data and config calls before the device is ready', () => {
       document.body.append(host)
       const events: string[] = []
       const callbackXY = Float32Array.of(1300, 1300)
-      const graph: Graph = new Graph(host, {
+      const graph: Graph<boolean> = createContractGraph(host, {
         ...config,
         transitionDuration: 10000,
         onTransitionStart: (): void => { events.push('start') },
@@ -154,13 +136,13 @@ describe('public data and config calls before the device is ready', () => {
     const host = document.createElement('div')
     document.body.append(host)
     const started = vi.fn()
-    const graph: Graph = new Graph(host, {
+    const graph: Graph<boolean> = createContractGraph(host, {
       ...config,
       onTransitionEnd: (): void => { if (stage === 'transition end') graph.destroy() },
       onSimulationStart: (): void => { started(); graph.destroy() },
     })
     try {
-      graph.setPointPositions(positions)
+      graph.setPointPositions(positions.slice())
       graph.render(undefined, 0)
       graph.setPointColors(colors)
       graph.render(undefined, 1000)
@@ -178,7 +160,7 @@ describe('public data and config calls before the device is ready', () => {
     host.style.cssText = 'width:200px;height:200px'
     document.body.append(host)
     const ended = vi.fn()
-    const graph = new Graph(host, { ...config, pointDefaultSize: 8, transitionEasing: TransitionEasing.Linear, onTransitionEnd: ended })
+    const graph = createContractGraph(host, { ...config, pointDefaultSize: 8, transitionEasing: TransitionEasing.Linear, onTransitionEnd: ended })
     try {
       graph.setPointPositions(Float32Array.of(1000, 1000))
       graph.render(undefined, 0)
@@ -204,12 +186,12 @@ describe('public data and config calls before the device is ready', () => {
 
   it('keeps the live trajectory through a style render and starts replacement positions from rest', async () => {
     const options: GraphConfig = { ...config, enableSimulation: true, randomSeed: 29, simulationGravity: 0.5, simulationFriction: 0.7 }
-    const straight = new Graph(null, options)
-    const edited = new Graph(null, options)
-    const fresh = new Graph(null, options)
+    const straight = createContractGraph(null, options)
+    const edited = createContractGraph(null, options)
+    const fresh = createContractGraph(null, options)
     try {
       for (const graph of [straight, edited, fresh]) {
-        graph.setPointPositions(positions)
+        graph.setPointPositions(positions.slice())
         graph.render(1, 0)
       }
       for (let i = 0; i < 3; i++) { straight.step(); edited.step() }
@@ -226,5 +208,151 @@ describe('public data and config calls before the device is ready', () => {
       fresh.step()
       expect(await edited.getPointPositionsAsync()).toEqual(await fresh.getPointPositionsAsync())
     } finally { straight.destroy(); edited.destroy(); fresh.destroy() }
+  })
+})
+
+/**
+ * A rebuild outside render() must snap pending positions. In a graph with a canvas the
+ * default 800 ms transition is armed, so a config-change rebuild would otherwise upload the
+ * positions in animate mode and start nothing; a render(undefined, 0) afterwards then clears
+ * the queue without ever writing the new positions into the drawn textures.
+ */
+describe('a config change with positions pending, in a graph that animates', () => {
+  const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+  const createScene = async (): Promise<{ graph: Graph<boolean>; div: HTMLDivElement }> => {
+    const div = document.createElement('div')
+    div.style.width = '200px'
+    div.style.height = '200px'
+    document.body.appendChild(div)
+    // Not headless, transitionDuration left at its 800 ms default
+    const graph = createContractGraph(div, { spaceSize: 2048, enableSimulation: false, rescalePositions: false, fitViewOnInit: false })
+    graph.setPointPositions(new Float32Array([1000, 1000]))
+    graph.render(undefined, 0)
+    await graph.ready
+    await wait(50)
+    return { graph, div }
+  }
+
+  it('a moved point snaps at the spaceSize change and stays there through a snapping render', async () => {
+    const { graph, div } = await createScene()
+    try {
+      graph.setPointPositions(new Float32Array([1200, 1200]))
+      graph.setConfigPartial({ spaceSize: 4096 })
+      // Applied at the config change, without animation
+      expect(Array.from(await graph.getPointPositionsAsync())).toEqual([1200, 1200])
+      graph.render(undefined, 0)
+      await wait(50)
+      expect(Array.from(await graph.getPointPositionsAsync())).toEqual([1200, 1200])
+    } finally {
+      graph.destroy()
+      div.remove()
+    }
+  })
+
+  it('a moved point and an added point both land when the count changes', async () => {
+    const { graph, div } = await createScene()
+    try {
+      graph.setPointPositions(new Float32Array([1200, 1200, 1050, 1000]))
+      graph.setConfigPartial({ spaceSize: 4096 })
+      graph.render(undefined, 0)
+      await wait(50)
+      expect(Array.from(await graph.getPointPositionsAsync())).toEqual([1200, 1200, 1050, 1000])
+    } finally {
+      graph.destroy()
+      div.remove()
+    }
+  })
+
+  it('an animated render after the config change has nothing left to animate', async () => {
+    const { graph, div } = await createScene()
+    try {
+      graph.setPointPositions(new Float32Array([1200, 1200]))
+      graph.setConfigPartial({ spaceSize: 4096 })
+      graph.render()
+      await wait(50)
+      // Already at the target: no interpolation is in flight
+      expect(Array.from(await graph.getPointPositionsAsync())).toEqual([1200, 1200])
+    } finally {
+      graph.destroy()
+      div.remove()
+    }
+  })
+})
+
+/**
+ * The other animated channels upload into a source/target pair the draw shader mixes with a
+ * progress of 1 while no transition is active, so a config-change rebuild shows their new
+ * value at once. The queued transition must go too, or the next render() starts it from
+ * progress 0 and the channel rewinds to its old value and fades in a second time.
+ */
+describe('a config change with another animated channel pending, in a graph that animates', () => {
+  const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+  const createScene = async (): Promise<{ graph: Graph<boolean>; div: HTMLDivElement; starts: () => number }> => {
+    const div = document.createElement('div')
+    div.style.width = '200px'
+    div.style.height = '200px'
+    document.body.appendChild(div)
+    let started = 0
+    const graph = createContractGraph(div, {
+      spaceSize: 2048,
+      enableSimulation: false,
+      rescalePositions: false,
+      fitViewOnInit: false,
+      onTransitionStart: (): void => { started += 1 },
+    })
+    graph.setPointPositions(new Float32Array([1000, 1000]))
+    graph.render(undefined, 0)
+    await graph.ready
+    await wait(50)
+    return { graph, div, starts: () => started }
+  }
+
+  it('control: colors set then rendered animate once', async () => {
+    const { graph, div, starts } = await createScene()
+    try {
+      graph.setPointColors(new Float32Array([1, 0, 0, 1]))
+      graph.render()
+      await wait(50)
+      expect(starts()).toBe(1)
+    } finally {
+      graph.destroy()
+      div.remove()
+    }
+  })
+
+  it('colors set before a spaceSize change show at once and do not animate on the next render', async () => {
+    const { graph, div, starts } = await createScene()
+    try {
+      graph.setPointColors(new Float32Array([1, 0, 0, 1]))
+      graph.setConfigPartial({ spaceSize: 4096 })
+      graph.render()
+      await wait(50)
+      // Nothing left to start: the rebuild applied the colors without animation
+      expect(starts()).toBe(0)
+    } finally {
+      graph.destroy()
+      div.remove()
+    }
+  })
+
+  it('sizes and link widths set before a spaceSize change do not animate on the next render either', async () => {
+    const { graph, div, starts } = await createScene()
+    try {
+      graph.setPointPositions(new Float32Array([1000, 1000, 1050, 1000]))
+      graph.setLinks(new Float32Array([0, 1]))
+      graph.render(undefined, 0)
+      await wait(50)
+      graph.setPointSizes(new Float32Array([30, 30]))
+      graph.setLinkWidths(new Float32Array([4]))
+      graph.setConfigPartial({ spaceSize: 4096 })
+      graph.render()
+      await wait(50)
+      expect(starts()).toBe(0)
+    } finally {
+      graph.destroy()
+      div.remove()
+    }
   })
 })

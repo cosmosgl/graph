@@ -535,12 +535,11 @@ The original capture contains a file-by-file coverage map,
 the reproducible CI patch and the original failures under
 `captures/public-promotion-cfaae9f7-20261126/ci-routing/`, with the external
 TypeScript results in its sibling `consumer/` directory.
-[Reference Deck contracts](../../test/deck-layers.test.ts) · [WebGPU host contracts](../../test/webgpu/host.test.ts) · [CI workflow](../../.github/workflows/ci.yml)
+[Deck contracts](../../test/contracts/deck-layers.test.ts) · [Host rendering contracts](../../test/contracts/host-draw.test.ts) · [CI workflow](../../.github/workflows/ci.yml)
 
-The Lab branch uses the existing Cosmos CI workflow. The temporary WebGPU
-job ran the candidate suite in bundled Chromium with `COSMOS_TEST_SWIFTSHADER=1`
-and installed both tarballs into a clean TypeScript app. The same candidate
-and packed-app checks are available locally. The packed check covers the standalone
+The Lab branch runs both browser projects in CI, using bundled Chromium with
+`COSMOS_TEST_SWIFTSHADER=1` for WebGPU. The earlier cutover rehearsal also
+installed both tarballs into a clean TypeScript app. The packed check covers the standalone
 script, four ownership and display-density combinations, a shared timeline,
 two viewport drags and two stale bounds completions. In the quarter-scale
 thumbnail, Deck 10 originally reported the press coordinates throughout a
@@ -548,7 +547,7 @@ drag. The same gesture on the corrected package moved point 0 to its new
 location and a fresh pick at the old position missed. The geometry suite runs
 unchanged against both engines. The public config tests exercise callbacks
 that replace data or destroy the graph during initialization.
-[Packed app contracts](../graph-webgpu/fixtures/deck-consumer/contracts.ts) · [Shared geometry cases](../../test/public-geometry.ts) · [Config and pending edits](../../test/webgpu/config-change-pending-data.test.ts)
+[Packed app contracts](../graph-webgpu/fixtures/deck-consumer/contracts.ts) · [Shared geometry cases](../../test/contracts/public-geometry.test.ts) · [Config and pending edits](../../test/contracts/config-change-pending-data.test.ts)
 
 The disposable public cutover at `c418e90a` reproduced all nine candidate
 distribution files with the ordinary prepublish hooks. Include the existing
@@ -650,8 +649,11 @@ default. Measurements are observations, never golden snapshots, and require no
 `-u`. Keep exports local; commit concise findings, scope and reproduction steps.
 Set `LAB_ARTIFACT_RUN` to a unique directory name for a new test-produced capture;
 the same artifact name in the same directory is replaced on the next run.
-The normal repository `pnpm test` still covers the production engine and deck
-integration with its existing browser configuration.
+For the production engine and Deck integration, run `pnpm test`. The root Vitest
+config runs `test/contracts/` on WebGL and WebGPU in Playwright Chromium. It also
+loads the native tests from `test/webgl/` and `test/webgpu/` and runs `test/unit/`
+once for backend-independent logic. Run
+`COSMOS_TEST_SWIFTSHADER=1 pnpm test` to use the same WebGPU software adapter as CI.
 
 ### Recording reproducible source
 

@@ -9,7 +9,7 @@
     "pack:public": "pnpm run build && node pack-public.mjs",
     "lint": "pnpm -C ../.. exec eslint --cache ./src/webgpu ./test/webgpu --ext .ts --ignore-path .gitignore",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "pnpm -C ../.. exec vitest run --config vitest.webgpu.config.ts"
+    "test": "pnpm -C ../.. test"
   },
   "dependencies": {
     "@luma.gl/core": "10.0.0",

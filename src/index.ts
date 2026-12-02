@@ -2064,6 +2064,7 @@ class WebGLGraph implements PositionTextureSource {
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface): void {
     this.applyEnableSimulationConfigChange(prevConfig)
+    if (this._isDestroyed) return
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
       this.simulation.restartOccupancyMeasurement()
     }
@@ -2166,6 +2167,7 @@ class WebGLGraph implements PositionTextureSource {
       this.store.adjustSpaceSize(this.config.spaceSize)
       this.syncScreenSize(true)
       this.update(this.store.isSimulationRunning ? this.store.alpha : 0)
+      if (this._isDestroyed) return
     }
     if (prevConfig.showFPSMonitor !== this.config.showFPSMonitor && !this._isHeadless) {
       if (this.config.showFPSMonitor) {
@@ -2218,11 +2220,14 @@ class WebGLGraph implements PositionTextureSource {
     if (this.config.enableSimulation) {
       // Avoids running simulation against mid-interpolation positions.
       this.transition.end(true)
+      // onTransitionEnd may have destroyed the graph.
+      if (this._isDestroyed) return
       this.simulation.ensureSimulationModules()
       this.simulation.markForcesDirty()
       // The rebuild: resolves pending inputs, sizes the textures, builds the
       // simulation's resources and binds the programs, then reheats
       this.update(1)
+      if (this._isDestroyed) return
       this.store.simulationProgress = 0
       this.store.isSimulationRunning = true
       this._shouldForceHoverDetection = true
@@ -2236,6 +2241,7 @@ class WebGLGraph implements PositionTextureSource {
     this.store.simulationProgress = 0
     this._shouldForceHoverDetection = true
     if (wasSimulationActive) this.config.onSimulationEnd?.()
+    if (this._isDestroyed) return
     this.simulation.destroySimulationModules()
   }
 
@@ -2472,6 +2478,7 @@ class WebGLGraph implements PositionTextureSource {
     // not animated — resolved first, its input would be skipped and its flag spent.
     if (!animate && this.transition.isPending) {
       this.transition.end(true)
+      if (this._isDestroyed) return
       this.transition.dequeueAll()
     }
     // Every rebuild comes through here, from render() or from a config change, so the

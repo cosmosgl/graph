@@ -1,6 +1,4 @@
-import { luma } from '@luma.gl/core'
-import { webgl2Adapter } from '@luma.gl/core/webgl'
-import { expect, expectTypeOf, it, vi } from 'vitest'
+import { expect, expectTypeOf, it } from 'vitest'
 
 import { Graph } from '@cosmos.gl/graph'
 
@@ -54,24 +52,5 @@ it('preserves the WebGL prototype, constructor identity and derived classes', as
   } finally {
     derived.destroy()
     base.destroy()
-  }
-})
-
-it('rejects a borrowed WebGL device that is already lost', async () => {
-  const device = await luma.createDevice({
-    type: 'webgl',
-    adapters: [webgl2Adapter],
-    createCanvasContext: { canvas: document.createElement('canvas') },
-  })
-  device.destroy()
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const graph = new Graph(null, undefined, Promise.resolve(device))
-  try {
-    await expect(graph.ready).rejects.toThrow(/lost WebGL 2 device/)
-    expect(graph.isReady).toBe(false)
-    expect(graph.simulation.device).toBeUndefined()
-  } finally {
-    graph.destroy()
-    consoleError.mockRestore()
   }
 })

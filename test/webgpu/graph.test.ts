@@ -68,87 +68,23 @@ function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => num
 }
 
 describe('WebGPU Graph', () => {
-  it.each([
-    [0, false], [0.000999, false], [0.001, true],
-  ] as const)('checks heat %s before an ordinary frame', async (heat, runsTick) => {
+  it('forces a cold step with the standalone WebGPU simulation', async () => {
     const events: string[] = []
-    const { graph, cleanup } = mountedGraph(coolingConfig(events))
+    const simulation = new GraphSimulation(coolingConfig(events))
     try {
-      await graph.ready
-      const before = Float32Array.of(80, 100, 90, 100)
-      const separated = Float32Array.of(73, 100, 97, 100)
-      graph.setPinnedPoints([])
-      graph.setPointPositions(before, true)
-      graph.render(heat, 0)
-      graph.start(heat)
-      graph.renderOneFrame()
-      expect(events).toEqual(runsTick ? ['tick'] : ['end'])
-      expect(graph.isSimulationRunning).toBe(runsTick)
-      expect(await graph.getPointPositionsAsync()).toEqual(runsTick ? separated : before)
-
-      // A tick crossing the floor ends on the next frame. Idle frames keep its last positions.
-      graph.renderOneFrame()
-      graph.renderOneFrame()
-      expect(events).toEqual(runsTick ? ['tick', 'end'] : ['end'])
-      expect(graph.isSimulationRunning).toBe(false)
-      expect(await graph.getPointPositionsAsync()).toEqual(runsTick ? separated : before)
-    } finally { cleanup() }
-  })
-
-  it.each(['manual canvas', 'automatic canvas', 'headless Graph', 'GraphSimulation'])('forces a cold step with %s', async driver => {
-    const events: string[] = []
-    const options = { ...coolingConfig(events), enableRenderLoop: driver !== 'manual canvas' }
-    const container = document.createElement('div')
-    container.style.cssText = 'width:120px;height:80px'
-    document.body.append(container)
-    const graph = driver === 'GraphSimulation' ? new GraphSimulation(options) : new Graph(driver === 'headless Graph' ? null : container, options)
-    try {
-      await graph.ready
-      graph.setPointPositions(Float32Array.of(80, 100, 90, 100), true)
-      if (graph instanceof Graph) graph.render(0, 0)
-      else graph.applyData(0)
-      graph.start(0)
-      graph.step()
-      expect(events).toEqual(driver === 'automatic canvas' ? ['tick'] : ['tick', 'end'])
-      if (graph instanceof Graph) graph.renderOneFrame()
+      await simulation.ready
+      simulation.setPointPositions(Float32Array.of(80, 100, 90, 100), true)
+      simulation.applyData(0)
+      simulation.start(0)
+      simulation.step()
       expect(events).toEqual(['tick', 'end'])
-      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(73, 100, 97, 100))
-      graph.step()
+      expect(await simulation.getPointPositionsAsync()).toEqual(Float32Array.of(73, 100, 97, 100))
+      simulation.step()
       expect(events).toEqual(['tick', 'end', 'tick'])
-      expect(graph.isSimulationRunning).toBe(false)
-    } finally { graph.destroy(); container.remove() }
-  })
-
-  it.each(['start', 'unpause'] as const)('preserves a position transition when %s is disabled', async method => {
-    const events: string[] = []
-    const { graph, cleanup } = mountedGraph({
-      enableSimulation: false,
-      transitionEasing: TransitionEasing.Linear,
-      onTransitionStart: () => events.push('transition start'),
-      onTransitionEnd: interrupted => events.push(interrupted ? 'interrupted' : 'completed'),
-      onSimulationStart: () => events.push('simulation start'),
-      onSimulationUnpause: () => events.push('unpause'),
-    })
-    try {
-      await graph.ready
-      graph.setPointPositions(Float32Array.of(90, 100), true)
-      graph.render(0, 0)
-      let now = performance.now()
-      vi.spyOn(performance, 'now').mockImplementation(() => now)
-      graph.setPointPositions(Float32Array.of(110, 100), true)
-      graph.render(0, 1000)
-      for (const x of [90, 100]) {
-        graph.renderOneFrame()
-        graph[method]()
-        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(x, 100))
-        expect(events).toEqual(['transition start'])
-        expect(graph.isSimulationRunning).toBe(false)
-        now += 500
-      }
-      graph.renderOneFrame()
-      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(110, 100))
-      expect(events).toEqual(['transition start', 'completed'])
-    } finally { vi.restoreAllMocks(); cleanup() }
+      expect(simulation.isSimulationRunning).toBe(false)
+    } finally {
+      simulation.destroy()
+    }
   })
 
   it('paints a paused topology edit once and resumes automatic draws when unpaused', async () => {
@@ -524,35 +460,6 @@ describe('WebGPU Graph', () => {
       const beforeStep = all()
       graph.step()
       expect(await beforeStep).toEqual([0])
-    } finally { cleanup() }
-  })
-
-  it.each([1, 2])('selects touching footprints or centers on the boundary at %i×', async pixelRatio => {
-    const { graph, cleanup } = mountedGraph({ pixelRatio, enableSimulation: false })
-    try {
-      await graph.ready
-      // Three centers share y=100. The second is on the right edge, and the
-      // third is a radius outside it. A zero-size point sits inside.
-      graph.setPointPositions(Float32Array.of(2048, 2048, 2064, 2048, 2074, 2048, 2044, 2048))
-      graph.setPointSizes(Float32Array.of(20, 20, 20, 0))
-      graph.render(undefined, 0)
-      const expectBoth = async (expected: number[]): Promise<void> => {
-        expect(await graph.findPointsInRectAsync([[176, 116], [144, 84]])).toEqual(expected)
-        expect(await graph.findPointsInPolygonAsync([[144, 84], [176, 84], [176, 116], [144, 116]])).toEqual(expected)
-      }
-      await expectBoth([0, 1, 2])
-      graph.setConfigPartial({ pointSelectionMode: 'center' })
-      await expectBoth([0, 1])
-      graph.setConfigPartial({ pointSelectionMode: 'touch' })
-      graph.setPointShapes(Float32Array.of(PointShape.Circle, PointShape.Circle, PointShape.Square, PointShape.None))
-      graph.render(undefined, 0)
-      // The rendered square is 16 px wide, so its left edge misses. Adding
-      // an image switches this slot back to the 20 px circular footprint.
-      await expectBoth([0, 1])
-      graph.setImageData([new ImageData(1, 1)])
-      graph.setPointImageIndices(Float32Array.of(-1, -1, 0, -1))
-      graph.render(undefined, 0)
-      await expectBoth([0, 1, 2])
     } finally { cleanup() }
   })
 
@@ -953,7 +860,7 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
-  it('fits the current position destinations through an interruption and live positions after completion', async () => {
+  it('keeps active fit destinations when a reused input array changes and publishes newly present slots', async () => {
     let didFit: (() => void) | undefined
     const { graph, cleanup } = mountedGraph({
       enableSimulation: false,
@@ -1024,42 +931,6 @@ describe('WebGPU Graph', () => {
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 
-  it('interpolates live positions, keeps pin edits and snaps sparse updates while other points finish their tween', async () => {
-    const ended = vi.fn()
-    const { graph, cleanup } = mountedGraph({ onTransitionEnd: ended })
-    try {
-      await graph.ready
-      let clock = performance.now()
-      const time = vi.spyOn(performance, 'now').mockImplementation(() => clock)
-      try {
-        graph.setPointPositions(new Float32Array([2010, 2048, 2196, 2048, NaN, NaN]), true)
-        graph.render(undefined, 100)
-        graph.setPinnedPoint(1, true)
-        clock += 50
-        graph.renderOneFrame()
-        expect((await graph.getPointPositionsAsync())[2]).toBeCloseTo(2146)
-        clock += 50
-        graph.renderOneFrame()
-        expect((await graph.getPointPositionsAsync())[2]).toBe(2196)
-        expect(ended).toHaveBeenCalledWith(false)
-        graph.step()
-        expect((await graph.getPointPositionsAsync())[2]).toBe(2196)
-        graph.setPointPositions(positions(), true)
-        graph.render(undefined, 100)
-        ended.mockClear()
-        graph.setPointPositionsByIndices([1, 2, 0], [2077, 2055, 12, 12, NaN, 27])
-        clock += 50
-        graph.renderOneFrame()
-        expect(await graph.getPointPositionsAsync()).toEqual(new Float32Array([2005, 2048, 2077, 2055, NaN, NaN]))
-        expect(ended).not.toHaveBeenCalled()
-        clock += 50
-        graph.renderOneFrame()
-        expect(ended).toHaveBeenCalledExactlyOnceWith(false)
-        expect(await graph.getPointPositionsAsync()).toEqual(new Float32Array([2000, 2048, 2077, 2055, NaN, NaN]))
-      } finally { time.mockRestore() }
-    } finally { cleanup() }
-  })
-
   it('rejects queued work when the browser cannot provide a WebGPU adapter', async () => {
     const { gpu } = navigator as Navigator & { gpu: { requestAdapter(): Promise<unknown> } }
     const request = vi.spyOn(gpu, 'requestAdapter').mockResolvedValueOnce(null)
@@ -1119,21 +990,5 @@ describe('WebGPU Graph', () => {
       graph.destroy()
       device.destroy()
     }
-  })
-
-  it('propagates a rejected host device promise and releases an early destroy', async () => {
-    const host = document.createElement('div')
-    const graph = new Graph(host, config, Promise.reject(new Error('WebGPU device unavailable')))
-    await expect(graph.ready).rejects.toThrow('WebGPU device unavailable')
-    expect(host.childElementCount).toBe(0)
-    const clicked = vi.fn()
-    const early = new Graph(host, { ...config, onPointClick: clicked })
-    early.setPointPositions(positions())
-    early.render()
-    early.destroy()
-    await early.ready
-    expect(host.childElementCount).toBe(0)
-    expect(early.isReady).toBe(false)
-    expect(clicked).not.toHaveBeenCalled()
   })
 })

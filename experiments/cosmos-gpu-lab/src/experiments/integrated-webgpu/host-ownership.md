@@ -168,7 +168,7 @@ repository root.
 
 ```sh
 LAB_NATIVE_VISIBLE=1 VITE_LAB_GPU_PROCESS_LOSS=1 VITE_LAB_NATIVE_PRODUCTION_HOST=1 \
-  pnpm test test/deck-layers.test.ts -t 'restores the native production Graph'
+  pnpm test test/webgl/deck-host-state.test.ts -t 'restores the native production Graph'
 ```
 
 The M3 replay passed on visible Chrome 157, luma 9.3.6 and deck.gl 9.3.10.

@@ -243,6 +243,25 @@ and devices.
 
 ### Other parity and qualification work
 
+- **Canvas click without prior hover.** WebGL uses its last resolved hover for standalone clicks.
+  WebGPU picks at the click coordinates. The shared contract covers a pointer move followed by a click.
+- **Hidden links and canvas picking.** `renderLinks: false` hides links on both backends. WebGL still
+  dispatches link clicks after hovering a hidden link, while WebGPU reports a background click.
+- **Point ring updates.** A stroke config rebuild can apply staged ring colors early on WebGPU. A
+  point-count increase can leave mismatched ring colors in use. With a transparent greyed-out point
+  body, WebGPU can keep an explicit ring undimmed and derive an automatic ring from the greyed fill.
+  The corresponding WebGL regressions preserve its staged upload, fallback, and dimming behavior.
+- **Zero-width stroke transitions.** With every stroke width zero, WebGL treats a stroke update as
+  visually inert and emits no transition start. WebGPU can emit `onTransitionStart` for the same
+  update. Both backends animate a change to positive stroke widths.
+- **Host drawing without a depth attachment.** A WebGL host pass can paint overlapping opaque points
+  in reverse order when `pointOcclusionCulling` is enabled. WebGPU only uses its depth optimization
+  in passes it owns. The shared host test checks paint and pick order with culling disabled.
+- **Fitting a position transition.** Both engines fit the active destinations and use live positions
+  after completion. When an app reuses a position array for another staged render, the active WebGPU
+  fit retains its captured destinations. WebGL can reflect the changed array immediately. A newly
+  present slot also appears in readback earlier in the WebGPU transition tested in the Lab.
+
 - **Drag cursor feedback.** Pressing a draggable point set `grabbing` in the paired WebGL test and left
   the candidate at `auto`. WebGL also changes the cursor for a draggable hover and for Space-to-pan.
   Verify the cursor before pressing, during dragging, after release and while Space is held.

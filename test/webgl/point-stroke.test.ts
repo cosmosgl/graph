@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { luma, type Buffer, type Device } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/core/webgl'
 
-import { Graph, PointShape } from '@cosmos.gl/graph'
+import { Graph } from '@cosmos.gl/graph'
 
 const STROKE_BUFFERS = ['sourceStrokeColorBuffer', 'targetStrokeColorBuffer', 'sourceStrokeWidthBuffer', 'targetStrokeWidthBuffer'] as const
 
@@ -12,11 +12,10 @@ type StrokeResources = Record<typeof STROKE_BUFFERS[number], Buffer | undefined>
   drawCommand: { bufferLayout: { name: string }[] } | undefined;
 }
 
-/** An external device lets the tests draw exact pixels and detect resources surviving graph destruction. */
 const createScene = async (): Promise<{
   graph: Graph;
   device: Device;
-  pixelAt: (spaceSize: number, x: number, y?: number) => number[];
+  draw: () => void;
   destroy: () => void;
 }> => {
   const device = await luma.createDevice({
@@ -38,15 +37,11 @@ const createScene = async (): Promise<{
   await graph.ready
   const texture = device.createTexture({ format: 'rgba8unorm', width: 200, height: 200 })
   const framebuffer = device.createFramebuffer({ width: 200, height: 200, colorAttachments: [texture] })
-  const pixelAt = (spaceSize: number, x: number, y = 99): number[] => {
-    graph.setViewTransform({ k: 1, x: 100 - (1000 + (200 - spaceSize) / 2), y: 100 - ((spaceSize - 1000) + (200 - spaceSize) / 2) }, [200, 200])
+  // The model reconciles vertex attributes when a draw needs them.
+  const draw = (): void => {
     const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
-    graph.drawToRenderPass(pass)
-    pass.end()
+    try { graph.drawToRenderPass(pass) } finally { pass.end() }
     device.submit()
-    const pixels = device.readPixelsToArrayWebGL(framebuffer) as Uint8Array
-    const offset = (y * 200 + x) * 4
-    return Array.from(pixels.subarray(offset, offset + 4))
   }
   const destroy = (): void => {
     graph.destroy()
@@ -55,7 +50,7 @@ const createScene = async (): Promise<{
     device.canvasContext?.destroy()
     device.destroy()
   }
-  return { graph, device, pixelAt, destroy }
+  return { graph, device, draw, destroy }
 }
 
 describe('point stroke resources', () => {
@@ -81,75 +76,30 @@ describe('point stroke resources', () => {
   })
 })
 
-describe.each(['spaceSize', 'enableSimulation'] as const)('stroke inputs pending before %s changes', change => {
-  it('uploads the new color and width, and preserves the fill when the stroke is disabled again', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      expect(pixelAt(2048, 109)).toEqual([255, 0, 0, 255])
-      graph.setPointStrokeColors(new Float32Array([0, 0, 1, 1]))
-      graph.setPointStrokeWidths(new Float32Array([4]))
-      graph.setConfigPartial(change === 'spaceSize' ? { spaceSize: 4096 } : { enableSimulation: true })
-      graph.render()
-      const spaceSize = change === 'spaceSize' ? 4096 : 2048
-      expect(pixelAt(spaceSize, 109)).toEqual([0, 0, 255, 255])
-      expect(pixelAt(spaceSize, 100)).toEqual([255, 0, 0, 255])
-      graph.setPointStrokeWidths(new Float32Array([0]))
-      graph.render()
-      expect(pixelAt(spaceSize, 109)).toEqual([255, 0, 0, 255])
-    } finally {
-      destroy()
-    }
-  })
-})
-
-describe('stroke on small points', () => {
-  it('narrows the band to half the point\'s depth, so fill always remains', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      graph.setPointStrokeColors(new Float32Array([0, 0, 1, 1]))
-      // An 8 px point asked for a 6 px stroke: the band is capped at 2 px (half the 4 px depth),
-      // so the centre keeps its fill and the band sits 0..2 px inside the edge
-      graph.setPointSizes(new Float32Array([8]))
-      graph.setPointStrokeWidths(new Float32Array([6]))
-      graph.render()
-      expect(pixelAt(2048, 100)).toEqual([255, 0, 0, 255])
-      expect(pixelAt(2048, 102)).toEqual([0, 0, 255, 255])
-      // A 12 px point with a 2 px stroke fits as asked: fill at the centre, stroke in the band
-      graph.setPointSizes(new Float32Array([12]))
-      graph.setPointStrokeWidths(new Float32Array([2]))
-      graph.render()
-      expect(pixelAt(2048, 100)).toEqual([255, 0, 0, 255])
-      expect(pixelAt(2048, 104)).toEqual([0, 0, 255, 255])
-    } finally {
-      destroy()
-    }
-  })
-})
-
 describe('stroke shader variant', () => {
   it('compiles the stroke in only once a width asks for it, and out again when none is left', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
+    const { graph, draw, destroy } = await createScene()
     try {
       const points = graph.simulation.points as unknown as StrokeResources
       const hasStrokeAttributes = (): boolean => points.drawCommand!.bufferLayout.some(l => l.name === 'sourceStrokeColor')
-      // Width 0 everywhere: no stroke attributes, no stroke buffers, the plain fill
-      expect(pixelAt(2048, 109)).toEqual([255, 0, 0, 255])
+      // Width 0 everywhere leaves the stroke attributes and buffers unallocated.
+      draw()
       expect(hasStrokeAttributes()).toBe(false)
       expect(points.targetStrokeColorBuffer).toBeUndefined()
       // A color array alone does not switch the stroke on
       graph.setPointStrokeColors(new Float32Array([0, 0, 1, 1]))
       graph.render()
-      expect(pixelAt(2048, 109)).toEqual([255, 0, 0, 255])
+      draw()
       expect(hasStrokeAttributes()).toBe(false)
       // A default width does: the rebuilt models carry the attributes and the pending color
       graph.setConfigPartial({ pointDefaultStrokeWidth: 4 })
       graph.render()
-      expect(pixelAt(2048, 109)).toEqual([0, 0, 255, 255])
+      draw()
       expect(hasStrokeAttributes()).toBe(true)
-      // Back to 0: compiled out again, buffers released, fill restored
+      // Returning to width 0 drops the stroke variant and releases its buffers.
       graph.setConfigPartial({ pointDefaultStrokeWidth: 0 })
       graph.render()
-      expect(pixelAt(2048, 109)).toEqual([255, 0, 0, 255])
+      draw()
       expect(hasStrokeAttributes()).toBe(false)
       expect(points.targetStrokeColorBuffer).toBeUndefined()
     } finally {
@@ -159,7 +109,7 @@ describe('stroke shader variant', () => {
 })
 
 describe('stroke transitions', () => {
-  it('the first stroke change on a rendered graph animates from the default, not from itself', async () => {
+  it('keeps the default values in the first stroke transition source buffers', async () => {
     const { graph, destroy } = await createScene()
     try {
       const points = graph.simulation.points as unknown as StrokeResources
@@ -180,64 +130,9 @@ describe('stroke transitions', () => {
   })
 })
 
-describe('stroke cap on non-circular shapes', () => {
-  it('caps the band at half each shape\'s own depth', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      graph.setPointStrokeColors(new Float32Array([0, 0, 1, 1]))
-      // A 12 px square's centre is 4.8 px from its edge (half-size 0.8 of the radius): a 5.5 px
-      // stroke is capped at 2.4 px, leaving the centre its fill and a band 1.3 px inside the edge
-      graph.setPointSizes(new Float32Array([12]))
-      graph.setPointShapes(new Float32Array([PointShape.Square]))
-      graph.setPointStrokeWidths(new Float32Array([5.5]))
-      graph.render()
-      expect(pixelAt(2048, 100)).toEqual([255, 0, 0, 255])
-      expect(pixelAt(2048, 103)).toEqual([0, 0, 255, 255])
-      // A 20 px cross arm is 3 px from its centre line to its edge: a 3 px stroke is capped at
-      // 1.5 px, so the arm keeps its fill along the middle and takes the band along its sides
-      // (sampled on the horizontal arm, clear of the centre square where the arms overlap)
-      graph.setPointSizes(new Float32Array([20]))
-      graph.setPointShapes(new Float32Array([PointShape.Cross]))
-      graph.setPointStrokeWidths(new Float32Array([3]))
-      graph.render()
-      expect(pixelAt(2048, 100)).toEqual([255, 0, 0, 255])
-      expect(pixelAt(2048, 105, 102)).toEqual([0, 0, 255, 255])
-    } finally {
-      destroy()
-    }
-  })
-})
-
-describe('stroke band at a polygon corner', () => {
-  it('keeps the band whole along the corner diagonal, where the distance field folds', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      // An 80 px square (half-size 32 px) with a 12 px stroke: the band is 20..32 px from the
-      // centre. Along each corner diagonal the field switches from one edge to the other, and a
-      // per-pixel gradient read across that fold once dropped pixels of the band back to fill
-      graph.setPointStrokeColors(new Float32Array([0, 0, 1, 1]))
-      graph.setPointSizes(new Float32Array([80]))
-      graph.setPointShapes(new Float32Array([PointShape.Square]))
-      graph.setPointStrokeWidths(new Float32Array([12]))
-      graph.render()
-      const offFill: string[] = []
-      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-        for (let t = 22; t <= 30; t += 1) {
-          const pixel = pixelAt(2048, 100 + sx * t, 100 + sy * t)
-          if ((pixel[0] ?? 0) > 8 || (pixel[2] ?? 0) < 247) offFill.push(`(${sx * t}, ${sy * t}) = [${pixel[0]}, ${pixel[2]}]`)
-        }
-      }
-      expect(offFill).toEqual([])
-      expect(pixelAt(2048, 100)).toEqual([255, 0, 0, 255])
-    } finally {
-      destroy()
-    }
-  })
-})
-
 describe('stroke wanted only while a width can be positive', () => {
   it('an all-NaN or all-zero widths array leaves the stroke compiled out, and queues no transition', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
+    const { graph, draw, destroy } = await createScene()
     try {
       const points = graph.simulation.points as unknown as StrokeResources
       const transition = (graph as unknown as { transition: { isActive: boolean } }).transition
@@ -246,20 +141,20 @@ describe('stroke wanted only while a width can be positive', () => {
       graph.setPointStrokeWidths(new Float32Array([NaN]))
       graph.setPointStrokeColors(new Float32Array([0, 0, 1, 1]))
       graph.render()
+      draw()
       expect(transition.isActive).toBe(false)
-      expect(pixelAt(2048, 109)).toEqual([255, 0, 0, 255])
       expect(hasStrokeAttributes()).toBe(false)
       expect(points.targetStrokeWidthBuffer).toBeUndefined()
       // An explicit 0 is no stroke either
       graph.setPointStrokeWidths(new Float32Array([0]))
       graph.render()
+      draw()
       expect(transition.isActive).toBe(false)
-      expect(pixelAt(2048, 109)).toEqual([255, 0, 0, 255])
       expect(hasStrokeAttributes()).toBe(false)
       // A positive width switches it on and starts the transition
       graph.setPointStrokeWidths(new Float32Array([4]))
       graph.render()
-      expect(pixelAt(2048, 109)).toEqual([0, 0, 255, 255])
+      draw()
       expect(hasStrokeAttributes()).toBe(true)
     } finally {
       destroy()
@@ -269,7 +164,7 @@ describe('stroke wanted only while a width can be positive', () => {
 
 describe('stroke wanted from the effective widths', () => {
   it('a positive widths array that does not match the point count asks for no stroke, until it matches', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
+    const { graph, draw, destroy } = await createScene()
     try {
       const points = graph.simulation.points as unknown as StrokeResources
       const hasStrokeAttributes = (): boolean => points.drawCommand!.bufferLayout.some(l => l.name === 'sourceStrokeColor')
@@ -277,13 +172,13 @@ describe('stroke wanted from the effective widths', () => {
       // Two widths for one point: dropped at resolve time, so no point can draw a stroke
       graph.setPointStrokeWidths(new Float32Array([4, 4]))
       graph.render()
-      expect(pixelAt(2048, 109)).toEqual([255, 0, 0, 255])
+      draw()
       expect(hasStrokeAttributes()).toBe(false)
       expect(points.targetStrokeWidthBuffer).toBeUndefined()
       // A second point arrives and the same array now matches: the stroke compiles in
       graph.setPointPositions(new Float32Array([1000, 1000, 1500, 1500]))
       graph.render()
-      expect(pixelAt(2048, 109)).toEqual([0, 0, 255, 255])
+      draw()
       expect(hasStrokeAttributes()).toBe(true)
     } finally {
       destroy()

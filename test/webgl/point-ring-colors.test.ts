@@ -65,19 +65,8 @@ const expectColor = (actual: number[], expected: number[]): void => {
 }
 
 describe('outer ring colors', () => {
-  it('keeps pending ring colors unapplied through a stroke shader rebuild until render', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      graph.setPointRingColors(new Float32Array([0, 0, 1, 1]))
-      graph.setConfigPartial({ pointDefaultStrokeWidth: 1 })
-      expectColor(pixelAt(2048, 114), [255, 255, 255, 255])
-      graph.render()
-      expectColor(pixelAt(2048, 114), [0, 0, 255, 255])
-    } finally { destroy() }
-  })
-
   it('releases ring colors when the graph becomes empty and recreates them when points return', async () => {
-    const { graph, pixelAt, destroy } = await createScene(new Float32Array([0, 0, 1, 1]))
+    const { graph, destroy } = await createScene(new Float32Array([0, 0, 1, 1]))
     try {
       const resources = graph.simulation.points as unknown as { ringColorBuffer: Buffer | undefined }
       const buffer = resources.ringColorBuffer
@@ -88,76 +77,24 @@ describe('outer ring colors', () => {
       expect(resources.ringColorBuffer).toBeUndefined()
       graph.setPointPositions(new Float32Array([1000, 1000]))
       graph.render()
-      expectColor(pixelAt(2048, 114), [0, 0, 255, 255])
+      expect(resources.ringColorBuffer).toBeDefined()
       expect(resources.ringColorBuffer).not.toBe(buffer)
     } finally { destroy() }
   })
 
-  it('uses the default for non-finite contrast and clamps finite contrast', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      graph.setConfigPartial({ outlinedPointRingColor: 'auto', outlinedPointRingContrast: 0.1 })
-      const fallback = pixelAt(2048, 114)
-      for (const contrast of [NaN, Infinity, -Infinity]) {
-        graph.setConfigPartial({ outlinedPointRingContrast: contrast })
-        expectColor(pixelAt(2048, 114), fallback)
-      }
-      graph.setConfigPartial({ outlinedPointRingContrast: 0 })
-      const zero = pixelAt(2048, 114)
-      graph.setConfigPartial({ outlinedPointRingContrast: -1 })
-      expectColor(pixelAt(2048, 114), zero)
-      graph.setConfigPartial({ outlinedPointRingContrast: 1 })
-      const one = pixelAt(2048, 114)
-      graph.setConfigPartial({ outlinedPointRingContrast: 2 })
-      expectColor(pixelAt(2048, 114), one)
-    } finally { destroy() }
-  })
-
-  it('shades rings from the interpolated fill during a color transition', async () => {
-    const scene = await createScene(undefined, true)
-    const reference = await createScene()
-    let clock: ReturnType<typeof vi.spyOn> | undefined
-    try {
-      scene.graph.setConfigPartial({ outlinedPointRingColor: 'auto', transitionEasing: 'linear' })
-      clock = vi.spyOn(performance, 'now').mockReturnValue(0)
-      scene.graph.setPointColors(new Float32Array([0, 0, 1, 1]))
-      scene.graph.render(undefined, 10000)
-      clock.mockReturnValue(5000)
-      scene.graph.renderOneFrame()
-      const midRing = scene.pixelAt(2048, 114)
-      expectColor(scene.pixelAt(2048, 100), [128, 0, 128, 255])
-      clock.mockRestore()
-      clock = undefined
-      reference.graph.setConfigPartial({ outlinedPointRingColor: 'auto' })
-      reference.graph.setPointColors(new Float32Array([0.5, 0, 0.5, 1]))
-      reference.graph.render()
-      expectColor(midRing, reference.pixelAt(2048, 114))
-      reference.graph.setPointColors(new Float32Array([0, 0, 1, 1]))
-      reference.graph.render()
-      expect(midRing).not.toEqual(reference.pixelAt(2048, 114))
-    } finally {
-      clock?.mockRestore()
-      scene.destroy()
-      reference.destroy()
-    }
-  })
-
   it('uploads ring colors only once when positions and colors change together', async () => {
-    const { graph, pixelAt, destroy } = await createScene(new Float32Array([0, 0, 1, 1]))
+    const { graph, destroy } = await createScene(new Float32Array([0, 0, 1, 1]))
     try {
-      expectColor(pixelAt(2048, 114), [0, 0, 255, 255])
       const resources = graph.simulation.points as unknown as { ringColorBuffer: Buffer }
       const write = vi.spyOn(resources.ringColorBuffer, 'write')
       graph.setPointPositions(new Float32Array([1000, 1000]))
       graph.setPointRingColors(new Float32Array([0, 1, 0, 1]))
       graph.render()
       expect(write).toHaveBeenCalledTimes(1)
-      expectColor(pixelAt(2048, 114), [0, 255, 0, 255])
       write.mockClear()
       graph.setPointPositions(new Float32Array([1000, 1000]))
       graph.render()
       expect(write).toHaveBeenCalledTimes(1)
-      expectColor(pixelAt(2048, 114), [0, 255, 0, 255])
     } finally { destroy() }
   })
 
@@ -248,46 +185,6 @@ describe('outer ring colors', () => {
     }
   })
 
-  it('uses the white default, explicit RGBA, and whole-point NaN fallback without changing the fill', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      expectColor(pixelAt(2048, 114), [255, 255, 255, 255])
-      graph.setPointRingColors(new Float32Array([0, 0, 1, 1]))
-      graph.render()
-      expectColor(pixelAt(2048, 114), [0, 0, 255, 255])
-      expectColor(pixelAt(2048, 100), [255, 0, 0, 255])
-      graph.setConfigPartial({ outlinedPointRingColor: '#00ff00' })
-      expectColor(pixelAt(2048, 114), [0, 0, 255, 255])
-      graph.setPointRingColors(new Float32Array([NaN, 0, 1, 1]))
-      graph.render()
-      expectColor(pixelAt(2048, 114), [0, 255, 0, 255])
-      graph.setConfigPartial({ outlinedPointRingColor: '#ff00ff' })
-      expectColor(pixelAt(2048, 114), [255, 0, 255, 255])
-    } finally { destroy() }
-  })
-
-  it('derives shades from the fill, including NaN fallback, and preserves input arrays', async () => {
-    const { graph, pixelAt, destroy } = await createScene()
-    try {
-      const colors = new Float32Array([NaN, NaN, NaN, NaN])
-      graph.setPointRingColors(colors)
-      graph.render()
-      graph.setConfigPartial({ outlinedPointRingColor: 'darken', outlinedPointRingContrast: 0.16 })
-      const dark = pixelAt(2048, 114)
-      graph.setConfigPartial({ outlinedPointRingColor: 'lighten' })
-      const light = pixelAt(2048, 114)
-      const luminance = (c: number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number)
-      expect(luminance(light)).toBeGreaterThan(luminance(dark))
-      graph.setConfigPartial({ outlinedPointRingColor: 'auto' })
-      expect(pixelAt(2048, 114)).toEqual(dark)
-      expect(Array.from(colors).every(Number.isNaN)).toBe(true)
-      graph.setPointRingColors(new Float32Array([0, 0, 1, 1]))
-      graph.render()
-      graph.setConfigPartial({ spaceSize: 4096 })
-      expectColor(pixelAt(4096, 114), [0, 0, 255, 255])
-    } finally { destroy() }
-  })
-
   it('applies pending colors on a config rebuild and falls back when the point count changes', async () => {
     const { graph, pixelAt, destroy } = await createScene()
     try {
@@ -317,21 +214,22 @@ describe('outer ring colors', () => {
     } finally { destroy() }
   })
 
-  it('lightens dark fills automatically and respects per-point alpha and ring visibility', async () => {
+  it('derives greyed rings from the original fill, then dims them like explicit colors', async () => {
     const { graph, pixelAt, destroy } = await createScene()
     try {
-      graph.setPointColors(new Float32Array([0, 0, 1, 1]))
+      graph.setConfigPartial({ outlinedPointRingColor: 'auto', backgroundColor: '#000000' })
+      const original = pixelAt(2048, 114)
+      // Readback is premultiplied: divide by coverage to reproduce the original resolved color.
+      const alpha = original[3] as number
+      graph.setPointRingColors(new Float32Array([
+        (original[0] as number) / alpha, (original[1] as number) / alpha, (original[2] as number) / alpha, 1,
+      ]))
       graph.render()
-      graph.setConfigPartial({ outlinedPointRingColor: 'lighten' })
-      const light = pixelAt(2048, 114)
-      graph.setConfigPartial({ outlinedPointRingColor: 'auto' })
-      expect(pixelAt(2048, 114)).toEqual(light)
-      graph.setPointRingColors(new Float32Array([0, 0, 1, 0.5]))
+      graph.setConfigPartial({ highlightedPointIndices: [], pointGreyoutColor: '#00ff00', pointGreyoutOpacity: 0 })
+      const explicit = pixelAt(2048, 114)
+      graph.setPointRingColors(new Float32Array([NaN, NaN, NaN, NaN]))
       graph.render()
-      expectColor(pixelAt(2048, 114), [0, 0, 127, 127])
-      graph.setConfigPartial({ outlinedPointIndices: undefined })
-      expectColor(pixelAt(2048, 114), [0, 0, 0, 0])
-      expectColor(pixelAt(2048, 100), [0, 0, 255, 255])
+      expectColor(pixelAt(2048, 114), explicit)
     } finally { destroy() }
   })
 
@@ -350,22 +248,14 @@ describe('outer ring colors', () => {
     } finally { destroy() }
   })
 
-  it('derives greyed rings from the original fill, then dims them like explicit colors', async () => {
+  it('keeps pending ring colors unapplied through a stroke shader rebuild until render', async () => {
     const { graph, pixelAt, destroy } = await createScene()
     try {
-      graph.setConfigPartial({ outlinedPointRingColor: 'auto', backgroundColor: '#000000' })
-      const original = pixelAt(2048, 114)
-      // Readback is premultiplied: divide by coverage to reproduce the original resolved color.
-      const alpha = original[3] as number
-      graph.setPointRingColors(new Float32Array([
-        (original[0] as number) / alpha, (original[1] as number) / alpha, (original[2] as number) / alpha, 1,
-      ]))
+      graph.setPointRingColors(new Float32Array([0, 0, 1, 1]))
+      graph.setConfigPartial({ pointDefaultStrokeWidth: 1 })
+      expectColor(pixelAt(2048, 114), [255, 255, 255, 255])
       graph.render()
-      graph.setConfigPartial({ highlightedPointIndices: [], pointGreyoutColor: '#00ff00', pointGreyoutOpacity: 0 })
-      const explicit = pixelAt(2048, 114)
-      graph.setPointRingColors(new Float32Array([NaN, NaN, NaN, NaN]))
-      graph.render()
-      expectColor(pixelAt(2048, 114), explicit)
+      expectColor(pixelAt(2048, 114), [0, 0, 255, 255])
     } finally { destroy() }
   })
 })

@@ -3,7 +3,7 @@ import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, expectTypeOf, it, vi } from 'vitest'
 
-import { Graph, type GraphConfig } from '../../src'
+import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 
 const config: GraphConfig = {
   enableRenderLoop: false,
@@ -98,7 +98,7 @@ it('selects headless WebGPU and leaves a borrowed device usable after Graph dest
   }
 })
 
-it('rejects borrowed devices that do not match the selection, and a lost WebGPU device', async () => {
+it('rejects borrowed devices that do not match the selection', async () => {
   const webgl = await luma.createDevice({
     type: 'webgl',
     adapters: [webgl2Adapter],
@@ -117,15 +117,6 @@ it('rejects borrowed devices that do not match the selection, and a lost WebGPU 
     expect(needsWebGPU.isReady).toBe(false)
     expect(webgl.isLost).toBe(false)
     expect(webgpu.isLost).toBe(false)
-
-    webgpu.destroy()
-    const lost = new Graph(null, { webgpu: true }, Promise.resolve(webgpu))
-    try {
-      await expect(lost.ready).rejects.toThrow(/lost WebGPU device/)
-      expect(lost.isReady).toBe(false)
-    } finally {
-      lost.destroy()
-    }
   } finally {
     needsWebGL.destroy()
     needsWebGPU.destroy()

@@ -18,7 +18,6 @@
     "watch": "vite build --watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:webgpu": "vitest run --config vitest.webgpu.config.ts",
     "typecheck": "tsc -p tsconfig.typecheck.json && pnpm -r --filter './integrations/*' --filter @cosmos.gl/website run typecheck",
     "lint": "eslint --cache ./src ./test ./integrations --ext .ts --ignore-path .gitignore && pnpm --filter @cosmos.gl/website lint",
     "lint:staged": "pnpm exec lint-staged",

@@ -1,5 +1,19 @@
-import { expect, it, vi } from 'vitest'
-import { areaSelection } from '../src/stories/interaction/area-selection'
+import { expect, inject, it, vi } from 'vitest'
+import type { Graph, GraphConfig } from '@cosmos.gl/graph'
+import { areaSelection } from '@/graph/stories/interaction/area-selection'
+
+vi.mock(import('@cosmos.gl/graph'), async importOriginal => {
+  const module = await importOriginal()
+  if (inject('graphBackend') === 'webgl') return module
+  const graphConstructor = new Proxy(module.Graph, {
+    construct (original, [div, config]: [HTMLDivElement, GraphConfig]): Graph<true> {
+      return Reflect.construct(original, [div, { ...config, webgpu: true }]) as Graph<true>
+    },
+  })
+  const exports = { ...module }
+  Object.defineProperty(exports, 'Graph', { value: graphConstructor, enumerable: true })
+  return exports
+})
 
 it.each(['Rectangle', 'Lasso'])('keeps the %s preview selected while zooming during a drag', async tool => {
   const story = areaSelection()
@@ -7,6 +21,7 @@ it.each(['Rectangle', 'Lasso'])('keeps the %s preview selected while zooming dur
   document.body.appendChild(story.div)
   try {
     await story.graph.ready
+    expect(story.graph.backend).toBe(inject('graphBackend'))
     // Let the initial ResizeObserver apply its preset before interacting.
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     story.div.querySelector<HTMLButtonElement>(`[data-tool="${tool}"]`)!.click()
@@ -32,9 +47,9 @@ it.each(['Rectangle', 'Lasso'])('keeps the %s preview selected while zooming dur
     overlay.dispatchEvent(new WheelEvent('wheel', {
       deltaY: -120, clientX: bounds.left + 270, clientY: bounds.top + 260, bubbles: true, cancelable: true,
     }))
-    await vi.waitFor(() => { expect(story.graph.getZoomLevel()).toBeGreaterThan(zoomBefore) })
+    await expect.poll(() => story.graph.getZoomLevel()).toBeGreaterThan(zoomBefore)
     expect(outline.getAttribute('d')).toBe(preview)
-    expect(story.graph.findPointsInRect([[224, 244], [316, 285]])).toEqual([0])
+    expect(await story.graph.findPointsInRectAsync([[224, 244], [316, 285]])).toEqual([0])
     await expect.poll(() => status.textContent).toBe('Selected: Circle')
     overlay.dispatchEvent(pointer('pointerup', 270, 260))
     capture.mockRestore()
@@ -52,11 +67,8 @@ it.each(['Rectangle', 'Lasso'])('keeps the %s preview selected while zooming dur
     }))
     expect(story.graph.getZoomLevel()).toBeGreaterThan(1)
     story.div.style.width = '720px'
-    await vi.waitFor(() => {
-      expect(overlay.getAttribute('viewBox')).toBe('0 0 720 440')
-      expect(story.graph.getZoomLevel()).toBe(1)
-    })
-    const positions = story.graph.getPointPositions()
+    await expect.poll(() => [overlay.getAttribute('viewBox'), story.graph.getZoomLevel()]).toEqual(['0 0 720 440', 1])
+    const positions = (await story.graph.getPointPositionsAsync())!
     const [x, y] = story.graph.spaceToScreenPosition([positions[0]!, positions[1]!])
     expect(x).toBeCloseTo(290, 2)
     expect(y).toBeCloseTo(240, 2)
@@ -79,6 +91,7 @@ it.each([
   document.body.appendChild(story.div)
   try {
     await story.graph.ready
+    expect(story.graph.backend).toBe(inject('graphBackend'))
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     story.div.querySelector<HTMLButtonElement>('[data-preset="edge"]')!.click()
     story.div.querySelector<HTMLButtonElement>('[data-tool="Lasso"]')!.click()
@@ -124,6 +137,7 @@ it('draws a noncollinear freehand lasso rather than its bounding rectangle', asy
   document.body.appendChild(story.div)
   try {
     await story.graph.ready
+    expect(story.graph.backend).toBe(inject('graphBackend'))
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     story.div.querySelector<HTMLButtonElement>('[data-preset="edge"]')!.click()
     story.div.querySelector<HTMLButtonElement>('[data-tool="Lasso"]')!.click()
@@ -149,7 +163,7 @@ it('draws a noncollinear freehand lasso rather than its bounding rectangle', asy
     overlay.dispatchEvent(pointer('pointerup', 450, 280))
     expect(overlay.querySelector('.selection-outline')!.getAttribute('d')).toBe('M 200 180 L 300 180 L 450 180 L 450 280 Z')
     // The circle is inside the bounds, but its entire footprint misses the diagonal.
-    expect(story.graph.findPointsInRect([[200, 180], [450, 280]])).toEqual([0, 1])
+    expect(await story.graph.findPointsInRectAsync([[200, 180], [450, 280]])).toEqual([0, 1])
     const status = story.div.querySelector('[role="status"]')!
     await expect.poll(() => status.textContent).toBe('Selected: Square')
     releaseMove()
