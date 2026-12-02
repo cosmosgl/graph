@@ -1,34 +1,55 @@
 const HOLD_DURATION_MS = 500
 const MOVE_THRESHOLD_PX = 10
 
-/** Tracks a stationary touch or pen press until the context menu is due. */
+interface Press {
+  event: PointerEvent;
+  timer?: number;
+  hasOpenedMenu: boolean;
+}
+
+/** Tracks the fallback timer and menu delivery for a touch or pen press. */
 export class LongPress {
-  private pending?: { event: PointerEvent; timer: number }
+  private press?: Press
 
   public constructor (private readonly onHold: (event: PointerEvent) => void) {}
 
   public start (event: PointerEvent): void {
     this.cancel()
+    this.press = undefined
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
 
-    const timer = window.setTimeout(() => {
-      this.pending = undefined
+    const press: Press = { event, hasOpenedMenu: false }
+    press.timer = window.setTimeout(() => {
+      press.timer = undefined
+      press.hasOpenedMenu = true
       this.onHold(event)
     }, HOLD_DURATION_MS)
-    this.pending = { event, timer }
+    this.press = press
   }
 
   public move (event: PointerEvent): void {
-    const start = this.pending?.event
-    if (!start || start.pointerId !== event.pointerId) return
-    const dx = Math.abs(event.clientX - start.clientX)
-    const dy = Math.abs(event.clientY - start.clientY)
+    const press = this.press
+    if (press?.timer === undefined || press.event.pointerId !== event.pointerId) return
+    const dx = Math.abs(event.clientX - press.event.clientX)
+    const dy = Math.abs(event.clientY - press.event.clientY)
     if (dx > MOVE_THRESHOLD_PX || dy > MOVE_THRESHOLD_PX) this.cancel()
   }
 
+  /** A native menu can arrive after the fallback, including after pointerup. */
+  public acceptContextMenu (event: MouseEvent): boolean {
+    this.cancel()
+    const press = this.press
+    if (!press || !('pointerId' in event) || !('pointerType' in event) ||
+      event.pointerId !== press.event.pointerId || event.pointerType !== press.event.pointerType) return true
+    if (press.hasOpenedMenu) return false
+    press.hasOpenedMenu = true
+    return true
+  }
+
   public cancel (pointerId?: number): void {
-    if (!this.pending || (pointerId !== undefined && this.pending.event.pointerId !== pointerId)) return
-    window.clearTimeout(this.pending.timer)
-    this.pending = undefined
+    const press = this.press
+    if (press?.timer === undefined || (pointerId !== undefined && press.event.pointerId !== pointerId)) return
+    window.clearTimeout(press.timer)
+    press.timer = undefined
   }
 }

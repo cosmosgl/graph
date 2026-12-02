@@ -1136,7 +1136,7 @@ export class Graph {
     canvas.addEventListener('click', event => this.onClick(event), options)
     canvas.addEventListener('contextmenu', event => {
       event.preventDefault()
-      this.longPress.cancel()
+      if (!this.longPress.acceptContextMenu(event)) return
       this.fireContextMenu(event).catch(error => this.reportReadError(error))
     }, options)
     const behavior = this.drag.behavior.container(canvas)

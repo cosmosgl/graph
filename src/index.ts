@@ -2797,10 +2797,7 @@ class WebGLGraph implements PositionTextureSource {
 
   private onContextMenu (event: MouseEvent): void {
     event.preventDefault()
-    // The browser may fire contextmenu on its own during a long-press (Android
-    // Chrome does this on some elements). Cancel our timer so we don't also
-    // fire it, and suppress the click that some browsers still synthesize after.
-    this.longPress.cancel()
+    if (!this.longPress.acceptContextMenu(event)) return
     this._shouldSuppressNextClick = true
     this.fireContextMenu(event)
   }

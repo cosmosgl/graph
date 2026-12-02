@@ -220,9 +220,9 @@ and devices.
 
 ### Stable release blockers
 
-- **Touch and pen gesture coverage.** Verify native `contextmenu` ordering around the hold timer,
-  cancellation on pointer drift or interruption, and interaction with dragging and pinch on physical
-  devices. Check which callbacks fire, what they receive, and whether the camera moves as expected.
+- **Touch and pen gesture coverage.** On physical devices, verify native context-menu delivery,
+  cancellation on pointer drift or interruption, and interaction with dragging and pinch. Check
+  which callbacks fire, what they receive, and whether the camera moves as expected.
 - **Stable support matrix.** Existing comparisons use selected 3.6.1 builds, Chromium on Apple M3 and
   SwiftShader, and a narrower recovery replay in other browsers. Replay the stable candidate on the
   declared browser and adapter matrix, including physical mobile gestures and a second physical GPU
@@ -357,9 +357,10 @@ Both backends call `onMouseMove` once per primary mouse, pen, or touch move with
 `PointerEvent`. Shared browser tests also verify that compatibility mouse events and secondary
 touch movement produce no additional callbacks.
 
-The same browser contract holds a touch or pen over a point without a native `contextmenu` event.
-Both backends deliver one point context-menu callback, suppress the hold's click, and deliver the
-next short tap normally.
+Shared browser tests hold a touch or pen over a point with no native `contextmenu` event, with one
+before the fallback, and with one after the fallback and pointer release. Both backends deliver
+one point context-menu callback, suppress the hold's click, and deliver the next tap and right-click
+normally.
 
 ### Lab integration rehearsal
 
