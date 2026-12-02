@@ -8,7 +8,7 @@
 </p>
 <p align="center" style="font-size: 1.2rem;">GPU-accelerated Force Graph</p>
 
-**cosmos.gl** is a high-performance WebGL Force Graph algorithm and rendering engine. All the computations and drawing occur on the GPU in fragment and vertex shaders, avoiding expensive memory operations. It enables the real-time simulation of network graphs consisting of hundreds of thousands of points and links on modern hardware.
+**cosmos.gl** is a GPU-accelerated force graph layout and rendering engine for the browser. It simulates and draws graphs of hundreds of thousands of points and links on WebGL 2, with opt-in WebGPU support in 3.7.
 
 This engine powers 🪐 [Cosmograph](https://cosmograph.app) — a toolset for exploring complex networks and AI embeddings.
 
@@ -23,16 +23,24 @@ This engine powers 🪐 [Cosmograph](https://cosmograph.app) — a toolset for e
 
 ### Quick Start
 
-Install the stable npm release:
+The stable cosmos.gl **3.6.x** line uses **luma.gl 9.3.x**.
 
 ```bash
 npm install @cosmos.gl/graph
 ```
 
-> **Note:** [luma.gl](https://luma.gl) (`@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools`, `@luma.gl/webgl`, compatible range `~9.3.0`) is a peer dependency. npm 7+ installs it automatically; with Yarn, or pnpm configurations that skip auto-installing peers, add the four packages explicitly at `~9.3.0` — a bare install gets a newer luma.gl. Keeping luma.gl as a peer lets cosmos.gl share one luma.gl installation — and one GPU `Device` — with hosts like deck.gl.
+For cosmos.gl **3.7** with **luma.gl 10.0.x**, use the `luma10` npm tag.
 
-The `3.7.0-luma10.0` preview uses luma.gl 10 and includes both engines. `new Graph(container)` uses
-WebGL 2. To use WebGPU, pass `{ webgpu: true }` when constructing the graph.
+```bash
+npm install @cosmos.gl/graph@luma10
+```
+
+npm 7+ installs the [luma.gl](https://luma.gl) peers automatically. For manual installs, use the matching set.
+
+- **3.6.x** uses `@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools` and `@luma.gl/webgl` at `~9.3.0`.
+- **3.7** uses `@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/graph` and `@luma.gl/shaders` at `~10.0.0`.
+
+In 3.7, `new Graph(container)` uses WebGL 2 by default. To use WebGPU, pass `{ webgpu: true }`.
 
 ```ts
 import { Graph } from '@cosmos.gl/graph'
@@ -45,7 +53,7 @@ An explicit WebGPU request rejects `ready` if WebGPU cannot initialize. For a he
 `null` as the container. If a host supplies the third argument, its device must match the selected
 backend. Use `graph.backend` to distinguish a position texture from a WebGPU position buffer, and
 use `getPointPositionsAsync()` for position reads on either engine.
-[Preview migration guide](./migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview)
+For updated imports and WebGPU APIs, see the [3.7 migration guide][Migration Guide].
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
 
@@ -116,7 +124,7 @@ cosmos.gl v3.0 brings a new rendering engine, async initialization, and several 
 - **Exported defaults** — `defaultConfigValues` is now part of the public API.
 - **Optimized hover detection** — skips GPU work when the mouse hasn't moved.
 
-Check the [Migration Guide](./migration-notes.md) for upgrading from v2.
+Check the [Migration Guide] for upgrading from v2.
 
 ### What's New in v2.0?
 
@@ -129,7 +137,7 @@ cosmos.gl v2.0 introduces significant improvements in performance and data handl
 - New Point Clustering force (`setPointClusters`, `setClusterPositions` and `setPointClusterStrength`).
 - Ability to drag points.
 
-Check the [Migration Guide](./migration-notes.md) for upgrading from v1.
+Check the [Migration Guide] for upgrading from v1.
 
 ---
 
@@ -150,7 +158,7 @@ Check the [Migration Guide](./migration-notes.md) for upgrading from v1.
 ### Known Issues
 
 - ~~Starting from version 15.4, iOS has stopped supporting the key WebGL extension powering our Many-Body force implementation (`EXT_float_blend`). We're investigating this issue and exploring solutions.~~ The latest iOS works again!
-- cosmos.gl doesn't work on Android devices that don't support the `OES_texture_float` WebGL extension.
+- On Android, the WebGL backend requires a GPU that can render to floating-point textures.
 
 
 ---
@@ -159,7 +167,9 @@ Check the [Migration Guide](./migration-notes.md) for upgrading from v1.
 - 🧑‍💻 [Quick Start](https://cosmosgl.github.io/graph/?path=/docs/welcome-to-cosmos-gl--docs)
 - 🛠 [Configuration](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs)
 - ⚙️ [API Reference](https://cosmosgl.github.io/graph/?path=/docs/api-reference--docs)
-- 🚀 [Migration Guide](https://github.com/cosmosgl/graph/blob/main/migration-notes.md)
+- 🚀 [Migration Guide]
+
+[Migration Guide]: https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/migration-notes.md
 
 ---
 

@@ -1,17 +1,25 @@
 # Migration Guide
 
-## Migrating a WebGL app to the luma 10 preview
+## Migrating a WebGL app from cosmos.gl 3.6.x to 3.7
 
-Install `@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/graph` and
-`@luma.gl/shaders` at matching `10.0.x` versions (`~10.0.0`).
+cosmos.gl 3.6.x uses luma.gl 9.3.x. For cosmos.gl 3.7 with luma.gl 10.0.x,
+run `npm install @cosmos.gl/graph@luma10`.
+
+If you install peer dependencies yourself, use matching `10.0.x` versions (`~10.0.0`)
+of `@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/graph` and `@luma.gl/shaders`.
 
 If your app imports `webgl2Adapter` or `WebGLDevice` from `@luma.gl/webgl`,
 move those imports to `@luma.gl/core/webgl`. Imports from
 `@luma.gl/shadertools` move to `@luma.gl/shaders`.
 
-With `CosmosGraphLayer`, install matching Graph and Deck Layers versions and use
-`@deck.gl/core@10.0.0-alpha.3`. A headless Graph that borrows Deck's device shares
-the host's luma.gl installation. Check the resolved core with `npm ls @luma.gl/core`.
+For apps using `CosmosGraphLayer`, install the matching Graph and Deck Layers packages together.
+
+```bash
+npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-alpha.3
+```
+
+Deck 10 uses string coordinate-system names such as `'cartesian'`. A headless Graph that borrows
+Deck's device shares the host's luma.gl installation. Check the resolved core with `npm ls @luma.gl/core`.
 
 ## Switching a graph to WebGPU
 
