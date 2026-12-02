@@ -94,6 +94,27 @@ The workspace Deck integration uses `@deck.gl/core` 10.0.0-alpha.3. When
 Graph and Deck share a device, both resolve the same luma core installation.
 The recorded runs below identify the dependency versions they exercised.
 
+### Recovery with the combined luma 10 preview
+
+A clean app installed the Graph and Deck Layers `3.7.0-luma10.0` tarballs from
+Lab commit `0d88fe70` with strict peers, Deck `10.0.0-alpha.3`, and one luma.gl
+`10.0.0` core. The app moved two points and pinned one before reading a
+65,536-point checkpoint. It called `device.destroy()` on its host-created
+WebGPU device and received a `destroyed` loss notification. The old Graph
+released its position buffer, and the host built a new Deck and Graph on a
+distinct device for each ownership mode.
+
+Both the layer-owned and app-owned Graph restored all position values bit for
+bit, reused the saved camera, and restored the pin. Deck picked points `0` and
+`1` and link `0` at the same pixels as before loss. Both ownership modes passed
+in headless Chromium 151.0.7922.34 on the Apple `metal-3` adapter with
+`fallback: false` and on SwiftShader. The browser and Deck reported no errors
+during the four runs.
+
+The fixture, replay commands, tarball digests, and browser receipts are in
+`captures/packed-webgpu-recovery-0d88fe70.IUPYJ8/`. See `REPLAY.md` and the
+mode-specific result files in that capture.
+
 ### Chrome default WebGPU availability
 
 Repeat the two moving [viewer checks](#/viewer-comparison?section=doc-agent-recipe-fractional-styles-on-moving-geometry)

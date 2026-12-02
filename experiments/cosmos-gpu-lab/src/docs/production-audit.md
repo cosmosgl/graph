@@ -214,9 +214,10 @@ and devices.
   [Compiler profiles and evidence](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/experiments/cosmos-gpu-lab/README.md#typescript-support-for-the-luma-10-preview)
 - **Preview support and recovery.** Document the tested browser, adapter and minimum capacity for
   each backend. The combined checks cover startup without WebGPU, mismatched host devices, and
-  WebGL recovery for both Deck ownership modes. Replay WebGPU Deck recovery with the combined
-  installed package pair. Keep the luma 9 baseline digest with the release evidence.
-  [Browser recovery evidence](#/integrated-webgpu?section=doc-host-ownership)
+  WebGL recovery for both Deck ownership modes. The fresh combined Lab tarballs also recovered both
+  WebGPU ownership modes after explicit device loss. Repeat the recovery checks with the exact release
+  tarballs and keep the luma 9 baseline digest with the release evidence.
+  [Installed WebGPU recovery](#/integrated-webgpu?section=doc-host-ownership-recovery-with-the-combined-luma-10-preview)
 
 ### Stable release blockers
 
