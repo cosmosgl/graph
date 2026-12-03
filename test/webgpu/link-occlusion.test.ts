@@ -1,6 +1,6 @@
 import { RenderKernel } from '@luma.gl/graph'
 import { expect, it, vi } from 'vitest'
-import { Graph, type GraphConfig } from '../../src/webgpu'
+import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 
 it('occludes dense links only under fully opaque point pixels on an owned canvas', async () => {
   const width = 64
@@ -23,15 +23,15 @@ it('occludes dense links only under fully opaque point pixels on an owned canvas
     pointGreyoutOpacity: 0.25,
     transitionDuration: 0,
   }
-  const graph = new Graph(host, config)
-  let borrowed: Graph | undefined
+  const graph = new Graph(host, { ...config, webgpu: true })
+  let borrowed: Graph<true> | undefined
   const draws = vi.spyOn(RenderKernel.prototype, 'draw')
   try {
     // A blue link passes under overlapping translucent and opaque circles. The
     // other links have zero length, meeting the density threshold on a small canvas.
     const links = new Float32Array(width * height * 2)
     links[1] = 1
-    function load (g: Graph): void {
+    function load (g: Graph<true>): void {
       g.setPointPositions(new Float32Array([3, 32, 61, 32, 20.25, 32.25, 29.25, 32.25, 47.25, 32.25]), true)
       g.setPointSizes(new Float32Array([0, 0, 14, 14, 14]))
       g.setPointColors(new Float32Array([
@@ -57,7 +57,7 @@ it('occludes dense links only under fully opaque point pixels on an owned canvas
       expect(states.some(state => state?.depthWriteEnabled)).toBe(active)
       expect(states.some(state => state?.depthCompare === 'less')).toBe(active)
     }
-    function capture (g: Graph, active: boolean): Uint8ClampedArray {
+    function capture (g: Graph<true>, active: boolean): Uint8ClampedArray {
       draws.mockClear()
       g.renderOneFrame()
       checkDepthDraws(active)
@@ -98,7 +98,7 @@ it('occludes dense links only under fully opaque point pixels on an owned canvas
     device.submit()
 
     // Even its default framebuffer belongs to the caller when a device is supplied.
-    borrowed = new Graph(host, config, Promise.resolve(device))
+    borrowed = new Graph(host, { ...config, webgpu: true }, Promise.resolve(device))
     await borrowed.ready
     load(borrowed)
     const begin = vi.spyOn(device, 'beginRenderPass')

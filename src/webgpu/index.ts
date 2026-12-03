@@ -1,4 +1,4 @@
-export { Graph } from './graph'
+export { Graph } from '@/graph'
 export { GraphSimulation } from './simulation'
 export type { PointPositionBuffer } from './simulation'
 export type { PointTracker } from './modules/Points/point-tracker'

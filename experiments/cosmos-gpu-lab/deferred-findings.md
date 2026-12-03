@@ -15,7 +15,7 @@ to recover. [Production audit](src/docs/production-audit.md)
   [WebGPU GraphSimulation](../../src/webgpu/simulation.ts#L181)
 - **A rejected `spaceSize` change can leave the renderer out of sync.** In the WebGPU `Graph` probe,
   the CPU model and GPU positions advanced before the renderer upload failed. The renderer retained
-  its old links. WebGL verification remains open for this case. [WebGPU Graph](../../src/webgpu/graph.ts#L791)
+  its old links. WebGL verification remains open for this case. [WebGPU Graph](https://github.com/cosmosgl/cosmos/blob/a6980529d61c9aa78792db33cb960082c3ad1281/src/webgpu/graph.ts#L811-L831)
 
 The eventual fix should keep the last working config, simulation, and renderer state on rejection.
 Preserve pending inputs so callers can correct the failing data and retry. Publish the new state

@@ -18,6 +18,7 @@
     <script>
       const hit = document.getElementById('hit')
       const graph = new Cosmos.Graph(document.getElementById('graph'), {
+        webgpu: true,
         spaceSize: 512, pixelRatio: 1, backgroundColor: '#000', fitViewOnInit: false,
         rescalePositions: false, enableSimulation: false, enableRenderLoop: false,
         enableDrag: false, enableZoom: false, transitionDuration: 0,

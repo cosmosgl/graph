@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 const destination = resolve(process.argv[2] ?? 'dist')
 const root = new URL('../../', import.meta.url)
 const release = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
-const { dependencies } = JSON.parse(await readFile(new URL('package.json', import.meta.url), 'utf8'))
+const { dependencies, devDependencies } = JSON.parse(await readFile(new URL('package.json', import.meta.url), 'utf8'))
 const manifest = {
   name: release.name,
   version: release.version,
@@ -31,6 +31,7 @@ const manifest = {
   },
   peerDependencies: {
     '@luma.gl/core': dependencies['@luma.gl/core'],
+    '@luma.gl/engine': devDependencies['@luma.gl/engine'],
     '@luma.gl/shaders': dependencies['@luma.gl/shaders'],
     '@math.gl/core': dependencies['@math.gl/core'],
   },

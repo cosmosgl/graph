@@ -25,8 +25,7 @@ import type { PointTracker } from '@/graph/modules/Points/point-tracker'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
-import { GraphSimulation as WebGPUSimulation } from '@/graph/webgpu/simulation'
-import { Graph as WebGPUGraph } from './webgpu/graph'
+import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
@@ -35,7 +34,7 @@ type Engine =
   | { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
   | { readonly backend: 'webgpu'; readonly simulation: WebGPUSimulation }
 
-class WebGLGraph implements PositionTextureSource {
+class GraphImplementation implements PositionTextureSource {
   /** Current graph configuration. Always fully populated with default values for any unset properties. */
   public config: GraphConfigInterface = createDefaultConfig()
   /** The data model holding the ingested input arrays (owned by the simulation). */
@@ -44,6 +43,8 @@ class WebGLGraph implements PositionTextureSource {
   public readonly ready: Promise<void>
   /** Whether the graph has completed initialization */
   public isReady = false
+  /** Fresh cluster positions from the WebGPU simulation. */
+  public readonly getClusterPositionsAsync?: () => Promise<number[]>
   /**
    * The force simulation behind this graph. It owns the device, the data model,
    * the point positions and the forces. `Graph` adds rendering, the view and
@@ -169,7 +170,7 @@ class WebGLGraph implements PositionTextureSource {
 
   /**
    * Simulation-only instance (constructed without a `div`): owns no canvas, installs
-   * no input handlers, never schedules frames, and never clears or submits the device.
+   * no input handlers, and leaves frame scheduling and any canvas to the host.
    */
   private readonly _isHeadless: boolean
 
@@ -177,12 +178,10 @@ class WebGLGraph implements PositionTextureSource {
    * Create a new Graph instance.
    * @param div - Container element for the graph canvas. Pass `null` (or `undefined`)
    *   to create a **headless** simulation-only instance: no canvas is adopted or
-   *   reparented, no zoom/drag/pointer/keyboard listeners are installed, no internal
-   *   render loop runs, and an externally supplied device is never cleared, submitted,
-   *   resized, or reparented. Drive the simulation with `step()` and read results via
-   *   `getPointPositions*()` or `getPointPositionTexture()`. View-dependent APIs
-   *   (zoom, fit, screen-space queries) are inert, and transitions snap instead of
-   *   animating (nothing advances them without a render loop).
+   *   reparented, no input listeners are installed, and the host schedules frames.
+   *   Drive the simulation with `step()` and read positions with
+   *   `getPointPositionsAsync()`. Canvas zoom and fit are inert in headless mode,
+   *   and transitions snap to their targets.
    * @param options - Optional configuration and backend selection. Unset properties use default values.
    */
   public constructor (
@@ -198,6 +197,9 @@ class WebGLGraph implements PositionTextureSource {
     } else if (options) {
       applyConfig(this.config, options)
     }
+    if (useWebGPU && new.target !== GraphImplementation) {
+      throw new Error('WebGPU selection requires constructing Graph directly.')
+    }
     this._isHeadless = !div
 
     // The simulation owns the device, the data model, and the position engine.
@@ -212,6 +214,10 @@ class WebGLGraph implements PositionTextureSource {
     this.simulation = this.engine.simulation
     this.store = this.simulation.store
     this.graph = this.simulation.data
+    if (this.engine.backend === 'webgpu') {
+      const { simulation } = this.engine
+      this.getClusterPositionsAsync = (): Promise<number[]> => simulation.getClusterPositionsAsync()
+    }
     this.zoomInstance = new Zoom(this.store, this.config)
     this.transition = new Transition(this.config)
     this.dragInstance = new Drag(this.store, this.config, this.transition)
@@ -225,6 +231,9 @@ class WebGLGraph implements PositionTextureSource {
       // Headless: leave the device's canvas context, DOM, and input untouched —
       // the host owns them. The simulation already did the space-size bookkeeping.
       if (!this._isHeadless) {
+        if (this.engine.backend === 'webgpu') {
+          throw new Error('WebGPU Graph in the Lab currently supports headless layouts only. Pass null as the container.')
+        }
         const deviceCanvasContext = this.validateDevice(device)
 
         // If external device was provided, sync its useDevicePixels with config.pixelRatio
@@ -354,10 +363,6 @@ class WebGLGraph implements PositionTextureSource {
       throw new Error('This operation requires the WebGL simulation.')
     }
     return engine.simulation
-  }
-
-  public static [Symbol.hasInstance] (value: unknown): boolean {
-    return (this === graphConstructor && value instanceof WebGPUGraph) || Function.prototype[Symbol.hasInstance].call(this, value)
   }
 
   /**
@@ -1261,12 +1266,11 @@ class WebGLGraph implements PositionTextureSource {
   }
 
   /**
-   * Get current X and Y coordinates of the points.
+   * Get current X and Y coordinates of the points synchronously on WebGL.
    * @returns Array of point positions.
-   * @note Reads the GPU synchronously — the call stalls until the GPU has drained
-   * all pending work. For polling positions during a running simulation prefer
-   * `getPointPositionsAsync()` (no stall) or, for GPU-side consumers,
-   * `getPointPositionTexture()` (no readback at all).
+   * @note Use `getPointPositionsAsync()` to read fresh positions on WebGPU or to
+   * avoid blocking on pending GPU work on WebGL. WebGL hosts can sample positions
+   * directly with `getPointPositionTexture()`.
    * @note An **absent** point (removed via a `NaN` position — see `setPointPositions`) reads back
    * as `NaN`, mirroring the input — not as its last on-screen coordinate. This keeps removal
    * detectable from the read-back and keeps absent points out of `fitView`.
@@ -1277,15 +1281,14 @@ class WebGLGraph implements PositionTextureSource {
   }
 
   /**
-   * Get current X and Y coordinates of the points as a `Float32Array` in
+   * Get current X and Y coordinates synchronously on WebGL as a `Float32Array` in
    * `[x0, y0, x1, y1, …]` order — same data as `getPointPositions()` without the
    * `number[]` conversion.
    * @param out - Optional destination array. Reused when it holds at least
    *   `2 × pointCount` values (extra tail values are left untouched); otherwise a
    *   new array is allocated and returned.
    * @returns The filled destination array (empty when there is nothing to read).
-   * @note Reads the GPU synchronously — see `getPointPositions()`. Prefer
-   * `getPointPositionsAsync()` while the simulation is running.
+   * @note Use `getPointPositionsAsync()` on WebGPU or while the simulation is running.
    */
   public getPointPositionsArray (out?: Float32Array): Float32Array {
     if (this._isDestroyed) return new Float32Array(0)
@@ -1293,9 +1296,8 @@ class WebGLGraph implements PositionTextureSource {
   }
 
   /**
-   * Asynchronous variant of `getPointPositionsArray()`: the pixel copy runs on the
-   * GPU timeline and the promise resolves when it completes, so the CPU never
-   * stalls waiting for in-flight simulation work.
+   * Read current positions as a flat `Float32Array` in `[x0, y0, x1, y1, …]` order.
+   * On either backend the promise resolves after the GPU copy completes.
    * @param out - Optional destination array, as in `getPointPositionsArray()`.
    * @returns Promise of the filled destination array (empty when there is nothing to read,
    *   or when a data rebuild changed the point count while the copy was in flight).
@@ -1306,15 +1308,22 @@ class WebGLGraph implements PositionTextureSource {
   }
 
   /**
-   * Get a read-only view of the GPU position texture, for hosts that sample point
-   * positions directly on the GPU (e.g. a custom deck.gl layer) instead of reading
-   * them back to the CPU. See `PointPositionTexture` for the texel layout and the
-   * ping-pong/version contract.
-   * @returns The texture view, or `undefined` before the first `render()` call.
+   * Get a read-only view of the WebGL position texture for hosts that sample
+   * positions directly on the GPU. See `PointPositionTexture` for the texel layout
+   * and ping-pong/version contract. WebGPU hosts use `getPointPositionBuffer()`.
+   * @returns The texture view when a WebGL layout is available, or `undefined`.
    */
   public getPointPositionTexture (): PointPositionTexture | undefined {
-    if (this._isDestroyed) return undefined
-    return this.webglSimulation.getPointPositionTexture()
+    const { engine } = this
+    if (this._isDestroyed || engine.backend !== 'webgl') return undefined
+    return engine.simulation.getPointPositionTexture()
+  }
+
+  /** Get the active WebGPU position buffer for GPU-side consumers. */
+  public getPointPositionBuffer (): PointPositionBuffer | undefined {
+    const { engine } = this
+    if (this._isDestroyed || engine.backend !== 'webgpu') return undefined
+    return engine.simulation.getPointPositionBuffer()
   }
 
   /**
@@ -1743,11 +1752,9 @@ class WebGLGraph implements PositionTextureSource {
 
     if (this.ensureDevice(() => this.step())) return
 
-    if (!this.config.enableSimulation) return
-    if (!this.store.pointsTextureSize) return
-
     // Run one simulation step, forcing execution regardless of isSimulationRunning
-    this.runSimulationStep(true)
+    if (!this.runSimulationStep(true)) return
+
     // Without an internal loop nothing else performs the alpha-floor check that
     // frame() normally runs, so a host-driven simulation would never fire
     // onSimulationEnd. Checking after the step keeps the same invariant: no
@@ -1829,6 +1836,9 @@ class WebGLGraph implements PositionTextureSource {
    */
   public drawToRenderPass (renderPass: RenderPass, options?: GraphDrawOptions): void {
     if (this._isDestroyed || !this.device) return
+    if (this.engine.backend === 'webgpu') {
+      throw new Error('WebGPU host drawing is unavailable during the Lab Graph integration.')
+    }
     if (!this.store.pointsTextureSize) return
 
     const draw = resolveGraphDrawOptions(this.config, options)
@@ -2093,6 +2103,12 @@ class WebGLGraph implements PositionTextureSource {
    * applies any necessary side effects (updating renderers, store, behaviors, etc.).
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface): void {
+    const { engine } = this
+    if (engine.backend === 'webgpu') {
+      engine.simulation.applyConfigChanges(prevConfig)
+      return
+    }
+
     this.applyEnableSimulationConfigChange(prevConfig)
     if (this._isDestroyed) return
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
@@ -2499,20 +2515,27 @@ class WebGLGraph implements PositionTextureSource {
    *     to respect pause/unpause state.
    * @param held - The step runs in a frame of the render loop, whose next frame waits for
    *   the copies this one issues (SimulationStepOptions.held).
+   * @returns Whether the simulation forces ran.
    */
-  private runSimulationStep (forceExecution = false, held = false): void {
-    if (!this.config.enableSimulation) return
+  private runSimulationStep (forceExecution = false, held = false): boolean {
+    if (!this.config.enableSimulation) return false
+    const { engine } = this
+    if (engine.backend === 'webgl' && forceExecution && !this.store.pointsTextureSize) return false
 
-    // Right-click repulsion runs regardless of isSimulationRunning; a zoom
-    // gesture suspends the forces unless configured otherwise.
-    const applyMouseRepulsion = this.isRightClickMouse && this.config.enableRightClickRepulsion
+    // A zoom gesture suspends the forces unless configured otherwise.
     const enableSimulationDuringZoom = this.zoomInstance.shouldEnableSimulationDuringZoomOverride ?? this.config.enableSimulationDuringZoom
     const blockedByInteraction = this.zoomInstance.isRunning && !enableSimulationDuringZoom
+    if (engine.backend === 'webgpu') {
+      return engine.simulation.runSimulationStep(forceExecution, undefined, blockedByInteraction)
+    }
 
-    const forcesRan = this.webglSimulation.runSimulationStep(forceExecution, { applyMouseRepulsion, blockedByInteraction, held })
+    // Right-click repulsion runs regardless of isSimulationRunning.
+    const applyMouseRepulsion = this.isRightClickMouse && this.config.enableRightClickRepulsion
+    const forcesRan = engine.simulation.runSimulationStep(forceExecution, { applyMouseRepulsion, blockedByInteraction, held })
 
     // The step moved the points — the picking buffers no longer match them
     if (forcesRan || applyMouseRepulsion) this.markPickingBuffersStale()
+    return forcesRan
   }
 
   private initPrograms (): void {
@@ -3159,10 +3182,17 @@ export type GraphOptions<WebGPU extends boolean = false> = GraphConfig & (
   [WebGPU] extends [false] ? { webgpu?: false } : { webgpu: WebGPU }
 )
 
-type WebGLGraphInstance = WebGLGraph & { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
+type WebGLGraphInstance = GraphImplementation & { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
+type WebGPUGraphInstance = Omit<
+  GraphImplementation, 'getPointPositions' | 'getPointPositionsArray' | 'getPointPositionTexture' | 'findPointsInRect' | 'findPointsInPolygon'
+> & {
+  readonly backend: 'webgpu';
+  readonly simulation: WebGPUSimulation;
+  readonly getClusterPositionsAsync: () => Promise<number[]>;
+}
 
 /** A WebGL Graph by default, or a WebGPU Graph when annotated as `Graph<true>`. */
-export type Graph<WebGPU extends boolean = false> = WebGPU extends true ? WebGPUGraph : WebGLGraphInstance
+export type Graph<WebGPU extends boolean = false> = WebGPU extends true ? WebGPUGraphInstance : WebGLGraphInstance
 
 type GraphContainer = HTMLDivElement | null | undefined
 
@@ -3171,8 +3201,8 @@ interface GraphConstructor {
 
   /**
    * Select WebGPU at construction with `{ webgpu: true }`. A borrowed device must
-   * match the selected backend. Initialization failures reject `ready`.
-   * Pass `null` or `undefined` as the container to run without DOM rendering.
+   * match the selected backend. Initialization failures reject `ready`. The Lab
+   * WebGPU integration currently requires a headless Graph with a null or undefined container.
    */
   new <WebGPU extends boolean> (
     div: GraphContainer,
@@ -3188,27 +3218,9 @@ interface GraphConstructor {
   ): value is Graph extends Prototype ? Graph<boolean> : Prototype;
 }
 
-const graphConstructor = new Proxy(WebGLGraph, {
-  construct (target, args: [GraphContainer, (GraphConfig & { webgpu?: boolean })?, Promise<Device>?], newTarget): Graph<boolean> {
-    const [div, options, devicePromise] = args
-    if (options && 'webgpu' in options) {
-      const { webgpu, ...config } = options
-      if (webgpu === true) {
-        if (newTarget !== graphConstructor) throw new Error('WebGPU selection requires constructing Graph directly.')
-        return new WebGPUGraph(div, config, devicePromise)
-      }
-      return Reflect.construct(target, [div, config, devicePromise], newTarget)
-    }
-    return Reflect.construct(target, args, newTarget)
-  },
-})
-
 // TypeScript shares the Graph name between instance types and the constructor.
 // eslint-disable-next-line no-redeclare
-export const Graph = graphConstructor as unknown as GraphConstructor
-
-// Preserve the identity of the published constructor on WebGL instances.
-Object.defineProperty(Graph.prototype, 'constructor', { value: Graph })
+export const Graph = GraphImplementation as unknown as GraphConstructor
 
 export type { GraphConfig, GraphSimulationConfig, GraphSimulationConfigInterface, PointStrokeShade, RepulsionQuality } from './config'
 export type { GraphDrawOptions } from '@/graph/host-rendering'

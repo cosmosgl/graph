@@ -23,7 +23,7 @@ type PublicContracts = {
   reloadBounds(rejectOld: boolean): Promise<BoundsResult>;
 }
 
-export function publicContracts (deck: Deck<OrthographicView>, graph: Graph, until: Wait, ticks: () => number, frames: () => number): PublicContracts {
+export function publicContracts (deck: Deck<OrthographicView>, graph: Graph<true>, until: Wait, ticks: () => number, frames: () => number): PublicContracts {
   const dragEvents: DragEvent[] = []
   const dragEvent = (phase: string): ((info: CosmosGraphPickingInfo) => void) => (info: CosmosGraphPickingInfo): void => {
     dragEvents.push({ phase, id: info.index, viewport: info.viewport?.id, pinned: graph.isPointPinned(info.index), screen: [info.x, info.y] })

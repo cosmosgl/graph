@@ -1,7 +1,7 @@
 import { Buffer, Texture, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
-import { Graph } from '../../src/webgpu'
+import { Graph } from '@cosmos.gl/graph'
 
 it('updates highlight colors and pick order on resident point and link buffers', async () => {
   const errors: string[] = []
@@ -33,8 +33,9 @@ it('updates highlight colors and pick order on resident point and link buffers',
   imageIndices[96] = 0
   const imageSizes = new Float32Array(pointCount)
   imageSizes[96] = NaN // The icon inherits point 96's diameter.
-  function scene (): Graph {
+  function scene (): Graph<true> {
     const graph = new Graph(null, {
+      webgpu: true,
       enableSimulation: false,
       rescalePositions: false,
       spaceSize: 128,
@@ -57,7 +58,7 @@ it('updates highlight colors and pick order on resident point and link buffers',
     graph.render()
     return graph
   }
-  async function capture (graph: Graph, picking = false): Promise<Uint8Array> {
+  async function capture (graph: Graph<true>, picking = false): Promise<Uint8Array> {
     const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
     try { graph.drawToRenderPass(pass, picking ? { picking: { alpha: 1, linkIndexOffset: pointCount } } : {}) } finally { pass.end() }
     device.commandEncoder.copyTextureToBuffer({ sourceTexture: target, destinationBuffer: pixels, width, height, bytesPerRow: width * 4 })
@@ -65,7 +66,7 @@ it('updates highlight colors and pick order on resident point and link buffers',
     return (await pixels.readAsync()).slice()
   }
   const graph = scene()
-  let reference: Graph | undefined
+  let reference: Graph<true> | undefined
   function styleBuffersSince (first = 0): Buffer[] {
     return allocations.mock.results.slice(first).flatMap(result => {
       if (result.type === 'return' && ['cosmos-point-style', 'cosmos-link-style'].includes(result.value.id)) return [result.value]

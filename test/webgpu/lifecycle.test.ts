@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, GraphSimulation } from '../../src/webgpu'
+import { Graph } from '@cosmos.gl/graph'
+import { GraphSimulation } from '../../src/webgpu'
 
 describe('WebGPU graph lifecycle', () => {
   it('shares completed centroids with Graph and invalidates in-flight reads on membership edits', async () => {
-    const graph = new Graph(null, { rescalePositions: false })
+    const graph = new Graph(null, { webgpu: true, rescalePositions: false })
     const simulation = graph.simulation
     try {
       graph.setPointPositions(Float32Array.of(10, 20, 30, 40))
@@ -55,7 +56,7 @@ describe('WebGPU graph lifecycle', () => {
   })
 
   it('exposes the live position buffer while leaving a new layout pending until a rebuild', async () => {
-    const graph = new Graph(null, { rescalePositions: false, spaceSize: 100 })
+    const graph = new Graph(null, { webgpu: true, rescalePositions: false, spaceSize: 100 })
     try {
       await graph.ready
       graph.setPointPositions(Float32Array.of(0, 0, 2, 0))
@@ -75,7 +76,7 @@ describe('WebGPU graph lifecycle', () => {
     const host = document.createElement('div')
     host.style.cssText = 'width:120px;height:80px'
     document.body.append(host)
-    const graph = new Graph(host, { pixelRatio: 2, enableSimulation: false, fitViewOnInit: false })
+    const graph = new Graph(host, { webgpu: true, pixelRatio: 2, enableSimulation: false, fitViewOnInit: false })
     try {
       await graph.ready
       graph.setPointPositions(Float32Array.of(20, 20))
@@ -96,7 +97,7 @@ describe('WebGPU graph lifecycle', () => {
     host.style.cssText = 'width:120px;height:80px'
     document.body.append(host)
     const tick = vi.fn()
-    const graph = new Graph(host, { enableRenderLoop: false, fitViewOnInit: false, onSimulationTick: tick })
+    const graph = new Graph(host, { webgpu: true, enableRenderLoop: false, fitViewOnInit: false, onSimulationTick: tick })
     let release!: () => void
     const held = new Promise<void>(resolve => { release = resolve })
     try {
@@ -130,7 +131,7 @@ describe('WebGPU graph lifecycle', () => {
     const host = document.createElement('div')
     host.style.cssText = 'width:120px;height:80px'
     document.body.append(host)
-    const create = (): Graph => new Graph(host, { enableRenderLoop: false, rescalePositions: false, fitViewOnInit: false })
+    const create = (): Graph<true> => new Graph(host, { webgpu: true, enableRenderLoop: false, rescalePositions: false, fitViewOnInit: false })
     const RESIZE_OBSERVER = ResizeObserver
     let deliverResize: (() => void) | undefined
     const observe = vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(function (onResize): ResizeObserver {
@@ -139,7 +140,7 @@ describe('WebGPU graph lifecycle', () => {
       return observer
     })
     const old = create()
-    let next: Graph | undefined
+    let next: Graph<true> | undefined
     try {
       await old.ready
       observe.mockRestore()

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { Graph, type GraphConfig } from '../../src/webgpu'
+import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphRenderer } from '../../src/webgpu/renderer'
 
 function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons?: number, target?: EventTarget) => void {
@@ -11,7 +11,7 @@ function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: n
   }
 }
 
-function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph; destroy: () => void } {
+function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<true>; destroy: () => void } {
   const host = document.createElement('div')
   host.style.cssText = 'width:200px;height:120px'
   document.body.append(host)
@@ -26,6 +26,7 @@ function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph; 
     pointDefaultSize: 20,
     transitionDuration: 0,
     ...config,
+    webgpu: true,
   })
   graph.setPointPositions(Float32Array.of(60, 100, 140, 100))
   graph.setPinnedPoints([0])
@@ -56,6 +57,7 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
   const left = vi.fn()
   const clicked = vi.fn()
   const graph = new Graph(host, {
+    webgpu: true,
     enableRenderLoop: false,
     fitViewOnInit: false,
     rescalePositions: false,
@@ -158,6 +160,7 @@ it('reports the clicked point position from the same sample while the simulation
   const onClick = vi.fn()
   const onPointClick = vi.fn()
   const graph = new Graph(host, {
+    webgpu: true,
     enableRenderLoop: false,
     fitViewOnInit: false,
     rescalePositions: false,
@@ -212,6 +215,7 @@ it('resolves the pressed point, buffers early movement, preserves grab offset an
   const onZoomStart = vi.fn()
   const onZoom = vi.fn()
   const graph = new Graph(host, {
+    webgpu: true,
     enableDrag: true,
     enableSimulation: false,
     fitViewOnInit: false,
@@ -418,6 +422,7 @@ it('keeps host link hover styling independent of canvas pointer picks', async ()
   const onLinkClick = vi.fn()
   const onBackgroundClick = vi.fn()
   const graph = new Graph(host, {
+    webgpu: true,
     spaceSize: 200,
     pixelRatio: 1,
     enableSimulation: false,
@@ -461,6 +466,7 @@ it('uses the fractional pointer position for repulsion and accepts a standalone 
   host.style.cssText = 'position:fixed;left:12px;top:12px;width:200px;height:120px'
   document.body.append(host)
   const graph = new Graph(host, {
+    webgpu: true,
     enableRenderLoop: false,
     enableRightClickRepulsion: true,
     fitViewOnInit: false,

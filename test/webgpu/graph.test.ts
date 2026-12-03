@@ -3,7 +3,8 @@ import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Kernel } from '@luma.gl/graph'
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, GraphSimulation, PointShape, TransitionEasing, type GraphConfig } from '../../src/webgpu'
+import { Graph, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
+import { GraphSimulation } from '../../src/webgpu'
 import { Lines } from '../../src/webgpu/modules/Lines'
 import { Points } from '../../src/webgpu/modules/Points'
 import { GraphRenderer } from '../../src/webgpu/renderer'
@@ -36,11 +37,11 @@ function coolingConfig (events: string[]): GraphConfig {
   }
 }
 
-function mountedGraph (overrides?: GraphConfig): { host: HTMLDivElement; graph: Graph; cleanup: () => void } {
+function mountedGraph (overrides?: GraphConfig): { host: HTMLDivElement; graph: Graph<true>; cleanup: () => void } {
   const host = document.createElement('div')
   host.style.cssText = 'width:320px;height:200px'
   document.body.append(host)
-  const graph = new Graph(host, { ...config, ...overrides })
+  const graph = new Graph(host, { ...config, ...overrides, webgpu: true })
   graph.setPointPositions(positions())
   graph.setLinks(new Float32Array([0, 1]))
   graph.setPinnedPoints([0])
@@ -936,7 +937,7 @@ describe('WebGPU Graph', () => {
     const request = vi.spyOn(gpu, 'requestAdapter').mockResolvedValueOnce(null)
     const host = document.createElement('div')
     const tick = vi.fn()
-    const graph = new Graph(host, { ...config, onSimulationTick: tick })
+    const graph = new Graph(host, { ...config, onSimulationTick: tick, webgpu: true })
     try {
       graph.setPointPositions(positions())
       graph.render(1, 0)
@@ -955,7 +956,7 @@ describe('WebGPU Graph', () => {
       type: 'webgl', adapters: [webgl2Adapter], createCanvasContext: { canvas: document.createElement('canvas') }, waitForPageLoad: false,
     })
     const host = document.createElement('div')
-    const graph = new Graph(host, config, Promise.resolve(device))
+    const graph = new Graph(host, { ...config, webgpu: true }, Promise.resolve(device))
     try {
       graph.render()
       await expect(graph.ready).rejects.toThrow(/requires a WebGPU device/)
@@ -972,7 +973,7 @@ describe('WebGPU Graph', () => {
     const framebuffers = vi.spyOn(device, 'createFramebuffer')
     const allocations = [buffers, textures, vertices, framebuffers]
     const host = document.createElement('div')
-    const graph = new Graph(host, config, Promise.resolve(device))
+    const graph = new Graph(host, { ...config, webgpu: true }, Promise.resolve(device))
     try {
       graph.setPointPositions(positions())
       graph.render()

@@ -1,6 +1,6 @@
 import { RenderKernel } from '@luma.gl/graph'
 import { expect, it, vi } from 'vitest'
-import { Graph } from '../../src/webgpu'
+import { Graph } from '@cosmos.gl/graph'
 
 it('preserves point paint and picking order when opaque cores hide overlapping points', async () => {
   const host = document.createElement('div')
@@ -8,6 +8,7 @@ it('preserves point paint and picking order when opaque cores hide overlapping p
   document.body.append(host)
   const clicked = vi.fn()
   const graph = new Graph(host, {
+    webgpu: true,
     spaceSize: 64,
     pixelRatio: 1,
     fitViewOnInit: false,

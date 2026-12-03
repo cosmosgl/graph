@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { type Device, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
-import { Graph, GraphSimulation } from '../../src/webgpu'
+import { Graph } from '@cosmos.gl/graph'
+import { GraphSimulation } from '../../src/webgpu'
 
 function limitStorageTo128Bytes (device: Device): void {
   Object.defineProperty(device, 'limits', { value: Object.create(device.limits, { maxStorageBufferBindingSize: { value: 128 } }) })
@@ -192,7 +193,7 @@ it.each([
   }
   const run = async (rejectFirst: boolean, randomSeed = 'rejected-update'): Promise<Float32Array> => {
     const settings = { ...config, randomSeed }
-    const graph = entry === 'render' ? new Graph(null, settings) : undefined
+    const graph = entry === 'render' ? new Graph(null, { ...settings, webgpu: true }) : undefined
     const simulation = graph?.simulation ?? new GraphSimulation(settings)
     const api = graph ?? simulation
     const apply = (): void => {
@@ -274,7 +275,7 @@ it('retargets the displayed position on a later dispatch row during a transition
   const host = document.createElement('div')
   host.style.cssText = 'width:160px;height:100px'
   document.body.append(host)
-  const graph = new Graph(host, { enableSimulation: false, enableRenderLoop: false, rescalePositions: false, fitViewOnInit: false })
+  const graph = new Graph(host, { webgpu: true, enableSimulation: false, enableRenderLoop: false, rescalePositions: false, fitViewOnInit: false })
   const tail = 190
   const update = (x: number, duration: number): void => {
     const xy = new Float32Array(2 * (tail + 1)).fill(NaN)

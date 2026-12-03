@@ -100,7 +100,7 @@ const initial: Checkpoint = {
 function showError (error: unknown): void { status.value = String(error); console.error(error) }
 
 async function mount (
-  checkpoint: Checkpoint, previous?: { device: Device; graph: Graph; reason: string }
+  checkpoint: Checkpoint, previous?: { device: Device; graph: Graph<true>; reason: string }
 ): Promise<Consumer> {
   const mountStart = performance.now()
   let requestedLoss = false
@@ -149,7 +149,7 @@ async function mount (
   })
   await until(() => initialized, 'Deck did not initialize with the supplied device')
 
-  let graph!: Graph
+  let graph!: Graph<true>
   let layer: CosmosGraphLayer<typeof points[number], typeof links[number]>
   if (owner === 'layer') {
     layer = new CosmosGraphLayer({
@@ -163,10 +163,13 @@ async function mount (
       getPointColor: (p): [number, number, number, number] => p.id === 'left' ? [255, 0, 0, 255] : [0, 255, 0, 255],
       getLinkColor: [0, 0, 255, 255],
       onGraphDataLoaded: ({ graph }): void => graph.pause(),
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created: Graph<boolean>): void => {
+        if (created.backend !== 'webgpu') throw new Error('Deck created a graph with the wrong backend.')
+        graph = created
+      },
     })
   } else {
-    graph = new Graph(null, sessionConfig, Promise.resolve(device))
+    graph = new Graph(null, { ...sessionConfig, webgpu: true }, Promise.resolve(device))
     await graph.ready
     graph.setPointPositions(Float32Array.from(checkpoint.positions))
     graph.setPointColors(Float32Array.from(points.flatMap((_, i) => i === 0 ? [1, 0, 0, 1] : [0, 1, 0, 1])))
