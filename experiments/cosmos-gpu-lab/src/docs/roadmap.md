@@ -31,10 +31,10 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
 
 ## What remains
 
-5. **Complete the shared Graph integration in the Lab.** Add WebGPU canvas and host-pass drawing,
-   Deck embedding, pointer interaction, and mounted selection to the existing Graph. Validate
-   the Graph and Deck packages on both backends with the Lab tests and experiments. Use the
-   qualified compiler settings for the preview package checks.
+5. **Complete the shared Graph integration in the Lab.** Verify WebGPU host-pass drawing in Deck.
+   Add WebGPU canvas drawing, pointer interaction, and mounted selection to the existing Graph.
+   Validate the Graph and Deck packages on both backends with the Lab tests and experiments.
+   Use the qualified compiler settings for the preview package checks.
    [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
 
 6. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
@@ -106,15 +106,13 @@ the host camera and viewport size in CSS pixels with `setViewTransform(transform
 Use `findPointsInRectAsync()` or `findPointsInPolygonAsync()` to select points in that view.
 The synchronous rectangle and lasso methods remain available on WebGL.
 
-Canvas drawing, drawing and picking in a host pass, Deck embedding, pointer interaction, and
-mounted selection are the next integration work. The tested `preview/luma10` checkpoint uses
-separate Graph implementations for WebGL and WebGPU.
+`drawToRenderPass()` uses the same view to record point and link draws or picking IDs on either
+backend. An explicit host pixel ratio applies to that pass. The host owns clearing, ending,
+and submitting the pass. Shared browser tests cover this through the public Graph.
 
-Connect the WebGPU renderer at `drawToRenderPass()`, where Graph already delegates WebGL commands.
-Graph resolves the draw options and the selected backend records the point and link draws using the
-host's camera and viewport. An explicit host pixel ratio takes precedence over the Graph's
-configured ratio for both drawing and picking. The host owns the render pass lifecycle. Verify
-the behavior through the public Graph methods and `CosmosGraphLayer` on both devices.
+Deck verification, canvas drawing, pointer interaction, and mounted selection are the next
+integration work. The tested `preview/luma10` checkpoint uses separate Graph implementations
+for WebGL and WebGPU.
 
 ## Dependency compatibility
 

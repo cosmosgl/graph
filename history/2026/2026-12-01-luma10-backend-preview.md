@@ -60,6 +60,10 @@ with `setViewTransform()`, the same Graph can run asynchronous rectangle and
 lasso selection on WebGPU. Graph checks whether the layout is still current
 when the GPU result arrives. WebGL keeps its synchronous selection methods.
 
-Canvas rendering, host drawing and picking, Deck embedding, pointer
-interaction, and mounted selection follow in the Lab before preview
-qualification.
+The same headless Graph now records WebGPU drawing and picking commands into the
+host's pass. The host supplies the view and pixel ratio and submits the pass.
+Graph prepares point and link styles inside the layout upload so a rejected
+style update leaves the previous layout available.
+
+Deck verification, canvas rendering, pointer interaction, and mounted
+selection follow in the Lab before preview qualification.

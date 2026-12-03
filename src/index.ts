@@ -26,6 +26,7 @@ import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-ren
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
+import { GraphRenderer } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
@@ -64,6 +65,7 @@ class GraphImplementation implements PositionTextureSource {
   /** Invalidates position and area reads on explicit layout edits. */
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
+  private webgpuRenderer?: GraphRenderer
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
   private attributionDivElement: HTMLElement | undefined
@@ -306,6 +308,10 @@ class GraphImplementation implements PositionTextureSource {
           }
         }
         this.lines = new Lines(device, this.config, this.store, this.graph, this.points)
+      } else {
+        if (device.isLost) throw new Error('Cannot initialize Cosmos on a lost WebGPU device.')
+        const { simulation } = this.engine
+        this.webgpuRenderer = new GraphRenderer(device, this.graph, this.config, () => simulation.getPointPositionBuffer())
       }
 
       this.store.backgroundColor = getRgbaColor(this.config.backgroundColor)
@@ -1101,8 +1107,13 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.render(simulationAlpha, transitionDuration))) return
     const { engine } = this
     if (engine.backend === 'webgpu') {
-      // WebGPU validates and resolves the pending layout within its upload transaction.
-      engine.simulation.applyValidatedData(simulationAlpha)
+      const renderer = this.webgpuRenderer!
+      const pointCount = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
+      const linkCount = Math.floor((this.graph.inputLinks?.length ?? 0) / 2)
+      renderer.withStyleCapacityCheck(pointCount, linkCount, false, prepare => {
+        // Pack styles from the resolved data before the simulation publishes the layout.
+        engine.simulation.applyValidatedData(simulationAlpha, () => renderer.update({}, prepare?.(false)))
+      })
       return
     }
     // Only the counts, for the empty check: update() resolves every channel once
@@ -1840,9 +1851,9 @@ class GraphImplementation implements PositionTextureSource {
    *
    * Draws with cosmos.gl's current view transform and screen size. A headless
    * instance has no view of its own — the host supplies one through
-   * `setViewTransform()` before drawing (or samples `getPointPositionTexture()`
-   * with its own shaders instead). No-op until data has been provided and
-   * `render()` called.
+   * `setViewTransform()` before drawing. A custom renderer can sample
+   * `getPointPositionTexture()` on WebGL or `getPointPositionBuffer()` on WebGPU.
+   * This method draws once data has been provided and `render()` called.
    *
    * With `picking`, the pass draws picking colors instead of the graph: every fragment a
    * point or link covers carries its index + 1 as RGB bytes (point `i` as `i + 1`, link
@@ -1859,12 +1870,26 @@ class GraphImplementation implements PositionTextureSource {
    */
   public drawToRenderPass (renderPass: RenderPass, options?: GraphDrawOptions): void {
     if (this._isDestroyed || !this.device) return
+    const draw = resolveGraphDrawOptions(this.config, options)
     if (this.engine.backend === 'webgpu') {
-      throw new Error('WebGPU host drawing is unavailable during the Lab Graph integration.')
+      const { screenSize: [width, height], worldOrigin, transform, hostHoveredPointIndex, hostHoveredLinkIndex } = this.store
+      if (!(width > 0 && height > 0)) return
+      const [x, y] = this.zoomInstance.convertSpaceToScreenPosition([0, 0])
+      this.webgpuRenderer?.drawToRenderPass(renderPass, {
+        width,
+        height,
+        pixelRatio: draw.pixelRatio,
+        scale: this.zoomInstance.eventTransform.k,
+        x,
+        y,
+        hostHoveredPoint: hostHoveredPointIndex,
+        hoveredLink: hostHoveredLinkIndex,
+        pointProjection: { origin: worldOrigin, transform: [transform[0], transform[4], transform[6], transform[7]] },
+      }, draw)
+      return
     }
     if (!this.store.pointsTextureSize) return
 
-    const draw = resolveGraphDrawOptions(this.config, options)
     const lines = this.store.linksTextureSize && (this.graph.linksNumber ?? 0) > 0 ? this.lines : undefined
     recordWebGLDraw(renderPass, draw, this.points, lines, {
       pixelRatio: this.config.pixelRatio,
@@ -1968,6 +1993,8 @@ class GraphImplementation implements PositionTextureSource {
     // Render-side module resources go first, then the simulation tears down its
     // modules and — only when it owns it — clears and destroys the device.
     this.lines?.destroy()
+    this.webgpuRenderer?.destroy()
+    this.webgpuRenderer = undefined
     this.webgpuAreaSelection?.destroy()
     this.webgpuAreaSelection = undefined
     this.simulation.destroy()

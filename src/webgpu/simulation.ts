@@ -156,9 +156,12 @@ export class GraphSimulation {
       this.programs = createPrograms(device)
       this.isReady = true
       this.forgetLoss = watchLoss(device, () => {
-        const host = this.host
-        this.destroy()
-        host?.onDeviceLost()
+        try {
+          // Graph releases its render resources before the simulation releases the device.
+          this.host?.onDeviceLost()
+        } finally {
+          this.destroy()
+        }
       })
       const pending = this.beforeReady
       this.beforeReady = []
