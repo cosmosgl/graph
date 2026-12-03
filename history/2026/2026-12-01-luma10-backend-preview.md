@@ -80,5 +80,10 @@ Graph accepts a replacement image list after the WebGPU renderer builds the
 atlas. A rejected list leaves the previous images and selection footprints
 usable for the next render.
 
-Deck verification, canvas rendering, pointer interaction, and mounted
-selection follow in the Lab before preview qualification.
+A mounted WebGPU Graph can draw a frame through `renderOneFrame()`. Graph
+reuses its canvas lifecycle and camera. The renderer applies the pixel ratio
+to the backing buffer and submits the frame. The shared resize test checks
+point and link pixels at pixel ratios 1 and 2 on both engines.
+
+Automatic canvas frames, pointer interaction, and mounted selection follow in
+the Lab before preview qualification.

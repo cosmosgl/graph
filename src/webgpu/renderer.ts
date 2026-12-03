@@ -336,8 +336,16 @@ export class GraphRenderer {
   }
 
   public draw (view: GraphView, target?: Framebuffer): void {
-    const framebuffer = target ?? this.device.canvasContext?.getCurrentFramebuffer()
-    if (!framebuffer || this.isDisposed) return
+    if (this.isDisposed || this.device.isLost) return
+    const canvasContext = this.device.canvasContext
+    if (!target && canvasContext) {
+      canvasContext.setDrawingBufferSize(
+        Math.max(1, Math.round(view.width * view.pixelRatio)),
+        Math.max(1, Math.round(view.height * view.pixelRatio))
+      )
+    }
+    const framebuffer = target ?? canvasContext?.getCurrentFramebuffer()
+    if (!framebuffer) return
     // External framebuffers and open host passes retain their existing depth.
     // On the owned canvas, dense solid links get first use of opaque coverage.
     const ownsDepth = !!this.options.ownsCanvas && !target && this.config.pointOcclusionCulling && this.config.pointOpacity === 1 &&

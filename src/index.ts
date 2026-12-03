@@ -26,7 +26,7 @@ import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-ren
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
-import { GraphRenderer } from '@/graph/webgpu/renderer'
+import { GraphRenderer, type GraphView } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
@@ -207,6 +207,7 @@ class GraphImplementation implements PositionTextureSource {
       throw new Error('WebGPU selection requires constructing Graph directly.')
     }
     this._isHeadless = !div
+    const webgpuCanvas = useWebGPU && div && !devicePromise ? document.createElement('canvas') : undefined
 
     // The simulation owns the device, the data model, and the position engine.
     // Graph shares its config object with it so setConfig() reaches both halves,
@@ -214,7 +215,7 @@ class GraphImplementation implements PositionTextureSource {
     this.engine = useWebGPU
       ? {
         backend: 'webgpu',
-        simulation: new WebGPUSimulation(undefined, devicePromise, this.config, undefined, {
+        simulation: new WebGPUSimulation(undefined, devicePromise, this.config, webgpuCanvas, {
           onDeviceLost: (): void => this.destroy(),
           onPositionEdit: (): void => { this.queryRevision++ },
           onDataApplied: (positionsOrTopologyChanged): void => {
@@ -244,9 +245,6 @@ class GraphImplementation implements PositionTextureSource {
       // Headless: leave the device's canvas context, DOM, and input untouched —
       // the host owns them. The simulation already did the space-size bookkeeping.
       if (!this._isHeadless) {
-        if (this.engine.backend === 'webgpu') {
-          throw new Error('WebGPU Graph in the Lab currently supports headless layouts only. Pass null as the container.')
-        }
         const deviceCanvasContext = this.validateDevice(device)
 
         // If external device was provided, sync its useDevicePixels with config.pixelRatio
@@ -270,19 +268,17 @@ class GraphImplementation implements PositionTextureSource {
         this.updateCanvasTouchAction()
 
         // Wait for luma's first canvas measurement — but never wait longer than 500 ms.
-        // luma sizes the drawing buffer from a ResizeObserver, which reports after the
-        // current frame's rAF callbacks; rendering before its first measurement draws into
-        // the canvas's default 300×150 buffer, CSS-stretched to a one-frame "zoomed-in"
-        // flash. The timeout keeps init going for canvases mounted in hidden containers,
-        // where the observer stays silent until they become visible.
+        // With autoResize, luma sizes the drawing buffer from a ResizeObserver, which
+        // reports after the current frame's rAF callbacks. Waiting avoids drawing the
+        // first WebGL frame into a CSS-stretched default 300×150 buffer. The timeout
+        // keeps init going for hidden containers, where the observer can stay silent.
         await Promise.race([
           deviceCanvasContext.initialized,
           new Promise<void>(resolve => { setTimeout(resolve, 500) }),
         ])
         if (this._isDestroyed) return
 
-        // Two observers watch this canvas: this one flags the screen-size sync and
-        // wakes the loop; luma's own resizes the drawing buffer.
+        // This observer flags the screen-size sync and wakes the loop.
         if (typeof ResizeObserver !== 'undefined') {
           this.resizeObserver = new ResizeObserver(() => {
             this._shouldSyncScreenSize = true
@@ -311,7 +307,9 @@ class GraphImplementation implements PositionTextureSource {
       } else {
         if (device.isLost) throw new Error('Cannot initialize Cosmos on a lost WebGPU device.')
         const { simulation } = this.engine
-        this.webgpuRenderer = new GraphRenderer(device, this.graph, this.config, () => simulation.getPointPositionBuffer())
+        this.webgpuRenderer = new GraphRenderer(device, this.graph, this.config, () => simulation.getPointPositionBuffer(), {
+          ownsCanvas: !this._isHeadless && simulation.ownsDevice,
+        })
       }
 
       this.store.backgroundColor = getRgbaColor(this.config.backgroundColor)
@@ -327,7 +325,9 @@ class GraphImplementation implements PositionTextureSource {
 
       this.store.updateLinkHoveringEnabled(this.config)
 
-      if (!this._isHeadless && this.config.showFPSMonitor) this.fpsMonitor = new FPSMonitor(this.canvas, this.store.div)
+      if (!this._isHeadless && this.config.showFPSMonitor) {
+        this.fpsMonitor = new FPSMonitor(this.engine.backend === 'webgl' ? this.canvas : null, this.store.div)
+      }
 
       this.isReady = true
       // Zoom level 1 means no zoom (100% scale). defaultConfigValues.initialZoomLevel is undefined,
@@ -1869,20 +1869,8 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed || !this.device) return
     const draw = resolveGraphDrawOptions(this.config, options)
     if (this.engine.backend === 'webgpu') {
-      const { screenSize: [width, height], worldOrigin, transform, hostHoveredPointIndex, hostHoveredLinkIndex } = this.store
-      if (!(width > 0 && height > 0)) return
-      const [x, y] = this.zoomInstance.convertSpaceToScreenPosition([0, 0])
-      this.webgpuRenderer?.drawToRenderPass(renderPass, {
-        width,
-        height,
-        pixelRatio: draw.pixelRatio,
-        scale: this.zoomInstance.eventTransform.k,
-        x,
-        y,
-        hostHoveredPoint: hostHoveredPointIndex,
-        hoveredLink: hostHoveredLinkIndex,
-        pointProjection: { origin: worldOrigin, transform: [transform[0], transform[4], transform[6], transform[7]] },
-      }, draw)
+      const view = this.getWebGPUView(draw.pixelRatio)
+      if (view) this.webgpuRenderer?.drawToRenderPass(renderPass, view, draw)
       return
     }
     if (!this.store.pointsTextureSize) return
@@ -1936,7 +1924,9 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.renderOneFrame())) return
     if (this._isHeadless) return
-    if (!this.store.pointsTextureSize || (!this.graph.pointsNumber && !this.graph.linksNumber)) return
+    if (this.engine.backend === 'webgpu') {
+      if (!this.graph.pointPositions || this.device?.isLost) return
+    } else if (!this.store.pointsTextureSize || (!this.graph.pointsNumber && !this.graph.linksNumber)) return
     // Same alpha-floor check the internal loop performs before rendering.
     if (this.store.alpha < ALPHA_MIN && this.store.isSimulationRunning) {
       this.end()
@@ -2166,6 +2156,23 @@ class GraphImplementation implements PositionTextureSource {
     }
 
     return new Float32Array(this.getPointPositions())
+  }
+
+  private getWebGPUView (pixelRatio: number): GraphView | undefined {
+    const { screenSize: [width, height], worldOrigin, transform, hostHoveredPointIndex, hostHoveredLinkIndex } = this.store
+    if (!(width > 0 && height > 0)) return undefined
+    const [x, y] = this.zoomInstance.convertSpaceToScreenPosition([0, 0])
+    return {
+      width,
+      height,
+      pixelRatio,
+      scale: this.zoomInstance.eventTransform.k,
+      x,
+      y,
+      hostHoveredPoint: hostHoveredPointIndex,
+      hoveredLink: hostHoveredLinkIndex,
+      pointProjection: { origin: worldOrigin, transform: [transform[0], transform[4], transform[6], transform[7]] },
+    }
   }
 
   private applyWebGPULayout (simulation: WebGPUSimulation, alpha?: number): void {
@@ -2785,6 +2792,10 @@ class GraphImplementation implements PositionTextureSource {
    */
   private renderFrame (now?: number, heldMs?: number): void {
     if (this._isDestroyed) return
+    if (this.engine.backend === 'webgpu') {
+      this.drawFrame(now)
+      return
+    }
     if (!this.store.pointsTextureSize) return
 
     this.webglSimulation.withExternalDeviceState(() => this.drawFrame(now, heldMs))
@@ -2794,12 +2805,20 @@ class GraphImplementation implements PositionTextureSource {
   private drawFrame (now?: number, heldMs?: number): void {
     const frameNow = now ?? performance.now()
     this.fpsMonitor?.begin()
-    // Apply a screen-size change the observer flagged. Without a ResizeObserver
-    // the loop never idles (see shouldKeepRendering), so checking every frame
-    // here keeps resize detection working like before on-demand rendering.
-    if (this._shouldSyncScreenSize || !this.resizeObserver) {
+    // A manual WebGPU frame can arrive before the resize observer reports.
+    // For the WebGL loop, the observer flags changes or we check on every frame
+    // when no observer is available (see shouldKeepRendering).
+    if (this.engine.backend === 'webgpu' || this._shouldSyncScreenSize || !this.resizeObserver) {
       this._shouldSyncScreenSize = false
       this.syncScreenSize()
+    }
+    if (this.engine.backend === 'webgpu') {
+      this.runSimulationStep()
+      const view = this.getWebGPUView(this.config.pixelRatio)
+      if (view) this.webgpuRenderer?.draw(view)
+      this.fpsMonitor?.end(frameNow)
+      this.currentEvent = undefined
+      return
     }
     // Collect before the frame queues GPU work: `getBufferSubData` waits behind
     // whatever commands are already queued. An occupancy copy only a held frame
@@ -2982,8 +3001,8 @@ class GraphImplementation implements PositionTextureSource {
    * - the zoom transform — re-centered so the view keeps looking at the same spot
    * - the screen-sized sampling grids and picking FBOs
    *
-   * Does NOT touch `canvas.width`/`canvas.height` — the drawing buffer belongs
-   * to luma.gl's autoResize.
+   * WebGL uses luma.gl's autoResize for the drawing buffer. WebGPU sizes it
+   * through the renderer when it draws the canvas.
    *
    * Skips the work when the CSS size is unchanged. Pass `force` when state must
    * be rebuilt at the same size (e.g. a new `spaceSize` moves the world origin).
@@ -3001,7 +3020,6 @@ class GraphImplementation implements PositionTextureSource {
       const centerPosition = this.zoomInstance.convertScreenToSpacePosition([prevW / 2, prevH / 2])
 
       this.store.updateScreenSize(w, h)
-      // canvas.width/height stay untouched — luma.gl's autoResize owns the drawing buffer
       this.canvasD3Selection
         ?.call(this.zoomInstance.behavior.transform, this.zoomInstance.getTransform(centerPosition, k))
       this.points?.updateSampledPointsGrid()

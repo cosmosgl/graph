@@ -2,24 +2,49 @@ import { defaultConfigValues } from '@cosmos.gl/graph'
 import { expect, it, vi } from 'vitest'
 import { createContractGraph } from '../graph-contract'
 
-it('applies a mounted canvas resize on the next host frame', async () => {
+it.each([1, 2])('draws points and links before and after a mounted canvas resize at DPR %i', async pixelRatio => {
   const host = document.createElement('div')
   host.style.cssText = 'width:120px;height:80px'
   document.body.append(host)
-  const graph = createContractGraph(host, { pixelRatio: 2, enableSimulation: false, enableRenderLoop: false, fitViewOnInit: false })
+  const graph = createContractGraph(host, {
+    pixelRatio,
+    enableSimulation: false,
+    enableRenderLoop: false,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    spaceSize: 100,
+    backgroundColor: '#000',
+    pointDefaultColor: '#f00',
+    pointDefaultSize: 12,
+    linkDefaultColor: '#00f',
+    linkDefaultWidth: 6,
+    linkVisibilityMinTransparency: 1,
+  })
   try {
-    graph.setPointPositions(Float32Array.of(20, 20))
+    graph.setPointPositions(Float32Array.of(10, 50, 90, 50))
+    graph.setLinks(Float32Array.of(0, 1))
     graph.render(0, 0)
     await graph.ready
-    graph.renderOneFrame()
     const canvas = host.querySelector('canvas')!
-    expect([canvas.width, canvas.height]).toEqual([240, 160])
+    const readFrame = (): { size: number[]; point: number[]; link: number[]; background: number[] } => {
+      graph.renderOneFrame()
+      const { width, height } = canvas
+      const copy = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!
+      copy.drawImage(canvas, 0, 0)
+      const pixel = (x: number, y: number): number[] => Array.from(copy.getImageData(x, y, 1, 1).data)
+      return {
+        size: [width, height],
+        point: pixel(width / 2 - 40 * pixelRatio, height / 2),
+        link: pixel(width / 2, height / 2),
+        background: pixel(5, 5),
+      }
+    }
+    const colors = { point: [255, 0, 0, 255], link: [0, 0, 255, 255], background: [0, 0, 0, 255] }
+    expect(readFrame()).toEqual({ size: [120 * pixelRatio, 80 * pixelRatio], ...colors })
+
     host.style.width = '150px'
     // Give the browser time to deliver the ResizeObserver notification.
-    await expect.poll(() => {
-      graph.renderOneFrame()
-      return [canvas.width, canvas.height]
-    }).toEqual([300, 160])
+    await expect.poll(readFrame).toEqual({ size: [150 * pixelRatio, 80 * pixelRatio], ...colors })
   } finally {
     graph.destroy()
     host.remove()
