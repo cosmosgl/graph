@@ -101,6 +101,7 @@ export class GraphData {
    */
   public targetPointsNumber = 0
   public pointColors: Float32Array | undefined
+  public pointRingColors: Float32Array | undefined
   public pointSizes: Float32Array | undefined
   public pointStrokeColors: Float32Array | undefined
   public pointStrokeWidths: Float32Array | undefined
@@ -236,6 +237,10 @@ export class GraphData {
     this._isPointRenderOrderStale = true
   }
 
+  public invalidatePointDefaultColor (): void {
+    this._defaultRgba = undefined
+  }
+
   public invalidateLinkDefaultColor (): void {
     this._linkDefaultRgba = undefined
   }
@@ -281,7 +286,7 @@ export class GraphData {
     // against the point's absence and the config default, and CPU consumers go
     // through `getResolvedPointColorChannel`/`getResolvedPointSize`. A missing or
     // mismatched input becomes an all-NaN array: "resolve every channel".
-    this._defaultRgba = undefined // config may have changed — re-parse lazily
+    this.invalidatePointDefaultColor()
     if (this.inputPointColors === undefined || this.inputPointColors.length / 4 !== this.pointsNumber) {
       this.pointColors = new Float32Array(this.pointsNumber * 4).fill(NaN)
     } else {
@@ -689,6 +694,7 @@ export class GraphData {
   public update (): void {
     this.updatePoints()
     this.updatePointColor()
+    this.pointRingColors = this.inputPointRingColors
     this.updatePointSize()
     this.updatePointStrokeColor()
     this.updatePointStrokeWidth()

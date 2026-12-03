@@ -274,10 +274,14 @@ export class GraphRenderer {
     if (!options.preservePendingPicks) this.pickRevision++
   }
 
-  /** Refresh sizes on the applied layout after a config change. */
-  public updatePointSizes (): void {
+  /** Refresh style defaults from the applied data. */
+  public updateDefaultStyles (pointChannels: PointChannels, linkStylesChanged: boolean): void {
     if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) return
-    this.update({ pointChannels: { colors: false, sizes: true } })
+    if (pointChannels.colors || pointChannels.sizes) this.update({ pointChannels })
+    if (linkStylesChanged && this.lines.count) {
+      this.lines.update(this.data, this.config, false)
+      this.pickRevision++
+    }
   }
 
   public getPointSize (index: number, progress: number): number {

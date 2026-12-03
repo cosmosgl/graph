@@ -403,7 +403,7 @@ class GraphImplementation implements PositionTextureSource {
     this.preserveInitOnlyFields(prevConfig)
     this.graph.invalidateLinkDefaultColor()
     if (this.lines) this.lines.isLinkIndexBufferStale = true
-    this.updateStateFromConfig(prevConfig)
+    this.updateStateFromConfig(prevConfig, config)
   }
 
   /**
@@ -426,7 +426,7 @@ class GraphImplementation implements PositionTextureSource {
       this.graph.invalidateLinkDefaultColor()
       if (this.lines) this.lines.isLinkIndexBufferStale = true
     }
-    this.updateStateFromConfig(prevConfig)
+    this.updateStateFromConfig(prevConfig, config)
   }
 
   /**
@@ -2178,16 +2178,23 @@ class GraphImplementation implements PositionTextureSource {
    * Compares the previous config snapshot with the current `this.config` and
    * applies any necessary side effects (updating renderers, store, behaviors, etc.).
    */
-  private updateStateFromConfig (prevConfig: GraphConfigInterface): void {
+  private updateStateFromConfig (prevConfig: GraphConfigInterface, suppliedConfig: GraphConfig): void {
     const { engine } = this
     if (engine.backend === 'webgpu') {
       engine.simulation.applyConfigChanges(prevConfig)
+      // A resubmitted color tuple can have new channels under the same reference.
+      const pointColorChanged = prevConfig.pointDefaultColor !== this.config.pointDefaultColor || Array.isArray(suppliedConfig.pointDefaultColor)
+      const linkColorChanged = prevConfig.linkDefaultColor !== this.config.linkDefaultColor || Array.isArray(suppliedConfig.linkDefaultColor)
       const pointSizeChanged = prevConfig.pointDefaultSize !== this.config.pointDefaultSize
       const pointShapeChanged = prevConfig.pointDefaultShape !== this.config.pointDefaultShape
+      if (pointColorChanged) this.graph.invalidatePointDefaultColor()
       if (pointSizeChanged) this.graph.updatePointImageSizes()
       if (pointShapeChanged) this.graph.updatePointShape()
       if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
-      if (pointSizeChanged) this.webgpuRenderer?.updatePointSizes()
+      this.webgpuRenderer?.updateDefaultStyles(
+        { colors: pointColorChanged, sizes: pointSizeChanged },
+        linkColorChanged || prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth
+      )
       return
     }
 

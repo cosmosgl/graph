@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { TransitionEasing } from '@cosmos.gl/graph'
+import { TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
 import { createRenderTarget } from '../graph-render-target'
 import { createContractDevice } from '../host-target'
@@ -65,6 +65,78 @@ describe('resolving link defaults', () => {
       graph.setLinks(new Float32Array([0, 1]))
       graph.render()
       expect(Array.from(graph.getLinkWidths())).toEqual([6])
+    } finally {
+      graph.destroy()
+      target.destroy()
+      destroyDevice()
+    }
+  })
+
+  it('applies style defaults without consuming queued data', async () => {
+    const { device, destroy: destroyDevice } = await createContractDevice()
+    const config: GraphConfig = {
+      pixelRatio: 1,
+      enableSimulation: false,
+      rescalePositions: false,
+      pointDefaultSize: 12,
+      linkDefaultArrows: false,
+      linkBlending: false,
+      linkVisibilityMinTransparency: 1,
+    }
+    const graph = createContractGraph(null, config, Promise.resolve(device))
+    const target = createRenderTarget(device, 128)
+    const positions = Float32Array.of(2016, 2048, 2080, 2048)
+    const queuedPositions = Float32Array.of(2016, 2024, 2080, 2024, 2048, 2036)
+    const queuedLinkColor = Float32Array.of(0, 0, 1, 1)
+    const queuedLinkWidth = Float32Array.of(6)
+    const empty = [0, 0, 0, 0]
+    const defaults = {
+      point: [179, 179, 179, 255],
+      link: [102, 102, 102, 255],
+      linkEdge: empty,
+      linkEdgePick: empty,
+    }
+    const sample = async (): Promise<{ point: number[]; link: number[]; linkEdge: number[]; linkEdgePick: number[] }> => {
+      await target.draw(graph)
+      const point = target.pixel(32, 64)
+      const link = target.pixel(64, 64)
+      const linkEdge = target.pixel(64, 68)
+      await target.draw(graph, { picking: { alpha: 7 / 255, linkIndexOffset: 2 } })
+      return { point, link, linkEdge, linkEdgePick: target.pixel(64, 68) }
+    }
+    try {
+      await graph.ready
+      graph.setPointPositions(positions)
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.setViewTransform({ k: 1, x: 0, y: 0.5 }, [128, 128])
+      graph.render(undefined, 0)
+      await expect(sample()).resolves.toEqual(defaults)
+
+      graph.setPointPositions(queuedPositions)
+      graph.setLinks(Float32Array.of(1, 2))
+      graph.setLinkColors(queuedLinkColor)
+      graph.setLinkWidths(queuedLinkWidth)
+      graph.setConfigPartial({ pointDefaultColor: '#ff0000', linkDefaultColor: '#00ff00', linkDefaultWidth: 12 })
+      expect(graph.getPointColors().slice(0, 4)).toEqual(Float32Array.of(1, 0, 0, 1))
+      expect(graph.getLinkColors()).toEqual(Float32Array.of(0, 1, 0, 1))
+      expect(graph.getLinkWidths()).toEqual(Float32Array.of(12))
+      await expect(sample()).resolves.toEqual({
+        point: [255, 0, 0, 255],
+        link: [0, 255, 0, 255],
+        linkEdge: [0, 255, 0, 255],
+        linkEdgePick: [3, 0, 0, 7],
+      })
+
+      graph.setConfig(config)
+      await expect(sample()).resolves.toEqual(defaults)
+      await expect(graph.getPointPositionsAsync()).resolves.toEqual(positions)
+      expect(graph.getConnectedPointIndices(0)).toEqual([0, 1])
+
+      graph.render(undefined, 0)
+      await expect(graph.getPointPositionsAsync()).resolves.toEqual(queuedPositions)
+      expect(graph.getConnectedPointIndices(0)).toEqual([1, 2])
+      expect(graph.getLinkColors()).toEqual(queuedLinkColor)
+      expect(graph.getLinkWidths()).toEqual(queuedLinkWidth)
     } finally {
       graph.destroy()
       target.destroy()

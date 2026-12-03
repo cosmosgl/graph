@@ -104,7 +104,7 @@ export class Points {
       attributes[at + 6] = Number.isFinite(width) ? width as number : config.pointDefaultStrokeWidth
       attributes[at + 7] = imageIndex >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
       copyColor(attributes, at + 8, data.pointStrokeColors, i, stroke)
-      if (outlined.has(i)) copyColor(attributes, at + 12, data.inputPointRingColors, i, ring)
+      if (outlined.has(i)) copyColor(attributes, at + 12, data.pointRingColors, i, ring)
       else attributes.set(noColor, at + 12)
       attributes[at + 16] = isGreyed ? config.pointGreyoutOpacity ?? config.pointOpacity : config.pointOpacity
       attributes[at + 17] = Number(isGreyed)
