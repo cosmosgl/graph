@@ -2184,6 +2184,7 @@ class GraphImplementation implements PositionTextureSource {
       if (pointSizeChanged) this.graph.updatePointImageSizes()
       if (pointShapeChanged) this.graph.updatePointShape()
       if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
+      if (pointSizeChanged) this.webgpuRenderer?.updatePointSizes()
       return
     }
 

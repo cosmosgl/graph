@@ -1,7 +1,72 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LinkStyle } from '@cosmos.gl/graph'
+import { LinkStyle, type Graph, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
 import { createContractDevice, createHostTarget } from '../host-target'
+
+const FOOTPRINT_CONFIG: GraphConfig = {
+  pixelRatio: 1,
+  enableSimulation: false,
+  rescalePositions: false,
+  pointDefaultSize: 8,
+  pointDefaultColor: '#ff0000',
+  pointSelectionMode: 'touch',
+}
+const FOOTPRINT_POSITION = Float32Array.of(2048, 2048)
+const NO_PIXEL = [0, 0, 0, 0]
+const MISSED_FOOTPRINT = { color: NO_PIXEL, pick: NO_PIXEL, rect: [], lasso: [] }
+const PICKED_FOOTPRINT = { pick: [1, 0, 0, 7], rect: [0], lasso: [0] }
+
+type FootprintSample = { color: number[]; pick: number[]; rect: number[] | null; lasso: number[] | null }
+
+async function createFootprintGraph (): Promise<{
+  graph: Graph<boolean>;
+  sample: () => Promise<FootprintSample>;
+  cleanup: () => void;
+}> {
+  const { device, destroy } = await createContractDevice()
+  const graph = createContractGraph(null, FOOTPRINT_CONFIG, Promise.resolve(device))
+  const target = createHostTarget(device, 128, 128)
+  graph.setPointPositions(FOOTPRINT_POSITION.slice())
+  graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
+
+  const pixel = async (picking?: { alpha: number }): Promise<number[]> => {
+    const pass = device.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 0] })
+    try { graph.drawToRenderPass(pass, { picking }) } finally { pass.end() }
+    return target.pixel(await target.read(), 76, 64)
+  }
+  const sample = async (): Promise<FootprintSample> => ({
+    color: await pixel(),
+    pick: await pixel({ alpha: 7 / 255 }),
+    rect: await graph.findPointsInRectAsync([[74, 62], [78, 66]]),
+    lasso: await graph.findPointsInPolygonAsync([[74, 62], [78, 62], [78, 66], [74, 66]]),
+  })
+  const cleanup = (): void => {
+    graph.destroy()
+    target.destroy()
+    destroy()
+  }
+  return { graph, sample, cleanup }
+}
+
+it('refreshes drawing, picking and selection after changing the default point size', async () => {
+  const { graph, sample, cleanup } = await createFootprintGraph()
+  try {
+    await graph.ready
+    graph.render(undefined, 0)
+    await expect(sample()).resolves.toEqual(MISSED_FOOTPRINT)
+
+    const pendingPositions = Float32Array.of(2088, 2048)
+    graph.setPointPositions(pendingPositions)
+    graph.setConfig({ ...FOOTPRINT_CONFIG, pointDefaultSize: 40 })
+    await expect(sample()).resolves.toEqual({ color: [255, 0, 0, 255], ...PICKED_FOOTPRINT })
+
+    graph.setConfigPartial({ pointDefaultSize: 8 })
+    await expect(sample()).resolves.toEqual(MISSED_FOOTPRINT)
+    await expect(graph.getPointPositionsAsync()).resolves.toEqual(FOOTPRINT_POSITION)
+    graph.render(undefined, 0)
+    await expect(graph.getPointPositionsAsync()).resolves.toEqual(pendingPositions)
+  } finally { cleanup() }
+})
 
 it('uses the host pixel ratio for point and link color and picking', async () => {
   const { device, destroy } = await createContractDevice()

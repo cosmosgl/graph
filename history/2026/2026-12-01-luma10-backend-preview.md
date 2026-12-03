@@ -65,5 +65,9 @@ host's pass. The host supplies the view and pixel ratio and submits the pass.
 Graph prepares point and link styles inside the layout upload so a rejected
 style update leaves the previous layout available.
 
+Changing the default point size through config updates drawing, picking, and
+area selection on the current layout. Deck can resize points while keeping its
+existing dataset.
+
 Deck verification, canvas rendering, pointer interaction, and mounted
 selection follow in the Lab before preview qualification.
