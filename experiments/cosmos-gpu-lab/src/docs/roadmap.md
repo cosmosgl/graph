@@ -83,7 +83,13 @@ Use the existing `Graph` in `src/index.ts` as the skeleton for future refactorin
 methods in place and let them manage lifecycle, config, camera, interaction, and when to draw.
 Limit changes to existing Cosmos code to what each operation requires. Extract GPU work one
 operation at a time at the existing call sites. Each backend handles its own uploads, force passes,
-and readback. Verify the public behavior on both backends as each operation moves.
+and readback.
+
+Review each integration change for shared state, readiness, and borrowed-device ownership. Use
+type checking to catch wiring errors while the work is in progress. Use only the normal public
+constructor and its existing options in Graph integration tests. Run the shared browser suite
+through both constructor options once the public WebGPU opt-in uses the existing `Graph` and its
+supported operations are wired.
 
 - Keep shared feature rules in `src/modules/`. Place a feature's GLSL and WGSL implementations beside
   each other so changes to the feature can be reviewed together.
