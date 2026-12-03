@@ -81,9 +81,9 @@ disposes the graph or device it created. [Host ownership evidence](#/integrated-
 
 Use the existing `Graph` in `src/index.ts` as the skeleton for future refactoring. Keep its public
 methods in place and let them manage lifecycle, config, camera, interaction, and when to draw.
-Extract GPU work one operation at a time at the existing call sites. Each backend handles its own
-uploads, force passes, and readback. Verify the public behavior on both backends as each operation
-moves.
+Limit changes to existing Cosmos code to what each operation requires. Extract GPU work one
+operation at a time at the existing call sites. Each backend handles its own uploads, force passes,
+and readback. Verify the public behavior on both backends as each operation moves.
 
 - Keep shared feature rules in `src/modules/`. Place a feature's GLSL and WGSL implementations beside
   each other so changes to the feature can be reviewed together.
