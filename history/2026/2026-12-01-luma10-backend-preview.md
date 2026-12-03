@@ -69,5 +69,9 @@ Changing the default point size through config updates drawing, picking, and
 area selection on the current layout. Deck can resize points while keeping its
 existing dataset.
 
+Graph accepts a replacement image list after the WebGPU renderer builds the
+atlas. A rejected list leaves the previous images and selection footprints
+usable for the next render.
+
 Deck verification, canvas rendering, pointer interaction, and mounted
 selection follow in the Lab before preview qualification.

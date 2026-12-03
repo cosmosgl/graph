@@ -638,11 +638,14 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setImageData(imageDataArray))) return
     const previousImageData = this.graph.inputImageData
-    this.graph.inputImageData = imageDataArray
-    // A rejected list must not stay in the data model: the atlas, the draw and picking keep
-    // the previous images, so the footprints, rings and radius must read the same list.
-    if (this.points?.createAtlas() === false) this.graph.inputImageData = previousImageData
-    if (this.graph.inputImageData?.length !== previousImageData?.length) this.webgpuAreaSelection?.invalidateFootprints()
+    if (this.engine.backend === 'webgpu') {
+      if (!this.webgpuRenderer!.setImageData(imageDataArray)) return
+      if (imageDataArray.length !== (previousImageData?.length ?? 0)) this.webgpuAreaSelection?.invalidateFootprints()
+    } else {
+      this.graph.inputImageData = imageDataArray
+      // Keep selection footprints on the image list accepted by the atlas.
+      if (this.points?.createAtlas() === false) this.graph.inputImageData = previousImageData
+    }
     this.requestRender()
   }
 

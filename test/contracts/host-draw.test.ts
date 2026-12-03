@@ -68,6 +68,35 @@ it('refreshes drawing, picking and selection after changing the default point si
   } finally { cleanup() }
 })
 
+it('keeps the image and its footprint after an atlas replacement is rejected', async () => {
+  const { graph, sample, cleanup } = await createFootprintGraph()
+  try {
+    await graph.ready
+    graph.setImageData([
+      new ImageData(Uint8ClampedArray.of(0, 0, 255, 255), 1, 1),
+      new ImageData(Uint8ClampedArray.of(0, 255, 0, 255), 1, 1),
+    ])
+    graph.setPointImageIndices(Float32Array.of(1))
+    graph.setPointImageSizes(Float32Array.of(40))
+    graph.render(undefined, 0)
+
+    const accepted = { color: [0, 255, 0, 255], ...PICKED_FOOTPRINT }
+    await expect(sample()).resolves.toEqual(accepted)
+
+    // ImageData itself rejects zero dimensions, so supply the unpackable list directly.
+    const invalid = { width: 0, height: 0, data: new Uint8ClampedArray() } as ImageData
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      graph.setImageData([invalid])
+      expect(warning).toHaveBeenCalled()
+    } finally { warning.mockRestore() }
+
+    await expect(sample()).resolves.toEqual(accepted)
+    graph.render(undefined, 0)
+    await expect(sample()).resolves.toEqual(accepted)
+  } finally { cleanup() }
+})
+
 it('uses the host pixel ratio for point and link color and picking', async () => {
   const { device, destroy } = await createContractDevice()
   const graph = createContractGraph(null, {
