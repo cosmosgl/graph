@@ -25,10 +25,12 @@ import type { PointTracker } from '@/graph/modules/Points/point-tracker'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
+import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
+type SelectionArea = { rect: SelectionRect } | { polygon: SelectionPolygon }
 
 type Engine =
   | { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
@@ -59,8 +61,9 @@ class GraphImplementation implements PositionTextureSource {
   private readonly startup = new GraphStartupQueue()
   /** The graph's one tracker, following the set given to `trackPointPositionsByIndices`. */
   private tracker: PointTracker | undefined
-  /** Invalidates position and area reads on explicit data replacement. */
+  /** Invalidates position and area reads on explicit layout edits. */
   private queryRevision = 0
+  private webgpuAreaSelection?: AreaSelection
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
   private attributionDivElement: HTMLElement | undefined
@@ -180,8 +183,9 @@ class GraphImplementation implements PositionTextureSource {
    *   to create a **headless** simulation-only instance: no canvas is adopted or
    *   reparented, no input listeners are installed, and the host schedules frames.
    *   Drive the simulation with `step()` and read positions with
-   *   `getPointPositionsAsync()`. Canvas zoom and fit are inert in headless mode,
-   *   and transitions snap to their targets.
+   *   `getPointPositionsAsync()`. For headless WebGPU area
+   *   queries, supply a viewport and camera via `setViewTransform()`. Canvas zoom
+   *   and fit are inert in headless mode, and transitions snap to their targets.
    * @param options - Optional configuration and backend selection. Unset properties use default values.
    */
   public constructor (
@@ -208,7 +212,14 @@ class GraphImplementation implements PositionTextureSource {
     this.engine = useWebGPU
       ? {
         backend: 'webgpu',
-        simulation: new WebGPUSimulation(undefined, devicePromise, this.config, undefined, { onDeviceLost: (): void => this.destroy() }),
+        simulation: new WebGPUSimulation(undefined, devicePromise, this.config, undefined, {
+          onDeviceLost: (): void => this.destroy(),
+          onPositionEdit: (): void => { this.queryRevision++ },
+          onDataApplied: (positionsOrTopologyChanged): void => {
+            this.webgpuAreaSelection?.invalidateFootprints()
+            if (positionsOrTopologyChanged) this.queryRevision++
+          },
+        }),
       }
       : { backend: 'webgl', simulation: new GraphSimulation(undefined, devicePromise, this.config) }
     this.simulation = this.engine.simulation
@@ -625,6 +636,7 @@ class GraphImplementation implements PositionTextureSource {
     // A rejected list must not stay in the data model: the atlas, the draw and picking keep
     // the previous images, so the footprints, rings and radius must read the same list.
     if (this.points?.createAtlas() === false) this.graph.inputImageData = previousImageData
+    if (this.graph.inputImageData?.length !== previousImageData?.length) this.webgpuAreaSelection?.invalidateFootprints()
     this.requestRender()
   }
 
@@ -1419,7 +1431,9 @@ class GraphImplementation implements PositionTextureSource {
    * Circles and squares use their shape geometry; other shapes and images use a circle.
    * Shape None retains a circular selection footprint even without an image.
    *
-   * **Important:** This method is synchronous and must only be called when the graph is ready.
+   * This synchronous method is available on WebGL. For either backend, use
+   * `findPointsInRectAsync()`.
+   *
    * Ensure `await graph.ready` has resolved (or use the result inside `graph.ready.then(...)`) before
    * calling. If called before initialization completes, returns an empty array.
    *
@@ -1433,9 +1447,13 @@ class GraphImplementation implements PositionTextureSource {
     return target && this.device ? extractIndicesFromPixels(readPixels(this.device, target), this.graph.pointsNumber) : []
   }
 
-  /** Selects points in a rectangle and awaits the GPU copy. Returns null if the request cannot complete. */
+  /**
+   * Selects points in a rectangle on either backend and awaits the GPU copy.
+   * Headless WebGPU returns an empty selection until a viewport is set via `setViewTransform()`.
+   * Returns `null` when the graph is unavailable or the read result is stale.
+   */
   public async findPointsInRectAsync (rect: SelectionRect): Promise<number[] | null> {
-    return await this.readAreaQuery(this.renderAreaQuery({ rect }))
+    return await this.selectArea({ rect })
   }
 
   /**
@@ -1449,7 +1467,9 @@ class GraphImplementation implements PositionTextureSource {
    * Circles and squares use their shape geometry; other shapes and images use a circle.
    * Shape None retains a circular selection footprint even without an image.
    *
-   * **Important:** This method is synchronous and must only be called when the graph is ready.
+   * This synchronous method is available on WebGL. For either backend, use
+   * `findPointsInPolygonAsync()`.
+   *
    * Ensure `await graph.ready` has resolved (or use the result inside `graph.ready.then(...)`) before
    * calling. If called before initialization completes, returns an empty array.
    *
@@ -1462,10 +1482,13 @@ class GraphImplementation implements PositionTextureSource {
     return target && this.device ? extractIndicesFromPixels(readPixels(this.device, target), this.graph.pointsNumber) : []
   }
 
-  /** Selects points in a polygon and awaits the GPU copy. Returns null if the request cannot complete. */
+  /**
+   * Selects points in a polygon on either backend and awaits the GPU copy.
+   * Headless WebGPU returns an empty selection until a viewport is set via `setViewTransform()`.
+   * Returns `null` when the graph is unavailable or the read result is stale.
+   */
   public async findPointsInPolygonAsync (polygonPath: SelectionPolygon): Promise<number[] | null> {
-    if (polygonPath.length < 3) return []
-    return await this.readAreaQuery(this.renderAreaQuery({ polygon: polygonPath }))
+    return await this.selectArea({ polygon: polygonPath })
   }
 
   /**
@@ -1945,6 +1968,8 @@ class GraphImplementation implements PositionTextureSource {
     // Render-side module resources go first, then the simulation tears down its
     // modules and — only when it owns it — clears and destroys the device.
     this.lines?.destroy()
+    this.webgpuAreaSelection?.destroy()
+    this.webgpuAreaSelection = undefined
     this.simulation.destroy()
 
     // Only remove canvas if the simulation owned the device (the canvas was created internally)
@@ -2043,7 +2068,28 @@ class GraphImplementation implements PositionTextureSource {
     return arr
   }
 
-  private renderAreaQuery (area: { rect: SelectionRect } | { polygon: SelectionPolygon }): Framebuffer | undefined {
+  private async selectArea (area: SelectionArea): Promise<number[] | null> {
+    if ('polygon' in area && area.polygon.length < 3) return []
+    if (this._isDestroyed || !this.isReady || this.device?.isLost) return null
+    const { engine, queryRevision } = this
+    const isLayoutCurrent = (): boolean => !this._isDestroyed && this.queryRevision === queryRevision
+
+    if (engine.backend === 'webgl') return await this.readAreaQuery(this.renderAreaQuery(area), isLayoutCurrent)
+
+    const source = engine.simulation.getPointPositionBuffer()
+    const [width, height] = this.store.screenSize
+    if (!source || width <= 0 || height <= 0 || !Number.isFinite(width) || !Number.isFinite(height)) return []
+    this.webgpuAreaSelection ??= new AreaSelection(source.device)
+    try {
+      const indices = await this.webgpuAreaSelection.select(source.buffer, this.graph, this.config, this.store, area)
+      return isLayoutCurrent() && !source.device.isLost ? indices : null
+    } catch (error) {
+      if (!isLayoutCurrent() || source.device.isLost) return null
+      throw error
+    }
+  }
+
+  private renderAreaQuery (area: SelectionArea): Framebuffer | undefined {
     if (this._isDestroyed || !this.isReady || !this.device || !this.points) return undefined
     const h = this.store.screenSize[1]
     if ('rect' in area) {
@@ -2064,12 +2110,12 @@ class GraphImplementation implements PositionTextureSource {
     return this.points.findPointsInPolygon() ? this.points.searchFbo : undefined
   }
 
-  private async readAreaQuery (target?: Framebuffer): Promise<number[] | null> {
-    const { points, queryRevision } = this
+  private async readAreaQuery (target: Framebuffer | undefined, isLayoutCurrent: () => boolean): Promise<number[] | null> {
+    const { points } = this
     if (!target || !points) return null
     const pointCount = this.graph.pointsNumber
     const pointList = points.pointListVersion
-    const isCurrent = (): boolean => !this._isDestroyed && this.queryRevision === queryRevision &&
+    const isCurrent = (): boolean => isLayoutCurrent() &&
       this.points === points && this.graph.pointsNumber === pointCount && points.pointListVersion === pointList
     const pixels = await points.readFramebufferPixelsAsync(target, isCurrent)
     return pixels && isCurrent() ? extractIndicesFromPixels(pixels, pointCount) : null
@@ -2106,6 +2152,11 @@ class GraphImplementation implements PositionTextureSource {
     const { engine } = this
     if (engine.backend === 'webgpu') {
       engine.simulation.applyConfigChanges(prevConfig)
+      const pointSizeChanged = prevConfig.pointDefaultSize !== this.config.pointDefaultSize
+      const pointShapeChanged = prevConfig.pointDefaultShape !== this.config.pointDefaultShape
+      if (pointSizeChanged) this.graph.updatePointImageSizes()
+      if (pointShapeChanged) this.graph.updatePointShape()
+      if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
       return
     }
 

@@ -24,17 +24,17 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
    those builds and caught a device-loss resize race, which was fixed and covered by a regression
    test. [Rehearsal evidence](#/production-audit?section=lab-integration-rehearsal)
 
-4. **Qualified the combined Graph and Deck checkpoint.** The Lab uses `src/webgpu` and tests both
-   engines through the ordinary package builds. Tarballs packed from the combined checkpoint passed
+4. **Qualified the combined Graph and Deck checkpoint.** The Lab tested both engines through the
+   ordinary package builds. Tarballs packed from the combined checkpoint passed
    the native clean-app checks for both backends and both Deck Graph ownership modes.
    [Combined preview checks](#/production-audit?section=combined-preview-qualification)
 
 ## What remains
 
-5. **Polish the WebGPU backend in the Lab.** Fix issues that affect the preview and validate the
-   Graph and Deck packages on both backends with the Lab tests and experiments. Begin the shared
-   Graph work by extracting WebGL's host-pass draw commands. Use the qualified compiler settings
-   for the preview package checks.
+5. **Complete the shared Graph integration in the Lab.** Add WebGPU canvas and host-pass drawing,
+   Deck embedding, pointer interaction, and mounted selection to the existing Graph. Validate
+   the Graph and Deck packages on both backends with the Lab tests and experiments. Use the
+   qualified compiler settings for the preview package checks.
    [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
 
 6. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
@@ -54,6 +54,8 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
    [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
 ## Package architecture
+
+The release target supports mounted graphs on both devices through one public constructor.
 
 ```ts
 import { Graph } from '@cosmos.gl/graph'
@@ -97,15 +99,22 @@ supported operations are wired.
 - Give each feature only the data and GPU operations it needs. Narrow its use of `CoreModule`,
   which currently carries WebGL's `Points` implementation, as the feature is integrated.
 
-Start with headless host drawing by extracting just the WebGL commands from `drawToRenderPass()`.
-Graph resolves the draw options and the backend records the point and link draws. Both backends
-use the host's camera and viewport. An explicit host pixel ratio takes precedence over the Graph's
-configured ratio for both drawing and picking in that pass. The host owns the render pass lifecycle.
-Verify the behavior through the public Graph methods and `CosmosGraphLayer` on both devices.
+On the Lab branch, `new Graph(null, { webgpu: true })` uses the existing Graph with the WebGPU
+simulation. Provide positions and links, call `render()` to apply the layout, call `step()` to
+advance it, and read back positions with `getPointPositionsAsync()`. For headless selection, set
+the host camera and viewport size in CSS pixels with `setViewTransform(transform, screenSize)`.
+Use `findPointsInRectAsync()` or `findPointsInPolygonAsync()` to select points in that view.
+The synchronous rectangle and lasso methods remain available on WebGL.
 
-For the preview, one public constructor selects between two runtime implementations, with WebGL
-as the default and `{ webgpu: true }` as the opt-in. One `CosmosGraphLayer` works with either device.
-A single Graph implementation is the longer-term goal in the Lab.
+Canvas drawing, drawing and picking in a host pass, Deck embedding, pointer interaction, and
+mounted selection are the next integration work. The tested `preview/luma10` checkpoint uses
+separate Graph implementations for WebGL and WebGPU.
+
+Connect the WebGPU renderer at `drawToRenderPass()`, where Graph already delegates WebGL commands.
+Graph resolves the draw options and the selected backend records the point and link draws using the
+host's camera and viewport. An explicit host pixel ratio takes precedence over the Graph's
+configured ratio for both drawing and picking. The host owns the render pass lifecycle. Verify
+the behavior through the public Graph methods and `CosmosGraphLayer` on both devices.
 
 ## Dependency compatibility
 
@@ -131,10 +140,11 @@ host contract for readiness, stepping, view transforms, drawing into a host pass
 Each engine owns its shaders, GPU resources, and readback. Carry shared changes with regression
 tests so the clean preview exercises the same behavior as the Lab build.
 
-Use `src/webgpu` in the Lab. Run the WebGL and WebGPU browser suites, and compare the ordinary Graph
-build through Graph API, Points, Lines, Forces and Collision. Use the recorded private candidate
-build for historical comparisons. Test both engines on one page and both Deck Graph ownership modes
-using the combined packages. Finish these checks in the Lab before rebuilding `preview/luma10`.
+Use the public Graph constructor in the Lab. Run the WebGL and WebGPU browser suites, and compare
+the ordinary Graph build through Graph API, Points, Lines, Forces and Collision. Use the recorded
+private candidate build for historical comparisons. Test both engines on one page and both Deck
+Graph ownership modes using the combined packages. Finish these checks in the Lab before rebuilding
+`preview/luma10`.
 
 ### Port the public behavior
 

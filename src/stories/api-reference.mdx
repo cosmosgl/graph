@@ -657,14 +657,14 @@ For either preview, use the [async area methods](#async_area_selection) to get t
 
 ### <a name="async_area_selection" href="#async_area_selection">#</a> graph.<b>findPointsInRectAsync</b>(<i>rect</i>) and graph.<b>findPointsInPolygonAsync</b>(<i>polygonPath</i>)
 
-Both previews provide these methods. After the graph has drawn, await the result before updating highlights.
+Both backends provide these methods. Call `render()` to apply the layout, then await the result before updating highlights. For headless WebGPU, supply the viewport and camera first, for example `graph.setViewTransform({ k: 1, x: 0, y: 0 }, [800, 600])` for an 800 × 600 CSS pixel viewport.
 
 ```ts
 const ids = await graph.findPointsInRectAsync([[24, 32], [120, 96]])
 if (ids !== null) graph.setConfigPartial({ highlightedPointIndices: ids })
 ```
 
-They use the same screen coordinates and selection rules as the methods above. The query captures the positions and view at the time of the call. The promise resolves to the selected indices, or `null` if the graph or its data changed before the read finished, the device was lost, or the copy timed out.
+They use the same screen coordinates and selection rules as the methods above. The query captures the positions and view at the time of the call. The promise resolves to the selected indices, or `null` if a position or link replacement invalidated the query, the graph was destroyed, the device was lost, or the copy timed out.
 
 ### <a name="get_neighboring_point_indices" href="#get_neighboring_point_indices">#</a> graph.<b>getNeighboringPointIndices</b>(<i>pointIndices</i>)
 

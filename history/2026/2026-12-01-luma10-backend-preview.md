@@ -46,3 +46,20 @@ the same pointer press share one delivery. The next short tap clicks normally.
 The Quick Start with WebGPU story shows the constructor option. Browser tests
 exercise both engines on one page, a WebGL browser without WebGPU, and both
 owners of a headless Graph in Deck.
+
+## Lab cutover
+
+The Lab now uses the existing Graph class for both engines. Setting
+`webgpu: true` selects the WebGPU simulation inside that class. Retiring the
+second Graph gives the ongoing refactor one place to handle data, readiness
+and simulation control.
+
+The headless path applies layouts, runs manual simulation steps and reads
+positions from the WebGPU buffer. Once a host sets the camera and viewport size
+with `setViewTransform()`, the same Graph can run asynchronous rectangle and
+lasso selection on WebGPU. Graph checks whether the layout is still current
+when the GPU result arrives. WebGL keeps its synchronous selection methods.
+
+Canvas rendering, host drawing and picking, Deck embedding, pointer
+interaction, and mounted selection follow in the Lab before preview
+qualification.

@@ -132,12 +132,9 @@ describe('headless queries', () => {
   })
 })
 
-it('discards pending area reads after a data update or destruction on a borrowed device', async () => {
-  const host = document.createElement('div')
-  host.style.cssText = 'width:128px;height:128px'
-  const { device, destroy } = await createContractDevice({ createCanvasContext: { canvas: document.createElement('canvas') } })
-  document.body.append(host)
-  const graph = createContractGraph(host, {
+it('discards pending headless area reads after a data update or destruction on a borrowed device', async () => {
+  const { device, destroy } = await createContractDevice()
+  const graph = createContractGraph(null, {
     spaceSize: 128,
     rescalePositions: false,
     pixelRatio: 1,
@@ -174,7 +171,6 @@ it('discards pending area reads after a data update or destruction on a borrowed
   } finally {
     graph.destroy()
     destroy()
-    host.remove()
   }
 })
 
