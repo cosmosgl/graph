@@ -1,3 +1,4 @@
+import { defaultConfigValues } from '@cosmos.gl/graph'
 import { expect, it, vi } from 'vitest'
 import { createContractGraph } from '../graph-contract'
 
@@ -64,6 +65,31 @@ it('applies pending inputs on space changes and simulation re-enable', async () 
     graph.setConfig({ enableSimulation: false, randomSeed: 99 })
     expect(graph.config.spaceSize).toBe(4096)
     expect(graph.config.randomSeed).toBe(4)
+  } finally {
+    graph.destroy()
+  }
+})
+
+it('patches and replaces the live config while preserving construction settings', async () => {
+  const initial = { initialZoomLevel: 2, randomSeed: 4, attribution: 'Initial attribution' }
+  const different = { initialZoomLevel: 3, randomSeed: 9, attribution: 'Runtime attribution' }
+  const graph = createContractGraph(null, {
+    ...initial, enableSimulation: false, pointDefaultColor: 'red', linkDefaultWidth: 7,
+  })
+  const config = graph.config
+  try {
+    await graph.ready
+    graph.setConfigPartial({ ...different, pointDefaultSize: 12, pointDefaultColor: undefined })
+    expect(graph.config).toBe(config)
+    expect(config).toMatchObject({
+      ...initial, pointDefaultSize: 12, pointDefaultColor: defaultConfigValues.pointDefaultColor, linkDefaultWidth: 7,
+    })
+
+    graph.setConfig({ ...different, enableSimulation: false, pointDefaultSize: 16 })
+    expect(graph.config).toBe(config)
+    expect(config).toMatchObject({
+      ...initial, pointDefaultSize: 16, linkDefaultWidth: defaultConfigValues.linkDefaultWidth,
+    })
   } finally {
     graph.destroy()
   }
