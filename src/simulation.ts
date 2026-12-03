@@ -331,10 +331,6 @@ export class GraphSimulation implements PositionTextureSource {
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
       this.restartOccupancyMeasurement()
     }
-    if (prevConfig.pointDefaultSize !== this.config.pointDefaultSize) {
-      this.data.updatePointSize()
-      this.points?.updateSize()
-    }
     // The collision grid's cell size is derived from the collision radius and
     // padding; in derived-radius mode the radius comes from point sizes.
     if (prevConfig.simulationCollisionRadius !== this.config.simulationCollisionRadius ||

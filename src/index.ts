@@ -2194,7 +2194,7 @@ class GraphImplementation implements PositionTextureSource {
       const pointSizeChanged = prevConfig.pointDefaultSize !== this.config.pointDefaultSize
       const pointShapeChanged = prevConfig.pointDefaultShape !== this.config.pointDefaultShape
       if (pointColorChanged) this.graph.invalidatePointDefaultColor()
-      if (pointSizeChanged) this.graph.updatePointImageSizes()
+      if (pointSizeChanged) this.graph.refreshPointImageSizes()
       if (pointShapeChanged) this.graph.updatePointShape()
       if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
       this.webgpuRenderer?.updateDefaultStyles(
@@ -2215,10 +2215,8 @@ class GraphImplementation implements PositionTextureSource {
       this.points?.updateColor()
     }
     if (prevConfig.pointDefaultSize !== this.config.pointDefaultSize) {
-      this.graph.updatePointSize()
-      this.points?.updateSize()
-      // Image sizes default to a copy of point sizes, so they follow this change.
-      this.graph.updatePointImageSizes()
+      // Point shaders read the default directly. Refresh the applied image sizes that inherit it.
+      this.graph.refreshPointImageSizes()
       this.points?.updateImageSizes()
     }
     if (prevConfig.pointDefaultShape !== this.config.pointDefaultShape) {

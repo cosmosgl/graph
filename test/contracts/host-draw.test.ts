@@ -15,10 +15,12 @@ const FOOTPRINT_POSITION = Float32Array.of(2048, 2048)
 const NO_PIXEL = [0, 0, 0, 0]
 const MISSED_FOOTPRINT = { color: NO_PIXEL, pick: NO_PIXEL, rect: [], lasso: [] }
 const PICKED_FOOTPRINT = { pick: [1, 0, 0, 7], rect: [0], lasso: [0] }
+const POINT_FOOTPRINT = { color: [255, 0, 0, 255], ...PICKED_FOOTPRINT }
+const IMAGE_FOOTPRINT = { color: [0, 255, 0, 255], ...PICKED_FOOTPRINT }
 
 type FootprintSample = { color: number[]; pick: number[]; rect: number[] | null; lasso: number[] | null }
 
-async function createFootprintGraph (): Promise<{
+async function createFootprintGraph (x = 76): Promise<{
   graph: Graph<boolean>;
   sample: () => Promise<FootprintSample>;
   cleanup: () => void;
@@ -32,13 +34,13 @@ async function createFootprintGraph (): Promise<{
   const pixel = async (picking?: { alpha: number }): Promise<number[]> => {
     const pass = device.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 0] })
     try { graph.drawToRenderPass(pass, { picking }) } finally { pass.end() }
-    return target.pixel(await target.read(), 76, 64)
+    return target.pixel(await target.read(), x, 64)
   }
   const sample = async (): Promise<FootprintSample> => ({
     color: await pixel(),
     pick: await pixel({ alpha: 7 / 255 }),
-    rect: await graph.findPointsInRectAsync([[74, 62], [78, 66]]),
-    lasso: await graph.findPointsInPolygonAsync([[74, 62], [78, 62], [78, 66], [74, 66]]),
+    rect: await graph.findPointsInRectAsync([[x - 2, 62], [x + 2, 66]]),
+    lasso: await graph.findPointsInPolygonAsync([[x - 2, 62], [x + 2, 62], [x + 2, 66], [x - 2, 66]]),
   })
   const cleanup = (): void => {
     graph.destroy()
@@ -48,23 +50,63 @@ async function createFootprintGraph (): Promise<{
   return { graph, sample, cleanup }
 }
 
-it('refreshes drawing, picking and selection after changing the default point size', async () => {
+it.each(['new', 'reused'])('refreshes the default point size with a %s size array queued', async source => {
   const { graph, sample, cleanup } = await createFootprintGraph()
   try {
     await graph.ready
+    const initialSizes = Float32Array.of(NaN)
+    graph.setPointSizes(initialSizes)
     graph.render(undefined, 0)
     await expect(sample()).resolves.toEqual(MISSED_FOOTPRINT)
 
+    const appliedSizes = graph.graph.pointSizes
+    graph.render(undefined, 0)
+    expect(graph.graph.pointSizes).toBe(appliedSizes)
+
     const pendingPositions = Float32Array.of(2088, 2048)
+    const pendingSizes = source === 'reused' ? initialSizes : new Float32Array(1)
+    pendingSizes[0] = 4
     graph.setPointPositions(pendingPositions)
+    graph.setPointSizes(pendingSizes)
     graph.setConfig({ ...FOOTPRINT_CONFIG, pointDefaultSize: 40 })
-    await expect(sample()).resolves.toEqual({ color: [255, 0, 0, 255], ...PICKED_FOOTPRINT })
+    expect(graph.getPointSizes()).toEqual(Float32Array.of(40))
+    await expect(sample()).resolves.toEqual(POINT_FOOTPRINT)
 
     graph.setConfigPartial({ pointDefaultSize: 8 })
+    expect(graph.getPointSizes()).toEqual(Float32Array.of(8))
     await expect(sample()).resolves.toEqual(MISSED_FOOTPRINT)
     await expect(graph.getPointPositionsAsync()).resolves.toEqual(FOOTPRINT_POSITION)
     graph.render(undefined, 0)
+    expect(graph.getPointSizes()).toEqual(pendingSizes)
     await expect(graph.getPointPositionsAsync()).resolves.toEqual(pendingPositions)
+  } finally { cleanup() }
+})
+
+it.each([
+  { override: 'missing', appliedSize: undefined, x: 76 },
+  { override: 'NaN', appliedSize: NaN, x: 76 },
+  { override: 'explicit', appliedSize: 64, x: 90 },
+])('refreshes images with a $override size override before applying queued sizes', async ({ appliedSize, x }) => {
+  const { graph, sample, cleanup } = await createFootprintGraph(x)
+  try {
+    await graph.ready
+    graph.setImageData([new ImageData(Uint8ClampedArray.of(0, 255, 0, 255), 1, 1)])
+    graph.setPointImageIndices(Float32Array.of(0))
+    const sizes = Float32Array.of(appliedSize ?? 4)
+    if (appliedSize !== undefined) graph.setPointImageSizes(sizes)
+    graph.render(undefined, 0)
+
+    const explicitSize = Number.isFinite(appliedSize)
+    await expect(sample()).resolves.toEqual(explicitSize ? IMAGE_FOOTPRINT : MISSED_FOOTPRINT)
+
+    // Exercise the applied snapshot by resubmitting the same image-size array.
+    sizes[0] = 4
+    graph.setPointImageSizes(sizes)
+    graph.setConfigPartial({ pointDefaultSize: 40 })
+    await expect(sample()).resolves.toEqual(IMAGE_FOOTPRINT)
+
+    graph.render(undefined, 0)
+    await expect(sample()).resolves.toEqual(explicitSize ? MISSED_FOOTPRINT : POINT_FOOTPRINT)
   } finally { cleanup() }
 })
 
@@ -80,8 +122,7 @@ it('keeps the image and its footprint after an atlas replacement is rejected', a
     graph.setPointImageSizes(Float32Array.of(40))
     graph.render(undefined, 0)
 
-    const accepted = { color: [0, 255, 0, 255], ...PICKED_FOOTPRINT }
-    await expect(sample()).resolves.toEqual(accepted)
+    await expect(sample()).resolves.toEqual(IMAGE_FOOTPRINT)
 
     // ImageData itself rejects zero dimensions, so supply the unpackable list directly.
     const invalid = { width: 0, height: 0, data: new Uint8ClampedArray() } as ImageData
@@ -91,9 +132,9 @@ it('keeps the image and its footprint after an atlas replacement is rejected', a
       expect(warning).toHaveBeenCalled()
     } finally { warning.mockRestore() }
 
-    await expect(sample()).resolves.toEqual(accepted)
+    await expect(sample()).resolves.toEqual(IMAGE_FOOTPRINT)
     graph.render(undefined, 0)
-    await expect(sample()).resolves.toEqual(accepted)
+    await expect(sample()).resolves.toEqual(IMAGE_FOOTPRINT)
   } finally { cleanup() }
 })
 

@@ -14,6 +14,8 @@ describe.each(rebuilds)('standalone simulation rebuilds for $name', ({ enableSim
     const simulation = createContractSimulation({ spaceSize: 2048, rescalePositions: false, enableSimulation })
     const positions = Float32Array.of(1000, 1000, 1050, 1000)
     try {
+      // The sizes only fit after the pending positions change the point count.
+      simulation.setPointSizes(Float32Array.of(20, 24))
       simulation.setPointPositions(Float32Array.of(1000, 1000))
       simulation.applyData()
       if (!beforeReady) await simulation.ready
@@ -25,6 +27,7 @@ describe.each(rebuilds)('standalone simulation rebuilds for $name', ({ enableSim
 
       expect(simulation.device?.type).toBe(graphBackend)
       expect(simulation.data.getConnectedPointIndices(0)).toEqual([0, 1])
+      expect(simulation.data.pointSizes).toEqual(Float32Array.of(20, 24))
       expect(await simulation.getPointPositionsAsync()).toEqual(positions)
     } finally {
       simulation.destroy()

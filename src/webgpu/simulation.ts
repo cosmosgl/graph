@@ -214,9 +214,8 @@ export class GraphSimulation {
     } else if (spaceChanged) {
       rebuildLayout(this.store.isSimulationRunning ? this.store.alpha : 0)
     }
-    if (previous.pointDefaultSize !== this.config.pointDefaultSize) {
-      this.data.updatePointSize()
-      if (this.config.enableSimulation) this.state?.updateSizes(this.data)
+    if (this.config.enableSimulation && previous.pointDefaultSize !== this.config.pointDefaultSize) {
+      this.state?.updateSizes(this.data)
     }
   }
 

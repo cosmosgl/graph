@@ -43,6 +43,41 @@ describe('standalone simulation', () => {
     }
   })
 
+  it.each([
+    { source: 'a fresh array', reuse: false },
+    { source: 'the same array', reuse: true },
+  ])('keeps queued point sizes pending when refreshing the collision default with $source', async ({ reuse }) => {
+    const positions = Float32Array.of(2048, 2048, 2068, 2048)
+    const simulation = await createSimulation({
+      ...SIMULATION_CONFIG,
+      rescalePositions: false,
+      simulationGravity: 0,
+      simulationRepulsion: 0,
+      simulationLinkSpring: 0,
+      simulationCollision: 1,
+      pointDefaultSize: 8,
+    }, positions)
+    try {
+      const sizes = Float32Array.of(NaN, NaN)
+      simulation.setPointSizes(sizes)
+      simulation.applyData()
+      simulation.step()
+      expect(await simulation.getPointPositionsAsync()).toEqual(positions)
+
+      simulation.setPointSizes(reuse ? sizes.fill(4) : Float32Array.of(4, 4))
+      simulation.setConfig({ pointDefaultSize: 40 })
+      expect(simulation.data.getResolvedPointSize(0)).toBe(40)
+      simulation.step()
+      const separated = await simulation.getPointPositionsAsync()
+      expect(separated[2]! - separated[0]!).toBeGreaterThan(20)
+
+      simulation.applyData()
+      expect(simulation.data.getResolvedPointSize(0)).toBe(4)
+    } finally {
+      simulation.destroy()
+    }
+  })
+
   it('collision separates a pile of overlapping points, with every other force off', async () => {
     // 60 points of size 10 seeded inside a 4-unit disc: every pair overlaps deeply.
     const n = 60

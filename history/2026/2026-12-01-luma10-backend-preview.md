@@ -70,9 +70,11 @@ upload as `render()`. The first host pass after either rebuild draws and picks
 with the new positions and styles.
 
 Changing the default point size through config updates drawing, picking, and
-area selection on the current layout. Default point color, link color, and link
-width changes also refresh that layout. Deck can restyle its dataset while
-queued data waits for the next render.
+area selection on the current layout. Image sizes that inherit the point size
+and collision radii follow the applied sizes. Queued point and image sizes are
+applied by `render()` or a config rebuild, including when an app edits and
+resubmits the same array. Default point color, link color, and link width
+changes also refresh the current layout.
 
 Graph accepts a replacement image list after the WebGPU renderer builds the
 atlas. A rejected list leaves the previous images and selection footprints
