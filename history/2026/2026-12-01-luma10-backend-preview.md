@@ -65,6 +65,10 @@ host's pass. The host supplies the view and pixel ratio and submits the pass.
 Graph prepares point and link styles inside the layout upload so a rejected
 style update leaves the previous layout available.
 
+Changing `spaceSize` or enabling the simulation uses the same WebGPU layout
+upload as `render()`. The first host pass after either rebuild draws and picks
+with the new positions and styles.
+
 Changing the default point size through config updates drawing, picking, and
 area selection on the current layout. Default point color, link color, and link
 width changes also refresh that layout. Deck can restyle its dataset while

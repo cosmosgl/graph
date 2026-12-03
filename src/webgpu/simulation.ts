@@ -192,8 +192,11 @@ export class GraphSimulation {
     if (previous.pointDefaultSize !== this.config.pointDefaultSize) this.host?.onDataApplied?.(false)
   }
 
-  /** Synchronize a partial standalone update or a Graph update of the shared config. */
-  public applyConfigChanges (previous: GraphConfigInterface): void {
+  /** Synchronize config and let a Graph include renderer uploads in a layout rebuild. */
+  public applyConfigChanges (
+    previous: GraphConfigInterface,
+    rebuildLayout: (alpha: number) => void = (alpha): void => this.applyData(alpha)
+  ): void {
     const spaceChanged = previous.spaceSize !== this.config.spaceSize
     const enabling = !previous.enableSimulation && this.config.enableSimulation
     if (spaceChanged) this.store.adjustSpaceSize(this.config.spaceSize)
@@ -204,12 +207,12 @@ export class GraphSimulation {
     }
     if (enabling) {
       this.queueUpload(DataUpload.Samples | DataUpload.Topology | DataUpload.Attractors | DataUpload.Sizes)
-      this.applyData(1)
+      rebuildLayout(1)
       this.store.simulationProgress = 0
       this.store.isSimulationRunning = true
       this.config.onSimulationStart?.()
     } else if (spaceChanged) {
-      this.applyData(this.store.isSimulationRunning ? this.store.alpha : 0)
+      rebuildLayout(this.store.isSimulationRunning ? this.store.alpha : 0)
     }
     if (previous.pointDefaultSize !== this.config.pointDefaultSize) {
       this.data.updatePointSize()

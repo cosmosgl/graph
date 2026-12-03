@@ -1110,13 +1110,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.render(simulationAlpha, transitionDuration))) return
     const { engine } = this
     if (engine.backend === 'webgpu') {
-      const renderer = this.webgpuRenderer!
-      const pointCount = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
-      const linkCount = Math.floor((this.graph.inputLinks?.length ?? 0) / 2)
-      renderer.withStyleCapacityCheck(pointCount, linkCount, false, prepare => {
-        // Pack styles from the resolved data before the simulation publishes the layout.
-        engine.simulation.applyValidatedData(simulationAlpha, () => renderer.update({}, prepare?.(false)))
-      })
+      this.applyWebGPULayout(engine.simulation, simulationAlpha)
       return
     }
     // Only the counts, for the empty check: update() resolves every channel once
@@ -2174,6 +2168,18 @@ class GraphImplementation implements PositionTextureSource {
     return new Float32Array(this.getPointPositions())
   }
 
+  private applyWebGPULayout (simulation: WebGPUSimulation, alpha?: number): void {
+    const renderer = this.webgpuRenderer
+    // A config callback can destroy the Graph before the rebuild.
+    if (!renderer) return
+    const pointCount = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
+    const linkCount = Math.floor((this.graph.inputLinks?.length ?? 0) / 2)
+    renderer.withStyleCapacityCheck(pointCount, linkCount, false, prepare => {
+      // Pack styles from the resolved data before the simulation publishes the layout.
+      simulation.applyValidatedData(alpha, () => renderer.update({}, prepare?.(false)))
+    })
+  }
+
   /**
    * Compares the previous config snapshot with the current `this.config` and
    * applies any necessary side effects (updating renderers, store, behaviors, etc.).
@@ -2181,7 +2187,7 @@ class GraphImplementation implements PositionTextureSource {
   private updateStateFromConfig (prevConfig: GraphConfigInterface, suppliedConfig: GraphConfig): void {
     const { engine } = this
     if (engine.backend === 'webgpu') {
-      engine.simulation.applyConfigChanges(prevConfig)
+      engine.simulation.applyConfigChanges(prevConfig, alpha => this.applyWebGPULayout(engine.simulation, alpha))
       // A resubmitted color tuple can have new channels under the same reference.
       const pointColorChanged = prevConfig.pointDefaultColor !== this.config.pointDefaultColor || Array.isArray(suppliedConfig.pointDefaultColor)
       const linkColorChanged = prevConfig.linkDefaultColor !== this.config.linkDefaultColor || Array.isArray(suppliedConfig.linkDefaultColor)

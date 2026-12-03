@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { TransitionEasing, type Graph, type GraphConfig } from '@cosmos.gl/graph'
+import { TransitionEasing, type Graph, type GraphConfig, type GraphDrawOptions } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
 import { createHostTarget } from '../host-target'
 
@@ -34,15 +34,23 @@ async function expectUploadedPixels (graph: Graph<boolean>): Promise<void> {
   }, [width, height])
   expect(graph.spaceToScreenPosition([1000, 1000])).toEqual([16, 32])
   const target = createHostTarget(device, width, height)
-  try {
+  const draw = async (options?: GraphDrawOptions): Promise<Uint8Array> => {
     const pass = device.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 0] })
-    try { graph.drawToRenderPass(pass) } finally { pass.end() }
-    const bytes = await target.read()
+    try { graph.drawToRenderPass(pass, options) } finally { pass.end() }
+    return await target.read()
+  }
+  try {
+    const bytes = await draw()
     const pixel = (x: number, y: number): number[] => target.pixel(bytes, x, y)
     expect(pixel(16, 22)).toEqual([255, 0, 0, 255]) // inside the enlarged first point
     expect(pixel(80, 32)).toEqual([0, 255, 0, 255])
     expect(pixel(48, 35)).toEqual([0, 0, 255, 255]) // inside the widened link
     expect(pixel(48, 43)).toEqual([0, 0, 0, 0])
+
+    const picks = await draw({ picking: { alpha: 7 / 255, linkIndexOffset: 2 } })
+    expect(target.pixel(picks, 16, 32)).toEqual([1, 0, 0, 7])
+    expect(target.pixel(picks, 80, 32)).toEqual([2, 0, 0, 7])
+    expect(target.pixel(picks, 48, 32)).toEqual([3, 0, 0, 7])
   } finally { target.destroy() }
 }
 
