@@ -84,7 +84,7 @@ function watchLoss (device: Device, listener: () => void): () => void {
 
 interface SimulationHost {
   onDeviceLost(): void;
-  onPositionEdit(index: number, record: Float32Array): void;
+  onPositionEdit?(index: number, record: Float32Array): void;
   onDataApplied?(positionsOrTopologyChanged: boolean): void;
 }
 
@@ -302,7 +302,7 @@ export class GraphSimulation {
       if (Number.isNaN(x) || Number.isNaN(y)) continue
       writePosition(packed, 0, x, y, this.pinned.has(id), this.store.infiniteInputEdge)
       for (const pos of this.state.positions) pos.write(packed, 16 * id)
-      this.host?.onPositionEdit(id, packed)
+      this.host?.onPositionEdit?.(id, packed)
       this.version++
     }
   }

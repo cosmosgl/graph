@@ -25,10 +25,15 @@ import type { PointTracker } from '@/graph/modules/Points/point-tracker'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
+import { GraphSimulation as WebGPUSimulation } from '@/graph/webgpu/simulation'
 import { Graph as WebGPUGraph } from './webgpu/graph'
 
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
+
+type Engine =
+  | { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
+  | { readonly backend: 'webgpu'; readonly simulation: WebGPUSimulation }
 
 class WebGLGraph implements PositionTextureSource {
   /** Current graph configuration. Always fully populated with default values for any unset properties. */
@@ -48,7 +53,8 @@ class WebGLGraph implements PositionTextureSource {
    * cosmos.gl use it to reach what `Graph` does not expose: the device, the
    * seeded random generator in `store`, and the data model.
    */
-  public readonly simulation: GraphSimulation
+  public readonly simulation: GraphSimulation | WebGPUSimulation
+  private readonly engine: Engine
   private readonly startup = new GraphStartupQueue()
   /** The graph's one tracker, following the set given to `trackPointPositionsByIndices`. */
   private tracker: PointTracker | undefined
@@ -177,20 +183,33 @@ class WebGLGraph implements PositionTextureSource {
    *   `getPointPositions*()` or `getPointPositionTexture()`. View-dependent APIs
    *   (zoom, fit, screen-space queries) are inert, and transitions snap instead of
    *   animating (nothing advances them without a render loop).
-   * @param config - Optional configuration. Unset properties use default values.
+   * @param options - Optional configuration and backend selection. Unset properties use default values.
    */
   public constructor (
     div: HTMLDivElement | null | undefined,
-    config?: GraphConfig,
+    options?: GraphConfig & { webgpu?: boolean },
     devicePromise?: Promise<Device>
   ) {
-    if (config) applyConfig(this.config, config)
+    let useWebGPU = false
+    if (options && 'webgpu' in options) {
+      const { webgpu, ...config } = options
+      useWebGPU = webgpu === true
+      applyConfig(this.config, config)
+    } else if (options) {
+      applyConfig(this.config, options)
+    }
     this._isHeadless = !div
 
     // The simulation owns the device, the data model, and the position engine.
     // Graph shares its config object with it so setConfig() reaches both halves,
     // and aliases the simulation's store/data for the render/interaction code.
-    this.simulation = new GraphSimulation(undefined, devicePromise, this.config)
+    this.engine = useWebGPU
+      ? {
+        backend: 'webgpu',
+        simulation: new WebGPUSimulation(undefined, devicePromise, this.config, undefined, { onDeviceLost: (): void => this.destroy() }),
+      }
+      : { backend: 'webgl', simulation: new GraphSimulation(undefined, devicePromise, this.config) }
+    this.simulation = this.engine.simulation
     this.store = this.simulation.store
     this.graph = this.simulation.data
     this.zoomInstance = new Zoom(this.store, this.config)
@@ -253,19 +272,21 @@ class WebGLGraph implements PositionTextureSource {
 
       if (!this._isHeadless) this.initInteractions()
 
-      this.points = this.simulation.points
-      if (this.points) this.points.transition = this.transition
-      // Frames issue and collect the non-blocking copies. An idle loop would never run one,
-      // so a read taken outside a frame (a timer, a button) asks for it here. Without a loop
-      // of its own no frame can be promised, and the read issues its copy itself.
-      if (this.points) {
-        this.points.requestTick = (): boolean => {
-          if (this._isHeadless || !this.config.enableRenderLoop) return false
-          this.requestRender()
-          return true
+      if (this.engine.backend === 'webgl') {
+        this.points = this.engine.simulation.points
+        // Frames issue and collect the non-blocking copies. An idle loop would never run one,
+        // so a read taken outside a frame (a timer, a button) asks for it here. Without a loop
+        // of its own no frame can be promised, and the read issues its copy itself.
+        if (this.points) {
+          this.points.transition = this.transition
+          this.points.requestTick = (): boolean => {
+            if (this._isHeadless || !this.config.enableRenderLoop) return false
+            this.requestRender()
+            return true
+          }
         }
+        this.lines = new Lines(device, this.config, this.store, this.graph, this.points)
       }
-      this.lines = new Lines(device, this.config, this.store, this.graph, this.points as Points)
 
       this.store.backgroundColor = getRgbaColor(this.config.backgroundColor)
       this.store.setHoveredPointRingColor(this.config.hoveredPointRingColor)
@@ -297,7 +318,10 @@ class WebGLGraph implements PositionTextureSource {
   }
 
   /** The graphics backend selected at construction. */
-  public get backend (): 'webgl' { return 'webgl' }
+  public get backend (): 'webgl' | 'webgpu' {
+    // Graph.prototype exposes the default label before any engine is selected.
+    return this.engine?.backend ?? 'webgl'
+  }
 
   /**
    * Returns the current simulation progress
@@ -322,6 +346,14 @@ class WebGLGraph implements PositionTextureSource {
   public get maxPointSize (): number {
     if (this._isDestroyed) return 0
     return this.store.maxPointSize
+  }
+
+  private get webglSimulation (): GraphSimulation {
+    const { engine } = this
+    if (engine.backend !== 'webgl') {
+      throw new Error('This operation requires the WebGL simulation.')
+    }
+    return engine.simulation
   }
 
   public static [Symbol.hasInstance] (value: unknown): boolean {
@@ -405,6 +437,7 @@ class WebGLGraph implements PositionTextureSource {
     // The simulation ingests the array and marks its own update flags
     // (positions, sizes, forces, clusters)
     this.simulation.setPointPositions(pointPositions, dontRescale)
+    if (this.engine.backend === 'webgpu') return
     const currentPositionTexture = this.points?.currentPositionTexture
     if (currentPositionTexture && !currentPositionTexture.destroyed) {
       // Only positions: the exit/enter fade of default-valued (NaN) channels is
@@ -682,6 +715,7 @@ class WebGLGraph implements PositionTextureSource {
     this.queryRevision++
     // The simulation ingests the array and marks the link-force rebuild
     this.simulation.setLinks(links)
+    if (this.engine.backend === 'webgpu') return
     this.isLinksUpdateNeeded = true
     // Links related texture depends on links length, so we need to update it
     this.isLinkColorUpdateNeeded = true
@@ -1048,6 +1082,12 @@ class WebGLGraph implements PositionTextureSource {
     if (this._isDestroyed) return
 
     if (this.ensureDevice(() => this.render(simulationAlpha, transitionDuration))) return
+    const { engine } = this
+    if (engine.backend === 'webgpu') {
+      // WebGPU validates and resolves the pending layout within its upload transaction.
+      engine.simulation.applyValidatedData(simulationAlpha)
+      return
+    }
     // Only the counts, for the empty check: update() resolves every channel once
     this.graph.updatePoints()
     this.graph.updateLinks()
@@ -1233,7 +1273,7 @@ class WebGLGraph implements PositionTextureSource {
    */
   public getPointPositions (): number[] {
     if (this._isDestroyed) return []
-    return this.simulation.getPointPositions()
+    return this.webglSimulation.getPointPositions()
   }
 
   /**
@@ -1249,7 +1289,7 @@ class WebGLGraph implements PositionTextureSource {
    */
   public getPointPositionsArray (out?: Float32Array): Float32Array {
     if (this._isDestroyed) return new Float32Array(0)
-    return this.simulation.getPointPositionsArray(out)
+    return this.webglSimulation.getPointPositionsArray(out)
   }
 
   /**
@@ -1274,7 +1314,7 @@ class WebGLGraph implements PositionTextureSource {
    */
   public getPointPositionTexture (): PointPositionTexture | undefined {
     if (this._isDestroyed) return undefined
-    return this.simulation.getPointPositionTexture()
+    return this.webglSimulation.getPointPositionTexture()
   }
 
   /**
@@ -1564,7 +1604,7 @@ class WebGLGraph implements PositionTextureSource {
   public getSampledPointPositionsMap (options?: PositionsReadOptions): Map<number, [number, number]> {
     const points = this.points
     if (this._isDestroyed || !points) return new Map()
-    return this.simulation.withExternalDeviceState(() => points.getSampledPointPositionsMap(options?.nonBlocking))
+    return this.webglSimulation.withExternalDeviceState(() => points.getSampledPointPositionsMap(options?.nonBlocking))
   }
 
   /**
@@ -1578,7 +1618,7 @@ class WebGLGraph implements PositionTextureSource {
   public getSampledPoints (options?: PositionsReadOptions): { indices: number[]; positions: number[] } {
     const points = this.points
     if (this._isDestroyed || !points) return { indices: [], positions: [] }
-    return this.simulation.withExternalDeviceState(() => points.getSampledPoints(options?.nonBlocking))
+    return this.webglSimulation.withExternalDeviceState(() => points.getSampledPoints(options?.nonBlocking))
   }
 
   /**
@@ -1926,7 +1966,7 @@ class WebGLGraph implements PositionTextureSource {
     if (!this.lines) return
 
     // The simulation applies its side first: positions, sizes, forces, clusters
-    const { positionsUpdated } = this.simulation.applyDataUpdates()
+    const { positionsUpdated } = this.webglSimulation.applyDataUpdates()
     if (positionsUpdated) {
       // Links are rasterized from the point positions — new positions (and the
       // exit status derived from them) invalidate the link index buffer.
@@ -2056,7 +2096,7 @@ class WebGLGraph implements PositionTextureSource {
     this.applyEnableSimulationConfigChange(prevConfig)
     if (this._isDestroyed) return
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
-      this.simulation.restartOccupancyMeasurement()
+      this.webglSimulation.restartOccupancyMeasurement()
     }
 
     if (prevConfig.pointDefaultColor !== this.config.pointDefaultColor) {
@@ -2142,7 +2182,7 @@ class WebGLGraph implements PositionTextureSource {
         prevConfig.simulationCollisionPadding !== this.config.simulationCollisionPadding ||
         ((this.config.simulationCollisionRadius === undefined || this.config.simulationCollisionRadius === 0) &&
          prevConfig.pointDefaultSize !== this.config.pointDefaultSize)) {
-      this.simulation.invalidateCollisionResources()
+      this.webglSimulation.invalidateCollisionResources()
     }
     if (prevConfig.pixelRatio !== this.config.pixelRatio) {
       // Update device's canvas context useDevicePixels
@@ -2212,8 +2252,8 @@ class WebGLGraph implements PositionTextureSource {
       this.transition.end(true)
       // onTransitionEnd may have destroyed the graph.
       if (this._isDestroyed) return
-      this.simulation.ensureSimulationModules()
-      this.simulation.markForcesDirty()
+      this.webglSimulation.ensureSimulationModules()
+      this.webglSimulation.markForcesDirty()
       // The rebuild: resolves pending inputs, sizes the textures, builds the
       // simulation's resources and binds the programs, then reheats
       this.update(1)
@@ -2232,7 +2272,7 @@ class WebGLGraph implements PositionTextureSource {
     this._shouldForceHoverDetection = true
     if (wasSimulationActive) this.config.onSimulationEnd?.()
     if (this._isDestroyed) return
-    this.simulation.destroySimulationModules()
+    this.webglSimulation.destroySimulationModules()
   }
 
   /**
@@ -2442,7 +2482,7 @@ class WebGLGraph implements PositionTextureSource {
     // Every rebuild comes through here, from render() or from a config change, so the
     // pending inputs are resolved here, before the texture sizes and the uploads read them
     this.graph.update()
-    this.simulation.updateTextureSizes()
+    this.webglSimulation.updateTextureSizes()
     this.create()
     this.initPrograms()
     this.store.alpha = simulationAlpha
@@ -2469,7 +2509,7 @@ class WebGLGraph implements PositionTextureSource {
     const enableSimulationDuringZoom = this.zoomInstance.shouldEnableSimulationDuringZoomOverride ?? this.config.enableSimulationDuringZoom
     const blockedByInteraction = this.zoomInstance.isRunning && !enableSimulationDuringZoom
 
-    const forcesRan = this.simulation.runSimulationStep(forceExecution, { applyMouseRepulsion, blockedByInteraction, held })
+    const forcesRan = this.webglSimulation.runSimulationStep(forceExecution, { applyMouseRepulsion, blockedByInteraction, held })
 
     // The step moved the points — the picking buffers no longer match them
     if (forcesRan || applyMouseRepulsion) this.markPickingBuffersStale()
@@ -2477,7 +2517,7 @@ class WebGLGraph implements PositionTextureSource {
 
   private initPrograms (): void {
     if (this._isDestroyed || !this.points || !this.lines) return
-    this.simulation.initPrograms()
+    this.webglSimulation.initPrograms()
     this.lines.initPrograms()
   }
 
@@ -2522,10 +2562,10 @@ class WebGLGraph implements PositionTextureSource {
 
     // Whether this hold waits for an occupancy copy, read before the cap can drop it: only
     // then is the hold an occupancy reading's cost
-    const isOccupancyInFlight = this.simulation.hasPendingOccupancyReadback
+    const isOccupancyInFlight = this.webglSimulation.hasPendingOccupancyReadback
     // The simulation's copies (point pick, tracked positions, centroids, many-body cell
     // occupancy) and the link pick, which lives on the renderer
-    if (this.simulation.isReadbackPending || this.lines?.isPickReadbackPending) {
+    if (this.webglSimulation.isReadbackPending || this.lines?.isPickReadbackPending) {
       if (!this.readbackWaitStartedAt) this.readbackWaitStartedAt = now
       if (now - this.readbackWaitStartedAt < READBACK_WAIT_CAP_MS) {
         this.readbackWaitTimeoutId = window.setTimeout(() => {
@@ -2534,7 +2574,7 @@ class WebGLGraph implements PositionTextureSource {
         }, READBACK_WAIT_POLL_MS)
         return
       }
-      this.simulation.cancelPendingReadbacks()
+      this.webglSimulation.cancelPendingReadbacks()
       this.lines?.discardPendingPick()
     }
     // What the occupancy reading collected now cost: the whole hold, when one waited for it
@@ -2599,8 +2639,8 @@ class WebGLGraph implements PositionTextureSource {
     // overlay reading with `nonBlocking` would stay a tick behind the settled layout.
     // An occupancy copy too, so its fence is not left open across an idle loop.
     if (this.points?.hasPendingTrackedReadback || this.points?.hasPendingSampledReadback ||
-      this.simulation.hasPendingCentroidReadback ||
-      this.simulation.hasPendingOccupancyReadback) return true
+      this.webglSimulation.hasPendingCentroidReadback ||
+      this.webglSimulation.hasPendingOccupancyReadback) return true
     return this.hasPendingHoverWork()
   }
 
@@ -2631,7 +2671,7 @@ class WebGLGraph implements PositionTextureSource {
     if (this._isDestroyed) return
     if (!this.store.pointsTextureSize) return
 
-    this.simulation.withExternalDeviceState(() => this.drawFrame(now, heldMs))
+    this.webglSimulation.withExternalDeviceState(() => this.drawFrame(now, heldMs))
   }
 
   /** The actual rendering logic of a frame. */
@@ -2648,7 +2688,7 @@ class WebGLGraph implements PositionTextureSource {
     // Collect before the frame queues GPU work: `getBufferSubData` waits behind
     // whatever commands are already queued. An occupancy copy only a held frame
     // collects (SimulationStepOptions.held); any other drops it.
-    this.simulation.collectReadbacks(heldMs)
+    this.webglSimulation.collectReadbacks(heldMs)
 
     const shouldInterpolatePositions = this.transition.isActiveFor(TransitionProperty.Positions)
     const shouldAnimatePointColors = this.transition.isActiveFor(TransitionProperty.PointColors)
@@ -2715,7 +2755,7 @@ class WebGLGraph implements PositionTextureSource {
     // After every position write this frame (transition, simulation step, drag) and its
     // gatherTrackers(), so a non-blocking read collected next frame sees the newest of them.
     // The centroid readback sums those positions itself before it is issued.
-    this.simulation.issueReadbacks()
+    this.webglSimulation.issueReadbacks()
 
     this.fpsMonitor?.end(frameNow)
 
@@ -3119,8 +3159,10 @@ export type GraphOptions<WebGPU extends boolean = false> = GraphConfig & (
   [WebGPU] extends [false] ? { webgpu?: false } : { webgpu: WebGPU }
 )
 
+type WebGLGraphInstance = WebGLGraph & { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
+
 /** A WebGL Graph by default, or a WebGPU Graph when annotated as `Graph<true>`. */
-export type Graph<WebGPU extends boolean = false> = WebGPU extends true ? WebGPUGraph : WebGLGraph
+export type Graph<WebGPU extends boolean = false> = WebGPU extends true ? WebGPUGraph : WebGLGraphInstance
 
 type GraphContainer = HTMLDivElement | null | undefined
 
