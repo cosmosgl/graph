@@ -22,7 +22,7 @@ import { Drag } from '@/graph/modules/Drag'
 import { GraphSimulation, type PointPositionTexture, type PositionTextureSource } from '@/graph/simulation'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
-import { getCanvasPointerPosition } from '@/graph/canvas-pointer'
+import { getCanvasPointerPosition, mapCanvasBitmapPosition } from '@/graph/canvas-pointer'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
@@ -3000,16 +3000,13 @@ class GraphImplementation implements PositionTextureSource {
     const { clientWidth, clientHeight } = this.canvas
     if (!drawnView || !clientWidth || !clientHeight) return
     const view = { ...drawnView, hoveredLink: this.store.hoveredLinkIndex }
-    const [canvasX, canvasY] = getCanvasPointerPosition(this.canvas, event)
-    // CSS can stretch the last frame before Graph draws at the new size.
-    const x = canvasX * view.width / clientWidth
-    const y = canvasY * view.height / clientHeight
+    const position = mapCanvasBitmapPosition(this.canvas, getCanvasPointerPosition(this.canvas, event), view)
 
     const click: PendingWebGPUClick = { event, revision: this.queryRevision }
     this.pendingWebGPUClicks.push(click)
     try {
       // Submit each sample while its click is being dispatched. Only delivery waits for earlier clicks.
-      const hit = await webgpuRenderer.pick(x, y, view, this.store.isLinkHoveringEnabled, 'snapshot')
+      const hit = await (position ? webgpuRenderer.pick(...position, view, this.store.isLinkHoveringEnabled, 'snapshot') : null)
       click.target = hit === null ? 'background' : hit ?? 'cancelled'
     } catch (error) {
       click.target = 'cancelled'

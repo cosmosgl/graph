@@ -16,3 +16,65 @@ export function getCanvasPointerPosition (canvas: HTMLCanvasElement, event: Mous
   if ('offsetX' in event && event.target === canvas && event.currentTarget) return [event.offsetX, event.offsetY]
   return clientToCanvasPosition(canvas, event)
 }
+
+function fittedBitmapSize (fit: string, width: number, height: number, contentWidth: number, contentHeight: number): [number, number] {
+  if (fit === 'fill') return [contentWidth, contentHeight]
+  if (fit === 'none') return [width, height]
+
+  const scaleX = contentWidth / width
+  const scaleY = contentHeight / height
+  const scale = fit === 'cover' ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
+  const fittedScale = fit === 'scale-down' ? Math.min(1, scale) : scale
+  return [width * fittedScale, height * fittedScale]
+}
+
+function resolvePositionLength (position: string, freeSpace: number): string {
+  const edge = /^(left|right|top|bottom|center)(?:\s+(.+))?$/.exec(position)
+  if (edge) {
+    const [, alignment, offset] = edge
+    if (alignment === 'center') return `${freeSpace / 2}px`
+    if (alignment === 'right' || alignment === 'bottom') position = offset ? `calc(100% - (${offset}))` : '100%'
+    else position = offset ?? '0px'
+  }
+  // Percentages refer to the remaining space, which can be negative when the bitmap is clipped.
+  return position.replace(/([+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?)%/gi, (_, percent: string) =>
+    `calc(${Number(percent) * freeSpace / 100}px)`)
+}
+
+function objectPositionOffset (document: Document, position: string, freeWidth: number, freeHeight: number): [number, number] {
+  if (position === '50% 50%') return [freeWidth / 2, freeHeight / 2]
+
+  // background-position has the same position syntax and exposes the two axes independently.
+  const axes = document.createElement('div').style
+  axes.backgroundPosition = position
+  const x = resolvePositionLength(axes.backgroundPositionX, freeWidth)
+  const y = resolvePositionLength(axes.backgroundPositionY, freeHeight)
+  // Let the CSS parser evaluate the absolute lengths, including calc(), min(), and max().
+  const translation = new DOMMatrix(`translate(${x}, ${y})`)
+  return [translation.e, translation.f]
+}
+
+/** Map padding-edge coordinates into the drawn view, or return null outside the visible bitmap. */
+export function mapCanvasBitmapPosition (
+  canvas: HTMLCanvasElement, [canvasX, canvasY]: [number, number], view: { width: number; height: number }
+): [number, number] | null {
+  const style = getComputedStyle(canvas)
+  const paddingLeft = parseFloat(style.paddingLeft)
+  const paddingTop = parseFloat(style.paddingTop)
+  let contentWidth = parseFloat(style.width)
+  let contentHeight = parseFloat(style.height)
+  if (style.boxSizing === 'border-box') {
+    contentWidth -= paddingLeft + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
+    contentHeight -= paddingTop + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+  }
+  const x = canvasX - paddingLeft
+  const y = canvasY - paddingTop
+  if (!(x >= 0 && x < contentWidth && y >= 0 && y < contentHeight) || !canvas.width || !canvas.height) return null
+
+  const [width, height] = fittedBitmapSize(style.objectFit, canvas.width, canvas.height, contentWidth, contentHeight)
+  const [left, top] = objectPositionOffset(canvas.ownerDocument, style.objectPosition, contentWidth - width, contentHeight - height)
+  const bitmapX = x - left
+  const bitmapY = y - top
+  if (!(bitmapX >= 0 && bitmapX < width && bitmapY >= 0 && bitmapY < height)) return null
+  return [bitmapX * view.width / width, bitmapY * view.height / height]
+}

@@ -315,6 +315,129 @@ it('picks the visible point after a CSS resize before the next canvas draw', asy
   } finally { destroy() }
 })
 
+it.each([
+  {
+    name: 'top-left',
+    objectFit: 'none',
+    objectPosition: 'left top',
+    pixelRatio: 1,
+    padding: '0',
+    point: [140, 80],
+    background: [280, 120],
+    margin: true,
+  },
+  {
+    name: 'centered',
+    objectFit: 'none',
+    objectPosition: 'center',
+    pixelRatio: 1,
+    padding: '0',
+    point: [240, 110],
+    background: [40, 20],
+    margin: true,
+  },
+  {
+    name: 'DPR 2',
+    objectFit: 'none',
+    objectPosition: 'left top',
+    pixelRatio: 2,
+    padding: '0',
+    point: [280, 160],
+    background: [140, 80],
+    margin: false,
+  },
+  {
+    name: 'with padding and a length offset',
+    objectFit: 'none',
+    objectPosition: '10px 20px',
+    pixelRatio: 1,
+    padding: '12px 0 0 16px',
+    point: [166, 112],
+    background: [280, 120],
+    margin: true,
+  },
+  {
+    name: 'cropped with an edge offset',
+    objectFit: 'cover',
+    objectPosition: 'left 0px bottom 10px',
+    pixelRatio: 1,
+    padding: '0',
+    point: [280, 90],
+    background: [40, 20],
+    margin: false,
+  },
+] as const)('picks the $name fitted bitmap before the next canvas draw', async ({
+  objectFit, objectPosition, pixelRatio, padding, point: [pointX, pointY], background: [backgroundX, backgroundY], margin,
+}) => {
+  const onPointClick = vi.fn()
+  const onBackgroundClick = vi.fn()
+  const { host, graph, destroy } = clickScene({ backgroundColor: 'black', pointDefaultColor: 'red', onPointClick, onBackgroundClick })
+  Object.assign(host.style, { position: 'fixed', left: '10px', top: '10px' })
+  const position = [140, 80] as const
+  try {
+    await graph.ready
+    graph.setConfigPartial({ pixelRatio })
+    graph.setPointPositions(Float32Array.of(...position))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+
+    const canvas = host.querySelector('canvas')!
+    Object.assign(canvas.style, { objectFit, objectPosition, padding, backgroundColor: 'lime', boxSizing: 'content-box' })
+    host.style.width = '400px'
+    host.style.height = '180px'
+
+    expect(await displayedPixel(canvas, pointX, pointY)).toEqual([255, 0, 0, 255])
+    expect(await displayedPixel(canvas, backgroundX, backgroundY)).toEqual(margin ? [0, 255, 0, 255] : [0, 0, 0, 255])
+    expect([canvas.width, canvas.height]).toEqual([200 * pixelRatio, 120 * pixelRatio])
+    const mouse = canvasMouse(canvas)
+    const pointClick = mouse('click', pointX, pointY)
+    const backgroundClick = mouse('click', backgroundX, backgroundY)
+    await expect.poll(() => onPointClick).toHaveBeenCalledExactlyOnceWith(0, position, pointClick)
+    await expect.poll(() => onBackgroundClick).toHaveBeenCalledExactlyOnceWith(backgroundClick)
+  } finally { destroy() }
+})
+
+it('delivers a bitmap margin click after an earlier point read without a second GPU pick', async () => {
+  const callbacks = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    onClick: (...args): void => { callbacks('click', ...args) },
+    onPointClick: (...args): void => { callbacks('point', ...args) },
+    onBackgroundClick: (event): void => { callbacks('background', event) },
+  })
+  const pick = holdNextPick()
+  const position = [140, 80] as const
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(...position))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+
+    const canvas = host.querySelector('canvas')!
+    Object.assign(canvas.style, { objectFit: 'none', objectPosition: 'left top' })
+    host.style.width = '400px'
+    host.style.height = '180px'
+    const mouse = canvasMouse(canvas)
+    const pointClick = mouse('click', 140, 80)
+    expect(pick.pick).toHaveBeenCalledOnce()
+    await pick.sampled
+    const marginClick = mouse('click', 280, 120)
+    expect(pick.pick).toHaveBeenCalledOnce()
+    expect(callbacks).not.toHaveBeenCalled()
+
+    pick.release()
+    await expect.poll(() => callbacks.mock.calls).toEqual([
+      ['click', 0, position, pointClick],
+      ['point', 0, position, pointClick],
+      ['click', undefined, undefined, marginClick],
+      ['background', marginClick],
+    ])
+    expect(pick.pick).toHaveBeenCalledOnce()
+  } finally {
+    pick.restore()
+    destroy()
+  }
+})
+
 it('drops a pending click when the layout is replaced with the same point count', async () => {
   const onClick = vi.fn()
   const onPointClick = vi.fn()
