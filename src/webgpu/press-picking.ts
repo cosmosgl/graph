@@ -16,7 +16,7 @@ interface PressOptions<T extends Hovered> {
   preparePick: (pointer: PressPosition) => (afterReplay: boolean) => Promise<T | undefined | null>;
   setSubject: (point: T, event: Press) => () => void;
   requestFrame: () => void;
-  onPanReplay: () => void;
+  onIdle: () => void;
   onError: (error: unknown) => void;
 }
 
@@ -60,6 +60,11 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
   function clearPending (): void {
     pending?.listeners.abort()
     pending = undefined
+  }
+
+  function notifyIdle (version: number): void {
+    if (options.signal.aborted || version !== generation || startingGesture || pending || lastRelease) return
+    try { options.onIdle() } catch (error) { options.onError(error) }
   }
 
   function clearClickGuard (): void {
@@ -209,7 +214,10 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
     const release = (e: Press): void => {
       if (!locationOf(e) || ('button' in e && e.button !== 0)) return
       clearPending()
-      if (!moved) return
+      if (!moved) {
+        notifyIdle(version)
+        return
+      }
       press.end = e
       lastRelease = finished
       // The browser dispatches click at physical release, before D3 can see its mouseup.
@@ -232,9 +240,15 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
       return sample?.(afterReplay)
     }
     const result = lastRelease ? lastRelease.then(() => pick(true)) : pick(false)
+    let consumedPending = false
+    const consumePending = (): void => {
+      if (pending !== press) return
+      clearPending()
+      consumedPending = true
+    }
     const finished = Promise.resolve(result).then(async point => {
       if (point === null) {
-        if (pending === press) clearPending()
+        consumePending()
         return
       }
       // D3 shares its mouse listeners across every canvas in a window. Another
@@ -246,7 +260,7 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
         }
       }
       if (version !== generation || (pending !== press && !press.end)) return
-      if (pending === press) clearPending()
+      consumePending()
       startingGesture = true
       let clearSubject: (() => void) | undefined
       let kind: GestureKind
@@ -260,7 +274,6 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
         clearSubject?.()
       }
       const end = touch ? undefined : activeMouseEnd
-      let ended = false
       try {
         for (const move of press.moves) {
           if (version !== generation) break
@@ -277,27 +290,23 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
           if ('touches' in press.end) {
             if (version === generation) {
               updateTouches(press.end, true)
-              const touchEnd = touchListener('touchend', kind)
-              if (touchEnd) {
-                touchEnd.call(canvas, press.end, undefined)
-                ended = true
-              }
+              touchListener('touchend', kind)?.call(canvas, press.end, undefined)
             }
           } else if (end && windowNode.on(`mouseup.${kind}`) === end) {
             end.call(win, press.end, undefined)
             activeMouseEnd = undefined
             // D3 armed click suppression for a release whose browser click already passed.
             windowNode.on('click.drag', null)
-            ended = true
           }
         }
       }
-      if (ended && kind === 'zoom' && press.moves.length && version === generation) options.onPanReplay()
     }).catch(error => {
-      if (pending === press) clearPending()
+      consumePending()
       options.onError(error)
     }).finally(() => {
-      if (lastRelease === finished) lastRelease = undefined
+      const completedRelease = lastRelease === finished
+      if (completedRelease) lastRelease = undefined
+      if (completedRelease || consumedPending) notifyIdle(version)
     })
   }
 

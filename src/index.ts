@@ -56,6 +56,7 @@ type WebGPUHoverRequest = {
   hoverRevision: number;
   linkRevision: number;
   positionVersion: number | undefined;
+  submitted: boolean;
 }
 
 type Engine =
@@ -92,7 +93,7 @@ class GraphImplementation implements PositionTextureSource {
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
   private lastWebGPUCanvasView?: GraphView
-  private webgpuReplayedPanView?: GraphView
+  private webgpuPanView?: GraphView
   private readonly pendingWebGPUPointerActions: PendingWebGPUPointerAction[] = []
   private webgpuPressListeners?: AbortController
   private webgpuPressPicking?: ReturnType<typeof bindPressPicking>
@@ -261,7 +262,7 @@ class GraphImplementation implements PositionTextureSource {
             if (positionsOrTopologyChanged) {
               this.queryRevision++
               this.webgpuPressSubject = undefined
-              this.webgpuReplayedPanView = undefined
+              this.webgpuPanView = undefined
               this.webgpuPressPicking?.cancel()
             }
           },
@@ -2627,6 +2628,9 @@ class GraphImplementation implements PositionTextureSource {
       })
       .on('zoom.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
         if (this.zoomInstance.isApplyingHostTransform) return
+        if (this.engine.backend === 'webgpu' && (e.sourceEvent?.type === 'mousemove' || e.sourceEvent?.type === 'touchmove')) {
+          this.webgpuPanView = this.getWebGPUView(this.config.pixelRatio)
+        }
         const userDriven = !!e.sourceEvent
         if (userDriven) this.updateMousePosition(e.sourceEvent)
         this.currentEvent = e
@@ -2730,7 +2734,7 @@ class GraphImplementation implements PositionTextureSource {
         }
       },
       requestFrame: () => this.requestRender(),
-      onPanReplay: () => { this.webgpuReplayedPanView = this.getWebGPUView(this.config.pixelRatio) },
+      onIdle: () => this.updateWebGPUHover(),
       onError: error => { if (!this._isDestroyed && !this.device?.isLost) console.error(error) },
     })
   }
@@ -3033,7 +3037,7 @@ class GraphImplementation implements PositionTextureSource {
       const view = this.getWebGPUView(this.config.pixelRatio)
       if (view && this.webgpuRenderer?.draw(view)) {
         this.lastWebGPUCanvasView = view
-        this.webgpuReplayedPanView = undefined
+        this.webgpuPanView = undefined
         this.hasPendingWebGPUClear = false
       }
       // Resizing synchronizes the D3 transform. Keep the event that requested the frame or changed its view during the tick.
@@ -3174,9 +3178,9 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   private getWebGPUInteractionView (afterReplay = false): GraphView | undefined {
-    // A completed replay establishes the input camera even before the next canvas draw.
+    // Deferred picks and pan gestures use the updated camera before the next canvas draw.
     if (afterReplay) return this.getWebGPUView(this.config.pixelRatio)
-    return this.webgpuReplayedPanView ?? this.lastWebGPUCanvasView ?? this.getWebGPUView(this.config.pixelRatio)
+    return this.webgpuPanView ?? this.lastWebGPUCanvasView ?? this.getWebGPUView(this.config.pixelRatio)
   }
 
   private async pickWebGPUPointerAction (
@@ -3485,9 +3489,13 @@ class GraphImplementation implements PositionTextureSource {
     const linkRevision = this.webgpuLinkHoverRevision
     const positionVersion = this.getPointPositionBuffer()?.version
     if (latest && latest.layoutRevision === layoutRevision && latest.hoverRevision === hoverRevision &&
-        latest.linkRevision === linkRevision && latest.positionVersion === positionVersion) return
+        latest.linkRevision === linkRevision && latest.positionVersion === positionVersion) {
+      // A press can pause this request before it reaches the GPU.
+      if (latest.position && !latest.submitted && !this.hasPendingWebGPUHover) this.readWebGPUHover(latest)
+      return
+    }
 
-    const request = { event, position, view, geometry, layoutRevision, hoverRevision, linkRevision, positionVersion }
+    const request = { event, position, view, geometry, layoutRevision, hoverRevision, linkRevision, positionVersion, submitted: false }
     this.latestWebGPUHover = request
     if (!position) this.applyWebGPUHover(null, event)
     else if (!this.hasPendingWebGPUHover) this.readWebGPUHover(request)
@@ -3501,6 +3509,7 @@ class GraphImplementation implements PositionTextureSource {
         layoutRevision !== this.queryRevision || hoverRevision !== this.webgpuHoverRevision) return
 
     this.hasPendingWebGPUHover = true
+    request.submitted = true
     // A queued request samples the link styles in effect when its GPU read starts.
     const linkRevision = this.webgpuLinkHoverRevision
     request.linkRevision = linkRevision
