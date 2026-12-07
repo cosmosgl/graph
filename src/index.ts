@@ -31,7 +31,7 @@ import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
-import { GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
+import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
@@ -2924,7 +2924,11 @@ class GraphImplementation implements PositionTextureSource {
     if (!this.rightClickPointer || !this.config.enableRightClickRepulsion) return undefined
     const [width, height] = this.store.screenSize
     const local = getTrackedCanvasPointerPosition(this.canvas, this.rightClickPointer)
-    const position = mapCanvasBitmapPosition(this.canvas, local, { width, height })
+    // The simulation uses the next frame's view; the canvas may still hold the previous bitmap.
+    const bitmapSize = this.engine.backend === 'webgpu'
+      ? getWebGPUCanvasBitmapSize(width, height, this.config.pixelRatio)
+      : this.device?.canvasContext?.getDrawingBufferSize()
+    const position = mapCanvasBitmapPosition(this.canvas, local, { width, height }, true, bitmapSize)
     return position ? this.screenToSpacePosition(position) : undefined
   }
 

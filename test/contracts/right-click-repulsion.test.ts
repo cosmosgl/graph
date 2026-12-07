@@ -160,3 +160,29 @@ it('maps the right press into the fitted high-DPR bitmap', async () => {
     expect((await graph.getPointPositionsAsync())[0]).toBeGreaterThan(2040)
   } finally { destroy() }
 })
+
+it.each(['none', 'fill'])('repels in the same direction on the first resized frame with object-fit: %s', async objectFit => {
+  const { graph, prepare, destroy } = repulsionScene({ enableRenderLoop: false, pixelRatio: 1 })
+  try {
+    const originalX = 2074
+    const canvas = await prepare(Float32Array.of(originalX, 2048))
+    const host = canvas.parentElement!
+    host.style.position = 'fixed'
+    await waitForFrames(2)
+    graph.renderOneFrame()
+    canvas.style.objectFit = objectFit
+    canvas.style.objectPosition = 'left top'
+    rightPress(canvas, 80, 40)
+
+    // The cursor stays to the left of the point when the viewport widens.
+    host.style.width = '200px'
+    await waitForFrames(3)
+    graph.renderOneFrame()
+    const firstX = (await graph.getPointPositionsAsync())[0]!
+    graph.renderOneFrame()
+    const secondX = (await graph.getPointPositionsAsync())[0]!
+
+    expect(firstX).toBeGreaterThan(originalX)
+    expect(secondX).toBeGreaterThan(firstX)
+  } finally { destroy() }
+})

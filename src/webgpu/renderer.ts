@@ -54,6 +54,10 @@ export interface GraphView {
   };
 }
 
+export function getWebGPUCanvasBitmapSize (width: number, height: number, pixelRatio: number): [number, number] {
+  return [Math.max(1, Math.round(width * pixelRatio)), Math.max(1, Math.round(height * pixelRatio))]
+}
+
 export type GraphPick =
   | { kind: 'point'; index: number; position: [number, number] }
   | { kind: 'link'; index: number }
@@ -384,10 +388,7 @@ export class GraphRenderer {
     if (this.isDisposed || this.device.isLost) return false
     const canvasContext = this.device.canvasContext
     if (!target && canvasContext) {
-      canvasContext.setDrawingBufferSize(
-        Math.max(1, Math.round(view.width * view.pixelRatio)),
-        Math.max(1, Math.round(view.height * view.pixelRatio))
-      )
+      canvasContext.setDrawingBufferSize(...getWebGPUCanvasBitmapSize(view.width, view.height, view.pixelRatio))
     }
     const framebuffer = target ?? canvasContext?.getCurrentFramebuffer()
     if (!framebuffer) return false
