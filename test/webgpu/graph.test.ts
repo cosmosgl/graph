@@ -333,6 +333,40 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('retains point records when link topology and widths change together', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000000',
+      linkBlending: false,
+      linkOpacity: 1,
+      linkDefaultColor: '#00ff00',
+      linkDefaultWidth: 2,
+      linkDefaultArrows: false,
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      expect(read(x, y + 3)).toEqual([0, 0, 0, 255])
+
+      const uploads = observeBufferUploads(graph)
+      try {
+        graph.setLinks(Float32Array.of(1, 0))
+        graph.setLinkWidths(Float32Array.of(8))
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-style')).toBe(0)
+        expect(uploads.bytes('cosmos-point-order')).toBe(0)
+        expect(uploads.bytes('cosmos-link-style')).toBeGreaterThan(0)
+        expect(graph.getConnectedPointIndices(0)).toEqual([1, 0])
+        expect(graph.getLinkWidths()).toEqual(Float32Array.of(8))
+      } finally { uploads.restore() }
+
+      graph.renderOneFrame()
+      expect(read(x, y + 3)).toEqual([0, 255, 0, 255])
+    } finally { cleanup() }
+  })
+
   it('uploads only the link width when no other channel changes', async () => {
     const { graph, cleanup } = mountedGraph()
     try {
@@ -587,6 +621,50 @@ describe('WebGPU Graph', () => {
       graph.render(undefined, 0)
       if (channel === 'point sizes') expect(graph.getPointRadiusByIndex(0)).toBe(32)
       else expect(graph.getConnectedPointIndices(0)).toEqual([0, 1])
+    } finally { cleanup() }
+  })
+
+  it('refreshes point records after a config update during the preceding layout upload', async () => {
+    const onZoomEnd = vi.fn<NonNullable<GraphConfig['onZoomEnd']>>((_event, user): void => {
+      if (user) graph.setConfigPartial({ pointDefaultShape: PointShape.None })
+    })
+    const { graph, host, cleanup } = mountedGraph({
+      enableDrag: false,
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+      onZoomEnd,
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const readPoint = (): number[] => {
+        const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+        return read(x, y)
+      }
+      expect(readPoint()).toEqual([255, 0, 0, 255])
+      onZoomEnd.mockClear()
+
+      const canvas = host.querySelector('canvas')!
+      const { left, top } = canvas.getBoundingClientRect()
+      const press = { bubbles: true, cancelable: true, view: window, buttons: 1, clientY: top + 30 }
+      canvas.dispatchEvent(new MouseEvent('mousedown', { ...press, clientX: left + 10 }))
+      window.dispatchEvent(new MouseEvent('mousemove', { ...press, clientX: left + 20 }))
+      graph.setLinks(Float32Array.of(1, 0))
+      graph.render(undefined, 0)
+      expect(onZoomEnd).toHaveBeenCalledOnce()
+
+      const uploads = observeBufferUploads(graph)
+      try {
+        graph.setLinkWidths(Float32Array.of(8))
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-style')).toBeGreaterThan(0)
+        expect(graph.getLinkWidthByIndex(0)).toBe(8)
+      } finally { uploads.restore() }
+      graph.renderOneFrame()
+      expect(readPoint()).toEqual([0, 0, 0, 255])
     } finally { cleanup() }
   })
 

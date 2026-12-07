@@ -120,6 +120,15 @@ type EncodeOptions = {
   position?: PositionSource;
   coverPoints?: boolean;
 }
+// These settings are packed on render. Default colors and sizes refresh separately.
+const packedPointConfigKeys = [
+  'backgroundColor', 'pointDefaultShape',
+  'pointOpacity', 'pointGreyoutOpacity', 'pointGreyoutColor', 'highlightedPointIndices',
+  'outlinedPointIndices', 'outlinedPointRingColor', 'focusedPointRingColor',
+] as const satisfies readonly (keyof GraphConfigInterface)[]
+const packedLinkConfigKeys = [
+  'linkDefaultStyle', 'linkDefaultArrows', 'highlightedLinkIndices', 'linkBlending', 'linkGreyoutOpacity',
+] as const satisfies readonly (keyof GraphConfigInterface)[]
 const linkPickConfigKeys = [
   'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
   'curvedLinks', 'curvedLinkSegments', 'curvedLinkWeight', 'curvedLinkControlPointDistance',
@@ -199,6 +208,7 @@ export class GraphRenderer {
   private order?: Uint32Array
   private baseOrder?: Uint32Array
   private pointSizes: SizeValues = 0
+  private packedStyleInvalidation = { points: true, links: false }
   private opaquePointArea = 0
   private previous?: PreviousStyles
   private interpolation: StyleTransition
@@ -273,6 +283,7 @@ export class GraphRenderer {
     const previousCount = this.points.imageCount
     if (!this.points.replaceAtlas(submitted)) return false
     this.data.inputImageData = submitted
+    this.invalidatePackedPointStyles()
     if (submitted.length !== previousCount) this.opaquePointArea = estimateOpaqueArea(this.data)
     this.pickRevision++
     return true
@@ -338,6 +349,25 @@ export class GraphRenderer {
   /** The canvas expects a premultiplied clear color. */
   public updateBackgroundColor ([r, g, b, a]: Rgba): void {
     this.transparentBackground = a > 0 ? [r * a, g * a, b * a, a] : transparent
+  }
+
+  /** Record packed style invalidation before applying simulation config, which can rebuild synchronously. */
+  public recordPackedStyleConfigChanges (previous: GraphConfigInterface, supplied: GraphConfig): void {
+    const changed = (key: keyof GraphConfigInterface): boolean =>
+      previous[key] !== this.config[key] || Array.isArray(supplied[key])
+    this.packedStyleInvalidation.points ||= packedPointConfigKeys.some(changed)
+    this.packedStyleInvalidation.links ||= packedLinkConfigKeys.some(changed)
+  }
+
+  public invalidatePackedPointStyles (): void {
+    this.packedStyleInvalidation.points = true
+  }
+
+  /** Take pending invalidations so updates queued by callbacks belong to the next upload. */
+  public takePackedStyleInvalidation (): { points: boolean; links: boolean } {
+    const invalidation = this.packedStyleInvalidation
+    this.packedStyleInvalidation = { points: false, links: false }
+    return invalidation
   }
 
   /** Refresh style defaults from applied data and report which pointer picks can change. */
