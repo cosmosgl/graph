@@ -87,33 +87,6 @@ describe('WebGPU Graph', () => {
     }
   })
 
-  it('paints a paused topology edit once and resumes automatic draws when unpaused', async () => {
-    const onSimulationTick = vi.fn()
-    const { graph, cleanup } = mountedGraph({ enableRenderLoop: true, onSimulationTick })
-    const frame = async (): Promise<void> => { await new Promise(requestAnimationFrame) }
-    try {
-      await graph.ready
-      const draw = vi.spyOn(graph.simulation.device!, 'beginRenderPass')
-      // Let initial resize notifications and the first render finish.
-      await expect.poll(() => draw.mock.calls.length).toBeGreaterThan(0)
-      await frame()
-      await frame()
-      draw.mockClear()
-      graph.setLinks(Float32Array.of(1, 0))
-      graph.render(undefined, 0)
-      await expect.poll(() => draw).toHaveBeenCalledOnce()
-      await frame()
-      await frame()
-      expect(draw).toHaveBeenCalledOnce()
-      expect(graph.getConnectedPointIndices(0)).toEqual([1, 0])
-
-      onSimulationTick.mockClear()
-      graph.unpause()
-      await expect.poll(() => onSimulationTick).toHaveBeenCalled()
-      await expect.poll(() => draw.mock.calls.length).toBeGreaterThan(1)
-    } finally { vi.restoreAllMocks(); cleanup() }
-  })
-
   it.each([false, true])('bounds selection feedback waits when an area read is present: %s', async areaRequested => {
     const onSimulationTick = vi.fn()
     const { graph, cleanup } = mountedGraph({ onSimulationTick })

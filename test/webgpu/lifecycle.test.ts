@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
 import type { Device } from '@luma.gl/core'
 import { GraphSimulation } from '../../src/webgpu'
+import { observeCanvasFrames, waitForFrames } from '../canvas-frames'
 import { createContractDevice } from '../host-target'
 
 function holdNextFrameFence (device: Device): () => void {
@@ -121,7 +122,7 @@ describe('WebGPU graph lifecycle', () => {
       await expect.poll(() => tick).toHaveBeenCalledOnce()
       graph.pause()
       graph.setHostHoveredPoint(0)
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+      await waitForFrames(3)
       expect(draw).toHaveBeenCalledOnce()
       graph.step()
       expect(tick).toHaveBeenCalledTimes(2)
@@ -153,17 +154,8 @@ describe('WebGPU graph lifecycle', () => {
       const device = graph.simulation.device!
       release = holdNextFrameFence(device)
       const canvas = host.querySelector('canvas')!
-      const sample = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
-      const framePixels: number[][] = []
-      const draw = vi.spyOn(device, 'beginRenderPass')
-      const submit = device.submit.bind(device)
-      const submitted = vi.spyOn(device, 'submit').mockImplementation(commandBuffer => {
-        submit(commandBuffer)
-        if (framePixels.length === draw.mock.calls.length) return
-        sample.clearRect(0, 0, 1, 1)
-        sample.drawImage(canvas, canvas.width / 2, canvas.height / 2, 1, 1, 0, 0, 1, 1)
-        framePixels.push(Array.from(sample.getImageData(0, 0, 1, 1).data))
-      })
+      const frames = observeCanvasFrames(device, canvas, pixel => pixel(canvas.width / 2, canvas.height / 2))
+      const framePixels = frames.samples
       try {
         graph.setPointPositions(Float32Array.of(50, 50))
         graph.render(0, 0)
@@ -178,8 +170,8 @@ describe('WebGPU graph lifecycle', () => {
           graph.setPointColors(Float32Array.of(0, 1, 0, 1))
           graph.render(0, 0)
         }
-        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
-        expect(draw).toHaveBeenCalledOnce()
+        await waitForFrames(3)
+        expect(frames.count).toBe(1)
 
         const clearPixel = [0, 0, 0, 255]
         if (outcome === 'manual handoff') {
@@ -192,12 +184,9 @@ describe('WebGPU graph lifecycle', () => {
         const frameCount = outcome === 'manual handoff' ? 3 : 2
         await expect.poll(() => framePixels.length).toBe(frameCount)
         expect(framePixels[1]).toEqual(outcome === 'replacement' ? [0, 255, 0, 255] : clearPixel)
-        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
-        expect(draw).toHaveBeenCalledTimes(frameCount)
-      } finally {
-        submitted.mockRestore()
-        draw.mockRestore()
-      }
+        await waitForFrames(3)
+        expect(frames.count).toBe(frameCount)
+      } finally { frames.restore() }
     } finally { release?.(); graph.destroy(); host.remove() }
   })
 
@@ -253,13 +242,13 @@ describe('WebGPU graph lifecycle', () => {
         expect(canvas.clientWidth).toBe(0)
         graph.setPointPositions(new Float32Array())
         graph.render(0, 0)
-        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+        await waitForFrames(3)
         expect(draw).toHaveBeenCalledTimes(paintedFrames)
         expect(createFence).toHaveBeenCalledTimes(fenceCount)
 
         host.style.display = ''
         await expect.poll(() => pixel).toEqual([0, 0, 0, 255])
-        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+        await waitForFrames(3)
         expect(draw).toHaveBeenCalledTimes(paintedFrames + 1)
       } finally {
         submitted.mockRestore()

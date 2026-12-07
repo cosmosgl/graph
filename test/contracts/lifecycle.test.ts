@@ -1,6 +1,8 @@
 import { defaultConfigValues } from '@cosmos.gl/graph'
 import { expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
+import { observeCanvasFrames, waitForFrames } from '../canvas-frames'
 import { createContractGraph } from '../graph-contract'
 
 it.each([1, 2])('draws points and links before and after a mounted canvas resize at DPR %i', async pixelRatio => {
@@ -52,7 +54,7 @@ it.each([1, 2])('draws points and links before and after a mounted canvas resize
   }
 })
 
-it('draws the mounted canvas automatically and clears it when the layout is emptied', async () => {
+it.each(['visible', 'hidden'])('draws automatically and clears a %s canvas when the layout is emptied', async visibility => {
   const host = document.createElement('div')
   host.style.cssText = 'width:120px;height:80px'
   document.body.append(host)
@@ -60,7 +62,6 @@ it('draws the mounted canvas automatically and clears it when the layout is empt
     enableSimulation: false,
     fitViewOnInit: false,
     rescalePositions: false,
-    spaceSize: 100,
     pixelRatio: 1,
     backgroundColor: '#000',
     pointDefaultColor: '#f00',
@@ -69,26 +70,40 @@ it('draws the mounted canvas automatically and clears it when the layout is empt
   try {
     await graph.ready
     const canvas = host.querySelector('canvas')!
-    const device = graph.simulation.device!
-    const submit = device.submit.bind(device)
-    const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
-    let pixel: number[] = []
-    const submitted = vi.spyOn(device, 'submit').mockImplementation((commandBuffer) => {
-      submit(commandBuffer)
-      // Read the canvas before compositing can clear WebGL's drawing buffer.
-      copy.clearRect(0, 0, 1, 1)
-      copy.drawImage(canvas, canvas.width / 2, canvas.height / 2, 1, 1, 0, 0, 1, 1)
-      pixel = Array.from(copy.getImageData(0, 0, 1, 1).data)
-    })
+    const frames = observeCanvasFrames(graph.simulation.device!, canvas, pixel => pixel(canvas.width / 2, canvas.height / 2))
+    const black = [0, 0, 0, 255]
     try {
-      graph.setPointPositions(Float32Array.of(50, 50))
+      graph.setPointPositions(Float32Array.of(2048, 2048))
       graph.render(0, 0)
-      await expect.poll(() => pixel).toEqual([255, 0, 0, 255])
+      await expect.poll(() => frames.samples.at(-1)).toEqual([255, 0, 0, 255])
 
+      if (visibility === 'hidden') {
+        host.style.display = 'none'
+        expect(canvas.clientWidth).toBe(0)
+      }
       graph.setPointPositions(new Float32Array())
       graph.render(0, 0)
-      await expect.poll(() => pixel).toEqual([0, 0, 0, 255])
-    } finally { submitted.mockRestore() }
+      if (visibility === 'visible') {
+        await expect.poll(() => frames.samples.at(-1)).toEqual(black)
+        return
+      }
+    } finally { frames.restore() }
+
+    await waitForFrames(3)
+    host.style.display = ''
+
+    // Read the visible result without asking Graph for another frame.
+    const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+    await expect.poll(async () => {
+      const png = await page.screenshot({ element: canvas, save: false })
+      const bytes = Uint8Array.from(atob(png), byte => byte.charCodeAt(0))
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+      try {
+        copy.clearRect(0, 0, 1, 1)
+        copy.drawImage(bitmap, Math.floor(bitmap.width / 2), Math.floor(bitmap.height / 2), 1, 1, 0, 0, 1, 1)
+        return Array.from(copy.getImageData(0, 0, 1, 1).data)
+      } finally { bitmap.close() }
+    }).toEqual(black)
   } finally {
     graph.destroy()
     host.remove()
@@ -111,21 +126,10 @@ it('redraws the background while a new layout is queued', async () => {
   try {
     await graph.ready
     const canvas = host.querySelector('canvas')!
-    const device = graph.simulation.device!
-    const draw = vi.spyOn(device, 'beginRenderPass')
-    const submit = device.submit.bind(device)
-    const copy = new OffscreenCanvas(3, 1).getContext('2d', { willReadFrequently: true })!
-    const frames: number[][] = []
-    const submitted = vi.spyOn(device, 'submit').mockImplementation(commandBuffer => {
-      submit(commandBuffer)
-      if (frames.length === draw.mock.calls.length) return
+    const frames = observeCanvasFrames(graph.simulation.device!, canvas, pixel => {
       const x = canvas.width / 2
       const y = canvas.height / 2
-      copy.clearRect(0, 0, 3, 1)
-      copy.drawImage(canvas, 4, 4, 1, 1, 0, 0, 1, 1)
-      copy.drawImage(canvas, x, y, 1, 1, 1, 0, 1, 1)
-      copy.drawImage(canvas, x + 24, y, 1, 1, 2, 0, 1, 1)
-      frames.push(Array.from(copy.getImageData(0, 0, 3, 1).data))
+      return [...pixel(4, 4), ...pixel(x, y), ...pixel(x + 24, y)]
     })
     try {
       const black = [0, 0, 0, 255]
@@ -133,19 +137,69 @@ it('redraws the background while a new layout is queued', async () => {
       const red = [255, 0, 0, 255]
       graph.setPointPositions(Float32Array.of(2048, 2048))
       graph.render(0, 0)
-      await expect.poll(() => frames.at(-1)).toEqual([...black, ...red, ...black])
+      await expect.poll(() => frames.samples.at(-1)).toEqual([...black, ...red, ...black])
 
-      const nextFrame = frames.length
+      const nextFrame = frames.samples.length
       graph.setPointPositions(Float32Array.of(2072, 2048))
       graph.setConfigPartial({ backgroundColor: '#fff' })
-      await expect.poll(() => frames[nextFrame]).toEqual([...white, ...red, ...white])
+      await expect.poll(() => frames.samples[nextFrame]).toEqual([...white, ...red, ...white])
 
       graph.render(0, 0)
-      await expect.poll(() => frames.at(-1)).toEqual([...white, ...white, ...red])
-    } finally {
-      submitted.mockRestore()
-      draw.mockRestore()
-    }
+      await expect.poll(() => frames.samples.at(-1)).toEqual([...white, ...white, ...red])
+    } finally { frames.restore() }
+  } finally {
+    graph.destroy()
+    host.remove()
+  }
+})
+
+it('draws changed links while paused, then goes idle until unpaused', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:120px;height:80px'
+  document.body.append(host)
+  const ticks = vi.fn()
+  const graph = createContractGraph(host, {
+    fitViewOnInit: false,
+    rescalePositions: false,
+    pixelRatio: 1,
+    backgroundColor: '#000',
+    pointDefaultColor: '#f00',
+    linkDefaultColor: '#0f0',
+    linkDefaultWidth: 6,
+    linkVisibilityMinTransparency: 1,
+    onSimulationTick: ticks,
+  })
+  try {
+    await graph.ready
+    const canvas = host.querySelector('canvas')!
+    const frames = observeCanvasFrames(graph.simulation.device!, canvas, pixel => [
+      pixel(...graph.spaceToScreenPosition([2048, 2064])),
+      pixel(...graph.spaceToScreenPosition([2024, 2040])),
+    ])
+    try {
+      const green = [0, 255, 0, 255]
+      const black = [0, 0, 0, 255]
+      graph.setPointPositions(Float32Array.of(2024, 2064, 2072, 2064, 2024, 2016))
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.render(1, 0)
+      graph.pause()
+      await expect.poll(() => frames.samples.at(-1)).toEqual([green, black])
+      await waitForFrames(4)
+
+      const beforeEdit = frames.count
+      const nextFrame = frames.samples.length
+      graph.setLinks(Float32Array.of(0, 2))
+      graph.render(undefined, 0)
+      await expect.poll(() => frames.samples[nextFrame]).toEqual([black, green])
+      expect(graph.getConnectedPointIndices(0)).toEqual([0, 2])
+      await waitForFrames(4)
+      expect(frames.count).toBe(beforeEdit + 1)
+      expect(ticks).not.toHaveBeenCalled()
+
+      graph.unpause()
+      await expect.poll(() => ticks).toHaveBeenCalled()
+      await expect.poll(() => frames.count).toBeGreaterThan(beforeEdit + 1)
+    } finally { frames.restore() }
   } finally {
     graph.destroy()
     host.remove()
@@ -171,7 +225,8 @@ it('advances the mounted simulation and stops drawing after it settles', async (
   })
   try {
     await graph.ready
-    const renderPasses = vi.spyOn(graph.simulation.device!, 'beginRenderPass')
+    const canvas = host.querySelector('canvas')!
+    const frames = observeCanvasFrames(graph.simulation.device!, canvas)
     try {
       const initialPositions = Float32Array.of(10, 50)
       graph.setPointPositions(initialPositions)
@@ -188,11 +243,11 @@ it('advances the mounted simulation and stops drawing after it settles', async (
       expect(Math.hypot(positions[0]! - center, positions[1]! - center)).toBeLessThan(initialDistance)
 
       // Let the final draw and any resize notification drain before counting idle frames.
-      for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame)
-      const passCount = renderPasses.mock.calls.length
-      for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame)
-      expect(renderPasses).toHaveBeenCalledTimes(passCount)
-    } finally { renderPasses.mockRestore() }
+      await waitForFrames(2)
+      const passCount = frames.count
+      await waitForFrames(4)
+      expect(frames.count).toBe(passCount)
+    } finally { frames.restore() }
   } finally {
     graph.destroy()
     host.remove()
@@ -217,7 +272,8 @@ it.each([
   })
   try {
     await graph.ready
-    const draws = vi.spyOn(graph.simulation.device!, 'beginRenderPass')
+    const canvas = host.querySelector('canvas')!
+    const frames = observeCanvasFrames(graph.simulation.device!, canvas)
     try {
       graph.setPointPositions(Float32Array.of(2028, 2048))
       graph.render(1, 0)
@@ -225,20 +281,20 @@ it.each([
       expect(graph.isSimulationRunning).toBe(true)
 
       const ticksBeforeClear = ticks.mock.calls.length
-      const drawsBeforeClear = draws.mock.calls.length
+      const drawsBeforeClear = frames.count
       graph.setPointPositions(new Float32Array())
       if (endOnClear) graph.render(0)
       else graph.render()
       expect(graph.isSimulationRunning).toBe(!endOnClear)
       expect(ends).toHaveBeenCalledTimes(endOnClear ? 1 : 0)
-      await expect.poll(() => draws.mock.calls.length).toBeGreaterThan(drawsBeforeClear)
+      await expect.poll(() => frames.count).toBeGreaterThan(drawsBeforeClear)
       expect(ticks).toHaveBeenCalledTimes(ticksBeforeClear)
 
       const refill = Float32Array.of(2068, 2048)
       graph.setPointPositions(refill)
       graph.render(undefined, 0)
-      const drawsAfterUpload = draws.mock.calls.length
-      await expect.poll(() => draws.mock.calls.length).toBeGreaterThan(drawsAfterUpload)
+      const drawsAfterUpload = frames.count
+      await expect.poll(() => frames.count).toBeGreaterThan(drawsAfterUpload)
       if (endOnClear) {
         await expect(graph.getPointPositionsAsync()).resolves.toEqual(refill)
         expect(ticks).toHaveBeenCalledTimes(ticksBeforeClear)
@@ -247,7 +303,7 @@ it.each([
       }
       expect(graph.isSimulationRunning).toBe(!endOnClear)
       expect(ends).toHaveBeenCalledTimes(endOnClear ? 1 : 0)
-    } finally { draws.mockRestore() }
+    } finally { frames.restore() }
   } finally {
     graph.destroy()
     host.remove()
@@ -265,30 +321,31 @@ it('goes idle when the FPS monitor is hidden and resumes drawing when shown', as
   })
   try {
     await graph.ready
-    const renderPasses = vi.spyOn(graph.simulation.device!, 'beginRenderPass')
+    const canvas = host.querySelector('canvas')!
+    const frames = observeCanvasFrames(graph.simulation.device!, canvas)
     try {
       graph.setPointPositions(Float32Array.of(2048, 2048))
       graph.render(0, 0)
       expect(host.querySelector('#gl-bench')).not.toBeNull()
       expect(host.querySelector('#gl-bench-style')).not.toBeNull()
-      await expect.poll(() => renderPasses.mock.calls.length).toBeGreaterThan(2)
+      await expect.poll(() => frames.count).toBeGreaterThan(2)
 
       graph.setConfigPartial({ showFPSMonitor: false })
       expect(host.querySelector('#gl-bench')).toBeNull()
       expect(host.querySelector('#gl-bench-style')).toBeNull()
       // A redraw queued before the toggle may still run while the GPU finishes its work.
       await expect.poll(async () => {
-        const count = renderPasses.mock.calls.length
-        for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame)
-        return renderPasses.mock.calls.length - count
+        const count = frames.count
+        await waitForFrames(4)
+        return frames.count - count
       }).toBe(0)
 
-      const idlePassCount = renderPasses.mock.calls.length
+      const idlePassCount = frames.count
       graph.setConfigPartial({ showFPSMonitor: true })
       expect(host.querySelectorAll('#gl-bench')).toHaveLength(1)
       expect(host.querySelectorAll('#gl-bench-style')).toHaveLength(1)
-      await expect.poll(() => renderPasses.mock.calls.length).toBeGreaterThan(idlePassCount + 2)
-    } finally { renderPasses.mockRestore() }
+      await expect.poll(() => frames.count).toBeGreaterThan(idlePassCount + 2)
+    } finally { frames.restore() }
   } finally {
     graph.destroy()
     host.remove()
