@@ -14,6 +14,15 @@ function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: n
   }
 }
 
+function movePointer (canvas: HTMLCanvasElement, x: number, y: number): PointerEvent {
+  const { left, top } = canvas.getBoundingClientRect()
+  const event = new PointerEvent('pointermove', {
+    clientX: left + x, clientY: top + y, isPrimary: true, pointerType: 'mouse', pointerId: 1, bubbles: true,
+  })
+  canvas.dispatchEvent(event)
+  return event
+}
+
 function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<true>; destroy: () => void } {
   const host = document.createElement('div')
   host.style.cssText = 'width:200px;height:120px'
@@ -86,32 +95,29 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
   graph.render(1, 0)
   graph.pause()
   const realPick = GraphRenderer.prototype.pick
-  const picks = vi.spyOn(GraphRenderer.prototype, 'pick')
   // Hold the notification from the real GPU read so several scene changes land before its answer.
-  let release!: () => void
-  const held = new Promise<void>(resolve => { release = resolve })
-  picks.mockImplementationOnce(async function (this: GraphRenderer, ...args) {
-    const result = await realPick.apply(this, args)
-    await held
-    return result
-  })
+  const firstPick = holdNextPick()
+  const picks = firstPick.pick
+  let releaseReturningPick: (() => void) | undefined
   try {
     await graph.ready
     const canvas = host.querySelector('canvas')!
     const { left: x, top: y } = canvas.getBoundingClientRect()
     const position = { clientX: x + 40, clientY: y + 60, bubbles: true, view: window }
+    const pointer = { ...position, isPrimary: true, pointerType: 'mouse', pointerId: 1 }
     const moveMouse = (): void => {
-      canvas.dispatchEvent(new MouseEvent('mousemove', position))
+      canvas.dispatchEvent(new PointerEvent('pointermove', pointer))
     }
     moveMouse()
     await expect.poll(() => picks).toHaveBeenCalledOnce()
+    await firstPick.sampled
     graph.setPointPosition(0, 160, 100)
     for (const nextX of [100, 70, 40]) {
       graph.setPointPosition(1, nextX, 100)
       graph.renderOneFrame()
     }
     expect(picks).toHaveBeenCalledOnce()
-    release()
+    firstPick.release()
     await expect.poll(() => entered.mock.calls.map(([id]) => id)).toEqual([1])
     expect(picks).toHaveBeenCalledTimes(2)
     expect(left).not.toHaveBeenCalled()
@@ -130,34 +136,39 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
     graph.renderOneFrame()
     expect((await graph.getPointPositionsAsync())[2]).toBeGreaterThan(55)
     await expect.poll(() => left).toHaveBeenCalledOnce()
+    expect(left).toHaveBeenNthCalledWith(1, undefined)
     // Leaving before the next hit is delivered must not restore the ring or re-enter point 1.
     const beforeReturn = picks.mock.calls.length
-    const started = new Promise<void>(resolve => {
-      picks.mockImplementationOnce(function (this: GraphRenderer, ...args) {
-        const read = realPick.apply(this, args)
-        resolve()
-        return read
-      })
+    let markReturningPickSampled!: () => void
+    const returningPickSampled = new Promise<void>(resolve => { markReturningPickSampled = resolve })
+    const holdReturningPick = new Promise<void>(resolve => { releaseReturningPick = resolve })
+    picks.mockImplementationOnce(async function (this: GraphRenderer, ...args) {
+      const hit = await realPick.apply(this, args)
+      markReturningPickSampled()
+      await holdReturningPick
+      return hit
     })
     graph.setPointPosition(1, 40, 100)
     graph.renderOneFrame()
-    await started
-    canvas.dispatchEvent(new MouseEvent('mouseleave'))
+    await returningPickSampled
+    canvas.dispatchEvent(new PointerEvent('pointerleave', { ...pointer, bubbles: false }))
+    releaseReturningPick?.()
     expect(await picks.mock.results[beforeReturn]!.value).toMatchObject({ kind: 'point', index: 1 })
     await graph.getPointPositionsAsync()
     await new Promise(requestAnimationFrame)
     expect(entered).toHaveBeenCalledOnce()
     expect(left).toHaveBeenCalledOnce()
 
-    // A moving canvas can deliver the same client coordinates at another local pixel.
+    // A translated canvas changes the pixel under a stationary pointer.
     moveMouse()
     await expect.poll(() => entered.mock.calls.map(([id]) => id)).toEqual([1, 1])
     host.style.transform = 'translateX(30px)'
-    moveMouse()
+    graph.renderOneFrame()
     await expect.poll(() => left).toHaveBeenCalledTimes(2)
+    expect(left).toHaveBeenNthCalledWith(2, undefined)
   } finally {
-    release()
-    picks.mockRestore()
+    releaseReturningPick?.()
+    firstPick.restore()
     graph.destroy()
     host.remove()
   }
@@ -251,6 +262,138 @@ async function displayedPixel (canvas: HTMLCanvasElement, x: number, y: number):
     return readPixel(image, x * image.width / canvas.clientWidth, y * image.height / canvas.clientHeight)
   } finally { image.close() }
 }
+
+it('clears point hover in the empty fitted-bitmap margin without another GPU pick', async () => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    backgroundColor: 'black',
+    enableDrag: false,
+    hoveredPointCursor: 'crosshair',
+    pointDefaultColor: 'red',
+    onPointMouseOver: entered,
+    onPointMouseOut: left,
+  })
+  Object.assign(host.style, { position: 'fixed', left: '10px', top: '10px' })
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+
+    const canvas = host.querySelector('canvas')!
+    Object.assign(canvas.style, { objectFit: 'none', objectPosition: 'left top', backgroundColor: 'lime' })
+    host.style.width = '400px'
+    host.style.height = '180px'
+    expect(await displayedPixel(canvas, 140, 80)).toEqual([255, 0, 0, 255])
+    expect(await displayedPixel(canvas, 280, 120)).toEqual([0, 255, 0, 255])
+
+    movePointer(canvas, 140, 80)
+    await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([0])
+    expect(canvas.style.cursor).toBe('crosshair')
+    expect(pick).toHaveBeenCalledOnce()
+
+    // The same pixel under default fill would hit the stretched point.
+    movePointer(canvas, 280, 120)
+    await expect.poll(() => left).toHaveBeenCalledOnce()
+    expect(canvas.style.cursor).toBe('')
+    expect(pick).toHaveBeenCalledOnce()
+    expect(entered).toHaveBeenCalledOnce()
+  } finally {
+    pick.mockRestore()
+    destroy()
+  }
+})
+
+it.each([
+  ['a background color change', { backgroundColor: 'navy' }],
+  ['an empty config update', {}],
+  ['a point color change', { pointDefaultColor: 'blue' }],
+] as const)('keeps an in-flight hover across %s with the render loop disabled', async (_description, config) => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({ onPointMouseOver: entered })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const event = movePointer(host.querySelector('canvas')!, 140, 80)
+    await pending.sampled
+
+    graph.setConfigPartial(config)
+    pending.release()
+
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0, [140, 80], event, false, false)
+    expect(pending.pick).toHaveBeenCalledOnce()
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('discards an in-flight hover and checks the new point scale on the next manual frame', async () => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({ pointSizeScale: 4, onPointMouseOver: entered })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    // This pointer hits the enlarged point but falls outside the smaller point and pick tolerance.
+    movePointer(host.querySelector('canvas')!, 158, 80)
+    await pending.sampled
+
+    graph.setConfigPartial({ pointSizeScale: 1 })
+    graph.renderOneFrame()
+    expect(pending.pick).toHaveBeenCalledOnce()
+    pending.release()
+
+    await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
+    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 0 })
+    expect(await pending.pick.mock.results[1]?.value).toBeNull()
+    expect(entered).not.toHaveBeenCalled()
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('discards an in-flight link hover when refreshing defaults changes which links are visible', async () => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    linkDefaultColor: 'red',
+    linkDefaultWidth: 2,
+    linkVisibilityMinTransparency: 1,
+    onLinkMouseOver: entered,
+  })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    movePointer(host.querySelector('canvas')!, 100, 60)
+    await pending.sampled
+
+    graph.setConfigPartial({ highlightedLinkIndices: [], linkGreyoutOpacity: 0 })
+    // Refreshing the default color also repacks the applied links with their new highlight settings.
+    graph.setConfigPartial({ linkDefaultColor: 'blue' })
+    graph.renderOneFrame()
+    pending.release()
+
+    await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
+    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'link', index: 0 })
+    expect(await pending.pick.mock.results[1]?.value).toBeNull()
+    expect(entered).not.toHaveBeenCalled()
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
 
 it.each([
   ['zoom', '1.5'],

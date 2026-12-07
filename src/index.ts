@@ -22,7 +22,7 @@ import { Drag } from '@/graph/modules/Drag'
 import { GraphSimulation, type PointPositionTexture, type PositionTextureSource } from '@/graph/simulation'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
-import { getCanvasPointerPosition, mapCanvasBitmapPosition } from '@/graph/canvas-pointer'
+import { clientToCanvasPosition, getCanvasPointerPosition, mapCanvasBitmapPosition } from '@/graph/canvas-pointer'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
@@ -35,6 +35,25 @@ type SelectionPolygon = [number, number][]
 type SelectionArea = { rect: SelectionRect } | { polygon: SelectionPolygon }
 type ClickTarget = GraphPick | 'background'
 type PendingWebGPUClick = { event: MouseEvent; revision: number; target?: ClickTarget | 'cancelled' }
+type ZoomEvent = D3ZoomEvent<HTMLCanvasElement, undefined>
+type InteractionEvent = ZoomEvent | D3DragEvent<HTMLCanvasElement, undefined, Hovered> | MouseEvent
+type WebGPUHoverEvent = PointerEvent | ZoomEvent
+type WebGPUHoverRequest = {
+  event: WebGPUHoverEvent | undefined;
+  position: [number, number] | null;
+  view: GraphView;
+  geometry: number[];
+  layoutRevision: number;
+  hoverRevision: number;
+  positionVersion: number | undefined;
+}
+
+const linkPickConfigKeys = [
+  'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
+  'curvedLinks', 'curvedLinkSegments', 'curvedLinkWeight', 'curvedLinkControlPointDistance',
+  'linkOpacity', 'linkBlending', 'linkVisibilityDistanceRange', 'linkVisibilityMinTransparency',
+  'hoveredLinkWidthIncrease', 'focusedLinkIndex', 'focusedLinkWidthIncrease',
+] as const satisfies readonly (keyof GraphConfigInterface)[]
 
 type Engine =
   | { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
@@ -65,12 +84,16 @@ class GraphImplementation implements PositionTextureSource {
   private readonly startup = new GraphStartupQueue()
   /** The graph's one tracker, following the set given to `trackPointPositionsByIndices`. */
   private tracker: PointTracker | undefined
-  /** Invalidates position, area, and click reads on explicit layout edits. */
+  /** Invalidates position, area, and pointer reads on explicit layout edits. */
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
   private lastWebGPUCanvasView?: GraphView
   private readonly pendingWebGPUClicks: PendingWebGPUClick[] = []
+  private webgpuHoverPointer?: { clientX: number; clientY: number; offsetX: number; offsetY: number }
+  private latestWebGPUHover?: WebGPUHoverRequest
+  private hasPendingWebGPUHover = false
+  private webgpuHoverRevision = 0
   private hasPendingWebGPUClear = false
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
@@ -126,7 +149,7 @@ class GraphImplementation implements PositionTextureSource {
 
   private fpsMonitor: FPSMonitor | undefined
 
-  private currentEvent: D3ZoomEvent<HTMLCanvasElement, undefined> | D3DragEvent<HTMLCanvasElement, undefined, Hovered> | MouseEvent | undefined
+  private currentEvent: InteractionEvent | undefined
   /**
    * The value of `_findHoveredItemExecutionCount` is incremented by 1 on each animation frame.
    * When the counter reaches MAX_HOVER_DETECTION_DELAY (default 4), it is reset to 0 and hover detection runs.
@@ -643,6 +666,7 @@ class GraphImplementation implements PositionTextureSource {
     const previousImageData = this.graph.inputImageData
     if (this.engine.backend === 'webgpu') {
       if (!this.webgpuRenderer!.setImageData(imageDataArray)) return
+      this.webgpuHoverRevision++
       if (imageDataArray.length !== (previousImageData?.length ?? 0)) this.webgpuAreaSelection?.invalidateFootprints()
     } else {
       this.graph.inputImageData = imageDataArray
@@ -1952,6 +1976,8 @@ class GraphImplementation implements PositionTextureSource {
     this.isReady = false
     this.startup.clear()
     this.pendingWebGPUClicks.length = 0
+    this.webgpuHoverPointer = undefined
+    this.latestWebGPUHover = undefined
     this.transition.abort()
     window.clearTimeout(this._fitViewOnInitTimeoutID)
     this.longPress.cancel()
@@ -1963,9 +1989,9 @@ class GraphImplementation implements PositionTextureSource {
     // in the `.cosmos` namespace at once (canvas pointer/click/contextmenu and
     // document key listeners), same trick we use for `.drag` / `.zoom`.
     if (this.canvasD3Selection) {
+      if (this.engine.backend === 'webgl') this.canvasD3Selection.on('.drag', null)
       this.canvasD3Selection
         .on('.cosmos', null)
-        .on('.drag', null)
         .on('.zoom', null)
     }
 
@@ -2169,7 +2195,7 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   private getWebGPUView (pixelRatio: number): GraphView | undefined {
-    const { screenSize: [width, height], worldOrigin, transform, hostHoveredPointIndex, hostHoveredLinkIndex } = this.store
+    const { screenSize: [width, height], worldOrigin, transform } = this.store
     if (!(width > 0 && height > 0)) return undefined
     const [x, y] = this.zoomInstance.convertSpaceToScreenPosition([0, 0])
     return {
@@ -2179,8 +2205,9 @@ class GraphImplementation implements PositionTextureSource {
       scale: this.zoomInstance.eventTransform.k,
       x,
       y,
-      hostHoveredPoint: hostHoveredPointIndex,
-      hoveredLink: hostHoveredLinkIndex,
+      hoveredPoint: this.config.renderHoveredPointRing ? this.store.hoveredPoint?.index : undefined,
+      hostHoveredPoint: this.store.hostHoveredPointIndex,
+      hoveredLink: this.store.hostHoveredLinkIndex ?? this.store.hoveredLinkIndex,
       pointProjection: { origin: worldOrigin, transform: [transform[0], transform[4], transform[6], transform[7]] },
     }
   }
@@ -2195,6 +2222,7 @@ class GraphImplementation implements PositionTextureSource {
       // Pack styles from the resolved data before the simulation publishes the layout.
       simulation.applyValidatedData(alpha, () => renderer.update({}, prepare?.(false)))
     })
+    this.webgpuHoverRevision++
     if (this._isHeadless) return
     this.hasPendingWebGPUClear = !this.graph.pointsNumber
     if (this.hasPendingWebGPUClear && !this.config.enableRenderLoop) {
@@ -2211,6 +2239,7 @@ class GraphImplementation implements PositionTextureSource {
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface, suppliedConfig: GraphConfig): void {
     const { engine } = this
+    const wasLinkHoveringEnabled = this.store.isLinkHoveringEnabled
     const backgroundColorChanged = prevConfig.backgroundColor !== this.config.backgroundColor || Array.isArray(suppliedConfig.backgroundColor)
     if (prevConfig.onLinkClick !== this.config.onLinkClick ||
         prevConfig.onLinkContextMenu !== this.config.onLinkContextMenu ||
@@ -2223,16 +2252,28 @@ class GraphImplementation implements PositionTextureSource {
       // A resubmitted color tuple can have new channels under the same reference.
       const pointColorChanged = prevConfig.pointDefaultColor !== this.config.pointDefaultColor || Array.isArray(suppliedConfig.pointDefaultColor)
       const linkColorChanged = prevConfig.linkDefaultColor !== this.config.linkDefaultColor || Array.isArray(suppliedConfig.linkDefaultColor)
+      const linkWidthChanged = prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth
       const pointSizeChanged = prevConfig.pointDefaultSize !== this.config.pointDefaultSize
       const pointShapeChanged = prevConfig.pointDefaultShape !== this.config.pointDefaultShape
       if (pointColorChanged) this.graph.invalidatePointDefaultColor()
       if (pointSizeChanged) this.graph.refreshPointImageSizes()
       if (pointShapeChanged) this.graph.updatePointShape()
       if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
-      this.webgpuRenderer?.updateDefaultStyles(
+      const linkPickStylesChanged = this.webgpuRenderer?.updateDefaultStyles(
         { colors: pointColorChanged, sizes: pointSizeChanged },
-        linkColorChanged || prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth
+        linkColorChanged || linkWidthChanged
       )
+      const pointPickingChanged = pointSizeChanged || prevConfig.pointSizeScale !== this.config.pointSizeScale ||
+        prevConfig.scalePointsOnZoom !== this.config.scalePointsOnZoom
+      const linkHoveringEnabled = this.store.isLinkHoveringEnabled
+      const linkPickingChanged = this.graph.linksNumber && (wasLinkHoveringEnabled !== linkHoveringEnabled ||
+        (linkHoveringEnabled && (linkPickStylesChanged || Array.isArray(suppliedConfig.linkVisibilityDistanceRange) ||
+          Array.isArray(suppliedConfig.hoveredLinkColor) ||
+          linkPickConfigKeys.some(key => prevConfig[key] !== this.config[key]))))
+      if (pointPickingChanged || linkPickingChanged) this.webgpuHoverRevision++
+      if (!this._isHeadless && (wasLinkHoveringEnabled !== linkHoveringEnabled ||
+          prevConfig.hoveredPointCursor !== this.config.hoveredPointCursor ||
+          prevConfig.hoveredLinkCursor !== this.config.hoveredLinkCursor)) this.updateCanvasCursor()
       if (backgroundColorChanged) this.updateBackgroundColor()
       this.updateFPSMonitor()
       if (prevConfig.enableRenderLoop && !this.config.enableRenderLoop) {
@@ -2443,15 +2484,18 @@ class GraphImplementation implements PositionTextureSource {
     const w = this.canvas.clientWidth
     const h = this.canvas.clientHeight
     this.store.updateScreenSize(w, h)
+    const canvas = select<HTMLCanvasElement, undefined>(this.canvas)
+    // WebGPU point drag still needs its press pick and position update.
+    if (this.engine.backend === 'webgl') canvas.call(this.dragInstance.behavior)
 
-    this.canvasD3Selection = select<HTMLCanvasElement, undefined>(this.canvas)
-      .call(this.dragInstance.behavior)
+    this.canvasD3Selection = canvas
       .call(this.zoomInstance.behavior)
       .on('pointerenter.cosmos', (event: PointerEvent) => {
         if (!event.isPrimary) return
         this._isPointerOnCanvas = true
         this._lastMouseX = event.clientX
         this._lastMouseY = event.clientY
+        if (this.engine.backend === 'webgpu') this.updateWebGPUHover(event)
         // Drain any hover work that accumulated while the pointer was away
         // (forced hover check or unchecked mouse movement).
         this.requestRender()
@@ -2473,6 +2517,7 @@ class GraphImplementation implements PositionTextureSource {
           this.currentEvent
         )
 
+        if (this.engine.backend === 'webgpu') this.updateWebGPUHover(event)
         this.requestRender()
       })
       .on('pointerleave.cosmos pointercancel.cosmos', (event: PointerEvent) => {
@@ -2481,6 +2526,14 @@ class GraphImplementation implements PositionTextureSource {
         if (!event.isPrimary) return
         this.longPress.cancel(event.pointerId)
         this._isPointerOnCanvas = false
+        if (this.engine.backend === 'webgpu') {
+          this.webgpuHoverPointer = undefined
+          this.latestWebGPUHover = undefined
+          this.webgpuHoverRevision++
+          this.isRightClickMouse = false
+          this.applyWebGPUHover(null, event)
+          return
+        }
         // Touch tap: pointerdown → pointerup → pointerleave → click
         // Clearing here would empty hoveredPoint before click reads it.
         // Keep it — the next tap overwrites it anyway.
@@ -2565,26 +2618,28 @@ class GraphImplementation implements PositionTextureSource {
         this.requestRender()
       })
 
-    this.dragInstance.behavior
-      .on('start.detect', (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => {
-        this.currentEvent = e
-        this.updateCanvasCursor()
-        this.requestRender()
-      })
-      .on('drag.detect', (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => {
-        if (this.dragInstance.isActive) {
-          this.updateMousePosition(e)
-        }
-        this.currentEvent = e
-        this.requestRender()
-      })
-      .on('end.detect', (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => {
-        this.currentEvent = e
-        this.updateCanvasCursor()
-        // The drag GPU write happens after the draw pass, so the final
-        // position only becomes visible on the frame scheduled here.
-        this.requestRender()
-      })
+    if (this.engine.backend === 'webgl') {
+      this.dragInstance.behavior
+        .on('start.detect', (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => {
+          this.currentEvent = e
+          this.updateCanvasCursor()
+          this.requestRender()
+        })
+        .on('drag.detect', (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => {
+          if (this.dragInstance.isActive) {
+            this.updateMousePosition(e)
+          }
+          this.currentEvent = e
+          this.requestRender()
+        })
+        .on('end.detect', (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => {
+          this.currentEvent = e
+          this.updateCanvasCursor()
+          // The drag GPU write happens after the draw pass, so the final
+          // position only becomes visible on the frame scheduled here.
+          this.requestRender()
+        })
+    }
     if (!this.config.enableZoom || !this.config.enableDrag) this.updateZoomDragBehaviors()
   }
 
@@ -2854,6 +2909,7 @@ class GraphImplementation implements PositionTextureSource {
   /** The actual rendering logic of a frame. */
   private drawFrame (now?: number, heldMs?: number): void {
     const frameNow = now ?? performance.now()
+    const eventBeforeResize = this.currentEvent
     // Frame callbacks can replace the monitor.
     const monitor = this.fpsMonitor
     monitor?.begin()
@@ -2865,12 +2921,16 @@ class GraphImplementation implements PositionTextureSource {
       this.syncScreenSize()
     }
     if (this.engine.backend === 'webgpu') {
+      const eventBeforeStep = this.currentEvent
       this.runSimulationStep(false, now !== undefined && this.engine.simulation.ownsDevice)
       const view = this.getWebGPUView(this.config.pixelRatio)
       if (view && this.webgpuRenderer?.draw(view)) {
         this.lastWebGPUCanvasView = view
         this.hasPendingWebGPUClear = false
       }
+      // Resizing synchronizes the D3 transform. Keep the event that requested the frame or changed its view during the tick.
+      const event = eventBeforeStep === this.currentEvent ? eventBeforeResize : this.currentEvent
+      this.updateWebGPUHover(event && 'transform' in event ? event : undefined)
       monitor?.end(frameNow)
       this.currentEvent = undefined
       return
@@ -3131,12 +3191,14 @@ class GraphImplementation implements PositionTextureSource {
 
   private updateZoomDragBehaviors (): void {
     if (this._isHeadless) return
-    if (this.config.enableDrag) {
-      this.canvasD3Selection?.call(this.dragInstance.behavior)
-    } else {
-      this.canvasD3Selection
-        ?.call(this.dragInstance.behavior)
-        .on('.drag', null)
+    if (this.engine.backend === 'webgl') {
+      if (this.config.enableDrag) {
+        this.canvasD3Selection?.call(this.dragInstance.behavior)
+      } else {
+        this.canvasD3Selection
+          ?.call(this.dragInstance.behavior)
+          .on('.drag', null)
+      }
     }
 
     if (this.config.enableZoom) {
@@ -3160,7 +3222,7 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   private findHoveredItem (immediate = false): void {
-    if (this._isDestroyed) return
+    if (this._isDestroyed || this.engine.backend === 'webgpu') return
     if (!immediate && !this._isPointerOnCanvas) return
     // TODO: Hover can stay enabled during point size transitions once point picking
     // consumes the same interpolated point sizes as the draw pass.
@@ -3198,7 +3260,7 @@ class GraphImplementation implements PositionTextureSource {
       let pickedLink: number | null | undefined
       // Points win over links, so the link read is only needed with no point hit
       if (!picked && isLinkPickingActive) pickedLink = this.lines?.pickLinkSync() ?? null
-      this.processHoverResult(picked, pickedLink)
+      this.processHoverResult(picked, pickedLink, this.currentEvent)
     } else {
       // Frame-loop hover reads asynchronously (PBO + fence): the results are
       // collected by resolvePendingPick() one or more frames later, so the
@@ -3251,18 +3313,82 @@ class GraphImplementation implements PositionTextureSource {
     const pickedLink = this.lines?.takePickLinkResult()
     if (picked === undefined && pickedLink === undefined) return
     if (!this._isPointerOnCanvas) return
-    this.processHoverResult(picked, pickedLink)
+    this.processHoverResult(picked, pickedLink, this.currentEvent)
+  }
+
+  private updateWebGPUHover (event?: WebGPUHoverEvent): void {
+    if (this._isDestroyed || this.device?.isLost || !this.webgpuRenderer) return
+    let canvasPosition: [number, number] | undefined
+    if (event && 'pointerId' in event) {
+      const [x, y] = clientToCanvasPosition(this.canvas, event)
+      canvasPosition = getCanvasPointerPosition(this.canvas, event)
+      // Preserve the native local offset while tracking canvas movement in client coordinates.
+      this.webgpuHoverPointer = {
+        clientX: event.clientX, clientY: event.clientY, offsetX: canvasPosition[0] - x, offsetY: canvasPosition[1] - y,
+      }
+    }
+    const pointer = this.webgpuHoverPointer
+    if (!pointer) return
+    const view = this.lastWebGPUCanvasView ?? this.getWebGPUView(this.config.pixelRatio)
+    if (!view) return
+    if (!canvasPosition) {
+      const [x, y] = clientToCanvasPosition(this.canvas, pointer)
+      canvasPosition = [x + pointer.offsetX, y + pointer.offsetY]
+    }
+    const { clientWidth, clientHeight } = this.canvas
+    const position = clientWidth && clientHeight ? mapCanvasBitmapPosition(this.canvas, canvasPosition, view) : null
+    const geometry = [view.width, view.height, view.pixelRatio, view.x, view.y, view.scale, ...(position ?? [])]
+    const layoutRevision = this.queryRevision
+    const hoverRevision = this.webgpuHoverRevision
+    const positionVersion = this.getPointPositionBuffer()?.version
+    const latest = this.latestWebGPUHover
+    if (latest && latest.layoutRevision === layoutRevision && latest.hoverRevision === hoverRevision &&
+        latest.positionVersion === positionVersion && numberArraysEqual(latest.geometry, geometry)) return
+
+    const request = { event, position, view, geometry, layoutRevision, hoverRevision, positionVersion }
+    this.latestWebGPUHover = request
+    if (!position) this.applyWebGPUHover(null, event)
+    else if (!this.hasPendingWebGPUHover) this.readWebGPUHover(request)
+  }
+
+  private async readWebGPUHover (request: WebGPUHoverRequest): Promise<void> {
+    const { webgpuRenderer, device } = this
+    const { position, view, geometry, layoutRevision, hoverRevision, event } = request
+    if (this._isDestroyed || !webgpuRenderer || !device || device.isLost || !position ||
+        layoutRevision !== this.queryRevision || hoverRevision !== this.webgpuHoverRevision) return
+
+    this.hasPendingWebGPUHover = true
+    try {
+      const pickView = { ...view, hoveredLink: this.store.hoveredLinkIndex }
+      // Graph checks the dependencies of this sample, including changes made after readback.
+      const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled, 'snapshot')
+      const latest = this.latestWebGPUHover
+      // A physics tick asks for another sample. Pointer, view, and explicit layout changes supersede this one.
+      if (hit !== undefined && latest && !this._isDestroyed && !device.isLost &&
+          layoutRevision === this.queryRevision && hoverRevision === this.webgpuHoverRevision &&
+          numberArraysEqual(geometry, latest.geometry)) this.applyWebGPUHover(hit, event)
+    } catch (error) {
+      if (!this._isDestroyed && !device.isLost) console.error(error)
+    } finally {
+      this.hasPendingWebGPUHover = false
+      const latest = this.latestWebGPUHover
+      if (latest && latest !== request) this.readWebGPUHover(latest)
+    }
+  }
+
+  private applyWebGPUHover (hit: GraphPick | null, event: WebGPUHoverEvent | undefined): void {
+    if (this.processHoverResult(hit?.kind === 'point' ? hit : null, hit?.kind === 'link' ? hit.index : null, event)) {
+      this.requestRender()
+    }
   }
 
   /**
    * Applies point and link pick results and fires the hover callbacks —
    * `undefined` for either means "no new information, keep the current state".
-   * On the async path the pointer event that triggered the picks is already
-   * gone, so `currentEvent` may be undefined — same as for detections forced
-   * without a fresh event.
+   * Frame-driven picks can resolve without a triggering event.
    */
-  private processHoverResult (picked: Hovered | null | undefined, pickedLink: number | null | undefined): void {
-    if (this._isDestroyed) return
+  private processHoverResult (picked: Hovered | null | undefined, pickedLink: number | null | undefined, event: InteractionEvent | undefined): boolean {
+    if (this._isDestroyed) return false
     // Two-phase hover detection: first update state, then fire callbacks.
     // This guarantees mouseout fires before mouseover when transitioning
     // between element types (e.g. link → point).
@@ -3282,8 +3408,8 @@ class GraphImplementation implements PositionTextureSource {
     }
 
     // Fire mouseout events first
-    if (point.mouseout) this.config.onPointMouseOut?.(this.currentEvent)
-    if (link.mouseout) this.config.onLinkMouseOut?.(this.currentEvent)
+    if (point.mouseout) this.config.onPointMouseOut?.(event)
+    if (link.mouseout) this.config.onLinkMouseOut?.(event)
 
     // Then fire mouseover events
     if (point.mouseover && this.store.hoveredPoint) {
@@ -3291,9 +3417,9 @@ class GraphImplementation implements PositionTextureSource {
       this.config.onPointMouseOver?.(
         this.store.hoveredPoint.index,
         this.store.hoveredPoint.position,
-        this.currentEvent,
-        this.points?.isPointHighlighted(idx) ?? false,
-        this.points?.isPointOutlined(idx) ?? false
+        event,
+        this.points?.isPointHighlighted(idx) ?? this.config.highlightedPointIndices?.includes(idx) ?? false,
+        this.points?.isPointOutlined(idx) ?? this.config.outlinedPointIndices?.includes(idx) ?? false
       )
     }
     if (link.mouseover && this.store.hoveredLinkIndex !== undefined) {
@@ -3301,6 +3427,7 @@ class GraphImplementation implements PositionTextureSource {
     }
 
     this.updateCanvasCursor()
+    return point.mouseover || point.mouseout || link.mouseover || link.mouseout
   }
 
   /** Applies a picked point to the store. Returns flags for deferred callback firing. */
@@ -3354,8 +3481,8 @@ class GraphImplementation implements PositionTextureSource {
     const { hoveredPointCursor, hoveredLinkCursor } = this.config
     if (this.dragInstance.isActive) select(this.canvas).style('cursor', 'grabbing')
     else if (this.store.hoveredPoint) {
-      if (!this.config.enableDrag || this.store.isSpaceKeyPressed) select(this.canvas).style('cursor', hoveredPointCursor)
-      else select(this.canvas).style('cursor', 'grab')
+      const canDragPoint = this.engine.backend === 'webgl' && this.config.enableDrag && !this.store.isSpaceKeyPressed
+      select(this.canvas).style('cursor', canDragPoint ? 'grab' : hoveredPointCursor)
     } else if (this.store.isLinkHoveringEnabled && this.store.hoveredLinkIndex !== undefined) {
       select(this.canvas).style('cursor', hoveredLinkCursor)
     } else select(this.canvas).style('cursor', null)

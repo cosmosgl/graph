@@ -78,7 +78,6 @@ type StyleUpdate = {
   linkWidthsOnly?: boolean;
   linkTopologyOnly?: boolean;
   pointChannels?: PointChannels;
-  preservePendingPicks?: boolean;
 }
 type EncodeOptions = {
   draw?: GraphDrawOptions;
@@ -276,7 +275,7 @@ export class GraphRenderer {
       this.releasePrevious()
       this.previous = previous
     }
-    if (!options.preservePendingPicks) this.pickRevision++
+    this.pickRevision++
   }
 
   /** The canvas expects a premultiplied clear color. */
@@ -284,14 +283,17 @@ export class GraphRenderer {
     this.transparentBackground = a > 0 ? [r * a, g * a, b * a, a] : transparent
   }
 
-  /** Refresh style defaults from the applied data. */
-  public updateDefaultStyles (pointChannels: PointChannels, linkStylesChanged: boolean): void {
-    if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) return
+  /** Refresh style defaults from applied data and report changes that can affect link picks. */
+  public updateDefaultStyles (pointChannels: PointChannels, linkStylesChanged: boolean): boolean {
+    if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) return false
+    const wasHoveredLinkHidden = this.hoverColor[3] === 0
     if (pointChannels.colors || pointChannels.sizes) this.update({ pointChannels })
     if (linkStylesChanged && this.lines.count) {
       this.lines.update(this.data, this.config, false)
       this.pickRevision++
+      return true
     }
+    return wasHoveredLinkHidden !== (this.hoverColor[3] === 0)
   }
 
   public getPointSize (index: number, progress: number): number {
