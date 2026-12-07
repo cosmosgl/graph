@@ -45,6 +45,7 @@ type WebGPUHoverRequest = {
   geometry: number[];
   layoutRevision: number;
   hoverRevision: number;
+  linkRevision: number;
   positionVersion: number | undefined;
 }
 
@@ -87,6 +88,7 @@ class GraphImplementation implements PositionTextureSource {
   private latestWebGPUHover?: WebGPUHoverRequest
   private hasPendingWebGPUHover = false
   private webgpuHoverRevision = 0
+  private webgpuLinkHoverRevision = 0
   private hasPendingWebGPUClear = false
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
@@ -2252,11 +2254,12 @@ class GraphImplementation implements PositionTextureSource {
       if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
       const linkHoveringEnabled = this.store.isLinkHoveringEnabled
       const linkHoveringChanged = wasLinkHoveringEnabled !== linkHoveringEnabled
-      const pickingChanged = this.webgpuRenderer?.applyConfigChanges(
+      const pickingChanges = this.webgpuRenderer?.applyConfigChanges(
         prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
         { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined }
       )
-      if (pickingChanged || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuHoverRevision++
+      if (pickingChanges?.points) this.webgpuHoverRevision++
+      if (pickingChanges?.links || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuLinkHoverRevision++
       if (!this._isHeadless && (linkHoveringChanged ||
           prevConfig.hoveredPointCursor !== this.config.hoveredPointCursor ||
           prevConfig.hoveredLinkCursor !== this.config.hoveredLinkCursor)) this.updateCanvasCursor()
@@ -3329,11 +3332,12 @@ class GraphImplementation implements PositionTextureSource {
     if (!latest || !numberArraysEqual(latest.geometry, geometry)) this.webgpuHoverRevision++
     const layoutRevision = this.queryRevision
     const hoverRevision = this.webgpuHoverRevision
+    const linkRevision = this.webgpuLinkHoverRevision
     const positionVersion = this.getPointPositionBuffer()?.version
     if (latest && latest.layoutRevision === layoutRevision && latest.hoverRevision === hoverRevision &&
-        latest.positionVersion === positionVersion) return
+        latest.linkRevision === linkRevision && latest.positionVersion === positionVersion) return
 
-    const request = { event, position, view, geometry, layoutRevision, hoverRevision, positionVersion }
+    const request = { event, position, view, geometry, layoutRevision, hoverRevision, linkRevision, positionVersion }
     this.latestWebGPUHover = request
     if (!position) this.applyWebGPUHover(null, event)
     else if (!this.hasPendingWebGPUHover) this.readWebGPUHover(request)
@@ -3346,19 +3350,27 @@ class GraphImplementation implements PositionTextureSource {
         layoutRevision !== this.queryRevision || hoverRevision !== this.webgpuHoverRevision) return
 
     this.hasPendingWebGPUHover = true
+    // A queued request samples the link styles in effect when its GPU read starts.
+    const linkRevision = this.webgpuLinkHoverRevision
+    request.linkRevision = linkRevision
+    let retryLinkPick = false
     try {
       const pickView = { ...view, hoveredLink: this.store.hoveredLinkIndex }
       // Graph checks the dependencies of this sample, including changes made after readback.
       const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled, 'snapshot')
       // A physics tick asks for another sample. Pointer, view, and explicit layout changes supersede this one.
-      if (hit !== undefined && !this._isDestroyed && !device.isLost &&
-          layoutRevision === this.queryRevision && hoverRevision === this.webgpuHoverRevision) this.applyWebGPUHover(hit, event)
+      if (hit === undefined || this._isDestroyed || device.isLost ||
+          layoutRevision !== this.queryRevision || hoverRevision !== this.webgpuHoverRevision) return
+      // Points take precedence over links, so only link hits and misses need a fresh link sample.
+      if (hit?.kind === 'point' || linkRevision === this.webgpuLinkHoverRevision) this.applyWebGPUHover(hit, event)
+      else retryLinkPick = true
     } catch (error) {
       if (!this._isDestroyed && !device.isLost) console.error(error)
     } finally {
       this.hasPendingWebGPUHover = false
       const latest = this.latestWebGPUHover
       if (latest && latest !== request) this.readWebGPUHover(latest)
+      else if (retryLinkPick) this.updateWebGPUHover()
     }
   }
 

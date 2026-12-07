@@ -290,14 +290,16 @@ export class GraphRenderer {
     this.transparentBackground = a > 0 ? [r * a, g * a, b * a, a] : transparent
   }
 
-  /** Refresh style defaults from applied data and report changes that can affect pointer picks. */
+  /** Refresh style defaults from applied data and report which pointer picks can change. */
   public applyConfigChanges (
     previous: GraphConfigInterface, supplied: GraphConfig, pointChannels: PointChannels,
     linkPicking: { enabled: boolean; hasHoveredLink: boolean }
-  ): boolean {
+  ): { points: boolean; links: boolean } {
     const hoverVisibilityChanged = this.updateHoverColors()
     if (hoverVisibilityChanged) this.pickRevision++
-    if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) return false
+    if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) {
+      return { points: false, links: false }
+    }
     const { config } = this
     if (pointChannels.colors || pointChannels.sizes) this.update({ pointChannels })
     const linkStylesChanged = this.lines.count > 0 && (previous.linkDefaultColor !== config.linkDefaultColor ||
@@ -306,10 +308,11 @@ export class GraphRenderer {
       this.lines.update(this.data, config, false)
       this.pickRevision++
     }
-    return !!pointChannels.sizes || previous.pointSizeScale !== config.pointSizeScale ||
-      previous.scalePointsOnZoom !== config.scalePointsOnZoom ||
-      (linkPicking.enabled && this.lines.count > 0 && (linkStylesChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
-        Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])))
+    return {
+      points: !!pointChannels.sizes || previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
+      links: linkPicking.enabled && this.lines.count > 0 && (linkStylesChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
+        Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])),
+    }
   }
 
   public getPointSize (index: number, progress: number): number {

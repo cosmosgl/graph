@@ -430,6 +430,85 @@ it.each(['CSS color', 'reused RGBA tuple'])('redraws a hovered link and repicks 
   } finally { destroy() }
 })
 
+it('delivers a pending point hover when the currently hovered link turns transparent', async () => {
+  const callbacks = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    linkDefaultWidth: 2,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkColor: 'red',
+    onLinkMouseOver: (index): void => { callbacks('link over', index) },
+    onLinkMouseOut: (event): void => { callbacks('link out', event) },
+    onPointMouseOver: (index, position, event): void => { callbacks('point over', index, position, event) },
+  })
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    movePointer(canvas, 100, 60)
+    await expect.poll(() => callbacks).toHaveBeenCalledExactlyOnceWith('link over', 0)
+
+    const pending = holdNextPick()
+    try {
+      const event = movePointer(canvas, 40, 60)
+      await pending.sampled
+      graph.setConfigPartial({ hoveredLinkColor: 'transparent' })
+      expect(callbacks).toHaveBeenCalledOnce()
+      pending.release()
+
+      expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 0 })
+      await expect.poll(() => callbacks.mock.calls.map(([type]) => type)).toEqual(['link over', 'link out', 'point over'])
+      expect(callbacks.mock.calls[1]?.[1]).toBe(event)
+      expect(callbacks.mock.calls[2]?.slice(1, 3)).toEqual([0, [40, 100]])
+      expect(callbacks.mock.calls[2]?.[3]).toBe(event)
+      expect(pending.pick).toHaveBeenCalledOnce()
+    } finally { pending.restore() }
+  } finally { destroy() }
+})
+
+it('retries a pending hover miss when the hovered link widens with the render loop disabled', async () => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    linkDefaultWidth: 2,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkWidthIncrease: 0,
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    movePointer(canvas, 100, 60)
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0)
+
+    const pending = holdNextPick()
+    try {
+      movePointer(canvas, 100, 65)
+      await pending.sampled
+      graph.setConfigPartial({ hoveredLinkWidthIncrease: 12 })
+      expect(pending.pick).toHaveBeenCalledOnce()
+      pending.release()
+
+      expect(await pending.pick.mock.results[0]?.value).toBeNull()
+      await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
+      expect(await pending.pick.mock.results[1]?.value).toMatchObject({ kind: 'link', index: 0 })
+      expect(entered).toHaveBeenCalledExactlyOnceWith(0)
+      expect(left).not.toHaveBeenCalled()
+    } finally { pending.restore() }
+  } finally { destroy() }
+})
+
 it.each([
   ['a background color change', { backgroundColor: 'navy' }],
   ['an empty config update', {}],
