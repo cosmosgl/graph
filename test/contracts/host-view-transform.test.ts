@@ -109,7 +109,7 @@ it.each(['all points', 'selected indices'])('keeps a fit of %s requested from a 
     graph.setPointPositions(Float32Array.of(1900, 2000, 2100, 2100))
     graph.render(undefined, 0)
     graph.renderOneFrame()
-    onZoom.mockImplementation((event, userDriven) => {
+    onZoom.mockClear().mockImplementationOnce((event, userDriven) => {
       if (!userDriven || event.sourceEvent.type !== 'wheel') return
       if (fit === 'all points') graph.fitView(0)
       else graph.fitViewByPointIndices([0, 1], 0)
