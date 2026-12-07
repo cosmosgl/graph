@@ -4,7 +4,7 @@ import {
 } from '@luma.gl/core'
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph'
-import type { GraphConfigInterface } from '@/graph/config'
+import type { GraphConfig, GraphConfigInterface } from '@/graph/config'
 import { clamp, getRgbaColor } from '@/graph/helper'
 import type { GraphDrawOptions } from '@/graph/host-rendering'
 import type { GraphData } from '@/graph/modules/GraphData'
@@ -89,6 +89,13 @@ type EncodeOptions = {
   position?: PositionSource;
   coverPoints?: boolean;
 }
+const linkPickConfigKeys = [
+  'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
+  'curvedLinks', 'curvedLinkSegments', 'curvedLinkWeight', 'curvedLinkControlPointDistance',
+  'linkOpacity', 'linkBlending', 'linkVisibilityDistanceRange', 'linkVisibilityMinTransparency',
+  'hoveredLinkWidthIncrease', 'focusedLinkIndex', 'focusedLinkWidthIncrease',
+] as const satisfies readonly (keyof GraphConfigInterface)[]
+
 const layout: ShaderLayout = {
   attributes: [],
   bindings: [
@@ -283,17 +290,26 @@ export class GraphRenderer {
     this.transparentBackground = a > 0 ? [r * a, g * a, b * a, a] : transparent
   }
 
-  /** Refresh style defaults from applied data and report changes that can affect link picks. */
-  public updateDefaultStyles (pointChannels: PointChannels, linkStylesChanged: boolean): boolean {
+  /** Refresh style defaults from applied data and report changes that can affect pointer picks. */
+  public applyConfigChanges (
+    previous: GraphConfigInterface, supplied: GraphConfig, pointChannels: PointChannels,
+    linkPicking: { enabled: boolean; hasHoveredLink: boolean }
+  ): boolean {
+    const hoverVisibilityChanged = this.updateHoverColors()
+    if (hoverVisibilityChanged) this.pickRevision++
     if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) return false
-    const wasHoveredLinkHidden = this.hoverColor[3] === 0
+    const { config } = this
     if (pointChannels.colors || pointChannels.sizes) this.update({ pointChannels })
-    if (linkStylesChanged && this.lines.count) {
-      this.lines.update(this.data, this.config, false)
+    const linkStylesChanged = this.lines.count > 0 && (previous.linkDefaultColor !== config.linkDefaultColor ||
+      Array.isArray(supplied.linkDefaultColor) || previous.linkDefaultWidth !== config.linkDefaultWidth)
+    if (linkStylesChanged) {
+      this.lines.update(this.data, config, false)
       this.pickRevision++
-      return true
     }
-    return wasHoveredLinkHidden !== (this.hoverColor[3] === 0)
+    return !!pointChannels.sizes || previous.pointSizeScale !== config.pointSizeScale ||
+      previous.scalePointsOnZoom !== config.scalePointsOnZoom ||
+      (linkPicking.enabled && this.lines.count > 0 && (linkStylesChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
+        Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])))
   }
 
   public getPointSize (index: number, progress: number): number {
@@ -494,6 +510,17 @@ export class GraphRenderer {
     this.points.withAtlas(this.data.inputImageData, () => this.uploadStyles(previous, pointsOnly, prepared ?? this.packPointStyles(pointsOnly)))
   }
 
+  private updateHoverColors (): boolean {
+    const { hoveredLinkColor, hoveredPointRingColor } = this.config
+    const wasLinkHidden = this.hoverColor[3] === 0
+    const color = hoveredLinkColor ? getRgbaColor(hoveredLinkColor) : noColor
+    // Keep a snapshot of caller-owned tuples. CSS transparent can have undefined RGB channels.
+    this.hoverColor = color[3] === 0 ? transparent : [...color]
+    const [r, g, b] = getRgbaColor(hoveredPointRingColor)
+    this.hoverRing = [r, g, b, hoveredPointRingOpacity]
+    return wasLinkHidden !== (this.hoverColor[3] === 0)
+  }
+
   private uploadStyles (previous: PreviousStyles | undefined, pointsOnly: boolean, styles: ReturnType<Points['pack']>): void {
     const data = this.data
     const config = this.config
@@ -538,11 +565,9 @@ export class GraphRenderer {
     this.opaquePointArea = estimateOpaqueArea(data)
     this.updateBackgroundColor(background)
     this.greyExitColor = greyExitColor
-    this.hoverColor = config.hoveredLinkColor ? getRgbaColor(config.hoveredLinkColor) : noColor
+    this.updateHoverColors()
     // The reference stores the configured RGB with a fixed interface opacity.
-    const [hr, hg, hb] = getRgbaColor(config.hoveredPointRingColor)
     const [fr, fg, fb] = getRgbaColor(config.focusedPointRingColor)
-    this.hoverRing = [hr, hg, hb, hoveredPointRingOpacity]
     this.focusRing = [fr, fg, fb, focusedPointRingOpacity]
     this.highlightMask = mask
     this.order = order

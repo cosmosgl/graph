@@ -306,18 +306,145 @@ it('clears point hover in the empty fitted-bitmap margin without another GPU pic
   }
 })
 
-it.each([
-  ['a background color change', { backgroundColor: 'navy' }],
-  ['an empty config update', {}],
-  ['a point color change', { pointDefaultColor: 'blue' }],
-] as const)('keeps an in-flight hover across %s with the render loop disabled', async (_description, config) => {
+it('keeps a widened link unhovered when the pointer leaves the bitmap and returns during a read', async () => {
   const entered = vi.fn()
-  const { host, graph, destroy } = clickScene({ onPointMouseOver: entered })
-  const pending = holdNextPick()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    linkDefaultWidth: 2,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkWidthIncrease: 12,
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    Object.assign(canvas.style, { objectFit: 'none', objectPosition: 'left top' })
+    host.style.width = '300px'
+
+    movePointer(canvas, 100, 60)
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0)
+    const pending = holdNextPick()
+    try {
+      // The wider stroked area picks the link only while it is already hovered.
+      movePointer(canvas, 100, 65)
+      await pending.sampled
+      const marginEvent = movePointer(canvas, 260, 60)
+      expect(left).toHaveBeenCalledExactlyOnceWith(marginEvent)
+      movePointer(canvas, 100, 65)
+      expect(pending.pick).toHaveBeenCalledOnce()
+      pending.release()
+
+      await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
+      expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'link', index: 0 })
+      expect(await pending.pick.mock.results[1]?.value).toBeNull()
+      expect(entered).toHaveBeenCalledOnce()
+      expect(left).toHaveBeenCalledOnce()
+    } finally { pending.restore() }
+  } finally { destroy() }
+})
+
+it('redraws a hovered point ring with its new config color', async () => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    backgroundColor: 'black',
+    hoveredPointRingColor: 'lime',
+    renderHoveredPointRing: true,
+    onPointMouseOver: entered,
+  })
   try {
     await graph.ready
     graph.setPointPositions(Float32Array.of(140, 80))
     graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    movePointer(canvas, 140, 80)
+    await expect.poll(() => entered).toHaveBeenCalledOnce()
+    graph.renderOneFrame()
+    const [, green] = readPixel(canvas, 147, 80)
+    expect(green).toBeGreaterThan(100)
+    expect(readPixel(canvas, 147, 80)).toEqual([0, green, 0, 255])
+
+    graph.setConfigPartial({ hoveredPointRingColor: 'red' })
+    graph.renderOneFrame()
+    expect(readPixel(canvas, 147, 80)).toEqual([green, 0, 0, 255])
+  } finally { destroy() }
+})
+
+it.each(['CSS color', 'reused RGBA tuple'])('redraws a hovered link and repicks when its %s turns transparent', async colorFormat => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    backgroundColor: 'black',
+    linkDefaultColor: 'white',
+    linkDefaultWidth: 2,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkWidthIncrease: 12,
+    hoveredLinkColor: 'red',
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    movePointer(canvas, 100, 60)
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0)
+    graph.renderOneFrame()
+    expect(readPixel(canvas, 100, 65)).toEqual([255, 0, 0, 255])
+
+    const lime: [number, number, number, number] = [0, 1, 0, 1]
+    const useTuple = colorFormat === 'reused RGBA tuple'
+    graph.setConfigPartial({ hoveredLinkColor: useTuple ? lime : 'lime' })
+    graph.renderOneFrame()
+    expect(readPixel(canvas, 100, 65)).toEqual([0, 255, 0, 255])
+
+    const pending = holdNextPick()
+    try {
+      movePointer(canvas, 100, 65)
+      await pending.sampled
+      lime[3] = 0
+      graph.setConfigPartial({ hoveredLinkColor: useTuple ? lime : 'transparent' })
+      graph.renderOneFrame()
+      expect(readPixel(canvas, 100, 60)).toEqual([0, 0, 0, 255])
+      expect(pending.pick).toHaveBeenCalledOnce()
+      pending.release()
+
+      await expect.poll(() => left).toHaveBeenCalledExactlyOnceWith(undefined)
+      expect(pending.pick).toHaveBeenCalledTimes(2)
+      expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'link', index: 0 })
+      expect(await pending.pick.mock.results[1]?.value).toBeNull()
+      expect(entered).toHaveBeenCalledOnce()
+    } finally { pending.restore() }
+  } finally { destroy() }
+})
+
+it.each([
+  ['a background color change', { backgroundColor: 'navy' }],
+  ['an empty config update', {}],
+  ['a point color change', { pointDefaultColor: 'blue' }],
+  ['a link hover transparency change', { hoveredLinkColor: 'transparent' }],
+] as const)('keeps an in-flight hover across %s with the render loop disabled', async (_description, config) => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({ onPointMouseOver: entered, onLinkMouseOver: vi.fn() })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80, 40, 80))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.setHostHoveredLink(0)
     graph.renderOneFrame()
     const event = movePointer(host.querySelector('canvas')!, 140, 80)
     await pending.sampled
@@ -325,6 +452,7 @@ it.each([
     graph.setConfigPartial(config)
     pending.release()
 
+    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 0 })
     await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0, [140, 80], event, false, false)
     expect(pending.pick).toHaveBeenCalledOnce()
   } finally {

@@ -48,13 +48,6 @@ type WebGPUHoverRequest = {
   positionVersion: number | undefined;
 }
 
-const linkPickConfigKeys = [
-  'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
-  'curvedLinks', 'curvedLinkSegments', 'curvedLinkWeight', 'curvedLinkControlPointDistance',
-  'linkOpacity', 'linkBlending', 'linkVisibilityDistanceRange', 'linkVisibilityMinTransparency',
-  'hoveredLinkWidthIncrease', 'focusedLinkIndex', 'focusedLinkWidthIncrease',
-] as const satisfies readonly (keyof GraphConfigInterface)[]
-
 type Engine =
   | { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
   | { readonly backend: 'webgpu'; readonly simulation: WebGPUSimulation }
@@ -2251,27 +2244,20 @@ class GraphImplementation implements PositionTextureSource {
       engine.simulation.applyConfigChanges(prevConfig, alpha => this.applyWebGPULayout(engine.simulation, alpha))
       // A resubmitted color tuple can have new channels under the same reference.
       const pointColorChanged = prevConfig.pointDefaultColor !== this.config.pointDefaultColor || Array.isArray(suppliedConfig.pointDefaultColor)
-      const linkColorChanged = prevConfig.linkDefaultColor !== this.config.linkDefaultColor || Array.isArray(suppliedConfig.linkDefaultColor)
-      const linkWidthChanged = prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth
       const pointSizeChanged = prevConfig.pointDefaultSize !== this.config.pointDefaultSize
       const pointShapeChanged = prevConfig.pointDefaultShape !== this.config.pointDefaultShape
       if (pointColorChanged) this.graph.invalidatePointDefaultColor()
       if (pointSizeChanged) this.graph.refreshPointImageSizes()
       if (pointShapeChanged) this.graph.updatePointShape()
       if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
-      const linkPickStylesChanged = this.webgpuRenderer?.updateDefaultStyles(
-        { colors: pointColorChanged, sizes: pointSizeChanged },
-        linkColorChanged || linkWidthChanged
-      )
-      const pointPickingChanged = pointSizeChanged || prevConfig.pointSizeScale !== this.config.pointSizeScale ||
-        prevConfig.scalePointsOnZoom !== this.config.scalePointsOnZoom
       const linkHoveringEnabled = this.store.isLinkHoveringEnabled
-      const linkPickingChanged = this.graph.linksNumber && (wasLinkHoveringEnabled !== linkHoveringEnabled ||
-        (linkHoveringEnabled && (linkPickStylesChanged || Array.isArray(suppliedConfig.linkVisibilityDistanceRange) ||
-          Array.isArray(suppliedConfig.hoveredLinkColor) ||
-          linkPickConfigKeys.some(key => prevConfig[key] !== this.config[key]))))
-      if (pointPickingChanged || linkPickingChanged) this.webgpuHoverRevision++
-      if (!this._isHeadless && (wasLinkHoveringEnabled !== linkHoveringEnabled ||
+      const linkHoveringChanged = wasLinkHoveringEnabled !== linkHoveringEnabled
+      const pickingChanged = this.webgpuRenderer?.applyConfigChanges(
+        prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
+        { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined }
+      )
+      if (pickingChanged || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuHoverRevision++
+      if (!this._isHeadless && (linkHoveringChanged ||
           prevConfig.hoveredPointCursor !== this.config.hoveredPointCursor ||
           prevConfig.hoveredLinkCursor !== this.config.hoveredLinkCursor)) this.updateCanvasCursor()
       if (backgroundColorChanged) this.updateBackgroundColor()
@@ -3338,12 +3324,14 @@ class GraphImplementation implements PositionTextureSource {
     const { clientWidth, clientHeight } = this.canvas
     const position = clientWidth && clientHeight ? mapCanvasBitmapPosition(this.canvas, canvasPosition, view) : null
     const geometry = [view.width, view.height, view.pixelRatio, view.x, view.y, view.scale, ...(position ?? [])]
+    const latest = this.latestWebGPUHover
+    // A return to the same pixel still supersedes a sample taken before the pointer left.
+    if (!latest || !numberArraysEqual(latest.geometry, geometry)) this.webgpuHoverRevision++
     const layoutRevision = this.queryRevision
     const hoverRevision = this.webgpuHoverRevision
     const positionVersion = this.getPointPositionBuffer()?.version
-    const latest = this.latestWebGPUHover
     if (latest && latest.layoutRevision === layoutRevision && latest.hoverRevision === hoverRevision &&
-        latest.positionVersion === positionVersion && numberArraysEqual(latest.geometry, geometry)) return
+        latest.positionVersion === positionVersion) return
 
     const request = { event, position, view, geometry, layoutRevision, hoverRevision, positionVersion }
     this.latestWebGPUHover = request
@@ -3353,7 +3341,7 @@ class GraphImplementation implements PositionTextureSource {
 
   private async readWebGPUHover (request: WebGPUHoverRequest): Promise<void> {
     const { webgpuRenderer, device } = this
-    const { position, view, geometry, layoutRevision, hoverRevision, event } = request
+    const { position, view, layoutRevision, hoverRevision, event } = request
     if (this._isDestroyed || !webgpuRenderer || !device || device.isLost || !position ||
         layoutRevision !== this.queryRevision || hoverRevision !== this.webgpuHoverRevision) return
 
@@ -3362,11 +3350,9 @@ class GraphImplementation implements PositionTextureSource {
       const pickView = { ...view, hoveredLink: this.store.hoveredLinkIndex }
       // Graph checks the dependencies of this sample, including changes made after readback.
       const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled, 'snapshot')
-      const latest = this.latestWebGPUHover
       // A physics tick asks for another sample. Pointer, view, and explicit layout changes supersede this one.
-      if (hit !== undefined && latest && !this._isDestroyed && !device.isLost &&
-          layoutRevision === this.queryRevision && hoverRevision === this.webgpuHoverRevision &&
-          numberArraysEqual(geometry, latest.geometry)) this.applyWebGPUHover(hit, event)
+      if (hit !== undefined && !this._isDestroyed && !device.isLost &&
+          layoutRevision === this.queryRevision && hoverRevision === this.webgpuHoverRevision) this.applyWebGPUHover(hit, event)
     } catch (error) {
       if (!this._isDestroyed && !device.isLost) console.error(error)
     } finally {
