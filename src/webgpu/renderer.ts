@@ -127,7 +127,7 @@ const packedPointConfigKeys = [
   'outlinedPointIndices', 'outlinedPointRingColor', 'focusedPointRingColor',
 ] as const satisfies readonly (keyof GraphConfigInterface)[]
 const packedLinkConfigKeys = [
-  'linkDefaultStyle', 'linkDefaultArrows', 'highlightedLinkIndices', 'linkBlending', 'linkGreyoutOpacity',
+  'linkDefaultStyle', 'linkDefaultArrows', 'highlightedLinkIndices',
 ] as const satisfies readonly (keyof GraphConfigInterface)[]
 const linkPickConfigKeys = [
   'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',

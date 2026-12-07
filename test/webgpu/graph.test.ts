@@ -367,7 +367,7 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
-  it('uploads only the link width when no other channel changes', async () => {
+  it('uploads only link widths after changing link blending or greyout opacity', async () => {
     const { graph, cleanup } = mountedGraph()
     try {
       await graph.ready
@@ -375,8 +375,14 @@ describe('WebGPU Graph', () => {
       graph.render(undefined, 0)
       const uploads = observeBufferUploads(graph)
       try {
-        for (const [width, duration] of [[4, 0], [12, 1000], [2, 1000]] as const) {
+        const updates = [
+          { width: 4, duration: 0 },
+          { width: 12, duration: 1000, config: { linkBlending: false } },
+          { width: 2, duration: 1000, config: { linkGreyoutOpacity: 0.25 } },
+        ]
+        for (const { width, duration, config: linkConfig } of updates) {
           uploads.clear()
+          if (linkConfig) graph.setConfigPartial(linkConfig)
           graph.setLinkWidths(Float32Array.of(width))
           graph.render(undefined, duration)
           expect({
@@ -386,6 +392,24 @@ describe('WebGPU Graph', () => {
           }).toEqual({ pointStyles: 0, pointOrder: 0, linkData: Float32Array.BYTES_PER_ELEMENT })
           expect(graph.getLinkWidths()).toEqual(Float32Array.of(width))
         }
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it('uploads only point size edits after changing link greyout opacity', async () => {
+    const { graph, cleanup } = mountedGraph()
+    try {
+      await graph.ready
+      graph.setPointSizes(Float32Array.of(18, 10, NaN))
+      graph.render(undefined, 0)
+      const uploads = observeBufferUploads(graph)
+      try {
+        graph.setConfigPartial({ linkGreyoutOpacity: 0.25 })
+        graph.setPointSizes(Float32Array.of(26, 14, NaN))
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-style-edits')).toBeGreaterThan(0)
+        expect(uploads.bytes('cosmos-link-style')).toBe(0)
+        expect(graph.getPointRadiusByIndex(0)).toBe(26)
       } finally { uploads.restore() }
     } finally { cleanup() }
   })
