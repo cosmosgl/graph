@@ -181,6 +181,11 @@ export class GraphSimulation {
     return this.pendingUpdates === DataUpload.Topology
   }
 
+  /** @internal A replacement of the live position buffer can start a Graph transition. */
+  public get hasPendingPositionUpdate (): boolean {
+    return !!(this.pendingUpdates & DataUpload.Positions)
+  }
+
   public setConfig (config: GraphSimulationConfig): void {
     if (this.isDestroyed) return
     validateConfig(config)
@@ -208,6 +213,7 @@ export class GraphSimulation {
     if (enabling) {
       this.queueUpload(DataUpload.Samples | DataUpload.Topology | DataUpload.Attractors | DataUpload.Sizes)
       rebuildLayout(1)
+      if (this.isDestroyed) return
       this.store.simulationProgress = 0
       this.store.isSimulationRunning = true
       this.config.onSimulationStart?.()
@@ -352,7 +358,7 @@ export class GraphSimulation {
   }
 
   /** @internal A Graph sharing this model can prepare its renderer before publishing simulation data. */
-  public applyValidatedData (alpha?: number, beforeCommit?: (scales: PositionScales) => void): void {
+  public applyValidatedData (alpha?: number, beforeCommit?: (scales: PositionScales, packedPositions?: Float32Array) => void): void {
     if (this.defer(() => this.applyValidatedData(alpha, beforeCommit))) return
     // Reject an unsupported replacement before GraphData resolves its parallel
     // channels. Keep the displayed model and GPU positions together on failure.
@@ -588,7 +594,7 @@ export class GraphSimulation {
     this.pendingCreates |= channels
   }
 
-  private uploadChannels (channels: number, beforeCommit?: (scales: PositionScales) => void): void {
+  private uploadChannels (channels: number, beforeCommit?: (scales: PositionScales, packedPositions?: Float32Array) => void): void {
     let next = this.state
     const count = this.data.targetPointsNumber
     const resize = count !== (next?.count ?? 0)
@@ -597,6 +603,7 @@ export class GraphSimulation {
     if (this.config.enableSimulation && topology) ForceLink.checkCapacity(this.device!, this.data)
     const batch = new SimulationUpload()
     let absent: Uint8Array | undefined
+    let packed: Float32Array | undefined
     let scales = this.bulkPositionScales
     try {
       if (reset) {
@@ -611,7 +618,7 @@ export class GraphSimulation {
           this.bulkPositionScales = scales
           if (!skipRescale) { this.scaleX = scales.x; this.scaleY = scales.y }
         })
-        const packed = new Float32Array(count * 4)
+        packed = new Float32Array(count * 4)
         for (let i = 0; i < count; i++) {
           const x = xy[i * 2]!; const y = xy[i * 2 + 1]!
           writePosition(packed, i * 4, scales.x ? scales.x(x) : x, scales.y ? scales.y(y) : y,
@@ -631,7 +638,7 @@ export class GraphSimulation {
         if (resize || (channels & DataUpload.Sizes)) next?.updateSizes(this.data, batch)
       }
       if (resize || (channels & DataUpload.Clusters)) next?.stageClusters(this.data, batch)
-      beforeCommit?.(scales)
+      beforeCommit?.(scales, packed)
       batch.commit()
     } catch (error) {
       batch.discard()

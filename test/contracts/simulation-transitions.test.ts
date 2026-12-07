@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TransitionEasing, type Graph, type GraphConfig } from '@cosmos.gl/graph'
+import { observeCanvasFrames, waitForFrames } from '../canvas-frames'
 import { createContractGraph } from '../graph-contract'
 
 const config: GraphConfig = {
@@ -122,6 +123,231 @@ describe('Graph simulation and position transitions', () => {
       expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(110, 100))
       expect(events).toEqual(['transition start', 'completed'])
     } finally { vi.restoreAllMocks(); cleanup() }
+  })
+
+  it.each([false, true])('finishes position updates without a manual frame, headless: %s', async headless => {
+    const host = document.createElement('div')
+    host.style.cssText = 'width:320px;height:200px'
+    document.body.append(host)
+    const started = vi.fn()
+    const ended = vi.fn()
+    const graph = createContractGraph(headless ? null : host, {
+      ...config,
+      enableSimulation: false,
+      enableRenderLoop: true,
+      transitionDuration: 80,
+      onTransitionStart: started,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      const canvas = host.querySelector('canvas')
+      const frames = canvas ? observeCanvasFrames(graph.simulation.device!, canvas) : undefined
+      try {
+        const initial = Float32Array.of(90, 100)
+        graph.setPointPositions(initial, true)
+        graph.render()
+        expect(await graph.getPointPositionsAsync()).toEqual(initial)
+        expect(started).not.toHaveBeenCalled()
+        expect(ended).not.toHaveBeenCalled()
+
+        const target = Float32Array.of(110, 100)
+        graph.setPointPositions(target, true)
+        graph.render()
+        if (frames) {
+          expect(started).toHaveBeenCalledOnce()
+          await expect.poll(() => ended.mock.calls).toEqual([[false]])
+          await waitForFrames(4)
+          const settled = frames.count
+          expect(settled).toBeGreaterThan(0)
+          await waitForFrames(4)
+          expect(frames.count).toBe(settled)
+        } else {
+          expect(started).not.toHaveBeenCalled()
+          expect(ended).not.toHaveBeenCalled()
+        }
+        expect(await graph.getPointPositionsAsync()).toEqual(target)
+      } finally { frames?.restore() }
+    } finally { graph.destroy(); host.remove() }
+  })
+
+  it('pauses once and uses the configured duration after a one-render override', async () => {
+    const paused = vi.fn()
+    const started = vi.fn()
+    const ended = vi.fn()
+    const { graph, cleanup } = mountedGraph({
+      transitionDuration: 800,
+      transitionEasing: TransitionEasing.Linear,
+      onSimulationPause: paused,
+      onTransitionStart: started,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      const initial = Float32Array.of(90, 100)
+      graph.setPointPositions(initial, true)
+      graph.render(undefined, 0)
+      graph.unpause()
+      expect(graph.isSimulationRunning).toBe(true)
+      paused.mockClear()
+
+      let time = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time)
+      try {
+        const first = Float32Array.of(110, 100)
+        graph.setPointPositions(first, true)
+        expect(started).not.toHaveBeenCalled()
+        graph.render(undefined, 400)
+        expect(await graph.getPointPositionsAsync()).toEqual(initial)
+        expect(paused).toHaveBeenCalledOnce()
+        expect(graph.isSimulationRunning).toBe(false)
+        time += 200
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(100, 100))
+        time += 200
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(first)
+        expect(ended.mock.calls).toEqual([[false]])
+        expect(graph.isSimulationRunning).toBe(false)
+
+        const second = Float32Array.of(190, 100)
+        graph.setPointPositions(second, true)
+        graph.render()
+        time += 400
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(150, 100))
+        time += 400
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(second)
+        expect(paused).toHaveBeenCalledOnce()
+        expect(ended.mock.calls).toEqual([[false], [false]])
+        expect(graph.isSimulationRunning).toBe(false)
+      } finally { clock.mockRestore() }
+    } finally { cleanup() }
+  })
+
+  it('interrupts the active position transition on clear and snaps the next layout', async () => {
+    const started = vi.fn()
+    const ended = vi.fn()
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      onTransitionStart: started,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(90, 100, 150, 100), true)
+      graph.render(undefined, 1000)
+      expect(ended).not.toHaveBeenCalled()
+
+      graph.setPointPositions(new Float32Array())
+      graph.setLinks(new Float32Array())
+      graph.render()
+      expect(await graph.getPointPositionsAsync()).toEqual(new Float32Array())
+      expect(ended.mock.calls).toEqual([[true]])
+      graph.renderOneFrame()
+      expect(ended.mock.calls).toEqual([[true]])
+
+      const refilled = Float32Array.of(200, 100)
+      graph.setPointPositions(refilled, true)
+      graph.render(undefined, 1000)
+      expect(await graph.getPointPositionsAsync()).toEqual(refilled)
+      expect(started).toHaveBeenCalledOnce()
+    } finally { cleanup() }
+  })
+
+  it('stops frame work when a transition progress callback destroys Graph', async () => {
+    const ended = vi.fn()
+    const progress = vi.fn()
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      onTransition: progress,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(90, 100, 150, 100), true)
+      graph.render(undefined, 1000)
+      const renderPass = vi.spyOn(graph.simulation.device!, 'beginRenderPass')
+      progress.mockImplementation(() => {
+        graph.destroy()
+        // Ignore the canvas clear done by device teardown itself.
+        renderPass.mockClear()
+      })
+      try {
+        graph.renderOneFrame()
+        expect(host.querySelector('canvas')).toBeNull()
+        expect(renderPass).not.toHaveBeenCalled()
+        graph.renderOneFrame()
+        expect(progress).toHaveBeenCalledOnce()
+        expect(ended).not.toHaveBeenCalled()
+      } finally { renderPass.mockRestore() }
+    } finally { cleanup() }
+  })
+
+  it('applies a position edit from the interrupted transition callback during a config rebuild', async () => {
+    const callbackTarget = Float32Array.of(130, 100)
+    const onTransitionEnd = vi.fn((interrupted: boolean) => {
+      if (interrupted) graph.setPointPositions(callbackTarget, true)
+    })
+    const { graph, cleanup } = mountedGraph({ enableSimulation: false, spaceSize: 2048, onTransitionEnd })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(90, 100), true)
+      graph.render(undefined, 0)
+      graph.setPointPositions(Float32Array.of(110, 100), true)
+      graph.render(undefined, 1000)
+      graph.setPointPositions(Float32Array.of(120, 100), true)
+      graph.setConfigPartial({ spaceSize: 4096 })
+      expect(onTransitionEnd.mock.calls).toEqual([[true]])
+      expect(await graph.getPointPositionsAsync()).toEqual(callbackTarget)
+    } finally { cleanup() }
+  })
+
+  it.each(['final progress', 'interruption'])('finishes a replacement transition started from the %s callback', async callback => {
+    const target = Float32Array.of(130, 100)
+    const ended = vi.fn()
+    let replaced = false
+    const replace = (): void => {
+      if (replaced) return
+      replaced = true
+      graph.setPointPositions(target, true)
+      graph.render(undefined, 1000)
+    }
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      transitionEasing: TransitionEasing.Linear,
+      onTransitionEnd: interrupted => {
+        ended(interrupted)
+        if (interrupted && callback === 'interruption') replace()
+      },
+      onTransition: progress => {
+        if (progress === 1 && callback === 'final progress') replace()
+      },
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(90, 100), true)
+      graph.render(undefined, 0)
+      let time = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time)
+      try {
+        graph.setPointPositions(Float32Array.of(110, 100), true)
+        graph.render(undefined, 1000)
+        if (callback === 'final progress') {
+          time += 1000
+          graph.renderOneFrame()
+        } else {
+          graph.setPointPositions(Float32Array.of(120, 100), true)
+          graph.render(undefined, 1000)
+        }
+        expect(ended.mock.calls).toEqual([[true]])
+        time += 1000
+        graph.renderOneFrame()
+        expect(ended.mock.calls).toEqual([[true], [false]])
+        expect(await graph.getPointPositionsAsync()).toEqual(target)
+      } finally { clock.mockRestore() }
+    } finally { cleanup() }
   })
 
   it('fits the current position destinations through an interruption and live positions after completion', async () => {

@@ -3,7 +3,7 @@ import 'd3-transition'
 import { easeQuadInOut, easeQuadIn, easeQuadOut } from 'd3-ease'
 import { D3ZoomEvent } from 'd3-zoom'
 import { D3DragEvent } from 'd3-drag'
-import { Device, Framebuffer, type RenderPass } from '@luma.gl/core'
+import { Device, Framebuffer, type Buffer, type RenderPass } from '@luma.gl/core'
 
 import { applyConfig, validateConfig, createDefaultConfig, resetConfigToDefaults, GraphConfigInterface, type GraphConfig } from '@/graph/config'
 import { getRgbaColor, getMaxPointSize, readPixels, extractIndicesFromPixels, sanitizeHtml, generateRandomId } from '@/graph/helper'
@@ -30,9 +30,11 @@ import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-ren
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
+import { copyPositions, PositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
 import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
+import { captureFitTargets } from '@/graph/webgpu/simulation-data'
 
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
@@ -107,6 +109,7 @@ class GraphImplementation implements PositionTextureSource {
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
+  private webgpuPositionTransition?: PositionTransition
   private isWebGPUFullStyleUploadNeeded = true
   private lastWebGPUCanvasView?: GraphView
   private webgpuPanView?: GraphView
@@ -276,7 +279,8 @@ class GraphImplementation implements PositionTextureSource {
         backend: 'webgpu',
         simulation: new WebGPUSimulation(undefined, devicePromise, this.config, webgpuCanvas, {
           onDeviceLost: (): void => this.destroy(),
-          onPositionEdit: (): void => {
+          onPositionEdit: (index, record): void => {
+            this.webgpuPositionTransition?.edit(index, record)
             this.queryRevision++
             this.cameraRevision++
           },
@@ -289,6 +293,10 @@ class GraphImplementation implements PositionTextureSource {
               this.webgpuPressSubject = undefined
               this.webgpuPanView = undefined
               this.webgpuPressPicking?.cancel()
+            }
+            if (positionsChanged && !rendererPrepared && this.webgpuPositionTransition?.source) {
+              this.webgpuPositionTransition.clear()
+              this.transition.end(true)
             }
           },
         }),
@@ -528,7 +536,7 @@ class GraphImplementation implements PositionTextureSource {
     this.simulation.setPointPositions(pointPositions, dontRescale)
     if (this.engine.backend === 'webgpu') return
     const currentPositionTexture = this.points?.currentPositionTexture
-    if (currentPositionTexture && !currentPositionTexture.destroyed) {
+    if (this.graph.pointsNumber && currentPositionTexture && !currentPositionTexture.destroyed) {
       // Only positions: the exit/enter fade of default-valued (NaN) channels is
       // driven by the exit ramp in the draw shader, so no size/color transition is
       // needed for a removal — and hover picking stays live during the fade.
@@ -565,7 +573,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.setPointColors(pointColors))) return
     this.graph.inputPointColors = pointColors
     this.isPointColorUpdateNeeded = true
-    this.transition.queue(TransitionProperty.PointColors)
+    if (this.engine.backend === 'webgl') this.transition.queue(TransitionProperty.PointColors)
   }
 
   /**
@@ -611,7 +619,7 @@ class GraphImplementation implements PositionTextureSource {
     this.simulation.setPointSizes(pointSizes)
     // Image sizes default to a copy of point sizes, so they follow this change.
     this.isPointImageSizesUpdateNeeded = true
-    this.transition.queue(TransitionProperty.PointSizes)
+    if (this.engine.backend === 'webgl') this.transition.queue(TransitionProperty.PointSizes)
   }
 
   /**
@@ -651,7 +659,7 @@ class GraphImplementation implements PositionTextureSource {
     // from the fill's source buffer, which holds the colors before the *last fill change*,
     // not the current ones — the fills would replay an old transition. Nothing to animate
     // while no point can have a stroke.
-    if (this.graph.hasPointStroke) this.transition.queue(TransitionProperty.PointStrokeColors)
+    if (this.engine.backend === 'webgl' && this.graph.hasPointStroke) this.transition.queue(TransitionProperty.PointStrokeColors)
   }
 
   /**
@@ -672,7 +680,7 @@ class GraphImplementation implements PositionTextureSource {
     this.graph.hasPositiveStrokeWidth = pointStrokeWidths.some(width => width > 0)
     this.isPointStrokeWidthUpdateNeeded = true
     // See setPointStrokeColors. A stroke that is going away animates out too.
-    if (hadStroke || this.graph.hasPointStroke) this.transition.queue(TransitionProperty.PointStrokeWidths)
+    if (this.engine.backend === 'webgl' && (hadStroke || this.graph.hasPointStroke)) this.transition.queue(TransitionProperty.PointStrokeWidths)
   }
 
   /**
@@ -838,7 +846,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.setLinkColors(linkColors))) return
     this.graph.inputLinkColors = linkColors
     this.isLinkColorUpdateNeeded = true
-    this.transition.queue(TransitionProperty.LinkColors)
+    if (this.engine.backend === 'webgl') this.transition.queue(TransitionProperty.LinkColors)
   }
 
   /**
@@ -878,7 +886,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.setLinkWidths(linkWidths))) return
     this.graph.inputLinkWidths = linkWidths
     this.isLinkWidthUpdateNeeded = true
-    this.transition.queue(TransitionProperty.LinkWidths)
+    if (this.engine.backend === 'webgl') this.transition.queue(TransitionProperty.LinkWidths)
   }
 
   /**
@@ -1189,7 +1197,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.render(simulationAlpha, transitionDuration))) return
     const { engine } = this
     if (engine.backend === 'webgpu') {
-      this.applyWebGPULayout(engine.simulation, simulationAlpha, true)
+      this.applyWebGPULayout(engine.simulation, simulationAlpha, { transitionDuration })
       if (this.graph.pointsNumber) {
         this.scheduleInitialFit()
         this._isFirstRenderAfterInit = false
@@ -1223,7 +1231,9 @@ class GraphImplementation implements PositionTextureSource {
           this.device.submit()
         }
       }
-      if (!this._isDestroyed && simulationAlpha === 0) {
+      this.transition.dequeueAll()
+      this.transition.end(true)
+      if (!this._isDestroyed && !this.graph.pointsNumber && !this.graph.linksNumber && simulationAlpha === 0) {
         this.store.alpha = 0
         if (this.store.isSimulationRunning) this.end()
       }
@@ -1246,13 +1256,7 @@ class GraphImplementation implements PositionTextureSource {
     // setPointPositions() implies the user wants to explore a specific layout, not have
     // forces immediately pull nodes away from it. Call unpause() to resume explicitly.
     // Color/size transitions are independent of physics and must not pause the simulation.
-    if (this.transition.isPendingFor(TransitionProperty.Positions) &&
-        this.store.isSimulationRunning &&
-        this.transition.duration > 0 &&
-        !this._isFirstRenderAfterInit) {
-      this.store.isSimulationRunning = false
-      this.config.onSimulationPause?.()
-    }
+    this.pauseForPositionTransition()
 
     const currentPositionTexture = this.points?.currentPositionTexture
     if (this.transition.isPending && (!currentPositionTexture || currentPositionTexture.destroyed)) {
@@ -1767,8 +1771,8 @@ class GraphImplementation implements PositionTextureSource {
    * This scale is automatically created when position rescaling is enabled.
    */
   public getScaleX (): ((x: number) => number) | undefined {
-    if (this._isDestroyed || !this.points) return undefined
-    return this.points.scaleX
+    if (this._isDestroyed) return undefined
+    return this.engine.backend === 'webgpu' ? this.engine.simulation.scaleX : this.points?.scaleX
   }
 
   /**
@@ -1777,8 +1781,8 @@ class GraphImplementation implements PositionTextureSource {
    * This scale is automatically created when position rescaling is enabled.
    */
   public getScaleY (): ((y: number) => number) | undefined {
-    if (this._isDestroyed || !this.points) return undefined
-    return this.points.scaleY
+    if (this._isDestroyed) return undefined
+    return this.engine.backend === 'webgpu' ? this.engine.simulation.scaleY : this.points?.scaleY
   }
 
   /**
@@ -1800,6 +1804,7 @@ class GraphImplementation implements PositionTextureSource {
     if (!this.graph.pointsNumber) return
     if (this.transition.isActiveFor(TransitionProperty.Positions)) {
       // Avoids running simulation against mid-interpolation positions.
+      this.webgpuPositionTransition?.clear()
       this.transition.end(true)
     }
     this.simulation.start(alpha)
@@ -1842,6 +1847,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.store.isSimulationRunning) return
     if (this.transition.isActiveFor(TransitionProperty.Positions)) {
       // Avoids running simulation against mid-interpolation positions.
+      this.webgpuPositionTransition?.clear()
       this.transition.end(true)
     }
     this.simulation.unpause()
@@ -1948,7 +1954,7 @@ class GraphImplementation implements PositionTextureSource {
     const draw = resolveGraphDrawOptions(this.config, options)
     if (this.engine.backend === 'webgpu') {
       const view = this.getWebGPUView(draw.pixelRatio)
-      if (view) this.webgpuRenderer?.drawToRenderPass(renderPass, view, draw)
+      if (view) this.webgpuRenderer?.drawToRenderPass(renderPass, this.withWebGPUPositionTransition(view), draw)
       return
     }
     if (!this.store.pointsTextureSize) return
@@ -2058,6 +2064,8 @@ class GraphImplementation implements PositionTextureSource {
     // Render-side module resources go first, then the simulation tears down its
     // modules and — only when it owns it — clears and destroys the device.
     this.lines?.destroy()
+    this.webgpuPositionTransition?.destroy()
+    this.webgpuPositionTransition = undefined
     this.webgpuRenderer?.destroy()
     this.webgpuRenderer = undefined
     this.webgpuAreaSelection?.destroy()
@@ -2273,9 +2281,12 @@ class GraphImplementation implements PositionTextureSource {
     initialFit?: InitialFit
   ): void {
     this.readWebGPUCameraPositions(
-      () => indices
-        ? simulation.getPointPositionsByIndicesAsync(indices)
-        : simulation.getBoundsAsync().then(bounds => bounds && Float32Array.from(bounds)),
+      () => {
+        const targets = this.webgpuPositionTransition?.positionsForFit(indices)
+        if (targets) return Promise.resolve(targets)
+        if (indices) return simulation.getPointPositionsByIndicesAsync(indices)
+        return simulation.getBoundsAsync().then(bounds => bounds && Float32Array.from(bounds))
+      },
       positions => this.setZoomTransformByPointPositions(positions, duration, undefined, padding, enableSimulation),
       initialFit
     )
@@ -2357,6 +2368,16 @@ class GraphImplementation implements PositionTextureSource {
     }
   }
 
+  private withWebGPUPositionTransition (view: GraphView): GraphView {
+    const previousPositions = this.webgpuPositionTransition?.source
+    return previousPositions ? { ...view, previousPositions, styleProgress: this.transition.progress } : view
+  }
+
+  private writeWebGPUPositionTransition (simulation: WebGPUSimulation, progress: number): void {
+    const live = simulation.getPointPositionBuffer()
+    if (live && this.webgpuPositionTransition?.write(live, progress)) simulation.markPositionsChanged()
+  }
+
   private clearRenderUpdateFlags (): void {
     this.isPointRingColorUpdateNeeded = false
     this.isPointColorUpdateNeeded = false
@@ -2372,11 +2393,19 @@ class GraphImplementation implements PositionTextureSource {
     this.isLinkStyleUpdateNeeded = false
   }
 
-  private applyWebGPULayout (simulation: WebGPUSimulation, alpha?: number, allowLinkOnly = false): void {
+  private pauseForPositionTransition (): void {
+    if (this.transition.isPendingFor(TransitionProperty.Positions) && this.store.isSimulationRunning &&
+        this.transition.duration > 0 && !this._isFirstRenderAfterInit) {
+      this.store.isSimulationRunning = false
+      this.config.onSimulationPause?.()
+    }
+  }
+
+  private applyWebGPULayout (simulation: WebGPUSimulation, alpha?: number, render?: { transitionDuration?: number }): void {
     const renderer = this.webgpuRenderer
     // A config callback can destroy the Graph before the rebuild.
     if (!renderer) return
-    const canUpdateLinksOnly = allowLinkOnly && !this.isWebGPUFullStyleUploadNeeded &&
+    const canUpdateLinksOnly = !!render && !this.isWebGPUFullStyleUploadNeeded &&
       !this.isPointColorUpdateNeeded && !this.isPointRingColorUpdateNeeded &&
       !this.isPointStrokeColorUpdateNeeded && !this.isPointStrokeWidthUpdateNeeded && !this.isPointShapeUpdateNeeded &&
       !this.isPointImageIndicesUpdateNeeded && !this.isPointImageSizesUpdateNeeded
@@ -2385,23 +2414,61 @@ class GraphImplementation implements PositionTextureSource {
       !this.isLinksUpdateNeeded && !this.isLinkColorUpdateNeeded && !this.isLinkArrowUpdateNeeded && !this.isLinkStyleUpdateNeeded
     const pointCount = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
     const linkCount = Math.floor((this.graph.inputLinks?.length ?? 0) / 2)
+    const positionsChanged = simulation.hasPendingPositionUpdate
+    const transition = this.transition
+    transition.setDurationOverride(!render || this._isHeadless ? 0 : render.transitionDuration)
+    const from = positionsChanged && !this._isFirstRenderAfterInit && pointCount > 0 && transition.duration > 0
+      ? simulation.getPointPositionBuffer()
+      : undefined
     // Edits queued by an apply callback belong to the next render.
     this.clearRenderUpdateFlags()
     this.isWebGPUFullStyleUploadNeeded = false
+    let previous: Buffer | undefined
+    let target: Buffer | undefined
+    let fitTargets: Float32Array | undefined
+    let newPositionTransition: PositionTransition | undefined
     try {
       renderer.withStyleCapacityCheck(pointCount, linkCount, false, prepare => {
         if (linkWidthsOnly && simulation.applyLinkWidthUpdate(alpha, () => {
           if (this.graph.linksNumber) renderer.update({ linkWidthsOnly: true })
         })) return
         // Pack styles from the resolved data before the simulation publishes the layout.
-        simulation.applyValidatedData(alpha, () => {
+        simulation.applyValidatedData(alpha, (scales, packedPositions) => {
+          if (from && packedPositions && this.graph.pointPositions) {
+            fitTargets = captureFitTargets(this.graph.pointPositions, scales)
+            previous = copyPositions(from)
+            const positionTransition = this.webgpuPositionTransition ?? (newPositionTransition = new PositionTransition(from.device))
+            target = positionTransition.prepareTarget(packedPositions)
+          }
           renderer.update({ linkTopologyOnly }, linkTopologyOnly ? undefined : prepare?.(false))
         })
       })
+      if (this._isDestroyed) return
+      if (positionsChanged) {
+        const positionTransition = this.webgpuPositionTransition ?? newPositionTransition
+        if (positionTransition && previous && target && fitTargets) {
+          this.webgpuPositionTransition = positionTransition
+          if (positionTransition === newPositionTransition) newPositionTransition = undefined
+          positionTransition.begin(previous, target, fitTargets)
+          previous = target = undefined
+          this.writeWebGPUPositionTransition(simulation, 0)
+          transition.queue(TransitionProperty.Positions)
+          this.pauseForPositionTransition()
+        } else {
+          this.webgpuPositionTransition?.clear()
+          if (transition.isActiveFor(TransitionProperty.Positions)) transition.end(true)
+        }
+      }
+      if (!this._isDestroyed) transition.start()
     } catch (error) {
       this.isWebGPUFullStyleUploadNeeded = true
       throw error
+    } finally {
+      previous?.destroy()
+      target?.destroy()
+      newPositionTransition?.destroy()
     }
+    if (this._isDestroyed) return
     this.webgpuHoverRevision++
     if (this._isHeadless) return
     this.hasPendingWebGPUClear = !this.graph.pointsNumber
@@ -2433,7 +2500,14 @@ class GraphImplementation implements PositionTextureSource {
         prevConfig[key] !== this.config[key] || Array.isArray(suppliedConfig[key])
       if (webgpuPackedPointConfig.some(packedConfigChanged)) this.isWebGPUFullStyleUploadNeeded = true
       if (webgpuPackedLinkConfig.some(packedConfigChanged)) this.isLinkStyleUpdateNeeded = true
-      engine.simulation.applyConfigChanges(prevConfig, alpha => this.applyWebGPULayout(engine.simulation, alpha))
+      engine.simulation.applyConfigChanges(prevConfig, alpha => {
+        if (engine.simulation.hasPendingPositionUpdate || (!prevConfig.enableSimulation && this.config.enableSimulation)) {
+          this.webgpuPositionTransition?.clear()
+          this.transition.end(true)
+        }
+        if (!this._isDestroyed) this.applyWebGPULayout(engine.simulation, alpha)
+      })
+      if (this._isDestroyed) return
       // A resubmitted color tuple can have new channels under the same reference.
       const pointColorChanged = prevConfig.pointDefaultColor !== this.config.pointDefaultColor || Array.isArray(suppliedConfig.pointDefaultColor)
       const pointSizeChanged = prevConfig.pointDefaultSize !== this.config.pointDefaultSize
@@ -2909,7 +2983,7 @@ class GraphImplementation implements PositionTextureSource {
           // Drag moves can arrive on the window. Anchor their client-coordinate mapping at press time.
           const dragCursor = mapCanvasBitmapPosition(this.canvas, dragPosition, view, false)
           if (!dragCursor) return null
-          const hit = await webgpuRenderer.pick(...cursor, view, false, 'snapshot')
+          const hit = await webgpuRenderer.pick(...cursor, this.withWebGPUPositionTransition(view), false, 'snapshot')
           if (hit === undefined || this._isDestroyed || device.isLost || queryRevision !== this.queryRevision) return null
           if (hit?.kind !== 'point') return undefined
           // Keep the original screen-space grab offset even if the camera moves during readback.
@@ -3023,7 +3097,8 @@ class GraphImplementation implements PositionTextureSource {
     // Right-click repulsion runs regardless of isSimulationRunning.
     const pointer = this.getRightClickRepulsionPosition()
     if (engine.backend === 'webgpu') {
-      return engine.simulation.runSimulationStep(forceExecution, pointer, blockedByInteraction, isOwnedAutomaticFrame)
+      const blocked = blockedByInteraction || this.transition.isActiveFor(TransitionProperty.Positions)
+      return engine.simulation.runSimulationStep(forceExecution, pointer, blocked, isOwnedAutomaticFrame)
     }
 
     if (pointer) this.store.mousePosition = pointer
@@ -3229,6 +3304,23 @@ class GraphImplementation implements PositionTextureSource {
     this.webglSimulation.withExternalDeviceState(() => this.drawFrame(now, heldMs))
   }
 
+  private advanceTransition (interpolatePositions: boolean): void {
+    if (!this.transition.isActive) return
+    const source = this.webgpuPositionTransition?.source
+    this.transition.step()
+    if (this._isDestroyed || !interpolatePositions) return
+    if (this.engine.backend === 'webgpu') {
+      // A callback can start a new animation before the current frame finishes.
+      if (source && source === this.webgpuPositionTransition?.source) {
+        this.writeWebGPUPositionTransition(this.engine.simulation, this.transition.progress)
+      }
+    } else {
+      this.points?.interpolatePosition(this.transition.progress)
+      this.points?.gatherTrackers()
+      this.markPickingBuffersStale()
+    }
+  }
+
   /** The actual rendering logic of a frame. */
   private drawFrame (now?: number, heldMs?: number): void {
     const frameNow = now ?? performance.now()
@@ -3247,9 +3339,12 @@ class GraphImplementation implements PositionTextureSource {
     if (this.engine.backend === 'webgpu') {
       this.webgpuPressPicking?.recordFrame()
       const eventBeforeStep = this.currentEvent
-      this.runSimulationStep(false, now !== undefined && this.engine.simulation.ownsDevice)
+      const simulation = this.engine.simulation
+      this.advanceTransition(this.transition.isActiveFor(TransitionProperty.Positions))
+      if (this._isDestroyed || this.device?.isLost) return
+      this.runSimulationStep(false, now !== undefined && simulation.ownsDevice)
       const view = this.getWebGPUView(this.config.pixelRatio)
-      if (view && this.webgpuRenderer?.draw(view)) {
+      if (view && this.webgpuRenderer?.draw(this.withWebGPUPositionTransition(view))) {
         this.lastWebGPUCanvasView = view
         this.webgpuPanView = undefined
         this.hasPendingWebGPUClear = false
@@ -3273,15 +3368,8 @@ class GraphImplementation implements PositionTextureSource {
     const shouldAnimateStrokeWidths = this.transition.isActiveFor(TransitionProperty.PointStrokeWidths)
     const shouldAnimateLinkColors = this.transition.isActiveFor(TransitionProperty.LinkColors)
     const shouldAnimateLinkWidths = this.transition.isActiveFor(TransitionProperty.LinkWidths)
-    if (this.transition.isActive) {
-      this.transition.step()
-
-      if (shouldInterpolatePositions) {
-        this.points?.interpolatePosition(this.transition.progress)
-        this.points?.gatherTrackers()
-        this.markPickingBuffersStale()
-      }
-    }
+    this.advanceTransition(shouldInterpolatePositions)
+    if (this._isDestroyed) return
 
     this.points?.setTransitionProgress(
       this.transition.progress, shouldAnimatePointColors, shouldAnimatePointSizes, shouldInterpolatePositions,
@@ -3418,7 +3506,8 @@ class GraphImplementation implements PositionTextureSource {
         const pick = this.getWebGPUCanvasSample(canvasPosition, afterReplay)
         if (!pick) return 'cancelled'
         if (!pick.position) return 'background'
-        const hit = await webgpuRenderer.pick(...pick.position, pick.view, this.store.isLinkHoveringEnabled, 'snapshot')
+        const view = this.withWebGPUPositionTransition(pick.view)
+        const hit = await webgpuRenderer.pick(...pick.position, view, this.store.isLinkHoveringEnabled, 'snapshot')
         return hit === null ? 'background' : hit ?? 'cancelled'
       }
       action.target = (this.webgpuPressPicking ? await this.webgpuPressPicking.afterRelease(sample) : await sample(false)) ?? 'cancelled'
@@ -3722,7 +3811,7 @@ class GraphImplementation implements PositionTextureSource {
     request.linkRevision = linkRevision
     let retryLinkPick = false
     try {
-      const pickView = { ...view, hoveredLink: this.store.hoveredLinkIndex }
+      const pickView = this.withWebGPUPositionTransition({ ...view, hoveredLink: this.store.hoveredLinkIndex })
       // Graph checks the dependencies of this sample, including changes made after readback.
       const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled, 'snapshot')
       // A physics tick asks for another sample. Pointer, view, and explicit layout changes supersede this one.

@@ -7,7 +7,7 @@ import { workgroupGrid } from './modules/Shared/compute'
 /** Queue the copy before applyData can replace or overwrite the current allocation. */
 export function copyPositions ({ device, buffer, count }: PointPositionBuffer): Buffer {
   const size = count * 16
-  const copy = device.createBuffer({ byteLength: size, usage: Buffer.STORAGE | Buffer.COPY_DST })
+  const copy = device.createBuffer({ id: 'cosmos-position-transition-source', byteLength: size, usage: Buffer.STORAGE | Buffer.COPY_DST })
   try {
     const encoder = device.createCommandEncoder()
     try {
@@ -24,6 +24,7 @@ export function copyPositions ({ device, buffer, count }: PointPositionBuffer): 
 export class PositionTransition {
   private readonly kernel: Kernel
   private readonly uniform: Buffer
+  private readonly progress = new Float32Array(1)
   private previous?: Buffer
   private target?: Buffer
   // A sparse edit moves the animated point immediately. Fits still frame the bulk layout.
@@ -41,16 +42,26 @@ export class PositionTransition {
         ],
       },
     })
-    this.uniform = device.createBuffer({ byteLength: 16, usage: Buffer.UNIFORM | Buffer.COPY_DST })
+    try {
+      this.uniform = device.createBuffer({ byteLength: 16, usage: Buffer.UNIFORM | Buffer.COPY_DST })
+    } catch (error) {
+      this.kernel.destroy()
+      throw error
+    }
   }
 
   /** Borrowed by the renderer for the prior absence of each slot. */
   public get source (): Buffer | undefined { return this.previous }
 
-  public begin (previous: Buffer, live: PointPositionBuffer, fitTargets: Float32Array): void {
+  /** Stage targets alongside the layout so a failed allocation preserves the active animation. */
+  public prepareTarget (packed: Float32Array): Buffer {
+    return this.device.createBuffer({ id: 'cosmos-position-transition-target', data: packed, usage: Buffer.STORAGE | Buffer.COPY_DST })
+  }
+
+  public begin (previous: Buffer, target: Buffer, fitTargets: Float32Array): void {
     this.clear()
     this.previous = previous
-    this.target = copyPositions(live)
+    this.target = target
     this.fitTargets = fitTargets
   }
 
@@ -76,7 +87,8 @@ export class PositionTransition {
 
   public write (live: PointPositionBuffer, progress: number): boolean {
     if (!this.previous || !this.target) return false
-    this.uniform.write(new Float32Array([progress]))
+    this.progress[0] = progress
+    this.uniform.write(this.progress)
     const encoder = this.device.createCommandEncoder()
     try {
       const pass = encoder.beginComputePass({})

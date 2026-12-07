@@ -187,6 +187,8 @@ export class Transition {
 
     if (this.isActive) {
       this.end(true)
+      // An interruption callback can consume the queue in a newer render.
+      if (this.isActive || !this.isPending) return
     }
 
     this.activeDuration = transitionDuration
@@ -217,10 +219,12 @@ export class Transition {
 
     const linear = Math.min((performance.now() - this.startTime) / transitionDuration, 1)
     const eased = this.applyEasing(linear)
+    const cycle = this.activeProperties
     this.progress = eased
     this.config.onTransition?.(eased)
 
-    if (linear >= 1) this.end(false)
+    // The final callback can render a new transition before this frame ends.
+    if (linear >= 1 && this.activeProperties === cycle) this.end(false)
   }
 
   /**
