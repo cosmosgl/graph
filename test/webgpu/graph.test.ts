@@ -726,6 +726,33 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('uses applied membership for sparse writes during an animation when the input array is reused', async () => {
+    const { graph, cleanup } = mountedGraph({ enableSimulation: false, transitionEasing: TransitionEasing.Linear })
+    try {
+      await graph.ready
+      let now = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+      try {
+        const input = Float32Array.of(2040, 2048, 2136, 2048, NaN, NaN)
+        graph.setPointPositions(input, true)
+        graph.render(undefined, 1000)
+        now += 500
+        graph.renderOneFrame()
+
+        // Queue the inverse membership on the same array. The current animation still owns the applied slots.
+        input.set([NaN, NaN], 0)
+        input.set([2180, 2048], 4)
+        graph.setPointPositions(input, true)
+        graph.setPointPositionsByIndices([0, 2], Float32Array.of(2070, 2052, 2190, 2052))
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(2070, 2052, 2116, 2048, NaN, NaN))
+
+        now += 500
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(2070, 2052, 2136, 2048, NaN, NaN))
+      } finally { clock.mockRestore() }
+    } finally { cleanup() }
+  })
+
   it('excludes a fading point from selection, tracking and collision until its slot is restored', async () => {
     const { graph, cleanup } = mountedGraph({ simulationGravity: 0, simulationCollision: 1 })
     try {

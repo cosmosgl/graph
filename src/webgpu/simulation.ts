@@ -2,7 +2,6 @@ import { Buffer, luma, type Device } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { applyConfig, createDefaultConfig, validateConfig, type GraphConfigInterface, type GraphSimulationConfig } from '@/graph/config'
 import type { PositionsReadOptions } from '@/graph/simulation'
-import { isPointAbsent } from '@/graph/helper'
 import { GraphData } from '@/graph/modules/GraphData'
 import { ALPHA_MIN, Store } from '@/graph/modules/Store'
 import { PointTrackerImpl, type PointTracker } from './modules/Points/point-tracker'
@@ -306,8 +305,7 @@ export class GraphSimulation {
     if (!this.state) return
     const packed = new Float32Array(4)
     for (const [i, id] of indices.entries()) {
-      if (!Number.isInteger(id) || id < 0 || id >= this.state.count) continue
-      if (this.data.pointPositions && isPointAbsent(this.data.pointPositions, id)) continue
+      if (!this.hasAppliedPoint(id)) continue
       const x = Math.fround(positions[2 * i]!)
       const y = Math.fround(positions[2 * i + 1]!)
       if (Number.isNaN(x) || Number.isNaN(y)) continue
