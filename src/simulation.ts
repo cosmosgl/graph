@@ -2,7 +2,7 @@ import { Device, Framebuffer, luma, type Texture } from '@luma.gl/core'
 import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/core/webgl'
 
 import { applyConfig, validateConfig, createDefaultConfig, GraphConfigInterface, type GraphSimulationConfig } from '@/graph/config'
-import { getMaxPointSize, readPixels, isPointAbsent } from '@/graph/helper'
+import { getMaxPointSize, readPixels } from '@/graph/helper'
 import { ForceAttractor } from '@/graph/modules/ForceAttractor'
 import { ForceCenter } from '@/graph/modules/ForceCenter'
 import { ForceCollision } from '@/graph/modules/ForceCollision'
@@ -1175,7 +1175,7 @@ export class GraphSimulation implements PositionTextureSource {
     const pointsNumber = this.data.pointsNumber ?? 0
     const positions = out && out.length >= pointsNumber * 2 ? out : new Float32Array(pointsNumber * 2)
     for (let i = 0; i < pointsNumber; i += 1) {
-      if (this.data.pointPositions && isPointAbsent(this.data.pointPositions, i)) {
+      if (!this.points?.hasAppliedPoint(i)) {
         positions[i * 2] = NaN
         positions[i * 2 + 1] = NaN
         continue

@@ -386,6 +386,12 @@ export class GraphSimulation {
     return { device: this.device, buffer: this.state.current(), count, pointCount: count, version: this.version }
   }
 
+  /** @internal Membership from the last committed GPU position upload. */
+  public hasAppliedPoint (index: number): boolean {
+    if (!Number.isInteger(index) || index < 0 || index >= (this.state?.count ?? 0)) return false
+    return !((this.absentSlots?.[index >>> 3] ?? 0) & (1 << (index & 7)))
+  }
+
   /**
    * Follow point indices independently of other consumers. May be called before data or device initialization.
    * Await `positionsAsync()` for a fresh GPU snapshot. Synchronous reads use the last completed snapshot.

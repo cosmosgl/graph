@@ -567,6 +567,11 @@ export class Points extends CoreModule implements PointTrackerHost {
     for (const tracker of this.trackers) tracker.cancelReadback()
   }
 
+  /** @internal Membership from the last position upload. */
+  public hasAppliedPoint (index: number): boolean {
+    return this.previousExitData?.[index] === 0
+  }
+
   public updatePositions (): boolean {
     this.resetSampledReadback()
     const { device, store, data, config: { rescalePositions, enableSimulation } } = this

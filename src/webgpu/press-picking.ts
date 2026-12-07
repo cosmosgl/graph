@@ -12,6 +12,7 @@ type PressPosition = { position: [number, number]; dragPosition: [number, number
 interface PressOptions<T extends Hovered> {
   signal: AbortSignal;
   canDrag: (event: Press) => boolean;
+  onInput: (event: Press) => void;
   /** Capture the press now, then sample it once any preceding gesture replays. */
   preparePick: (pointer: PressPosition) => (afterReplay: boolean) => Promise<T | undefined | null>;
   setSubject: (point: T, event: Press) => () => void;
@@ -192,6 +193,7 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
     }
     const location = touch ? event.touches[0] : event
     if (!location) return
+    options.onInput(event)
     const pointer: PressPosition = {
       position: getCanvasPointerPosition(canvas, location),
       dragPosition: clientToCanvasPosition(canvas, location),
@@ -207,6 +209,7 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
     const move = (e: Press): void => {
       const p = locationOf(e)
       if (!p) return
+      options.onInput(e)
       moved ||= p.clientX !== location.clientX || p.clientY !== location.clientY
       press.moves.push({ event: e, drawn: false })
       options.requestFrame()
