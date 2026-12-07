@@ -42,7 +42,7 @@ interface PressPicking {
 
 /** D3 needs the subject on pointer-down. Collect the gesture while the GPU identifies that subject. */
 export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node, options: PressOptions<T>): PressPicking {
-  const canvas = node.node()!
+  const canvas = node.node()! as HTMLCanvasElement & { __zooming?: ZoomGesture }
   const win = canvas.ownerDocument.defaultView!
   const windowNode = select(win)
   const mouseDrag: Listener | undefined = dragNode.on('mousedown.drag')
@@ -52,7 +52,6 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
   const touchDragEnd: Listener | undefined = dragNode.on('touchend.drag')
   const touchDragCancel: Listener | undefined = dragNode.on('touchcancel.drag')
   const touchZoom: Listener | undefined = node.on('touchstart.zoom')
-  const bufferedTouchReleases = new WeakSet<TouchEvent>()
   let pending: Pending | undefined
   let lastRelease: Promise<void> | undefined
   const cancelReleaseWaiters = new Set<() => void>()
@@ -127,7 +126,7 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
 
   function rebasePan (event: Press): void {
     // Update D3's live anchor without replaying stale motion or interrupting the newer view.
-    const gesture = (canvas as HTMLCanvasElement & { __zooming?: ZoomGesture }).__zooming
+    const gesture = canvas.__zooming
     if (!gesture) return
     const transform = zoomTransform(canvas)
     if ('touches' in event) {
@@ -252,7 +251,6 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
     }
     const release = (e: Press): void => {
       if (!locationOf(e) || ('button' in e && e.button !== 0)) return
-      if ('touches' in e) bufferedTouchReleases.add(e)
       clearPending()
       if (!moved) {
         notifyIdle(version)
@@ -267,11 +265,7 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
     if (touch) {
       win.addEventListener('touchmove', move, listeners)
       win.addEventListener('touchend', release, listeners)
-      win.addEventListener('touchcancel', e => {
-        if (!locationOf(e)) return
-        bufferedTouchReleases.add(e)
-        clearPending()
-      }, listeners)
+      win.addEventListener('touchcancel', e => { if (locationOf(e)) clearPending() }, listeners)
     } else {
       win.addEventListener('mousemove', move, listeners)
       win.addEventListener('mouseup', release, listeners)
@@ -311,7 +305,7 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
         if (point && options.canDrag(event)) clearSubject = options.setSubject(point, event)
         if (options.signal.aborted || version !== generation) return
         kind = point && options.canDrag(event) ? 'drag' : 'zoom'
-        let startEvent = event
+        let panAnchor: Press | undefined
         if (kind === 'zoom') {
           // A stale D3 start would interrupt a newer camera transition. A held
           // pan can resume when the user moves again against the new camera.
@@ -329,11 +323,13 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
           const revision = options.getCameraCommandRevision()
           for (const move of press.moves) {
             if (move.cameraCommandRevision === revision) break
-            startEvent = move.event
+            panAnchor = move.event
           }
         }
         consumePending()
-        if (!startGesture(kind, startEvent, version)) return
+        if (!startGesture(kind, event, version)) return
+        // Preserve the original press for D3's input filter and zoom-start callback.
+        if (panAnchor) rebasePan(panAnchor)
       } finally {
         startingGesture = false
         clearSubject?.()
@@ -362,7 +358,6 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
           if ('touches' in press.end) {
             if (version === generation) {
               updateTouches(press.end, true)
-              bufferedTouchReleases.delete(press.end)
               touchListener('touchend', kind)?.call(canvas, press.end, undefined)
             }
           } else if (end && windowNode.on(`mouseup.${kind}`) === end) {
@@ -394,12 +389,19 @@ export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node,
       .on('touchcancel.webgpuDrag', touchDragCancel, touchDragOptions)
   }
   if (touchDrag || touchZoom) node.on('touchstart.zoom', null).on('touchstart.webgpu', begin)
-  for (const type of ['touchend.zoom', 'touchcancel.zoom']) {
-    const end: Listener | undefined = node.on(type)
-    if (!end) continue
+  for (const type of ['touchmove.zoom', 'touchend.zoom', 'touchcancel.zoom']) {
+    const listener: Listener | undefined = node.on(type)
+    if (!listener) continue
     node.on(type, function (event: TouchEvent, datum): void {
-      // A physical release can reach D3 before its matching start has replayed.
-      if (!bufferedTouchReleases.has(event)) end.call(this, event, datum)
+      // A buffered or cancelled press can still send native events to the canvas.
+      // Only contacts owned by D3's current touch gesture can update or end it.
+      const gesture = canvas.__zooming
+      if (!gesture) return
+      for (const touch of event.changedTouches) {
+        if (touch.identifier !== gesture.touch0?.[2] && touch.identifier !== gesture.touch1?.[2]) continue
+        listener.call(this, event, datum)
+        return
+      }
     })
   }
   options.signal.addEventListener('abort', () => { node.on('.webgpu .webgpuDrag', null) }, { once: true })

@@ -59,18 +59,21 @@ async function withHeldCameraFit (check: (fixture: {
   }
 }
 
-function mouseAt (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons: number) => void {
+function mouseAt (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons: number, ctrlKey?: boolean) => MouseEvent {
   const { left, top } = canvas.getBoundingClientRect()
-  return (type, x, y, buttons) => {
+  return (type, x, y, buttons, ctrlKey) => {
     const target = type === 'mousedown' ? canvas : window
-    target.dispatchEvent(new MouseEvent(type, {
+    const event = new MouseEvent(type, {
       view: window,
       clientX: left + x,
       clientY: top + y,
       bubbles: true,
       cancelable: true,
       buttons,
-    }))
+      ctrlKey,
+    })
+    target.dispatchEvent(event)
+    return event
   }
 }
 
@@ -236,13 +239,13 @@ it('lets an indexed camera animation finish after an older pan pick resolves', a
 })
 
 it.each(['before', 'after'])('uses newer physical movement arriving %s the delayed pick resolves', async timing => {
-  await withHeldCameraFit(async ({ graph, canvas }) => {
+  await withHeldCameraFit(async ({ graph, canvas, onZoomStart }) => {
     const mouse = mouseAt(canvas)
     const { pick, release, sampled } = holdNextPressPick()
     try {
-      mouse('mousedown', 30, 30, 1)
+      const press = mouse('mousedown', 30, 30, 1)
       expect(await sampled).toBeNull()
-      mouse('mousemove', 70, 50, 1)
+      mouse('mousemove', 70, 50, 1, true)
       graph.setViewTransform({ k: 2, x: -100, y: -100 }, [200, 200])
       if (timing === 'before') mouse('mousemove', 110, 60, 1)
 
@@ -255,6 +258,8 @@ it.each(['before', 'after'])('uses newer physical movement arriving %s the delay
         mouse('mousemove', 110, 60, 1)
         await waitForFrames(3)
       }
+      expect(onZoomStart).toHaveBeenCalledOnce()
+      expect(onZoomStart.mock.calls[0]?.[0].sourceEvent).toBe(press)
       expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([140, 110])
       mouse('mousemove', 130, 80, 1)
       expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([160, 130])
@@ -302,7 +307,12 @@ it.each(['mouse', 'touch'])('re-anchors a held %s pan after a camera command fro
   } finally { support?.mockRestore() }
 })
 
-it.each(['touchend', 'touchcancel'])('lets an indexed camera animation finish after a pending %s', async type => {
+it.each([
+  { type: 'touchend', state: 'pending' },
+  { type: 'touchcancel', state: 'pending' },
+  { type: 'touchend', state: 'cancelled' },
+  { type: 'touchcancel', state: 'cancelled' },
+])('lets an indexed camera animation finish after $type of a $state press', async ({ type, state }) => {
   const support = vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1)
   try {
     await withHeldCameraFit(async ({ graph, canvas, onZoomEnd }) => {
@@ -312,12 +322,17 @@ it.each(['touchend', 'touchcancel'])('lets an indexed camera animation finish af
         touch('touchstart', 30, 30)
         expect(await sampled).toBeNull()
         touch('touchmove', 70, 50)
+        if (state === 'cancelled') {
+          graph.setPointPositions(Float32Array.of(1910, 2000, 2100, 2100), true)
+          graph.render(0, 0)
+        }
         graph.zoomToPointByIndex(1, 400, 4)
         await expect.poll(() => graph.getZoomLevel(), { interval: 8 }).not.toBe(1)
 
         release()
         await pick.mock.results[0]!.value
         await waitForFrames(2)
+        if (state === 'cancelled') touch('touchmove', 90, 60)
         touch(type, 70, 50)
         expect(onZoomEnd).not.toHaveBeenCalled()
         await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(4, 6)
