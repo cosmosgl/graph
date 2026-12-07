@@ -1533,10 +1533,11 @@ it.each([0, 500])('keeps a newer layout rendered during pan cancellation with du
       const start = (await graph.getPointPositionsAsync())[0]!
       if (duration) {
         expect(started).toHaveBeenCalledOnce()
-        expect(start).toBe(80)
+        // The replacement starts where the point was displayed, before either tween advances.
+        expect(start).toBe(60)
         now += duration / 2
         graph.renderOneFrame()
-        expect((await graph.getPointPositionsAsync())[0]).toBe(95)
+        expect((await graph.getPointPositionsAsync())[0]).toBe(85)
         expect(ended).not.toHaveBeenCalled()
       } else {
         expect(started).not.toHaveBeenCalled()
@@ -1553,9 +1554,18 @@ it.each([0, 500])('keeps a newer layout rendered during pan cancellation with du
 
 it('keeps a staged position transition off the old clock when pan cancellation draws a frame', async () => {
   const ended = vi.fn()
-  const redraw = vi.fn(() => { graph.renderOneFrame() })
+  let positionsInRedraw: Promise<Float32Array> | undefined
+  let sourcePixelInRedraw: number[] | undefined
+  const redraw = vi.fn(() => {
+    graph.renderOneFrame()
+    positionsInRedraw = graph.getPointPositionsAsync()
+    const [x, y] = graph.spaceToScreenPosition([60, 100])
+    sourcePixelInRedraw = readPixel(host.querySelector('canvas')!, x, y)
+  })
   const { graph, host, destroy } = dragScene({
+    backgroundColor: 'black',
     enableDrag: false,
+    pointDefaultColor: 'red',
     transitionEasing: TransitionEasing.Linear,
     onTransitionEnd: ended,
     onZoomEnd: (_event, userDriven) => { if (userDriven) redraw() },
@@ -1577,6 +1587,8 @@ it('keeps a staged position transition off the old clock when pan cancellation d
       graph.setPointPositions(Float32Array.of(120, 100, 140, 100), true)
       graph.render(undefined, 1000)
       expect(redraw).toHaveBeenCalledOnce()
+      expect(await positionsInRedraw).toEqual(Float32Array.of(60, 100, 140, 100))
+      expect(sourcePixelInRedraw).toEqual([255, 0, 0, 255])
       expect(ended.mock.calls).toEqual([[true]])
       expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
 
@@ -1593,7 +1605,7 @@ it('keeps a staged position transition off the old clock when pan cancellation d
   } finally { destroy() }
 })
 
-it.each(['a redraw', 'a color update'])('preserves the pending position transition when onSimulationPause renders %s', async update => {
+it.each(['a redraw', 'a color update', 'a link width update'])('preserves the pending position transition when onSimulationPause renders %s', async update => {
   const events: string[] = []
   const { graph, destroy } = dragScene({
     enableSimulation: true,
@@ -1602,6 +1614,7 @@ it.each(['a redraw', 'a color update'])('preserves the pending position transiti
     onSimulationPause: () => {
       events.push('pause')
       if (update === 'a color update') graph.setPointColors(Float32Array.of(1, 0, 0, 1, 0, 1, 0, 1))
+      if (update === 'a link width update') graph.setLinkWidths(Float32Array.of(4))
       graph.render(undefined, 0)
       events.push('redrawn')
     },
@@ -1610,6 +1623,12 @@ it.each(['a redraw', 'a color update'])('preserves the pending position transiti
   })
   try {
     await graph.ready
+    if (update === 'a link width update') {
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.setLinkWidths(Float32Array.of(2))
+      graph.render(undefined, 0)
+      expect(graph.getLinkWidthByIndex(0)).toBe(2)
+    }
     let now = performance.now()
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
     try {
@@ -1617,6 +1636,7 @@ it.each(['a redraw', 'a color update'])('preserves the pending position transiti
       graph.render(undefined, 1000)
       expect(events).toEqual(['pause', 'redrawn', 'start'])
       expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
+      if (update === 'a link width update') expect(graph.getLinkWidthByIndex(0)).toBe(4)
 
       now += 500
       graph.renderOneFrame()

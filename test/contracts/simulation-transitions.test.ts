@@ -390,6 +390,51 @@ describe('Graph simulation and position transitions', () => {
     } finally { cleanup() }
   })
 
+  it('starts a transition from the final position published to the previous completion callback', async () => {
+    const first = Float32Array.of(110, 100)
+    const second = Float32Array.of(130, 100)
+    let readAtCompletion: Promise<Float32Array> | undefined
+    const ended = vi.fn((interrupted: boolean) => {
+      if (interrupted || readAtCompletion) return
+      readAtCompletion = graph.getPointPositionsAsync()
+      graph.setPointPositions(second, true)
+      graph.render(undefined, 1000)
+    })
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      transitionEasing: TransitionEasing.Linear,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      const initial = Float32Array.of(90, 100)
+      graph.setPointPositions(initial, true)
+      graph.render(undefined, 0)
+      let time = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time)
+      try {
+        graph.setPointPositions(first, true)
+        graph.render(undefined, 1000)
+        expect(await graph.getPointPositionsAsync()).toEqual(initial)
+        time += 500
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(100, 100))
+        time += 500
+        graph.renderOneFrame()
+        expect(ended.mock.calls).toEqual([[false]])
+        expect(await readAtCompletion).toEqual(first)
+        expect(await graph.getPointPositionsAsync()).toEqual(first)
+        time += 500
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(120, 100))
+        time += 500
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(second)
+        expect(ended.mock.calls).toEqual([[false], [false]])
+      } finally { clock.mockRestore() }
+    } finally { cleanup() }
+  })
+
   it('fits the current position destinations through an interruption and live positions after completion', async () => {
     let didFit: (() => void) | undefined
     const { graph, cleanup } = mountedGraph({

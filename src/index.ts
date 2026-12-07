@@ -2452,10 +2452,10 @@ class GraphImplementation implements PositionTextureSource {
           const positionTransition = this.webgpuPositionTransition = position.commit()
           const cycle = positionTransition.activeCycle
           this.preparingWebGPUPositionCycle = preparedCycle = cycle
-          // Cancelling a pan can submit another layout from onZoomEnd.
+          // A redraw or replacement from onZoomEnd must see the displayed source.
+          this.writeWebGPUPositionTransition(simulation, 0)
           this.webgpuPressPicking?.cancel()
           if (this._isDestroyed || this.webgpuPositionTransition?.activeCycle !== cycle) return
-          this.writeWebGPUPositionTransition(simulation, 0)
           // Leave the shared queue untouched until callbacks have finished.
           this.pauseForPositionTransition(true)
           if (this._isDestroyed || this.webgpuPositionTransition?.activeCycle !== cycle) return
