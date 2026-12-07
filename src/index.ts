@@ -66,6 +66,8 @@ type Engine =
   | { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
   | { readonly backend: 'webgpu'; readonly simulation: WebGPUSimulation }
 
+type InitialFit = { run: () => void; reading: boolean }
+
 class GraphImplementation implements PositionTextureSource {
   /** Current graph configuration. Always fully populated with default values for any unset properties. */
   public config: GraphConfigInterface = createDefaultConfig()
@@ -98,6 +100,8 @@ class GraphImplementation implements PositionTextureSource {
   private lastWebGPUCanvasView?: GraphView
   private webgpuPanView?: GraphView
   private cameraRevision = 0
+  /** The last camera command that reached the canvas or scheduled a transition. */
+  private cameraCommandRevision = 0
   private readonly pendingWebGPUPointerActions: PendingWebGPUPointerAction[] = []
   private interactionListeners?: AbortController
   private webgpuPressPicking?: ReturnType<typeof bindPressPicking>
@@ -198,7 +202,7 @@ class GraphImplementation implements PositionTextureSource {
    * */
   private _isFirstRenderAfterInit = true
   private _fitViewOnInitTimeoutID: number | undefined
-  private pendingInitialFit?: () => void
+  private pendingInitialFit?: InitialFit
 
   // Render-side update flags; the simulation tracks its own (positions, sizes,
   // forces, clusters) and applies them in applyDataUpdates().
@@ -1309,7 +1313,7 @@ class GraphImplementation implements PositionTextureSource {
 
     if (!this.canvasD3Selection) return
 
-    this.cancelPendingCameraRequests()
+    this.cameraCommandRevision = this.cancelPendingCameraRequests()
     // Override the config's `enableSimulationDuringZoom` for this programmatic zoom transition.
     this.zoomInstance.shouldEnableSimulationDuringZoomOverride = enableSimulation
     if (duration === 0) {
@@ -1482,6 +1486,7 @@ class GraphImplementation implements PositionTextureSource {
     this.syncScreenSize()
     if (this._isDestroyed || cameraRevision !== this.cameraRevision) return
     const transform = this.zoomInstance.getTransform(positions, scale, padding)
+    this.cameraCommandRevision = cameraRevision
     this.canvasD3Selection
       ?.transition()
       .ease(easeQuadInOut)
@@ -1885,7 +1890,7 @@ class GraphImplementation implements PositionTextureSource {
   public setViewTransform (transform: { k: number; x: number; y: number }, screenSize?: [number, number]): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setViewTransform(transform, screenSize))) return
-    this.cancelPendingCameraRequests()
+    this.cameraCommandRevision = this.cancelPendingCameraRequests()
     if (screenSize) {
       const [width, height] = screenSize
       const [previousWidth, previousHeight] = this.store.screenSize
@@ -2215,17 +2220,22 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed || this._isHeadless || !this._isFirstRenderAfterInit) return
     const { fitViewOnInit, fitViewDelay, fitViewPadding, fitViewDuration, fitViewByPointsInRect, fitViewByPointIndices, initialZoomLevel } = this.config
     if (!fitViewOnInit || initialZoomLevel !== undefined) return
-    this.pendingInitialFit = (): void => {
-      if (fitViewByPointIndices) this.fitViewByPointIndices(fitViewByPointIndices, fitViewDuration, fitViewPadding)
-      else if (fitViewByPointsInRect) {
+    const run = (): void => {
+      if (fitViewByPointsInRect && !fitViewByPointIndices) {
         this.setZoomTransformByPointPositions(
           new Float32Array(this.flatten(fitViewByPointsInRect)),
           fitViewDuration,
           undefined,
           fitViewPadding
         )
+      } else if (this.engine.backend === 'webgpu') {
+        this.fitWebGPUView(this.engine.simulation, fitViewDuration, fitViewPadding, true, fitViewByPointIndices, fit)
+      } else if (fitViewByPointIndices) {
+        this.fitViewByPointIndices(fitViewByPointIndices, fitViewDuration, fitViewPadding)
       } else this.fitView(fitViewDuration, fitViewPadding)
     }
+    const fit = { run, reading: false }
+    this.pendingInitialFit = fit
     this._fitViewOnInitTimeoutID = window.setTimeout(() => {
       this._fitViewOnInitTimeoutID = undefined
       this.fitInitialViewIfVisible()
@@ -2234,10 +2244,12 @@ class GraphImplementation implements PositionTextureSource {
 
   private fitInitialViewIfVisible (): void {
     const fit = this.pendingInitialFit
-    if (!fit || this._fitViewOnInitTimeoutID !== undefined || !this.graph.pointsNumber ||
-        !this.canvas.clientWidth || !this.canvas.clientHeight) return
-    this.pendingInitialFit = undefined
-    fit()
+    if (!fit || fit.reading || this._fitViewOnInitTimeoutID !== undefined || !this.graph.pointsNumber || !this.hasCanvasSize()) return
+    fit.run()
+  }
+
+  private hasCanvasSize (): boolean {
+    return this.canvas.clientWidth > 0 && this.canvas.clientHeight > 0
   }
 
   private getFitViewPositions (): Float32Array {
@@ -2254,28 +2266,44 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   private fitWebGPUView (
-    simulation: WebGPUSimulation, duration: number, padding: number, enableSimulation: boolean, indices?: number[]
+    simulation: WebGPUSimulation, duration: number, padding: number, enableSimulation: boolean, indices?: number[],
+    initialFit?: InitialFit
   ): void {
     this.readWebGPUCameraPositions(
       () => indices
         ? simulation.getPointPositionsByIndicesAsync(indices)
         : simulation.getBoundsAsync().then(bounds => bounds && Float32Array.from(bounds)),
-      positions => this.setZoomTransformByPointPositions(positions, duration, undefined, padding, enableSimulation)
+      positions => this.setZoomTransformByPointPositions(positions, duration, undefined, padding, enableSimulation),
+      initialFit
     )
   }
 
   private async readWebGPUCameraPositions (
-    read: () => Promise<Float32Array | undefined>, apply: (positions: Float32Array) => void
+    read: () => Promise<Float32Array | undefined>, apply: (positions: Float32Array) => void, initialFit?: InitialFit
   ): Promise<void> {
     if (!this.canvasD3Selection) return
-    const cameraRevision = this.cancelPendingCameraRequests()
+    const cameraRevision = initialFit ? this.cameraRevision : this.cancelPendingCameraRequests()
+    if (initialFit) initialFit.reading = true
     const isCurrent = (): boolean => !this._isDestroyed && !this.device?.isLost &&
       cameraRevision === this.cameraRevision
     try {
       const positions = await read()
-      if (isCurrent() && positions?.some(Number.isFinite)) apply(positions)
+      if (!isCurrent() || (initialFit && !this.hasCanvasSize())) return
+      if (initialFit) this.pendingInitialFit = undefined
+      if (positions?.some(Number.isFinite)) apply(positions)
     } catch (error) {
-      if (isCurrent()) console.error(error)
+      if (isCurrent()) {
+        if (initialFit) this.pendingInitialFit = undefined
+        console.error(error)
+      }
+    } finally {
+      if (initialFit) {
+        initialFit.reading = false
+        // A layout edit invalidates the sample while leaving startup fit eligible.
+        if (this.pendingInitialFit === initialFit && cameraRevision !== this.cameraRevision && !this.device?.isLost) {
+          this.fitInitialViewIfVisible()
+        }
+      }
     }
   }
 
@@ -2295,6 +2323,7 @@ class GraphImplementation implements PositionTextureSource {
       this.zoomInstance.shouldEnableSimulationDuringZoomOverride = enableSimulation
       const transform = this.zoomInstance.getTransform(position, zoomLevel)
       const middle = this.zoomInstance.getMiddlePointTransform(position)
+      this.cameraCommandRevision = cameraRevision
       canvasD3Selection
         .transition()
         .ease(easeQuadIn)
@@ -2825,6 +2854,7 @@ class GraphImplementation implements PositionTextureSource {
         (!('button' in event) || event.button === 0) &&
         !this.transition.isActiveFor(TransitionProperty.Positions) && !this.transition.isActiveFor(TransitionProperty.PointSizes),
       onInput: event => this.zoomInstance.recordUserInput(event),
+      getCameraCommandRevision: () => this.cameraCommandRevision,
       preparePick: ({ position, dragPosition }) => {
         const hoverPointer = this.webgpuHoverPointer
         return async afterReplay => {

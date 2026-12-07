@@ -1,5 +1,5 @@
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
-import { expect, it, vi } from 'vitest'
+import { expect, it, vi, type MockInstance } from 'vitest'
 import { GraphRenderer } from '../../src/webgpu/renderer'
 import { waitForFrames } from '../canvas-frames'
 
@@ -10,6 +10,7 @@ async function withHeldCameraFit (check: (fixture: {
   canvas: HTMLCanvasElement;
   onZoom: ReturnType<typeof vi.fn<ZoomCallback>>;
   onZoomStart: ReturnType<typeof vi.fn<ZoomCallback>>;
+  onZoomEnd: ReturnType<typeof vi.fn<ZoomCallback>>;
   releaseFit: () => Promise<void>;
 }) => Promise<void>, enableDrag = false): Promise<void> {
   const host = document.createElement('div')
@@ -17,6 +18,7 @@ async function withHeldCameraFit (check: (fixture: {
   document.body.append(host)
   const onZoom = vi.fn<ZoomCallback>()
   const onZoomStart = vi.fn<ZoomCallback>()
+  const onZoomEnd = vi.fn<ZoomCallback>()
   const graph = new Graph(host, {
     webgpu: true,
     enableDrag,
@@ -26,6 +28,7 @@ async function withHeldCameraFit (check: (fixture: {
     rescalePositions: false,
     onZoom,
     onZoomStart,
+    onZoomEnd,
   })
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
@@ -36,6 +39,7 @@ async function withHeldCameraFit (check: (fixture: {
     graph.renderOneFrame()
     onZoom.mockClear()
     onZoomStart.mockClear()
+    onZoomEnd.mockClear()
 
     const getBounds = graph.simulation.getBoundsAsync.bind(graph.simulation)
     const read = vi.spyOn(graph.simulation, 'getBoundsAsync').mockImplementationOnce(() => {
@@ -47,7 +51,7 @@ async function withHeldCameraFit (check: (fixture: {
       release()
       expect(await read.mock.results[0]!.value).toEqual([1900, 2000, 2100, 2100])
     }
-    await check({ graph, canvas: host.querySelector('canvas')!, onZoom, onZoomStart, releaseFit })
+    await check({ graph, canvas: host.querySelector('canvas')!, onZoom, onZoomStart, onZoomEnd, releaseFit })
   } finally {
     release()
     graph.destroy()
@@ -68,6 +72,34 @@ function mouseAt (canvas: HTMLCanvasElement): (type: string, x: number, y: numbe
       buttons,
     }))
   }
+}
+
+function touchAt (canvas: HTMLCanvasElement): (type: string, x: number, y: number) => void {
+  const { left, top } = canvas.getBoundingClientRect()
+  return (type, x, y) => {
+    const touch = new Touch({ identifier: 1, target: canvas, clientX: left + x, clientY: top + y })
+    const touches = type === 'touchend' || type === 'touchcancel' ? [] : [touch]
+    canvas.dispatchEvent(new TouchEvent(type, {
+      view: window, bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [touch],
+    }))
+  }
+}
+
+function holdNextPressPick (): { pick: MockInstance<GraphRenderer['pick']>; release: () => void; sampled: Promise<unknown> } {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  let markSampled!: (result: unknown) => void
+  const sampled = new Promise<unknown>(resolve => { markSampled = resolve })
+  const realPick = GraphRenderer.prototype.pick
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick').mockImplementationOnce(async function (
+    this: GraphRenderer, ...args: Parameters<GraphRenderer['pick']>
+  ) {
+    const result = await realPick.apply(this, args)
+    markSampled(result)
+    await held
+    return result
+  })
+  return { pick, release, sampled }
 }
 
 it('discards a pending fit when a mouse pan starts before the first movement', async () => {
@@ -97,19 +129,7 @@ it.each([
 ])('$description', async ({ fitFirst }) => {
   await withHeldCameraFit(async ({ graph, canvas, onZoomStart, releaseFit }) => {
     const mouse = mouseAt(canvas)
-    let releasePick!: () => void
-    const heldPick = new Promise<void>(resolve => { releasePick = resolve })
-    let markSampled!: (result: unknown) => void
-    const sampled = new Promise<unknown>(resolve => { markSampled = resolve })
-    const pick = GraphRenderer.prototype.pick
-    const delayed = vi.spyOn(GraphRenderer.prototype, 'pick').mockImplementationOnce(async function (
-      this: GraphRenderer, ...args: Parameters<GraphRenderer['pick']>
-    ) {
-      const result = await pick.apply(this, args)
-      markSampled(result)
-      await heldPick
-      return result
-    })
+    const { pick, release, sampled } = holdNextPressPick()
     try {
       if (fitFirst) graph.fitView(0)
       mouse('mousedown', 30, 30, 1)
@@ -123,7 +143,7 @@ it.each([
       mouse('mousemove', 70, 50, 1)
       if (!fitFirst) graph.fitView(0)
 
-      releasePick()
+      release()
       await expect.poll(() => onZoomStart.mock.calls[0]?.[0].sourceEvent?.type).toBe('mousedown')
       if (fitFirst) {
         expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([140, 120])
@@ -132,11 +152,185 @@ it.each([
         await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(0.8)
       }
     } finally {
-      releasePick()
+      release()
       mouse('mouseup', 70, 50, 0)
-      delayed.mockRestore()
+      pick.mockRestore()
     }
   }, true)
+})
+
+it('preserves a completed fit when an older released pan resolves', async () => {
+  await withHeldCameraFit(async ({ graph, canvas, releaseFit }) => {
+    const mouse = mouseAt(canvas)
+    const { pick, release, sampled } = holdNextPressPick()
+    try {
+      mouse('mousedown', 30, 30, 1)
+      expect(await sampled).toBeNull()
+      mouse('mousemove', 70, 50, 1)
+      mouse('mouseup', 70, 50, 0)
+
+      graph.fitView(0)
+      await releaseFit()
+      await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(0.8)
+
+      release()
+      await pick.mock.results[0]!.value
+      await waitForFrames(3)
+      expect(graph.getZoomLevel()).toBeCloseTo(0.8)
+      const [x, y] = graph.screenToSpacePosition([100, 100])
+      expect(x).toBeCloseTo(2000)
+      expect(y).toBeCloseTo(2050)
+    } finally {
+      release()
+      mouse('mouseup', 70, 50, 0)
+      pick.mockRestore()
+    }
+  }, true)
+})
+
+it('preserves a host camera command issued while the native GPU pick is pending', async () => {
+  await withHeldCameraFit(async ({ graph, canvas }) => {
+    const mouse = mouseAt(canvas)
+    const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+    try {
+      mouse('mousedown', 30, 30, 1)
+      mouse('mousemove', 70, 50, 1)
+      graph.setViewTransform({ k: 2, x: -100, y: -100 }, [200, 200])
+
+      expect(await pick.mock.results[0]!.value).toBeNull()
+      await waitForFrames(3)
+      expect(graph.getZoomLevel()).toBe(2)
+      expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([100, 100])
+    } finally {
+      mouse('mouseup', 70, 50, 0)
+      pick.mockRestore()
+    }
+  }, true)
+})
+
+it('lets an indexed camera animation finish after an older pan pick resolves', async () => {
+  await withHeldCameraFit(async ({ graph, canvas }) => {
+    const mouse = mouseAt(canvas)
+    const { pick, release, sampled } = holdNextPressPick()
+    try {
+      mouse('mousedown', 30, 30, 1)
+      expect(await sampled).toBeNull()
+      mouse('mousemove', 70, 50, 1)
+      graph.zoomToPointByIndex(1, 300, 4)
+      await expect.poll(() => graph.getZoomLevel(), { interval: 8 }).not.toBe(1)
+
+      release()
+      await pick.mock.results[0]!.value
+      await waitForFrames(3)
+      mouse('mouseup', 70, 50, 0)
+      await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(4)
+      const [x, y] = graph.screenToSpacePosition([100, 100])
+      expect(x).toBeCloseTo(2100)
+      expect(y).toBeCloseTo(2100)
+    } finally {
+      release()
+      mouse('mouseup', 70, 50, 0)
+      pick.mockRestore()
+    }
+  }, true)
+})
+
+it.each(['before', 'after'])('uses newer physical movement arriving %s the delayed pick resolves', async timing => {
+  await withHeldCameraFit(async ({ graph, canvas }) => {
+    const mouse = mouseAt(canvas)
+    const { pick, release, sampled } = holdNextPressPick()
+    try {
+      mouse('mousedown', 30, 30, 1)
+      expect(await sampled).toBeNull()
+      mouse('mousemove', 70, 50, 1)
+      graph.setViewTransform({ k: 2, x: -100, y: -100 }, [200, 200])
+      if (timing === 'before') mouse('mousemove', 110, 60, 1)
+
+      release()
+      await pick.mock.results[0]!.value
+      await waitForFrames(3)
+      expect(graph.getZoomLevel()).toBe(2)
+      if (timing === 'after') {
+        expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([100, 100])
+        mouse('mousemove', 110, 60, 1)
+        await waitForFrames(3)
+      }
+      expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([140, 110])
+      mouse('mousemove', 130, 80, 1)
+      expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([160, 130])
+    } finally {
+      release()
+      mouse('mouseup', 130, 80, 0)
+      pick.mockRestore()
+    }
+  }, true)
+})
+
+it.each(['mouse', 'touch'])('re-anchors a held %s pan after a camera command from its replayed zoom callback', async input => {
+  const support = input === 'touch' ? vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1) : undefined
+  try {
+    await withHeldCameraFit(async ({ graph, canvas, onZoom }) => {
+      const mouse = mouseAt(canvas)
+      const touch = touchAt(canvas)
+      const move = (x: number, y: number): void => {
+        if (input === 'touch') touch('touchmove', x, y)
+        else mouse('mousemove', x, y, 1)
+      }
+      const { pick, release, sampled } = holdNextPressPick()
+      try {
+        if (input === 'touch') touch('touchstart', 30, 30)
+        else mouse('mousedown', 30, 30, 1)
+        expect(await sampled).toBeNull()
+        move(70, 50)
+        move(110, 60)
+        onZoom.mockImplementationOnce(() => { graph.setViewTransform({ k: 2, x: -100, y: -100 }, [200, 200]) })
+
+        release()
+        await pick.mock.results[0]!.value
+        await waitForFrames(3)
+        expect(graph.getZoomLevel()).toBe(2)
+        expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([100, 100])
+        move(130, 80)
+        expect(graph.spaceToScreenPosition([2048, 2048])).toEqual([120, 120])
+      } finally {
+        release()
+        if (input === 'touch') touch('touchend', 130, 80)
+        else mouse('mouseup', 130, 80, 0)
+        pick.mockRestore()
+      }
+    }, true)
+  } finally { support?.mockRestore() }
+})
+
+it.each(['touchend', 'touchcancel'])('lets an indexed camera animation finish after a pending %s', async type => {
+  const support = vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1)
+  try {
+    await withHeldCameraFit(async ({ graph, canvas, onZoomEnd }) => {
+      const touch = touchAt(canvas)
+      const { pick, release, sampled } = holdNextPressPick()
+      try {
+        touch('touchstart', 30, 30)
+        expect(await sampled).toBeNull()
+        touch('touchmove', 70, 50)
+        graph.zoomToPointByIndex(1, 400, 4)
+        await expect.poll(() => graph.getZoomLevel(), { interval: 8 }).not.toBe(1)
+
+        release()
+        await pick.mock.results[0]!.value
+        await waitForFrames(2)
+        touch(type, 70, 50)
+        expect(onZoomEnd).not.toHaveBeenCalled()
+        await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(4, 6)
+        await expect.poll(() => onZoomEnd).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ sourceEvent: null, transform: expect.objectContaining({ k: 4 }) }), false
+        )
+      } finally {
+        release()
+        touch('touchcancel', 70, 50)
+        pick.mockRestore()
+      }
+    }, true)
+  } finally { support.mockRestore() }
 })
 
 it.each([
