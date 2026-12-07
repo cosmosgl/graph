@@ -1503,6 +1503,134 @@ it('cleans up a background pan when onZoomStart destroys the graph', async () =>
   }
 })
 
+it.each([0, 500])('keeps a newer layout rendered during pan cancellation with duration %i', async duration => {
+  const started = vi.fn()
+  const ended = vi.fn()
+  const cancelled = vi.fn(() => {
+    graph.setPointPositions(Float32Array.of(110, 100, 140, 100), true)
+    graph.render(undefined, duration)
+  })
+  const { graph, host, destroy } = dragScene({
+    enableDrag: false,
+    transitionEasing: TransitionEasing.Linear,
+    onTransitionStart: started,
+    onTransitionEnd: ended,
+    onZoomEnd: (_event, userDriven) => { if (userDriven) cancelled() },
+  })
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      mouse('mousedown', 20, 30, 1)
+      mouse('mousemove', 30, 32, 1, window)
+      graph.setPointPositions(Float32Array.of(80, 100, 140, 100), true)
+      graph.render(undefined, 1000)
+
+      expect(cancelled).toHaveBeenCalledOnce()
+      const start = (await graph.getPointPositionsAsync())[0]!
+      if (duration) {
+        expect(started).toHaveBeenCalledOnce()
+        expect(start).toBe(80)
+        now += duration / 2
+        graph.renderOneFrame()
+        expect((await graph.getPointPositionsAsync())[0]).toBe(95)
+        expect(ended).not.toHaveBeenCalled()
+      } else {
+        expect(started).not.toHaveBeenCalled()
+        expect(start).toBe(110)
+      }
+
+      now += duration / 2
+      graph.renderOneFrame()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(110, 100, 140, 100))
+      expect(ended.mock.calls).toEqual(duration ? [[false]] : [])
+    } finally { clock.mockRestore() }
+  } finally { destroy() }
+})
+
+it('keeps a staged position transition off the old clock when pan cancellation draws a frame', async () => {
+  const ended = vi.fn()
+  const redraw = vi.fn(() => { graph.renderOneFrame() })
+  const { graph, host, destroy } = dragScene({
+    enableDrag: false,
+    transitionEasing: TransitionEasing.Linear,
+    onTransitionEnd: ended,
+    onZoomEnd: (_event, userDriven) => { if (userDriven) redraw() },
+  })
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      graph.setPointPositions(Float32Array.of(100, 100, 140, 100), true)
+      graph.render(undefined, 1000)
+      mouse('mousedown', 20, 30, 1)
+      mouse('mousemove', 30, 32, 1, window)
+
+      // The old cycle would finish now if the cancellation callback advanced it.
+      now += 1000
+      graph.setPointPositions(Float32Array.of(120, 100, 140, 100), true)
+      graph.render(undefined, 1000)
+      expect(redraw).toHaveBeenCalledOnce()
+      expect(ended.mock.calls).toEqual([[true]])
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
+
+      now += 500
+      graph.renderOneFrame()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(90, 100, 140, 100))
+      expect(ended.mock.calls).toEqual([[true]])
+
+      now += 500
+      graph.renderOneFrame()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(120, 100, 140, 100))
+      expect(ended.mock.calls).toEqual([[true], [false]])
+    } finally { clock.mockRestore() }
+  } finally { destroy() }
+})
+
+it.each(['a redraw', 'a color update'])('preserves the pending position transition when onSimulationPause renders %s', async update => {
+  const events: string[] = []
+  const { graph, destroy } = dragScene({
+    enableSimulation: true,
+    transitionDuration: 700,
+    transitionEasing: TransitionEasing.Linear,
+    onSimulationPause: () => {
+      events.push('pause')
+      if (update === 'a color update') graph.setPointColors(Float32Array.of(1, 0, 0, 1, 0, 1, 0, 1))
+      graph.render(undefined, 0)
+      events.push('redrawn')
+    },
+    onTransitionStart: () => { events.push('start') },
+    onTransitionEnd: interrupted => { events.push(interrupted ? 'interrupted' : 'end') },
+  })
+  try {
+    await graph.ready
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      graph.setPointPositions(Float32Array.of(120, 100, 140, 100), true)
+      graph.render(undefined, 1000)
+      expect(events).toEqual(['pause', 'redrawn', 'start'])
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
+
+      now += 500
+      graph.renderOneFrame()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(90, 100, 140, 100))
+      expect(events).toEqual(['pause', 'redrawn', 'start'])
+
+      now += 500
+      graph.renderOneFrame()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(120, 100, 140, 100))
+      expect(events).toEqual(['pause', 'redrawn', 'start', 'end'])
+    } finally { clock.mockRestore() }
+  } finally { destroy() }
+})
+
 it.each(['a fast click', 'hover alone'])('delivers a pending point hover with %s', async action => {
   const entered = vi.fn()
   const clicked = vi.fn()

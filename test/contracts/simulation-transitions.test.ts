@@ -350,6 +350,46 @@ describe('Graph simulation and position transitions', () => {
     } finally { cleanup() }
   })
 
+  it('publishes final positions before the transition completion callback', async () => {
+    const events: string[] = []
+    let finalRead: Promise<Float32Array> | undefined
+    let finalTracked: Promise<ReadonlyMap<number, [number, number]> | null> | undefined
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      transitionEasing: TransitionEasing.Linear,
+      onTransition: progress => {
+        if (progress !== 1) return
+        events.push('progress')
+        graph.setPointPosition(0, 105, 115)
+      },
+      onTransitionEnd: interrupted => {
+        events.push(interrupted ? 'interrupt' : 'complete')
+        finalRead = graph.getPointPositionsAsync()
+        finalTracked = graph.getTrackedPointPositionsMapAsync()
+      },
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(90, 100, 140, 100), true)
+      graph.render(undefined, 0)
+      graph.trackPointPositionsByIndices([0, 1])
+      let time = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time)
+      try {
+        graph.setPointPositions(Float32Array.of(110, 100, 160, 100), true)
+        graph.render(undefined, 1000)
+        time += 500
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(100, 100, 150, 100))
+        time += 500
+        graph.renderOneFrame()
+        expect(events).toEqual(['progress', 'complete'])
+        expect(await finalRead).toEqual(Float32Array.of(105, 115, 160, 100))
+        expect(await finalTracked).toEqual(new Map([[0, [105, 115]], [1, [160, 100]]]))
+      } finally { clock.mockRestore() }
+    } finally { cleanup() }
+  })
+
   it('fits the current position destinations through an interruption and live positions after completion', async () => {
     let didFit: (() => void) | undefined
     const { graph, cleanup } = mountedGraph({

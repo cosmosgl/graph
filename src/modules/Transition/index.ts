@@ -107,7 +107,7 @@ export class Transition {
    * animate vs. snap before it runs always matches what it does.
    */
   public get duration (): number {
-    return this.overrideDuration ?? this.config.transitionDuration
+    return this.resolveDuration(this.overrideDuration)
   }
 
   /** True while one or more properties are queued via `queue()` awaiting `start()`. */
@@ -120,13 +120,18 @@ export class Transition {
     return this.activeProperties.size > 0
   }
 
+  /** Resolves a render duration without arming the pending cycle. */
+  public resolveDuration (override?: number): number {
+    return override !== undefined && Number.isFinite(override) ? override : this.config.transitionDuration
+  }
+
   /**
    * Overrides `config.transitionDuration` for the transition this render will start, for this
    * render only. `undefined` (or a non-finite value) falls back to config. Called by `render()`
    * before the update pipeline runs, and consumed by `start()`.
    */
   public setDurationOverride (duration?: number): void {
-    this.overrideDuration = (duration !== undefined && Number.isFinite(duration)) ? duration : undefined
+    this.overrideDuration = duration
   }
 
   /** Reports whether a specific property is queued and awaiting `start()`. */
@@ -204,10 +209,11 @@ export class Transition {
    *
    * - No active cycle → no-op.
    * - `transitionDuration <= 0` → end interrupted; fire `onTransitionEnd(true)`.
-   * - Progress < 1 → update `progress`; fire `onTransition(eased)`.
-   * - Progress reaches 1 → fire `onTransition(1)` then `onTransitionEnd(false)`.
+   * - Update `progress` and fire `onTransition(eased)`.
+   * - Apply the frame if the callback kept the same cycle active.
+   * - Report completion after the final frame is applied.
    */
-  public step (): void {
+  public step (apply?: () => void): void {
     if (!this.isActive) return
 
     const transitionDuration = this.activeDuration
@@ -223,7 +229,9 @@ export class Transition {
     this.progress = eased
     this.config.onTransition?.(eased)
 
-    // The final callback can render a new transition before this frame ends.
+    // The progress callback can replace or end the cycle before the frame is applied.
+    if (!this.isActive || this.activeProperties !== cycle) return
+    apply?.()
     if (linear >= 1 && this.activeProperties === cycle) this.end(false)
   }
 
