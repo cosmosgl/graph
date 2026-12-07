@@ -3,7 +3,7 @@ import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Kernel } from '@luma.gl/graph'
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
+import { Graph, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphSimulation } from '../../src/webgpu'
 import { Lines } from '../../src/webgpu/modules/Lines'
 import { Points } from '../../src/webgpu/modules/Points'
@@ -64,6 +64,31 @@ function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => num
   return (x, y) => {
     copy.drawImage(canvas, 0, 0)
     return Array.from(copy.getImageData(x, y, 1, 1).data)
+  }
+}
+
+function observeBufferUploads (graph: Graph<true>): {
+  bytes: (id: string) => number;
+  clear: () => void;
+  restore: () => void;
+} {
+  const allocations = vi.spyOn(graph.simulation.device!, 'createBuffer')
+  const prototype: Buffer = Object.getPrototypeOf(graph.getPointPositionBuffer()!.buffer)
+  const writes = vi.spyOn(prototype, 'write')
+  return {
+    bytes (id): number {
+      let bytes = 0
+      for (const [props] of allocations.mock.calls) {
+        if ('id' in props && props.id === id) bytes += props.data?.byteLength ?? 0
+      }
+      for (const [i, [data]] of writes.mock.calls.entries()) {
+        const buffer = writes.mock.contexts[i]
+        if (buffer instanceof Buffer && buffer.id === id) bytes += data.byteLength
+      }
+      return bytes
+    },
+    clear (): void { allocations.mockClear(); writes.mockClear() },
+    restore (): void { allocations.mockRestore(); writes.mockRestore() },
   }
 }
 
@@ -288,55 +313,78 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
-  it('retains point records for link-only edits and observes a point edit in the same render', async () => {
+  it('retains point records when link topology changes on its own', async () => {
     const { graph, cleanup } = mountedGraph()
     try {
       await graph.ready
-      const device = graph.simulation.device!
-      const allocations = vi.spyOn(device, 'createBuffer')
-      const prototype: Buffer = Object.getPrototypeOf(graph.getPointPositionBuffer()!.buffer)
-      const writes = vi.spyOn(prototype, 'write')
-      function uploadedBytes (id: string): number {
-        let bytes = 0
-        for (const [props] of allocations.mock.calls) {
-          if ('id' in props && props.id === id) bytes += props.data?.byteLength ?? 0
-        }
-        for (const [i, [data]] of writes.mock.calls.entries()) {
-          const buffer = writes.mock.contexts[i]
-          if (buffer instanceof Buffer && buffer.id === id) bytes += data.byteLength
-        }
-        return bytes
-      }
+      const uploads = observeBufferUploads(graph)
       try {
-        // Establish that the spies observe the normal point-style and draw-order uploads.
-        graph.render(undefined, 0)
-        expect(uploadedBytes('cosmos-point-style')).toBeGreaterThan(0)
-        expect(uploadedBytes('cosmos-point-order')).toBeGreaterThan(0)
         for (const links of [Float32Array.of(1, 0, 0, 1), new Float32Array(), Float32Array.of(0, 1)]) {
-          writes.mockClear()
-          allocations.mockClear()
+          uploads.clear()
           graph.setLinks(links)
           graph.render(undefined, 0)
-          expect(uploadedBytes('cosmos-point-style')).toBe(0)
-          expect(uploadedBytes('cosmos-point-order')).toBe(0)
+          expect({
+            pointStyles: uploads.bytes('cosmos-point-style'),
+            pointOrder: uploads.bytes('cosmos-point-order'),
+          }).toEqual({ pointStyles: 0, pointOrder: 0 })
           expect(graph.getConnectedPointIndices(0)).toEqual(Array.from(links.slice(0, 2)))
         }
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it('uploads only the link width when no other channel changes', async () => {
+    const { graph, cleanup } = mountedGraph()
+    try {
+      await graph.ready
+      graph.setPointSizes(Float32Array.of(18, 10, NaN))
+      graph.render(undefined, 0)
+      const uploads = observeBufferUploads(graph)
+      try {
+        for (const [width, duration] of [[4, 0], [12, 1000], [2, 1000]] as const) {
+          uploads.clear()
+          graph.setLinkWidths(Float32Array.of(width))
+          graph.render(undefined, duration)
+          expect({
+            pointStyles: uploads.bytes('cosmos-point-style'),
+            pointOrder: uploads.bytes('cosmos-point-order'),
+            linkData: uploads.bytes('cosmos-link-widths') + uploads.bytes('cosmos-link-style'),
+          }).toEqual({ pointStyles: 0, pointOrder: 0, linkData: Float32Array.BYTES_PER_ELEMENT })
+          expect(graph.getLinkWidths()).toEqual(Float32Array.of(width))
+        }
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it('uploads point edits queued alongside a link topology change', async () => {
+    const { graph, cleanup } = mountedGraph()
+    try {
+      await graph.ready
+      const uploads = observeBufferUploads(graph)
+      try {
+        const colors = Float32Array.of(1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1)
+        graph.setPointColors(colors)
+        graph.setLinks(Float32Array.of(1, 0, 0, 1))
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-style')).toBeGreaterThan(0)
+        expect(graph.getPointColors()).toEqual(colors)
+
         // A setter on the composed simulation can change a point without going through Graph.
+        uploads.clear()
         graph.simulation.setPointSizes(Float32Array.of(18, 10, NaN))
         graph.setLinks(Float32Array.of(1, 0))
         graph.render(undefined, 0)
-        expect(uploadedBytes('cosmos-point-style')).toBeGreaterThan(0)
+        expect(uploads.bytes('cosmos-point-style')).toBeGreaterThan(0)
         expect(graph.getPointRadiusByIndex(0)).toBe(18)
-        for (const [width, duration] of [[4, 0], [12, 1000], [2, 1000]] as const) {
-          writes.mockClear()
-          allocations.mockClear()
-          graph.setLinkWidths(Float32Array.of(width))
-          graph.render(undefined, duration)
-          expect(uploadedBytes('cosmos-point-style')).toBe(0)
-          expect(uploadedBytes('cosmos-point-order')).toBe(0)
-          expect(uploadedBytes('cosmos-link-widths') + uploadedBytes('cosmos-link-style')).toBe(Float32Array.BYTES_PER_ELEMENT)
-        }
-      } finally { writes.mockRestore(); allocations.mockRestore() }
+        expect(graph.getConnectedPointIndices(0)).toEqual([1, 0])
+
+        uploads.clear()
+        graph.setPointRenderOrder([0])
+        graph.setLinks(Float32Array.of(0, 1))
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-order')).toBeGreaterThan(0)
+        expect(graph.graph.pointRenderOrder).toEqual(Uint32Array.of(1, 2, 0))
+      } finally { uploads.restore() }
     } finally { cleanup() }
   })
 
@@ -349,12 +397,24 @@ describe('WebGPU Graph', () => {
       const shapes = Float32Array.of(0, 0, 0)
       graph.setPointShapes(shapes)
       graph.render(undefined, 0)
-      shapes[0] = 1
-      graph.setLinkWidths(Float32Array.of(4))
-      graph.setPointShapes(shapes)
-      graph.render(undefined, 0)
-      expect(graph.graph.pointShapes?.[0]).toBe(1)
-      expect(graph.getLinkWidthByIndex(0)).toBe(4)
+      const uploads = observeBufferUploads(graph)
+      try {
+        shapes[0] = 1
+        graph.setLinkWidths(Float32Array.of(4))
+        graph.setPointShapes(shapes)
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-style')).toBeGreaterThan(0)
+        expect(graph.graph.pointShapes?.[0]).toBe(1)
+        expect(graph.getLinkWidthByIndex(0)).toBe(4)
+
+        uploads.clear()
+        graph.simulation.setPointSizes(Float32Array.of(18, 10, NaN))
+        graph.setLinkWidths(Float32Array.of(6))
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-style')).toBeGreaterThan(0)
+        expect(graph.getPointRadiusByIndex(0)).toBe(18)
+        expect(graph.getLinkWidthByIndex(0)).toBe(6)
+      } finally { uploads.restore() }
 
       // The composed simulation can stage topology without going through Graph.setLinks.
       graph.simulation.setLinks(Float32Array.of(0, 1, 1, 0))
@@ -377,6 +437,90 @@ describe('WebGPU Graph', () => {
       graph.render(undefined, 0)
       clickMidpoint()
       await expect.poll(() => onBackgroundClick).toHaveBeenCalledOnce()
+    } finally { cleanup() }
+  })
+
+  it.each(['topology', 'width'])('refreshes point records after a config change and a link %s edit', async linkEdit => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+      expect(read(x, y)).toEqual([255, 0, 0, 255])
+
+      graph.setConfigPartial({ pointDefaultShape: PointShape.None })
+      if (linkEdit === 'topology') graph.setLinks(Float32Array.of(1, 0))
+      else graph.setLinkWidths(Float32Array.of(8))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      expect(read(x, y)).toEqual([0, 0, 0, 255])
+    } finally { cleanup() }
+  })
+
+  it('uploads the new stroke style alongside a link width edit', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000000',
+      linkBlending: false,
+      linkOpacity: 1,
+      linkDefaultColor: '#00ff00',
+      linkDefaultWidth: 3,
+      linkDefaultArrows: false,
+      linkDefaultStyle: LinkStyle.Solid,
+      linkDashLength: 8,
+      linkDashGap: 8,
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      const readStroke = (): number[] => Array.from({ length: 32 }, (_, i) => read(x - 16 + i, y)[1]!)
+      expect(readStroke().every(green => green === 255)).toBe(true)
+
+      graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed })
+      graph.setLinkWidths(Float32Array.of(8))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      expect(graph.getLinkWidths()).toEqual(Float32Array.of(8))
+      expect(readStroke()).toEqual(expect.arrayContaining([0, 255]))
+    } finally { cleanup() }
+  })
+
+  it.each(['point sizes', 'link topology'])('applies simulation %s queued during the preceding layout upload', async channel => {
+    const onZoomEnd = vi.fn<NonNullable<GraphConfig['onZoomEnd']>>((_event, user): void => {
+      if (!user) return
+      if (channel === 'point sizes') graph.simulation.setPointSizes(Float32Array.of(32, 10, NaN))
+      else graph.simulation.setLinks(Float32Array.of(0, 1, 1, 0))
+    })
+    const { graph, host, cleanup } = mountedGraph({ enableDrag: false, enableSimulation: false, onZoomEnd })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      onZoomEnd.mockClear()
+
+      // Publishing a topology edit cancels the active pan. Its end callback queues the next edit.
+      const canvas = host.querySelector('canvas')!
+      const { left, top } = canvas.getBoundingClientRect()
+      const press = { bubbles: true, cancelable: true, view: window, buttons: 1, clientY: top + 30 }
+      canvas.dispatchEvent(new MouseEvent('mousedown', { ...press, clientX: left + 10 }))
+      window.dispatchEvent(new MouseEvent('mousemove', { ...press, clientX: left + 20 }))
+      graph.setLinks(Float32Array.of(1, 0))
+      graph.render(undefined, 0)
+      expect(onZoomEnd).toHaveBeenCalledOnce()
+      expect(graph.getPointRadiusByIndex(0)).toBe(12)
+      expect(graph.getConnectedPointIndices(0)).toEqual([1, 0])
+
+      graph.setLinkWidths(channel === 'point sizes' ? Float32Array.of(9) : Float32Array.of(9, 5))
+      graph.render(undefined, 0)
+      if (channel === 'point sizes') expect(graph.getPointRadiusByIndex(0)).toBe(32)
+      else expect(graph.getConnectedPointIndices(0)).toEqual([0, 1])
     } finally { cleanup() }
   })
 

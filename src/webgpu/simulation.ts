@@ -85,7 +85,7 @@ function watchLoss (device: Device, listener: () => void): () => void {
 interface SimulationHost {
   onDeviceLost(): void;
   onPositionEdit?(index: number, record: Float32Array): void;
-  onDataApplied?(positionsChanged: boolean, topologyChanged: boolean): void;
+  onDataApplied?(positionsChanged: boolean, topologyChanged: boolean, rendererPrepared: boolean): void;
 }
 
 enum DataUpload {
@@ -189,7 +189,7 @@ export class GraphSimulation {
     applyConfig(this.config, config, true)
     this.applyConfigChanges(previous)
     // A host can edit the simulation directly. Its next Graph.render() must also refresh the drawn size and image fallback.
-    if (previous.pointDefaultSize !== this.config.pointDefaultSize) this.host?.onDataApplied?.(false, false)
+    if (previous.pointDefaultSize !== this.config.pointDefaultSize) this.host?.onDataApplied?.(false, false, false)
   }
 
   /** Synchronize config and let a Graph include renderer uploads in a layout rebuild. */
@@ -358,12 +358,21 @@ export class GraphSimulation {
     // channels. Keep the displayed model and GPU positions together on failure.
     const nextCount = Math.floor((this.data.inputPointPositions?.length ?? 0) / 2)
     assertStorageSize(this.device!, nextCount * 16, 'Point position buffer')
-    withPendingData(this.data, () => {
-      this.data.update()
-      this.uploadChannels(this.pendingUpdates, beforeCommit)
-    })
+    const updates = this.pendingUpdates
+    const creates = this.pendingCreates
+    // An apply callback can queue the same channel again for the next layout.
     this.pendingUpdates = this.pendingCreates = 0
-    this.shouldSkipRescale = false
+    try {
+      withPendingData(this.data, () => {
+        this.data.update()
+        this.uploadChannels(updates, beforeCommit)
+      })
+    } catch (error) {
+      this.pendingUpdates |= updates
+      this.pendingCreates |= creates
+      throw error
+    }
+    if (!(this.pendingUpdates & DataUpload.Positions)) this.shouldSkipRescale = false
     if (alpha !== undefined) this.store.alpha = alpha
   }
 
@@ -593,13 +602,14 @@ export class GraphSimulation {
       if (reset) {
         assertStorageSize(this.device!, count * 16, 'Point position buffer')
         const xy = this.data.pointPositions ?? new Float32Array()
-        const rescale = !this.shouldSkipRescale && (this.config.rescalePositions ?? !this.config.enableSimulation)
+        const skipRescale = this.shouldSkipRescale
+        const rescale = !skipRescale && (this.config.rescalePositions ?? !this.config.enableSimulation)
         scales = rescale ? positionScales(xy, this.store) : {}
         batch.onCommit(() => {
           // dontRescale preserves the public scale getters from the previous layout.
           // Camera fits need the transform actually used for this upload.
           this.bulkPositionScales = scales
-          if (!this.shouldSkipRescale) { this.scaleX = scales.x; this.scaleY = scales.y }
+          if (!skipRescale) { this.scaleX = scales.x; this.scaleY = scales.y }
         })
         const packed = new Float32Array(count * 4)
         for (let i = 0; i < count; i++) {
@@ -642,7 +652,7 @@ export class GraphSimulation {
       this.version++
       this.invalidateCentroids()
     }
-    this.host?.onDataApplied?.(reset, topology)
+    this.host?.onDataApplied?.(reset, topology, beforeCommit !== undefined)
   }
 
   private invalidateCentroids (): void {

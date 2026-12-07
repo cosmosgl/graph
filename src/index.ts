@@ -68,6 +68,16 @@ type Engine =
 
 type InitialFit = { run: () => void; reading: boolean }
 
+// These settings are packed on render. Default colors and sizes have their own config refresh.
+const webgpuPackedPointConfig = [
+  'backgroundColor', 'pointDefaultShape', 'pointDefaultStrokeWidth', 'pointDefaultStrokeColor',
+  'pointOpacity', 'pointGreyoutOpacity', 'pointGreyoutColor', 'highlightedPointIndices',
+  'outlinedPointIndices', 'outlinedPointRingColor', 'focusedPointRingColor',
+] as const satisfies readonly (keyof GraphConfigInterface)[]
+const webgpuPackedLinkConfig = [
+  'linkDefaultStyle', 'linkDefaultArrows', 'highlightedLinkIndices', 'linkBlending', 'linkGreyoutOpacity',
+] as const satisfies readonly (keyof GraphConfigInterface)[]
+
 class GraphImplementation implements PositionTextureSource {
   /** Current graph configuration. Always fully populated with default values for any unset properties. */
   public config: GraphConfigInterface = createDefaultConfig()
@@ -97,6 +107,7 @@ class GraphImplementation implements PositionTextureSource {
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
+  private isWebGPUFullStyleUploadNeeded = true
   private lastWebGPUCanvasView?: GraphView
   private webgpuPanView?: GraphView
   private cameraRevision = 0
@@ -269,7 +280,8 @@ class GraphImplementation implements PositionTextureSource {
             this.queryRevision++
             this.cameraRevision++
           },
-          onDataApplied: (positionsChanged, topologyChanged): void => {
+          onDataApplied: (positionsChanged, topologyChanged, rendererPrepared): void => {
+            if (!rendererPrepared) this.isWebGPUFullStyleUploadNeeded = true
             this.webgpuAreaSelection?.invalidateFootprints()
             if (positionsChanged) this.cameraRevision++
             if (positionsChanged || topologyChanged) {
@@ -695,6 +707,7 @@ class GraphImplementation implements PositionTextureSource {
     const previousImageData = this.graph.inputImageData
     if (this.engine.backend === 'webgpu') {
       if (!this.webgpuRenderer!.setImageData(imageDataArray)) return
+      this.isWebGPUFullStyleUploadNeeded = true
       this.webgpuHoverRevision++
       if (imageDataArray.length !== (previousImageData?.length ?? 0)) this.webgpuAreaSelection?.invalidateFootprints()
     } else {
@@ -761,6 +774,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setPointRenderOrder(order))) return
     this.graph.inputPointRenderOrder = order ?? undefined
+    if (this.engine.backend === 'webgpu') this.isWebGPUFullStyleUploadNeeded = true
   }
 
   /**
@@ -1175,7 +1189,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.render(simulationAlpha, transitionDuration))) return
     const { engine } = this
     if (engine.backend === 'webgpu') {
-      this.applyWebGPULayout(engine.simulation, simulationAlpha)
+      this.applyWebGPULayout(engine.simulation, simulationAlpha, true)
       if (this.graph.pointsNumber) {
         this.scheduleInitialFit()
         this._isFirstRenderAfterInit = false
@@ -2103,18 +2117,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.isLinkArrowUpdateNeeded) this.lines.updateArrow()
     if (this.isLinkStyleUpdateNeeded) this.lines.updateStyle()
 
-    this.isPointRingColorUpdateNeeded = false
-    this.isPointColorUpdateNeeded = false
-    this.isPointStrokeColorUpdateNeeded = false
-    this.isPointStrokeWidthUpdateNeeded = false
-    this.isPointShapeUpdateNeeded = false
-    this.isPointImageIndicesUpdateNeeded = false
-    this.isPointImageSizesUpdateNeeded = false
-    this.isLinksUpdateNeeded = false
-    this.isLinkColorUpdateNeeded = false
-    this.isLinkWidthUpdateNeeded = false
-    this.isLinkArrowUpdateNeeded = false
-    this.isLinkStyleUpdateNeeded = false
+    this.clearRenderUpdateFlags()
 
     // create() presents what it uploads — callers don't need a separate frame kick
     this.requestRender()
@@ -2354,16 +2357,51 @@ class GraphImplementation implements PositionTextureSource {
     }
   }
 
-  private applyWebGPULayout (simulation: WebGPUSimulation, alpha?: number): void {
+  private clearRenderUpdateFlags (): void {
+    this.isPointRingColorUpdateNeeded = false
+    this.isPointColorUpdateNeeded = false
+    this.isPointStrokeColorUpdateNeeded = false
+    this.isPointStrokeWidthUpdateNeeded = false
+    this.isPointShapeUpdateNeeded = false
+    this.isPointImageIndicesUpdateNeeded = false
+    this.isPointImageSizesUpdateNeeded = false
+    this.isLinksUpdateNeeded = false
+    this.isLinkColorUpdateNeeded = false
+    this.isLinkWidthUpdateNeeded = false
+    this.isLinkArrowUpdateNeeded = false
+    this.isLinkStyleUpdateNeeded = false
+  }
+
+  private applyWebGPULayout (simulation: WebGPUSimulation, alpha?: number, allowLinkOnly = false): void {
     const renderer = this.webgpuRenderer
     // A config callback can destroy the Graph before the rebuild.
     if (!renderer) return
+    const canUpdateLinksOnly = allowLinkOnly && !this.isWebGPUFullStyleUploadNeeded &&
+      !this.isPointColorUpdateNeeded && !this.isPointRingColorUpdateNeeded &&
+      !this.isPointStrokeColorUpdateNeeded && !this.isPointStrokeWidthUpdateNeeded && !this.isPointShapeUpdateNeeded &&
+      !this.isPointImageIndicesUpdateNeeded && !this.isPointImageSizesUpdateNeeded
+    const linkTopologyOnly = canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate
+    const linkWidthsOnly = canUpdateLinksOnly && this.isLinkWidthUpdateNeeded &&
+      !this.isLinksUpdateNeeded && !this.isLinkColorUpdateNeeded && !this.isLinkArrowUpdateNeeded && !this.isLinkStyleUpdateNeeded
     const pointCount = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
     const linkCount = Math.floor((this.graph.inputLinks?.length ?? 0) / 2)
-    renderer.withStyleCapacityCheck(pointCount, linkCount, false, prepare => {
-      // Pack styles from the resolved data before the simulation publishes the layout.
-      simulation.applyValidatedData(alpha, () => renderer.update({}, prepare?.(false)))
-    })
+    // Edits queued by an apply callback belong to the next render.
+    this.clearRenderUpdateFlags()
+    this.isWebGPUFullStyleUploadNeeded = false
+    try {
+      renderer.withStyleCapacityCheck(pointCount, linkCount, false, prepare => {
+        if (linkWidthsOnly && simulation.applyLinkWidthUpdate(alpha, () => {
+          if (this.graph.linksNumber) renderer.update({ linkWidthsOnly: true })
+        })) return
+        // Pack styles from the resolved data before the simulation publishes the layout.
+        simulation.applyValidatedData(alpha, () => {
+          renderer.update({ linkTopologyOnly }, linkTopologyOnly ? undefined : prepare?.(false))
+        })
+      })
+    } catch (error) {
+      this.isWebGPUFullStyleUploadNeeded = true
+      throw error
+    }
     this.webgpuHoverRevision++
     if (this._isHeadless) return
     this.hasPendingWebGPUClear = !this.graph.pointsNumber
@@ -2391,6 +2429,10 @@ class GraphImplementation implements PositionTextureSource {
       this.store.updateLinkHoveringEnabled(this.config)
     }
     if (engine.backend === 'webgpu') {
+      const packedConfigChanged = (key: keyof GraphConfigInterface): boolean =>
+        prevConfig[key] !== this.config[key] || Array.isArray(suppliedConfig[key])
+      if (webgpuPackedPointConfig.some(packedConfigChanged)) this.isWebGPUFullStyleUploadNeeded = true
+      if (webgpuPackedLinkConfig.some(packedConfigChanged)) this.isLinkStyleUpdateNeeded = true
       engine.simulation.applyConfigChanges(prevConfig, alpha => this.applyWebGPULayout(engine.simulation, alpha))
       // A resubmitted color tuple can have new channels under the same reference.
       const pointColorChanged = prevConfig.pointDefaultColor !== this.config.pointDefaultColor || Array.isArray(suppliedConfig.pointDefaultColor)
