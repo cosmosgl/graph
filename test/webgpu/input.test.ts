@@ -252,6 +252,57 @@ async function displayedPixel (canvas: HTMLCanvasElement, x: number, y: number):
   } finally { image.close() }
 }
 
+it.each([
+  ['zoom', '1.5'],
+  ['transform', 'scale(1.5)'],
+] as const)('picks an off-center point under ancestor CSS %s', async (property, value) => {
+  const onPointClick = vi.fn()
+  const { host, graph, destroy } = clickScene({ backgroundColor: 'black', pointDefaultColor: 'red', onPointClick })
+  const parent = document.createElement('div')
+  parent.style.cssText = 'position:fixed;left:10px;top:10px;transform-origin:top left'
+  parent.style.setProperty(property, value)
+  document.body.append(parent)
+  parent.append(host)
+
+  const position: [number, number] = [120, 90]
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(...position))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    const [x, y] = graph.spaceToScreenPosition(position)
+    expect(await displayedPixel(canvas, x, y)).toEqual([255, 0, 0, 255])
+
+    host.style.position = 'relative'
+    const marker = document.createElement('span')
+    marker.setAttribute('data-testid', 'zoom-point')
+    Object.assign(marker.style, {
+      position: 'absolute',
+      left: `${x - 1}px`,
+      top: `${y - 1}px`,
+      width: '2px',
+      height: '2px',
+      pointerEvents: 'none',
+    })
+    host.append(marker)
+    const captured = vi.fn<(event: MouseEvent) => void>()
+    canvas.addEventListener('click', captured, { once: true, capture: true })
+    await page.getByTestId('zoom-point').click({ force: true })
+    expect(captured).toHaveBeenCalledOnce()
+    const event = captured.mock.calls[0]![0]
+    expect(event.target).toBe(canvas)
+    expect(event.isTrusted).toBe(true)
+    await expect.poll(() => onPointClick).toHaveBeenCalledOnce()
+    const call = onPointClick.mock.calls[0]!
+    expect(call.slice(0, 2)).toEqual([0, position])
+    expect(call[2]).toBe(event)
+  } finally {
+    destroy()
+    parent.remove()
+  }
+})
+
 it.each(['a no-op render', 'an opaque color change'])('delivers a pending click across %s', async change => {
   const onPointClick = vi.fn()
   const onBackgroundClick = vi.fn()

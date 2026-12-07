@@ -13,7 +13,11 @@ export function clientToCanvasPosition (canvas: HTMLCanvasElement, position: Cli
 
 export function getCanvasPointerPosition (canvas: HTMLCanvasElement, event: MouseEvent | Touch): [number, number] {
   // The browser only provides target-local offsets while dispatching the event.
-  if ('offsetX' in event && event.target === canvas && event.currentTarget) return [event.offsetX, event.offsetY]
+  if ('offsetX' in event && event.target === canvas && event.currentTarget) {
+    // Chromium includes CSS zoom in native offsets. The canvas view uses unzoomed CSS pixels.
+    const zoom = canvas.currentCSSZoom || 1
+    return [event.offsetX / zoom, event.offsetY / zoom]
+  }
   return clientToCanvasPosition(canvas, event)
 }
 
