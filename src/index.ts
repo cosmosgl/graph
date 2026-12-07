@@ -66,6 +66,7 @@ class GraphImplementation implements PositionTextureSource {
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
+  private hasPendingWebGPUClear = false
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
   private attributionDivElement: HTMLElement | undefined
@@ -312,7 +313,7 @@ class GraphImplementation implements PositionTextureSource {
         })
       }
 
-      this.store.backgroundColor = getRgbaColor(this.config.backgroundColor)
+      this.updateBackgroundColor()
       this.store.setHoveredPointRingColor(this.config.hoveredPointRingColor)
       this.store.setFocusedPointRingColor(this.config.focusedPointRingColor)
       if (this.config.focusedPointIndex !== undefined) {
@@ -324,10 +325,7 @@ class GraphImplementation implements PositionTextureSource {
       this.store.setHoveredLinkColor(this.config.hoveredLinkColor)
 
       this.store.updateLinkHoveringEnabled(this.config)
-
-      if (!this._isHeadless && this.config.showFPSMonitor) {
-        this.fpsMonitor = new FPSMonitor(this.engine.backend === 'webgl' ? this.canvas : null, this.store.div)
-      }
+      this.updateFPSMonitor()
 
       this.isReady = true
       // Zoom level 1 means no zoom (100% scale). defaultConfigValues.initialZoomLevel is undefined,
@@ -1773,10 +1771,9 @@ class GraphImplementation implements PositionTextureSource {
   /**
    * Run one step of the simulation manually.
    * Works even when the simulation is paused.
-   * A manual step never measures the near-field cell occupancy, and drops a
-   * measurement the render loop has in flight: calling it between every pair of
-   * the loop's frames keeps an unset `simulationRepulsionSamples` at what it
-   * last measured, or the point-count tiers.
+   * A manual step never starts a near-field cell occupancy measurement. WebGL
+   * also drops a measurement the loop has in flight. An unset
+   * `simulationRepulsionSamples` uses the last measured count or the point-count tiers.
    */
   public step (): void {
     if (this._isDestroyed) return
@@ -1914,10 +1911,10 @@ class GraphImplementation implements PositionTextureSource {
    * (`enableRenderLoop: false`): call `renderOneFrame()` from the host's frame
    * callback. Performs the same per-frame work as the internal loop — screen-size
    * sync, transitions, hover detection, one simulation step (when the simulation
-   * is running), and the draw — including the simulation-end check. One thing it
-   * leaves out: nothing holds the host's next frame for a GPU copy, so it never
-   * measures the near-field cell occupancy. An unset `simulationRepulsionSamples`
-   * keeps the count the render loop last measured, or runs the point-count tiers.
+   * is running), and the draw, including the simulation-end check. New near-field
+   * cell occupancy measurements run in automatically scheduled frames on a device
+   * Graph created. An unset `simulationRepulsionSamples` uses the last measured
+   * count or the point-count tiers.
    * No-op on headless instances (they own no canvas to draw into).
    */
   public renderOneFrame (): void {
@@ -1925,7 +1922,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.renderOneFrame())) return
     if (this._isHeadless) return
     if (this.engine.backend === 'webgpu') {
-      if (!this.graph.pointPositions || this.device?.isLost) return
+      if (this.device?.isLost || (!this.graph.pointPositions && !this.hasPendingWebGPUClear)) return
     } else if (!this.store.pointsTextureSize || (!this.graph.pointsNumber && !this.graph.linksNumber)) return
     // Same alpha-floor check the internal loop performs before rendering.
     if (this.store.alpha < ALPHA_MIN && this.store.isSimulationRunning) {
@@ -2185,6 +2182,14 @@ class GraphImplementation implements PositionTextureSource {
       // Pack styles from the resolved data before the simulation publishes the layout.
       simulation.applyValidatedData(alpha, () => renderer.update({}, prepare?.(false)))
     })
+    if (this._isHeadless) return
+    this.hasPendingWebGPUClear = !this.graph.pointsNumber
+    if (this.hasPendingWebGPUClear && !this.config.enableRenderLoop) {
+      this.stopFrames()
+      this.renderFrame()
+    } else {
+      this.requestRender()
+    }
   }
 
   /**
@@ -2193,6 +2198,7 @@ class GraphImplementation implements PositionTextureSource {
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface, suppliedConfig: GraphConfig): void {
     const { engine } = this
+    const backgroundColorChanged = prevConfig.backgroundColor !== this.config.backgroundColor || Array.isArray(suppliedConfig.backgroundColor)
     if (engine.backend === 'webgpu') {
       engine.simulation.applyConfigChanges(prevConfig, alpha => this.applyWebGPULayout(engine.simulation, alpha))
       // A resubmitted color tuple can have new channels under the same reference.
@@ -2208,6 +2214,13 @@ class GraphImplementation implements PositionTextureSource {
         { colors: pointColorChanged, sizes: pointSizeChanged },
         linkColorChanged || prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth
       )
+      if (backgroundColorChanged) this.updateBackgroundColor()
+      this.updateFPSMonitor()
+      if (prevConfig.enableRenderLoop && !this.config.enableRenderLoop) {
+        this.stopFrames()
+        if (this.hasPendingWebGPUClear) this.renderFrame()
+      }
+      this.requestRender()
       return
     }
 
@@ -2258,9 +2271,7 @@ class GraphImplementation implements PositionTextureSource {
       this.lines?.updateCurveLineGeometry()
     }
 
-    if (prevConfig.backgroundColor !== this.config.backgroundColor) {
-      this.store.backgroundColor = getRgbaColor(this.config.backgroundColor)
-    }
+    if (backgroundColorChanged) this.updateBackgroundColor()
     if (prevConfig.hoveredPointRingColor !== this.config.hoveredPointRingColor) {
       this.store.setHoveredPointRingColor(this.config.hoveredPointRingColor)
     }
@@ -2315,14 +2326,7 @@ class GraphImplementation implements PositionTextureSource {
       this.update(this.store.isSimulationRunning ? this.store.alpha : 0)
       if (this._isDestroyed) return
     }
-    if (prevConfig.showFPSMonitor !== this.config.showFPSMonitor && !this._isHeadless) {
-      if (this.config.showFPSMonitor) {
-        this.fpsMonitor = new FPSMonitor(this.canvas, this.store.div)
-      } else {
-        this.fpsMonitor?.destroy()
-        this.fpsMonitor = undefined
-      }
-    }
+    this.updateFPSMonitor()
     if (prevConfig.enableRenderLoop !== this.config.enableRenderLoop && !this.config.enableRenderLoop) {
       // The loop may have a frame in flight — cancel it so the host takes over
       // scheduling immediately. (Turning the loop back on needs no special case:
@@ -2355,6 +2359,22 @@ class GraphImplementation implements PositionTextureSource {
 
     // Config changes above apply visual state immediately — draw it
     this.requestRender()
+  }
+
+  private updateBackgroundColor (): void {
+    const color = getRgbaColor(this.config.backgroundColor)
+    this.store.backgroundColor = color
+    this.webgpuRenderer?.updateBackgroundColor(color)
+  }
+
+  private updateFPSMonitor (): void {
+    if (this._isHeadless || this._isDestroyed) return
+    if (this.config.showFPSMonitor) {
+      this.fpsMonitor ??= new FPSMonitor(this.engine.backend === 'webgl' ? this.canvas : null, this.store.div)
+    } else if (this.fpsMonitor) {
+      this.fpsMonitor.destroy()
+      this.fpsMonitor = undefined
+    }
   }
 
   /**
@@ -2613,11 +2633,11 @@ class GraphImplementation implements PositionTextureSource {
    *     Used by step() to allow manual stepping while the simulation is paused.
    *   - If false: Only runs if isSimulationRunning is true. Used during rendering
    *     to respect pause/unpause state.
-   * @param held - The step runs in a frame of the render loop, whose next frame waits for
-   *   the copies this one issues (SimulationStepOptions.held).
+   * @param isOwnedAutomaticFrame - Allows occupancy measurement in a scheduled frame on
+   *   Graph's own device. WebGL can hold for the copy, and WebGPU reads it asynchronously.
    * @returns Whether the simulation forces ran.
    */
-  private runSimulationStep (forceExecution = false, held = false): boolean {
+  private runSimulationStep (forceExecution = false, isOwnedAutomaticFrame = false): boolean {
     if (!this.config.enableSimulation) return false
     const { engine } = this
     if (engine.backend === 'webgl' && forceExecution && !this.store.pointsTextureSize) return false
@@ -2626,12 +2646,12 @@ class GraphImplementation implements PositionTextureSource {
     const enableSimulationDuringZoom = this.zoomInstance.shouldEnableSimulationDuringZoomOverride ?? this.config.enableSimulationDuringZoom
     const blockedByInteraction = this.zoomInstance.isRunning && !enableSimulationDuringZoom
     if (engine.backend === 'webgpu') {
-      return engine.simulation.runSimulationStep(forceExecution, undefined, blockedByInteraction)
+      return engine.simulation.runSimulationStep(forceExecution, undefined, blockedByInteraction, isOwnedAutomaticFrame)
     }
 
     // Right-click repulsion runs regardless of isSimulationRunning.
     const applyMouseRepulsion = this.isRightClickMouse && this.config.enableRightClickRepulsion
-    const forcesRan = engine.simulation.runSimulationStep(forceExecution, { applyMouseRepulsion, blockedByInteraction, held })
+    const forcesRan = engine.simulation.runSimulationStep(forceExecution, { applyMouseRepulsion, blockedByInteraction, held: isOwnedAutomaticFrame })
 
     // The step moved the points — the picking buffers no longer match them
     if (forcesRan || applyMouseRepulsion) this.markPickingBuffersStale()
@@ -2656,11 +2676,10 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isHeadless || !this.config.enableRenderLoop) return
     // A frame already scheduled, or held for a pending copy — the held frame runs the request
     if (this.requestAnimationFrameId || this.readbackWaitTimeoutId) return
-    // Nothing renderable: before the first render(), or after render() cleared
-    // the data. Without this guard a later pointermove would resurrect drawing
-    // of stale GPU buffers (empty-data render() stops frames but doesn't clear
-    // pointsTextureSize).
-    if (!this.store.pointsTextureSize || (!this.graph.pointsNumber && !this.graph.linksNumber)) return
+    // Schedule a WebGPU clear even when the applied layout has no points.
+    if (this.engine.backend === 'webgpu') {
+      if (!this.graph.pointsNumber && !this.hasPendingWebGPUClear) return
+    } else if (!this.store.pointsTextureSize || (!this.graph.pointsNumber && !this.graph.linksNumber)) return
 
     this.requestAnimationFrameId = window.requestAnimationFrame((now) => {
       this.requestAnimationFrameId = 0
@@ -2669,10 +2688,10 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Runs the frame `frame()` scheduled, unless a non-blocking copy is still on its way.
+   * Runs the scheduled frame when the backend is ready for more work.
    *
-   * A frame end issues the copies non-blocking reads asked for, behind a fence, and the next
-   * frame start collects them. Chrome's `getBufferSubData` waits for the GPU process to run
+   * On WebGL, a frame ends by issuing non-blocking copies behind a fence, and the next
+   * frame collects them. Chrome's `getBufferSubData` waits for the GPU process to run
    * every command queued before it, and a GPU-bound loop queues several frames ahead, so a
    * copy collected behind those frames stalls the main thread for all of them and holds
    * positions as many frames old. Holding the next frame until the fence signals keeps one
@@ -2681,28 +2700,44 @@ class GraphImplementation implements PositionTextureSource {
    * A fence that never signals is given up on after `READBACK_WAIT_CAP_MS`.
    */
   private runFrame (now: number): void {
-    if (this._isDestroyed) return
+    if (this._isDestroyed || this.device?.isLost) return
 
-    // Whether this hold waits for an occupancy copy, read before the cap can drop it: only
-    // then is the hold an occupancy reading's cost
-    const isOccupancyInFlight = this.webglSimulation.hasPendingOccupancyReadback
-    // The simulation's copies (point pick, tracked positions, centroids, many-body cell
-    // occupancy) and the link pick, which lives on the renderer
-    if (this.webglSimulation.isReadbackPending || this.lines?.isPickReadbackPending) {
-      if (!this.readbackWaitStartedAt) this.readbackWaitStartedAt = now
-      if (now - this.readbackWaitStartedAt < READBACK_WAIT_CAP_MS) {
-        this.readbackWaitTimeoutId = window.setTimeout(() => {
-          this.readbackWaitTimeoutId = 0
-          this.runFrame(performance.now())
-        }, READBACK_WAIT_POLL_MS)
-        return
+    let heldMs: number | undefined
+    if (this.engine.backend === 'webgl') {
+      // Whether this hold waits for an occupancy copy, read before the cap can drop it: only
+      // then is the hold an occupancy reading's cost
+      const isOccupancyInFlight = this.webglSimulation.hasPendingOccupancyReadback
+      // The simulation's copies (point pick, tracked positions, centroids, many-body cell
+      // occupancy) and the link pick, which lives on the renderer
+      if (this.webglSimulation.isReadbackPending || this.lines?.isPickReadbackPending) {
+        if (!this.readbackWaitStartedAt) this.readbackWaitStartedAt = now
+        if (now - this.readbackWaitStartedAt < READBACK_WAIT_CAP_MS) {
+          this.readbackWaitTimeoutId = window.setTimeout(() => {
+            this.readbackWaitTimeoutId = 0
+            this.runFrame(performance.now())
+          }, READBACK_WAIT_POLL_MS)
+          return
+        }
+        this.webglSimulation.cancelPendingReadbacks()
+        this.lines?.discardPendingPick()
       }
-      this.webglSimulation.cancelPendingReadbacks()
-      this.lines?.discardPendingPick()
+      // What the occupancy reading collected now cost: the whole hold, when one waited for it
+      heldMs = this.readbackWaitStartedAt && isOccupancyInFlight ? now - this.readbackWaitStartedAt : 0
+      this.readbackWaitStartedAt = 0
+    } else if (this.webgpuRenderer?.isFrameInFlight) {
+      this.frame()
+      return
+    } else if (!this.graph.pointsNumber) {
+      if (this.hasPendingWebGPUClear) {
+        this.renderFrame(now)
+        if (!this.hasPendingWebGPUClear) {
+          this.webgpuRenderer?.trackFrameCompletion()
+        } else if (!this.resizeObserver) {
+          this.frame()
+        }
+      }
+      return
     }
-    // What the occupancy reading collected now cost: the whole hold, when one waited for it
-    const heldMs = this.readbackWaitStartedAt && isOccupancyInFlight ? now - this.readbackWaitStartedAt : 0
-    this.readbackWaitStartedAt = 0
 
     // Check if simulation should end BEFORE rendering
     // This prevents one extra simulation step after alpha decays below ALPHA_MIN
@@ -2714,6 +2749,7 @@ class GraphImplementation implements PositionTextureSource {
     // Held only on a device the graph created: a host may draw to one it was given, and its
     // work would queue behind the copy
     this.renderFrame(now, this.simulation.ownsDevice ? heldMs : undefined)
+    this.webgpuRenderer?.trackFrameCompletion()
 
     if (!this._isDestroyed && this.shouldKeepRendering()) {
       this.frame()
@@ -2748,6 +2784,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.transition.isActive) return true
     if (this.dragInstance.isActive) return true
     if (this.zoomInstance.isRunning) return true // user gesture or programmatic d3 transition
+    if (this.engine.backend === 'webgpu') return false
     // Right-click repulsion runs regardless of isSimulationRunning (see runSimulationStep)
     if (this.isRightClickMouse && this.config.enableRightClickRepulsion) return true
     // An issued async pick lands in resolvePendingPick() one or more frames
@@ -2785,7 +2822,8 @@ class GraphImplementation implements PositionTextureSource {
    * Renders a single frame. This does NOT schedule the next frame.
    * On an external device the frame runs under cosmos's GL state and hands the
    * host its own back afterwards.
-   * @param heldMs - Set for a frame of the render loop on the graph's own device, whose next
+   * @param now - The scheduler timestamp for an automatic frame.
+   * @param heldMs - Set for a WebGL frame on the graph's own device, whose next
    *   frame waits for the copies this one issues: how long it waited for an occupancy copy,
    *   0 when it did not. Unset for a frame that does not hold (`renderOneFrame()`, a device the
    *   host was given), which neither measures the occupancy nor collects a copy of it.
@@ -2793,7 +2831,7 @@ class GraphImplementation implements PositionTextureSource {
   private renderFrame (now?: number, heldMs?: number): void {
     if (this._isDestroyed) return
     if (this.engine.backend === 'webgpu') {
-      this.drawFrame(now)
+      if (!this.device?.isLost) this.drawFrame(now)
       return
     }
     if (!this.store.pointsTextureSize) return
@@ -2804,7 +2842,9 @@ class GraphImplementation implements PositionTextureSource {
   /** The actual rendering logic of a frame. */
   private drawFrame (now?: number, heldMs?: number): void {
     const frameNow = now ?? performance.now()
-    this.fpsMonitor?.begin()
+    // Frame callbacks can replace the monitor.
+    const monitor = this.fpsMonitor
+    monitor?.begin()
     // A manual WebGPU frame can arrive before the resize observer reports.
     // For the WebGL loop, the observer flags changes or we check on every frame
     // when no observer is available (see shouldKeepRendering).
@@ -2813,10 +2853,10 @@ class GraphImplementation implements PositionTextureSource {
       this.syncScreenSize()
     }
     if (this.engine.backend === 'webgpu') {
-      this.runSimulationStep()
+      this.runSimulationStep(false, now !== undefined && this.engine.simulation.ownsDevice)
       const view = this.getWebGPUView(this.config.pixelRatio)
-      if (view) this.webgpuRenderer?.draw(view)
-      this.fpsMonitor?.end(frameNow)
+      if (view && this.webgpuRenderer?.draw(view)) this.hasPendingWebGPUClear = false
+      monitor?.end(frameNow)
       this.currentEvent = undefined
       return
     }
@@ -2892,7 +2932,7 @@ class GraphImplementation implements PositionTextureSource {
     // The centroid readback sums those positions itself before it is issued.
     this.webglSimulation.issueReadbacks()
 
-    this.fpsMonitor?.end(frameNow)
+    monitor?.end(frameNow)
 
     this.currentEvent = undefined
   }

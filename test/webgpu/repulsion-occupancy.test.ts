@@ -1,10 +1,66 @@
 import { luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
-import { expect, it } from 'vitest'
-import { OCCUPANCY_INTERVAL } from '@/graph/modules/ForceManyBody/settings'
+import { expect, it, vi } from 'vitest'
+import { Graph } from '@cosmos.gl/graph'
+import { ALL_PAIRS_MAX_POINTS, OCCUPANCY_INTERVAL } from '@/graph/modules/ForceManyBody/settings'
 import { createOccupancyMeasurement } from '../../src/webgpu/modules/ForceManyBody/occupancy'
 import { upload } from '../../src/webgpu/modules/Shared/compute'
 import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
+
+it.each([false, true])('measures occupancy only on owned automatic frames (borrowed: %s)', async borrow => {
+  const borrowedDevice = borrow
+    ? await luma.createDevice({
+      type: 'webgpu',
+      adapters: [webgpuAdapter],
+      createCanvasContext: { canvas: document.createElement('canvas') },
+      waitForPageLoad: false,
+    })
+    : undefined
+  const host = document.createElement('div')
+  host.style.cssText = 'width:120px;height:80px'
+  document.body.append(host)
+  const tick = vi.fn()
+  const graph = new Graph(host, {
+    webgpu: true,
+    enableRenderLoop: false,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    onSimulationTick: tick,
+  }, borrowedDevice && Promise.resolve(borrowedDevice))
+  try {
+    await graph.ready
+    const createShader = vi.spyOn(graph.simulation.device!, 'createShader')
+    const occupancy = expect.objectContaining({ id: expect.stringContaining('cosmos-countOccupancy-compute') })
+    try {
+      const pointCount = ALL_PAIRS_MAX_POINTS + 1
+      const rowWidth = Math.ceil(Math.sqrt(pointCount))
+      const positions = new Float32Array(pointCount * 2)
+      for (let i = 0; i < pointCount; i++) {
+        positions[i * 2] = (i % rowWidth) * 32
+        positions[i * 2 + 1] = Math.floor(i / rowWidth) * 32
+      }
+      graph.setPointPositions(positions)
+      graph.render(1, 0)
+      graph.step()
+      graph.renderOneFrame()
+      expect(tick).toHaveBeenCalledTimes(2)
+      expect(createShader).not.toHaveBeenCalledWith(occupancy)
+
+      graph.setConfigPartial({ enableRenderLoop: true })
+      await expect.poll(() => tick.mock.calls.length).toBeGreaterThan(2)
+      graph.pause()
+      if (borrow) {
+        expect(createShader).not.toHaveBeenCalledWith(occupancy)
+      } else {
+        expect(createShader).toHaveBeenCalledWith(occupancy)
+      }
+    } finally { createShader.mockRestore() }
+  } finally {
+    graph.destroy()
+    borrowedDevice?.destroy()
+    host.remove()
+  }
+})
 
 it('adapts to dense finest cells and requires two consecutive readings before changing the slot budget', async () => {
   const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })

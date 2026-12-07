@@ -85,5 +85,13 @@ reuses its canvas lifecycle and camera. The renderer applies the pixel ratio
 to the backing buffer and submits the frame. The shared resize test checks
 point and link pixels at pixel ratios 1 and 2 on both engines.
 
-Automatic canvas frames, pointer interaction, and mounted selection follow in
-the Lab before preview qualification.
+Mounted WebGPU also uses Graph's automatic render loop. The first paint follows
+`render()`, the simulation advances until it cools, and drawing goes idle when
+the scene settles. The WebGPU renderer waits for its automatic frame to finish
+before Graph submits another one, including a clear for an empty layout. A
+hidden canvas keeps the clear pending until it can draw, and a replacement
+layout takes precedence over that clear. On an owned device, automatic frames
+can measure cell occupancy to tune repulsion sampling asynchronously.
+
+Initial fit, pointer interaction, and mounted selection follow in the Lab
+before preview qualification.

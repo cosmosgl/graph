@@ -7,7 +7,6 @@ import { Graph, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.g
 import { GraphSimulation } from '../../src/webgpu'
 import { Lines } from '../../src/webgpu/modules/Lines'
 import { Points } from '../../src/webgpu/modules/Points'
-import { GraphRenderer } from '../../src/webgpu/renderer'
 import { AreaSelection } from '../../src/webgpu/modules/Points/area-selection'
 import { StyleTransition } from '../../src/webgpu/style-transition'
 
@@ -94,13 +93,15 @@ describe('WebGPU Graph', () => {
     const frame = async (): Promise<void> => { await new Promise(requestAnimationFrame) }
     try {
       await graph.ready
+      const draw = vi.spyOn(graph.simulation.device!, 'beginRenderPass')
       // Let initial resize notifications and the first render finish.
+      await expect.poll(() => draw.mock.calls.length).toBeGreaterThan(0)
       await frame()
       await frame()
-      const draw = vi.spyOn(GraphRenderer.prototype, 'draw')
+      draw.mockClear()
       graph.setLinks(Float32Array.of(1, 0))
       graph.render(undefined, 0)
-      expect(draw).toHaveBeenCalledOnce()
+      await expect.poll(() => draw).toHaveBeenCalledOnce()
       await frame()
       await frame()
       expect(draw).toHaveBeenCalledOnce()
@@ -109,7 +110,7 @@ describe('WebGPU Graph', () => {
       onSimulationTick.mockClear()
       graph.unpause()
       await expect.poll(() => onSimulationTick).toHaveBeenCalled()
-      expect(draw.mock.calls.length).toBeGreaterThan(1)
+      await expect.poll(() => draw.mock.calls.length).toBeGreaterThan(1)
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 

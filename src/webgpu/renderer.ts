@@ -1,5 +1,5 @@
 import {
-  Buffer, Texture, type Device, type Framebuffer, type RenderPass, type ShaderLayout,
+  Buffer, Texture, type Device, type Fence, type Framebuffer, type RenderPass, type ShaderLayout,
   type TextureFormatColor, type TextureFormatDepthStencil, type VertexArray,
 } from '@luma.gl/core'
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
@@ -167,6 +167,7 @@ export class GraphRenderer {
   private interpolation: StyleTransition
   private pointCount = 0
   private pickRevision = 0
+  private frameFence?: Fence
   private isDisposed = false
   private transparentBackground: Rgba = transparent
   private greyExitColor: Rgba = transparent
@@ -209,6 +210,10 @@ export class GraphRenderer {
       this.destroy()
       throw e
     }
+  }
+
+  public get isFrameInFlight (): boolean {
+    return this.frameFence !== undefined
   }
 
   public setImageData (images: ImageData[]): boolean {
@@ -274,6 +279,11 @@ export class GraphRenderer {
     if (!options.preservePendingPicks) this.pickRevision++
   }
 
+  /** The canvas expects a premultiplied clear color. */
+  public updateBackgroundColor ([r, g, b, a]: Rgba): void {
+    this.transparentBackground = a > 0 ? [r * a, g * a, b * a, a] : transparent
+  }
+
   /** Refresh style defaults from the applied data. */
   public updateDefaultStyles (pointChannels: PointChannels, linkStylesChanged: boolean): void {
     if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) return
@@ -335,8 +345,22 @@ export class GraphRenderer {
     })
   }
 
-  public draw (view: GraphView, target?: Framebuffer): void {
-    if (this.isDisposed || this.device.isLost) return
+  /** Keep at most one automatic canvas frame queued ahead of GPU reads. */
+  public trackFrameCompletion (): void {
+    if (this.isDisposed || this.device.isLost || this.frameFence) return
+    const fence = this.device.createFence()
+    this.frameFence = fence
+    const release = (): void => {
+      if (this.frameFence !== fence) return
+      this.frameFence = undefined
+      fence.destroy()
+    }
+    fence.signaled.then(release, release)
+  }
+
+  /** Returns whether a render pass was submitted. */
+  public draw (view: GraphView, target?: Framebuffer): boolean {
+    if (this.isDisposed || this.device.isLost) return false
     const canvasContext = this.device.canvasContext
     if (!target && canvasContext) {
       canvasContext.setDrawingBufferSize(
@@ -345,7 +369,7 @@ export class GraphRenderer {
       )
     }
     const framebuffer = target ?? canvasContext?.getCurrentFramebuffer()
-    if (!framebuffer) return
+    if (!framebuffer) return false
     // External framebuffers and open host passes retain their existing depth.
     // On the owned canvas, dense solid links get first use of opaque coverage.
     const ownsDepth = !!this.options.ownsCanvas && !target && this.config.pointOcclusionCulling && this.config.pointOpacity === 1 &&
@@ -368,6 +392,7 @@ export class GraphRenderer {
     } finally { pass.end() }
     this.device.submit()
     if ((view.styleProgress ?? 1) >= 1) this.releasePrevious()
+    return true
   }
 
   /** Null is an empty sample. An invalidated read resolves to undefined. */
@@ -406,6 +431,8 @@ export class GraphRenderer {
   public destroy (): void {
     if (this.isDisposed) return
     this.isDisposed = true
+    this.frameFence?.destroy()
+    this.frameFence = undefined
     this.kernels.forEach(kernel => kernel.destroy())
     this.kernels.clear()
     this.pointerCandidates?.destroy()
@@ -465,7 +492,6 @@ export class GraphRenderer {
     const config = this.config
     const pointCount = data.pointsNumber ?? 0
     const background = getRgbaColor(config.backgroundColor)
-    const clearColor = background[3] > 0 ? background : transparent
     const wasCompact = !!this.pointBuffer && this.styleIds.has(this.pointBuffer)
     const { attributes, ids, order, mask, greyExitColor } = styles
     const pointSizes = this.options.trackSizes ? captureSizes(pointCount, i => data.getResolvedPointSize(i)) : 0
@@ -503,8 +529,7 @@ export class GraphRenderer {
     this.pointSizes = pointSizes
     this.pointCount = pointCount
     this.opaquePointArea = estimateOpaqueArea(data)
-    const [r, g, b, a] = clearColor
-    this.transparentBackground = [r * a, g * a, b * a, a]
+    this.updateBackgroundColor(background)
     this.greyExitColor = greyExitColor
     this.hoverColor = config.hoveredLinkColor ? getRgbaColor(config.hoveredLinkColor) : noColor
     // The reference stores the configured RGB with a fixed interface opacity.
