@@ -78,6 +78,8 @@ export class Transition {
   private startTime = 0
   /** Properties queued via `queue()`, awaiting `start()` to consume them. */
   private pendingProperties = new Set<TransitionProperty>()
+  /** Properties reserved by the start attempt that owns the prepared resources. */
+  private startingProperties?: Set<TransitionProperty>
   /** Properties currently animating in the running cycle. */
   private activeProperties = new Set<TransitionProperty>()
   /**
@@ -139,6 +141,11 @@ export class Transition {
     return this.pendingProperties.has(property)
   }
 
+  /** Reports whether a prepared property is waiting for interruption callbacks to finish. */
+  public isPreparingFor (property: TransitionProperty): boolean {
+    return this.startingProperties?.has(property) ?? false
+  }
+
   /** Reports whether a specific property is part of the active cycle. */
   public isActiveFor (property: TransitionProperty): boolean {
     return this.activeProperties.has(property)
@@ -150,10 +157,11 @@ export class Transition {
   }
 
   /**
-   * Drops every queued property. Unlike `abort()`, leaves the active cycle and the duration
-   * override alone — for a rebuild that applies pending data without a transition.
+   * Cancels any prepared start and drops every queued property. Unlike `abort()`,
+   * leaves the active cycle and the duration override alone.
    */
   public dequeueAll (): void {
+    this.startingProperties = undefined
     this.pendingProperties.clear()
   }
 
@@ -174,10 +182,10 @@ export class Transition {
    *
    * Uses the render override from `setDurationOverride()` (if any), else
    * `config.transitionDuration`, and clears the override so it applies once.
-   * `activate`, when supplied, confirms ownership of prepared resources after
-   * interruption callbacks and before `onTransitionStart`.
+   * `activate`, when supplied, validates the prepared resources and can remove
+   * properties from this cycle after interruption callbacks.
    */
-  public start (activate?: () => boolean): void {
+  public start (activate?: (properties: Set<TransitionProperty>) => boolean): void {
     // Consume the override even when nothing is pending, so it can't linger into a later render.
     const transitionDuration = this.duration
     this.overrideDuration = undefined
@@ -185,30 +193,32 @@ export class Transition {
     if (!this.isPending) return
 
     if (transitionDuration <= 0) {
-      const wasActive = this.isActive
+      this.startingProperties = undefined
       this.pendingProperties.clear()
-      this.clearActiveCycle()
-      if (wasActive) this.config.onTransitionEnd?.(true)
-      return
-    }
-
-    if (this.isActive) {
       this.end(true)
-      // An interruption callback can consume the queue in a newer render.
-      if (this.isActive || !this.isPending) return
-    }
-
-    if (activate && !activate()) {
-      this.dequeueAll()
       return
     }
 
-    this.activeDuration = transitionDuration
-    this.startTime = performance.now()
-    this.progress = 0
-    this.activeProperties = new Set(this.pendingProperties)
-    this.pendingProperties.clear()
-    this.config.onTransitionStart?.()
+    // An interruption callback can queue edits or render a newer cycle.
+    // Keep those properties separate from the cycle starting here.
+    const properties = this.pendingProperties
+    this.pendingProperties = new Set()
+    this.startingProperties = properties
+    try {
+      this.end(true)
+      if (this.startingProperties !== properties) return
+      if (activate && !activate(properties)) return
+      if (!properties.size || this.startingProperties !== properties) return
+
+      this.activeDuration = transitionDuration
+      this.startTime = performance.now()
+      this.progress = 0
+      this.activeProperties = properties
+      this.startingProperties = undefined
+      this.config.onTransitionStart?.()
+    } finally {
+      if (this.startingProperties === properties) this.startingProperties = undefined
+    }
   }
 
   /**
@@ -262,7 +272,7 @@ export class Transition {
    * queued via `queue()`.
    */
   public abort (): void {
-    this.pendingProperties.clear()
+    this.dequeueAll()
     this.overrideDuration = undefined
     this.clearActiveCycle()
   }

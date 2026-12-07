@@ -247,6 +247,53 @@ it('updates hover as a position transition carries a point past a stationary poi
   } finally { destroy() }
 })
 
+it('picks a moving point during a position transition started from a size interruption', async () => {
+  const entered = vi.fn()
+  const started = vi.fn()
+  const ended = vi.fn()
+  const { graph, host, destroy } = dragScene({
+    transitionEasing: TransitionEasing.Linear,
+    onPointMouseOver: entered,
+    onTransitionStart: started,
+    onTransitionEnd: ended,
+  })
+  try {
+    await graph.ready
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+    try {
+      graph.setPointSizes(Float32Array.of(36, 20))
+      graph.render(undefined, 1000)
+      clock.mockReturnValue(1500)
+      graph.renderOneFrame()
+      expect(graph.getPointRadiusByIndex(0)).toBe(28)
+
+      ended.mockImplementationOnce((interrupted: boolean) => {
+        expect(interrupted).toBe(true)
+        graph.setPointPositions(Float32Array.of(120, 100, 140, 100), true)
+        graph.render(undefined, 1000)
+      })
+      graph.setPointSizes(Float32Array.of(48, 20))
+      graph.render(undefined, 1000)
+      expect(started).toHaveBeenCalledTimes(2)
+      expect(graph.getPointRadiusByIndex(0)).toBe(48)
+
+      clock.mockReturnValue(2000)
+      graph.renderOneFrame()
+      expect(graph.getPointRadiusByIndex(0)).toBe(48)
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(90, 100, 140, 100))
+      const event = movePointer(host.querySelector('canvas')!, 90, 60)
+      await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0, [90, 100], event, false, false)
+      expect(ended.mock.calls).toEqual([[true]])
+
+      clock.mockReturnValue(2500)
+      graph.renderOneFrame()
+      expect(graph.getPointRadiusByIndex(0)).toBe(48)
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(120, 100, 140, 100))
+      expect(ended.mock.calls).toEqual([[true], [false]])
+    } finally { clock.mockRestore() }
+  } finally { destroy() }
+})
+
 it('reports the clicked point position from the same sample while the simulation moves', async () => {
   const host = document.createElement('div')
   host.style.cssText = 'width:200px;height:120px'
@@ -1548,6 +1595,57 @@ it.each([0, 500])('keeps a newer layout rendered during pan cancellation with du
       graph.renderOneFrame()
       expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(110, 100, 140, 100))
       expect(ended.mock.calls).toEqual(duration ? [[false]] : [])
+    } finally { clock.mockRestore() }
+  } finally { destroy() }
+})
+
+it('keeps a newer transition started during pan cancellation by a topology update and style snap', async () => {
+  const started = vi.fn()
+  const ended = vi.fn()
+  const cancelled = vi.fn(() => {
+    graph.setPointPositions(Float32Array.of(170, 100, 140, 100), true)
+    graph.render(undefined, 1000)
+  })
+  const { graph, host, destroy } = dragScene({
+    enableDrag: false,
+    transitionEasing: TransitionEasing.Linear,
+    onTransitionStart: started,
+    onTransitionEnd: ended,
+    onZoomEnd: (_event, userDriven) => { if (userDriven) cancelled() },
+  })
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      graph.setPointPositions(Float32Array.of(140, 100, 140, 100), true)
+      graph.render(undefined, 1000)
+      now += 500
+      graph.renderOneFrame()
+      expect((await graph.getPointPositionsAsync())[0]).toBe(100)
+
+      mouse('mousedown', 20, 30, 1)
+      mouse('mousemove', 30, 32, 1, window)
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.setPointSizes(Float32Array.of(36, 20))
+      graph.render(undefined, 0)
+
+      expect(cancelled).toHaveBeenCalledOnce()
+      expect(started).toHaveBeenCalledTimes(2)
+      expect(graph.getPointRadiusByIndex(0)).toBe(36)
+      expect((await graph.getPointPositionsAsync())[0]).toBe(100)
+
+      now += 500
+      graph.renderOneFrame()
+      expect((await graph.getPointPositionsAsync())[0]).toBe(135)
+      expect(ended.mock.calls).toEqual([[true]])
+
+      now += 500
+      graph.renderOneFrame()
+      expect((await graph.getPointPositionsAsync())[0]).toBe(170)
+      expect(ended.mock.calls).toEqual([[true], [false]])
     } finally { clock.mockRestore() }
   } finally { destroy() }
 })

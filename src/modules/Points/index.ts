@@ -2374,10 +2374,10 @@ export class Points extends CoreModule implements PointTrackerHost {
    * A position transition is the one writer that does not read `current`: every
    * frame it redraws it from the source and target textures. While one runs, the
    * texel goes into those two as well, so the blend keeps the point where it was
-   * put and every other point finishes its animation. A queued transition counts
-   * too: `render()` builds its textures before the cycle becomes active, and
-   * callbacks run in between. A write made before that `render()` is replaced
-   * when it rebuilds both textures.
+   * put and every other point finishes its animation. Queued and prepared
+   * transitions count too, since `render()` builds their textures before
+   * interruption callbacks and cycle activation. A write made before that
+   * `render()` is replaced when it rebuilds both textures.
    *
    * Absent points (NaN input position) are skipped — a sparse write must not
    * resurrect a removed point. Out-of-range indices are skipped too, and so are
@@ -2392,7 +2392,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
     const textures = [this.currentPositionTexture]
     const isPositionTransitionAhead = this.transition?.isActiveFor(TransitionProperty.Positions) ||
-      this.transition?.isPendingFor(TransitionProperty.Positions)
+      this.transition?.isPendingFor(TransitionProperty.Positions) || this.transition?.isPreparingFor(TransitionProperty.Positions)
     if (isPositionTransitionAhead) {
       for (const texture of [this.sourcePositionTexture, this.targetPositionTexture]) {
         if (texture && !texture.destroyed) textures.push(texture)

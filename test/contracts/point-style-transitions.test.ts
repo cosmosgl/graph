@@ -159,3 +159,29 @@ it('keeps the displayed position when an active position tween is replaced by a 
     expect(ended.mock.calls).toEqual([[true], [false]])
   } finally { destroy() }
 })
+
+it.each(['fill', 'size'] as const)('keeps the displayed position when a point %s update snaps', async channel => {
+  const { graph, ended, target, frame, destroy } = await createScene()
+  try {
+    const destination = Float32Array.of(2080, 2048)
+    const midpoint = Float32Array.of(2064, 2048)
+    graph.setPointPositions(destination)
+    graph.render(undefined, 1000)
+    frame(1500)
+    expect(await graph.getPointPositionsAsync()).toEqual(midpoint)
+
+    if (channel === 'fill') graph.setPointColors(Float32Array.of(0, 0, 1, 1))
+    else graph.setPointSizes(Float32Array.of(40))
+    graph.render(undefined, 0)
+    expect(await graph.getPointPositionsAsync()).toEqual(midpoint)
+
+    await target.draw(graph)
+    if (channel === 'fill') expectColor(target.pixel(80, 64), [0, 0, 255, 255])
+    else expectColor(target.pixel(96, 64), [255, 0, 0, 255])
+    expect(ended.mock.calls).toEqual([[true]])
+
+    frame(2000)
+    expect(await graph.getPointPositionsAsync()).toEqual(midpoint)
+    expect(ended.mock.calls).toEqual([[true]])
+  } finally { destroy() }
+})

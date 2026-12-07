@@ -160,3 +160,40 @@ it.each([false, true])('honors a newer size snap during interruption with pendin
     expect((await graph.getPointPositionsAsync())[0]).toBe(animatePositions ? 2048 : 2016)
   } finally { clock.mockRestore(); destroy() }
 })
+
+it.each([false, true])('animates a newer size update during interruption with pending movement: %s', async animatePositions => {
+  const started = vi.fn()
+  const ended = vi.fn()
+  const { graph, destroy } = await createScopeScene({ onTransitionStart: started, onTransitionEnd: ended })
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  try {
+    graph.setPointSizes(Float32Array.of(40, 24))
+    graph.render(undefined, 1000)
+    clock.mockReturnValue(1500)
+    graph.renderOneFrame()
+    expect(graph.getPointRadiusByIndex(0)).toBe(32)
+
+    ended.mockImplementationOnce((interrupted: boolean) => {
+      expect(interrupted).toBe(true)
+      graph.setPointSizes(Float32Array.of(50, 24))
+      graph.render(undefined, 800)
+    })
+    if (animatePositions) graph.setPointPositions(Float32Array.of(2048, 2048, 2080, 2048))
+    graph.setPointSizes(Float32Array.of(80, 24))
+    graph.render(undefined, 1000)
+    expect(graph.getPointRadiusByIndex(0)).toBe(32)
+    expect(started).toHaveBeenCalledTimes(2)
+
+    clock.mockReturnValue(1900)
+    graph.renderOneFrame()
+    expect(graph.getPointRadiusByIndex(0)).toBe(41)
+    expect((await graph.getPointPositionsAsync())[0]).toBe(2016)
+    expect(ended.mock.calls).toEqual([[true]])
+
+    clock.mockReturnValue(2300)
+    graph.renderOneFrame()
+    expect(graph.getPointRadiusByIndex(0)).toBe(50)
+    expect((await graph.getPointPositionsAsync())[0]).toBe(2016)
+    expect(ended.mock.calls).toEqual([[true], [false]])
+  } finally { clock.mockRestore(); destroy() }
+})
