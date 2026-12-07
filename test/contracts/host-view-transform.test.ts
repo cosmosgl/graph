@@ -104,6 +104,26 @@ it('keeps a wheel gesture anchored after applying a host view between wheel even
   })
 })
 
+it.each(['all points', 'selected indices'])('keeps a fit of %s requested from a wheel zoom callback', async fit => {
+  await withMountedGraph(async (graph, canvas, { onZoom }) => {
+    graph.setPointPositions(Float32Array.of(1900, 2000, 2100, 2100))
+    graph.render(undefined, 0)
+    graph.renderOneFrame()
+    onZoom.mockImplementation((event, userDriven) => {
+      if (!userDriven || event.sourceEvent.type !== 'wheel') return
+      if (fit === 'all points') graph.fitView(0)
+      else graph.fitViewByPointIndices([0, 1], 0)
+    })
+
+    const wheel = wheelAtCursor(canvas)
+    expect(onZoom).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sourceEvent: wheel }), true)
+    await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(0.8)
+    const [x, y] = graph.screenToSpacePosition([100, 60])
+    expect(x).toBeCloseTo(2000)
+    expect(y).toBeCloseTo(2050)
+  })
+})
+
 it('ends an active zoom animation before applying the host view', async () => {
   await withMountedGraph(async (graph, _canvas, { onZoomStart, onZoom, onZoomEnd }) => {
     graph.setZoomLevel(2, 10_000)

@@ -97,6 +97,7 @@ class GraphImplementation implements PositionTextureSource {
   private webgpuRenderer?: GraphRenderer
   private lastWebGPUCanvasView?: GraphView
   private webgpuPanView?: GraphView
+  private webgpuCameraRevision = 0
   private readonly pendingWebGPUPointerActions: PendingWebGPUPointerAction[] = []
   private interactionListeners?: AbortController
   private webgpuPressPicking?: ReturnType<typeof bindPressPicking>
@@ -259,10 +260,14 @@ class GraphImplementation implements PositionTextureSource {
         backend: 'webgpu',
         simulation: new WebGPUSimulation(undefined, devicePromise, this.config, webgpuCanvas, {
           onDeviceLost: (): void => this.destroy(),
-          onPositionEdit: (): void => { this.queryRevision++ },
-          onDataApplied: (positionsOrTopologyChanged): void => {
+          onPositionEdit: (): void => {
+            this.queryRevision++
+            this.webgpuCameraRevision++
+          },
+          onDataApplied: (positionsChanged, topologyChanged): void => {
             this.webgpuAreaSelection?.invalidateFootprints()
-            if (positionsOrTopologyChanged) {
+            if (positionsChanged) this.webgpuCameraRevision++
+            if (positionsChanged || topologyChanged) {
               this.queryRevision++
               this.webgpuPressSubject = undefined
               this.webgpuPanView = undefined
@@ -279,7 +284,7 @@ class GraphImplementation implements PositionTextureSource {
       const { simulation } = this.engine
       this.getClusterPositionsAsync = (): Promise<number[]> => simulation.getClusterPositionsAsync()
     }
-    this.zoomInstance = new Zoom(this.store, this.config)
+    this.zoomInstance = new Zoom(this.store, this.config, useWebGPU ? (): void => { this.webgpuCameraRevision++ } : undefined)
     this.transition = new Transition(this.config)
     this.dragInstance = new Drag(this.store, this.config, this.transition,
       useWebGPU ? (): Hovered | undefined => this.webgpuPressSubject : undefined)
@@ -1325,6 +1330,7 @@ class GraphImplementation implements PositionTextureSource {
 
     if (!this.canvasD3Selection) return
 
+    if (this.engine.backend === 'webgpu') this.webgpuCameraRevision++
     // Override the config's `enableSimulationDuringZoom` for this programmatic zoom transition.
     this.zoomInstance.shouldEnableSimulationDuringZoomOverride = enableSimulation
     if (duration === 0) {
@@ -1421,6 +1427,7 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Center and zoom in/out the view to fit all points in the scene.
+   * On WebGPU, the transition starts after the GPU returns the bounds.
    * @param duration Duration of the center and zoom in/out animation in milliseconds (`250` by default).
    * @param padding Padding around the viewport in percentage (`0.1` by default).
    * @param enableSimulation Whether to run the simulation during the zoom transition (`true` by default).
@@ -1429,11 +1436,16 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return
 
     if (this.ensureDevice(() => this.fitView(duration, padding, enableSimulation))) return
+    if (this.engine.backend === 'webgpu') {
+      this.fitWebGPUView(this.engine.simulation, duration, padding, enableSimulation)
+      return
+    }
     this.setZoomTransformByPointPositions(this.getFitViewPositions(), duration, undefined, padding, enableSimulation)
   }
 
   /**
    * Center and zoom in/out the view to fit points by their indices in the scene.
+   * On WebGPU, the transition starts after the GPU returns the requested positions.
    * @param indices Point indices to fit in the view.
    * @param duration Duration of the center and zoom in/out animation in milliseconds (`250` by default).
    * @param padding Padding around the viewport in percentage (`0.1` by default).
@@ -1443,6 +1455,10 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return
 
     if (this.ensureDevice(() => this.fitViewByPointIndices(indices, duration, padding, enableSimulation))) return
+    if (this.engine.backend === 'webgpu') {
+      this.fitWebGPUView(this.engine.simulation, duration, padding, enableSimulation, indices)
+      return
+    }
     const positionsArray = this.getFitViewPositions()
     const positions = new Float32Array(indices.length * 2)
     for (const [i, index] of indices.entries()) {
@@ -1481,6 +1497,7 @@ class GraphImplementation implements PositionTextureSource {
 
     if (this.ensureDevice(() => this.setZoomTransformByPointPositions(positions, duration, scale, padding, enableSimulation))) return
 
+    if (this.engine.backend === 'webgpu') this.webgpuCameraRevision++
     // Override the config's `enableSimulationDuringZoom` for this programmatic zoom transition.
     this.zoomInstance.shouldEnableSimulationDuringZoomOverride = enableSimulation
     this.syncScreenSize()
@@ -1888,6 +1905,7 @@ class GraphImplementation implements PositionTextureSource {
   public setViewTransform (transform: { k: number; x: number; y: number }, screenSize?: [number, number]): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setViewTransform(transform, screenSize))) return
+    if (this.engine.backend === 'webgpu') this.webgpuCameraRevision++
     if (screenSize) {
       const [width, height] = screenSize
       const [previousWidth, previousHeight] = this.store.screenSize
@@ -2221,6 +2239,29 @@ class GraphImplementation implements PositionTextureSource {
     }
 
     return new Float32Array(this.getPointPositions())
+  }
+
+  private async fitWebGPUView (
+    simulation: WebGPUSimulation, duration: number, padding: number, enableSimulation: boolean, indices?: number[]
+  ): Promise<void> {
+    if (!this.canvasD3Selection) return
+    const cameraRevision = ++this.webgpuCameraRevision
+    const isCurrent = (): boolean => !this._isDestroyed && !this.device?.isLost &&
+      cameraRevision === this.webgpuCameraRevision
+    try {
+      let positions: Float32Array
+      if (indices) positions = await simulation.getPointPositionsByIndicesAsync(indices)
+      else {
+        const bounds = await simulation.getBoundsAsync()
+        if (!bounds) return
+        positions = Float32Array.from(bounds)
+      }
+      if (isCurrent() && positions.some(Number.isFinite)) {
+        this.setZoomTransformByPointPositions(positions, duration, undefined, padding, enableSimulation)
+      }
+    } catch (error) {
+      if (isCurrent()) console.error(error)
+    }
   }
 
   private getWebGPUView (pixelRatio: number): GraphView | undefined {

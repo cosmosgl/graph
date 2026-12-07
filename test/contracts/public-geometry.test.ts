@@ -92,6 +92,21 @@ describe('public geometry', () => {
     })
   })
 
+  it('fits live indexed positions and ignores absent, invalid, and unselected points', async () => {
+    const input = Float32Array.of(1900, 2000, 2050, 2060, 1e6, 1e6, NaN, 4000)
+    await withGraph(input, {}, async graph => {
+      graph.setPointPosition(1, 2100, 2100)
+      graph.fitViewByPointIndices([3, 99, 1, 0, -1], 0, 0.1, false)
+      await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(0.8, 8)
+      const [left, bottom] = graph.spaceToScreenPosition([1900, 2000])
+      const [right, top] = graph.spaceToScreenPosition([2100, 2100])
+      expect(left).toBeCloseTo(20, 8)
+      expect(bottom).toBeCloseTo(140, 8)
+      expect(right).toBeCloseTo(180, 8)
+      expect(top).toBeCloseTo(60, 8)
+    })
+  })
+
   it('fits explicit positions against the shorter viewport dimension', async () => {
     const input = Float32Array.of(-1e6, -1e6, 1e6, 1e6, 0, 0)
     await withGraph(input, {}, async graph => {

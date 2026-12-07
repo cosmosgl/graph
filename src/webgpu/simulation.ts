@@ -85,7 +85,7 @@ function watchLoss (device: Device, listener: () => void): () => void {
 interface SimulationHost {
   onDeviceLost(): void;
   onPositionEdit?(index: number, record: Float32Array): void;
-  onDataApplied?(positionsOrTopologyChanged: boolean): void;
+  onDataApplied?(positionsChanged: boolean, topologyChanged: boolean): void;
 }
 
 enum DataUpload {
@@ -189,7 +189,7 @@ export class GraphSimulation {
     applyConfig(this.config, config, true)
     this.applyConfigChanges(previous)
     // A host can edit the simulation directly. Its next Graph.render() must also refresh the drawn size and image fallback.
-    if (previous.pointDefaultSize !== this.config.pointDefaultSize) this.host?.onDataApplied?.(false)
+    if (previous.pointDefaultSize !== this.config.pointDefaultSize) this.host?.onDataApplied?.(false, false)
   }
 
   /** Synchronize config and let a Graph include renderer uploads in a layout rebuild. */
@@ -636,7 +636,7 @@ export class GraphSimulation {
       this.version++
       this.invalidateCentroids()
     }
-    this.host?.onDataApplied?.(reset || topology)
+    this.host?.onDataApplied?.(reset, topology)
   }
 
   private invalidateCentroids (): void {

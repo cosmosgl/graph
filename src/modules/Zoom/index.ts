@@ -51,6 +51,8 @@ export class Zoom {
       if (this.isHostTransformInProgress) return
 
       const userDriven = !!e.sourceEvent
+      // A camera command issued by onZoom follows this input.
+      if (userDriven) this.onUserZoom?.()
       this.config.onZoom?.(e, userDriven)
     })
     .on('end', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
@@ -68,7 +70,7 @@ export class Zoom {
   public shouldEnableSimulationDuringZoomOverride: boolean | undefined = undefined
   private isHostTransformInProgress = false
 
-  public constructor (store: Store, config: GraphConfigInterface) {
+  public constructor (store: Store, config: GraphConfigInterface, private readonly onUserZoom?: () => void) {
     this.store = store
     this.config = config
   }
