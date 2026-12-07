@@ -1,6 +1,6 @@
 import { select, type Selection } from 'd3-selection'
 import type { Hovered } from '@/graph/modules/Store'
-import { getCanvasPointerPosition } from './canvas-pointer'
+import { getCanvasPointerPosition } from '@/graph/canvas-pointer'
 
 type Node = Selection<HTMLCanvasElement, undefined, null, undefined>
 type Press = MouseEvent | TouchEvent

@@ -1,13 +1,15 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, vi, type MockInstance } from 'vitest'
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphRenderer } from '../../src/webgpu/renderer'
 
-function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons?: number, target?: EventTarget) => void {
-  return (type, x, y, buttons = 0, target = canvas): void => {
+function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons?: number, target?: EventTarget) => MouseEvent {
+  return (type, x, y, buttons = 0, target = canvas): MouseEvent => {
     const { left, top } = canvas.getBoundingClientRect()
-    target.dispatchEvent(new MouseEvent(type, {
+    const event = new MouseEvent(type, {
       view: window, bubbles: true, cancelable: true, buttons, detail: 1, clientX: left + x, clientY: top + y,
-    }))
+    })
+    target.dispatchEvent(event)
+    return event
   }
 }
 
@@ -34,7 +36,14 @@ function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<t
   return { host, graph, destroy: (): void => { graph.destroy(); host.remove() } }
 }
 
-function holdNextPick (): { sampled: Promise<void>; release: () => void; restore: () => void } {
+interface HeldPick {
+  sampled: Promise<void>;
+  release: () => void;
+  restore: () => void;
+  pick: MockInstance<GraphRenderer['pick']>;
+}
+
+function holdNextPick (): HeldPick {
   let markSampled!: () => void
   const sampled = new Promise<void>(resolve => { markSampled = resolve })
   let release!: () => void
@@ -46,7 +55,7 @@ function holdNextPick (): { sampled: Promise<void>; release: () => void; restore
     await held
     return hit
   })
-  return { sampled, release, restore: (): void => { release(); pick.mockRestore() } }
+  return { sampled, release, pick, restore: (): void => { release(); pick.mockRestore() } }
 }
 
 it('coalesces stationary hover reads and drops superseded hits while the graph moves', async () => {
@@ -159,6 +168,7 @@ it('reports the clicked point position from the same sample while the simulation
   document.body.append(host)
   const onClick = vi.fn()
   const onPointClick = vi.fn()
+  const onBackgroundClick = vi.fn()
   const graph = new Graph(host, {
     webgpu: true,
     enableRenderLoop: false,
@@ -173,6 +183,7 @@ it('reports the clicked point position from the same sample while the simulation
     simulationRepulsion: 0,
     onClick,
     onPointClick,
+    onBackgroundClick,
   })
   const position: [number, number] = [40, 100]
   graph.setPointPositions(Float32Array.of(...position), true)
@@ -183,7 +194,7 @@ it('reports the clicked point position from the same sample while the simulation
     await graph.ready
     const canvas = host.querySelector('canvas')!
     const [x, y] = graph.spaceToScreenPosition(position)
-    canvasMouse(canvas)('click', x, y)
+    const click = canvasMouse(canvas)('click', x, y)
     // Queue the movement after the pick pass while the readback is pending.
     graph.step()
     await pick.sampled
@@ -196,10 +207,108 @@ it('reports the clicked point position from the same sample while the simulation
     expect(onPointClick.mock.calls[0]?.slice(0, 2)).toEqual([0, position])
     expect(onClick).toHaveBeenCalledOnce()
     expect(onClick.mock.calls[0]?.slice(0, 2)).toEqual([0, position])
+    expect(onClick.mock.calls[0]?.[2]).toBe(click)
+    expect(onPointClick.mock.calls[0]?.[2]).toBe(click)
+    expect(onBackgroundClick).not.toHaveBeenCalled()
   } finally {
     pick.restore()
     graph.destroy()
     host.remove()
+  }
+})
+
+function clickScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<true>; destroy: () => void } {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:200px;height:120px'
+  document.body.append(host)
+  const graph = new Graph(host, {
+    ...config,
+    webgpu: true,
+    enableRenderLoop: false,
+    enableSimulation: false,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    spaceSize: 200,
+    pixelRatio: 1,
+    pointDefaultSize: 12,
+  })
+  return { host, graph, destroy: (): void => { graph.destroy(); host.remove() } }
+}
+
+it('drops a pending click when the layout is replaced with the same point count', async () => {
+  const onClick = vi.fn()
+  const onPointClick = vi.fn()
+  const onBackgroundClick = vi.fn()
+  const { host, graph, destroy } = clickScene({ onClick, onPointClick, onBackgroundClick })
+  const firstPosition: [number, number] = [40, 100]
+  const replacementPosition: [number, number] = [160, 100]
+  const pick = holdNextPick()
+  try {
+    await graph.ready
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    graph.setPointPositions(Float32Array.of(...firstPosition))
+    graph.render(0, 0)
+    mouse('click', ...graph.spaceToScreenPosition(firstPosition))
+    // Complete the GPU sample and hold its delivery across the replacement.
+    await pick.sampled
+
+    graph.setPointPositions(Float32Array.of(...replacementPosition))
+    graph.render(0, 0)
+    const replacementClick = mouse('click', ...graph.spaceToScreenPosition(replacementPosition))
+    await expect.poll(() => onPointClick).toHaveBeenCalledOnce()
+    expect(onPointClick).toHaveBeenCalledWith(0, replacementPosition, replacementClick)
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(onClick.mock.calls[0]?.[2]).toBe(replacementClick)
+    expect(onBackgroundClick).not.toHaveBeenCalled()
+
+    pick.release()
+    expect(await pick.pick.mock.results[0]?.value).toEqual({ kind: 'point', index: 0, position: firstPosition })
+    const backgroundClick = mouse('click', ...graph.spaceToScreenPosition(firstPosition))
+    await expect.poll(() => onBackgroundClick).toHaveBeenCalledOnce()
+    expect(onBackgroundClick.mock.calls[0]?.[0]).toBe(backgroundClick)
+    expect(onClick).toHaveBeenCalledTimes(2)
+    expect(onClick.mock.calls[1]?.slice(0, 2)).toEqual([undefined, undefined])
+    expect(onClick.mock.calls[1]?.[2]).toBe(backgroundClick)
+    expect(onPointClick).toHaveBeenCalledOnce()
+  } finally {
+    pick.restore()
+    destroy()
+  }
+})
+
+it('samples rapid clicks immediately and delivers their callbacks in event order', async () => {
+  const callbacks = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    onClick: (...args): void => { callbacks('click', ...args) },
+    onPointClick: (...args): void => { callbacks('point', ...args) },
+    onBackgroundClick: (event): void => { callbacks('background', event) },
+  })
+  const firstPosition: [number, number] = [40, 100]
+  const secondPosition: [number, number] = [160, 100]
+  const pick = holdNextPick()
+  try {
+    await graph.ready
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    graph.setPointPositions(Float32Array.of(...firstPosition, ...secondPosition))
+    graph.render(0, 0)
+    const first = mouse('click', ...graph.spaceToScreenPosition(firstPosition))
+    const second = mouse('click', ...graph.spaceToScreenPosition(secondPosition))
+    expect(pick.pick).toHaveBeenCalledTimes(2)
+    expect(await pick.pick.mock.results[1]?.value).toEqual({ kind: 'point', index: 1, position: secondPosition })
+    expect(callbacks).not.toHaveBeenCalled()
+
+    pick.release()
+    await expect.poll(() => callbacks).toHaveBeenCalledTimes(4)
+    expect(callbacks.mock.calls.map(call => call.slice(0, 3))).toEqual([
+      ['click', 0, firstPosition], ['point', 0, firstPosition],
+      ['click', 1, secondPosition], ['point', 1, secondPosition],
+    ])
+    for (const [index, event] of [first, first, second, second].entries()) {
+      expect(callbacks.mock.calls[index]?.[3]).toBe(event)
+    }
+  } finally {
+    pick.restore()
+    destroy()
   }
 })
 

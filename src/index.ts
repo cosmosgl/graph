@@ -22,16 +22,19 @@ import { Drag } from '@/graph/modules/Drag'
 import { GraphSimulation, type PointPositionTexture, type PositionTextureSource } from '@/graph/simulation'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
+import { getCanvasPointerPosition } from '@/graph/canvas-pointer'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
-import { GraphRenderer, type GraphView } from '@/graph/webgpu/renderer'
+import { GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
 type SelectionArea = { rect: SelectionRect } | { polygon: SelectionPolygon }
+type ClickTarget = GraphPick | 'background'
+type PendingWebGPUClick = { event: MouseEvent; revision: number; target?: ClickTarget | 'cancelled' }
 
 type Engine =
   | { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
@@ -62,10 +65,11 @@ class GraphImplementation implements PositionTextureSource {
   private readonly startup = new GraphStartupQueue()
   /** The graph's one tracker, following the set given to `trackPointPositionsByIndices`. */
   private tracker: PointTracker | undefined
-  /** Invalidates position and area reads on explicit layout edits. */
+  /** Invalidates position, area, and click reads on explicit layout edits. */
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
+  private readonly pendingWebGPUClicks: PendingWebGPUClick[] = []
   private hasPendingWebGPUClear = false
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
@@ -1946,6 +1950,7 @@ class GraphImplementation implements PositionTextureSource {
     this._isDestroyed = true
     this.isReady = false
     this.startup.clear()
+    this.pendingWebGPUClicks.length = 0
     this.transition.abort()
     window.clearTimeout(this._fitViewOnInitTimeoutID)
     this.longPress.cancel()
@@ -2206,6 +2211,12 @@ class GraphImplementation implements PositionTextureSource {
   private updateStateFromConfig (prevConfig: GraphConfigInterface, suppliedConfig: GraphConfig): void {
     const { engine } = this
     const backgroundColorChanged = prevConfig.backgroundColor !== this.config.backgroundColor || Array.isArray(suppliedConfig.backgroundColor)
+    if (prevConfig.onLinkClick !== this.config.onLinkClick ||
+        prevConfig.onLinkContextMenu !== this.config.onLinkContextMenu ||
+        prevConfig.onLinkMouseOver !== this.config.onLinkMouseOver ||
+        prevConfig.onLinkMouseOut !== this.config.onLinkMouseOut) {
+      this.store.updateLinkHoveringEnabled(this.config)
+    }
     if (engine.backend === 'webgpu') {
       engine.simulation.applyConfigChanges(prevConfig, alpha => this.applyWebGPULayout(engine.simulation, alpha))
       // A resubmitted color tuple can have new channels under the same reference.
@@ -2350,13 +2361,6 @@ class GraphImplementation implements PositionTextureSource {
     }
     if (prevConfig.linkSamplingDistance !== this.config.linkSamplingDistance) {
       this.lines?.updateSampledLinksGrid()
-    }
-
-    if (prevConfig.onLinkClick !== this.config.onLinkClick ||
-        prevConfig.onLinkContextMenu !== this.config.onLinkContextMenu ||
-        prevConfig.onLinkMouseOver !== this.config.onLinkMouseOver ||
-        prevConfig.onLinkMouseOut !== this.config.onLinkMouseOut) {
-      this.store.updateLinkHoveringEnabled(this.config)
     }
 
     // Many config options (sizes, widths, arrows, curvature, focused/hovered
@@ -2973,28 +2977,68 @@ class GraphImplementation implements PositionTextureSource {
       this._shouldSuppressNextClick = false
       return
     }
-    this.config.onClick?.(
-      this.store.hoveredPoint?.index,
-      this.store.hoveredPoint?.position,
-      event
-    )
-
-    if (this.store.hoveredPoint) {
-      this.config.onPointClick?.(
-        this.store.hoveredPoint.index,
-        this.store.hoveredPoint.position,
-        event
-      )
-    } else if (this.store.hoveredLinkIndex !== undefined) {
-      this.config.onLinkClick?.(
-        this.store.hoveredLinkIndex,
-        event
-      )
-    } else {
-      this.config.onBackgroundClick?.(
-        event
-      )
+    if (this.engine.backend === 'webgpu') {
+      this.pickWebGPUClick(event).catch(error => console.error(error))
+      return
     }
+    this.dispatchClick(event, () => {
+      const { hoveredPoint, hoveredLinkIndex } = this.store
+      if (hoveredPoint) return { kind: 'point', ...hoveredPoint }
+      return hoveredLinkIndex === undefined ? 'background' : { kind: 'link', index: hoveredLinkIndex }
+    })
+  }
+
+  private async pickWebGPUClick (event: MouseEvent): Promise<void> {
+    const { webgpuRenderer, device, config } = this
+    if (this._isDestroyed || !webgpuRenderer || !device || device.isLost) return
+    if (!(config.onClick || config.onPointClick || config.onLinkClick || config.onBackgroundClick)) return
+    const view = this.getWebGPUView(config.pixelRatio)
+    if (!view) return
+    view.hoveredLink = this.store.hoveredLinkIndex
+    const [x, y] = getCanvasPointerPosition(this.canvas, event)
+
+    const click: PendingWebGPUClick = { event, revision: this.queryRevision }
+    this.pendingWebGPUClicks.push(click)
+    try {
+      // Submit each sample while its click is being dispatched. Only delivery waits for earlier clicks.
+      const hit = await webgpuRenderer.pick(x, y, view, this.store.isLinkHoveringEnabled)
+      click.target = hit === null ? 'background' : hit ?? 'cancelled'
+    } catch (error) {
+      click.target = 'cancelled'
+      if (!this._isDestroyed && !device.isLost && click.revision === this.queryRevision) console.error(error)
+    }
+    this.deliverWebGPUClicks()
+  }
+
+  private deliverWebGPUClicks (): void {
+    while (this.pendingWebGPUClicks.length) {
+      if (this._isDestroyed || this.device?.isLost) {
+        this.pendingWebGPUClicks.length = 0
+        return
+      }
+      const { target, revision, event } = this.pendingWebGPUClicks[0]!
+      const stale = revision !== this.queryRevision
+      if (target === undefined && !stale) return
+      this.pendingWebGPUClicks.shift()
+      if (stale || target === undefined || target === 'cancelled') continue
+      try {
+        this.dispatchClick(event, () => target)
+      } catch (error) {
+        console.error(error)
+      }
+    }
+  }
+
+  private dispatchClick (event: MouseEvent, getTarget: () => ClickTarget): void {
+    const initialTarget = getTarget()
+    const point = initialTarget !== 'background' && initialTarget.kind === 'point' ? initialTarget : undefined
+    this.config.onClick?.(point?.index, point?.position, event)
+
+    // A WebGL callback can change hover synchronously. WebGPU supplies the same sampled target to both callbacks.
+    const target = getTarget()
+    if (target === 'background') this.config.onBackgroundClick?.(event)
+    else if (target.kind === 'point') this.config.onPointClick?.(target.index, target.position, event)
+    else this.config.onLinkClick?.(target.index, event)
   }
 
   private updateMousePosition (event: MouseEvent | D3DragEvent<HTMLCanvasElement, undefined, Hovered>): void {

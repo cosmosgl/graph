@@ -29,7 +29,6 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
     linkDefaultArrows: false,
     linkVisibilityMinTransparency: 1,
     onPointClick: (id): void => report(`point ${id}`),
-    onLinkClick: (id): void => report(`link ${id}`),
     onBackgroundClick: (): void => report('background'),
   })
   const scan = vi.spyOn(PointerCandidates.prototype, 'select')
@@ -43,6 +42,7 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
     graph.setLinks(Float32Array.of(0, 1, 2, 3))
     graph.render(0, 0)
     graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
+    graph.setConfigPartial({ onLinkClick: (id): void => report(`link ${id}`) })
     const canvas = host.querySelector('canvas')!
     const { left, top } = canvas.getBoundingClientRect()
     function click (x: number, y: number): Promise<string> {
@@ -67,6 +67,8 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
         expect(await click(2, 2)).toBe('background')
       }
     }
+    graph.setConfigPartial({ onLinkClick: undefined })
+    expect(await click(32, 64)).toBe('background')
     expect(scan.mock.calls.length > 0).toBe(count === 65536)
   } finally {
     scan.mockRestore()
