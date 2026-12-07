@@ -1,4 +1,5 @@
 import { expect, it, vi, type MockInstance } from 'vitest'
+import { page } from 'vitest/browser'
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphRenderer } from '../../src/webgpu/renderer'
 
@@ -234,6 +235,85 @@ function clickScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<
   })
   return { host, graph, destroy: (): void => { graph.destroy(); host.remove() } }
 }
+
+function readPixel (image: CanvasImageSource, x: number, y: number): number[] {
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!
+  context.drawImage(image, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1)
+  return Array.from(context.getImageData(0, 0, 1, 1).data)
+}
+
+async function displayedPixel (canvas: HTMLCanvasElement, x: number, y: number): Promise<number[]> {
+  const png = await page.screenshot({ element: canvas, save: false })
+  const bytes = Uint8Array.from(atob(png), byte => byte.charCodeAt(0))
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+  try {
+    // The browser runner can scale the screenshot independently of the canvas CSS size.
+    return readPixel(image, x * image.width / canvas.clientWidth, y * image.height / canvas.clientHeight)
+  } finally { image.close() }
+}
+
+it.each(['a no-op render', 'an opaque color change'])('delivers a pending click across %s', async change => {
+  const onPointClick = vi.fn()
+  const onBackgroundClick = vi.fn()
+  const { host, graph, destroy } = clickScene({ pointDefaultColor: 'red', onPointClick, onBackgroundClick })
+  const position: [number, number] = [140, 80]
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(...position))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    const screen = graph.spaceToScreenPosition(position)
+    const first = mouse('click', ...screen)
+    // Change styles before the renderer finishes reading the first submitted pick.
+    if (change === 'a no-op render') graph.render()
+    else graph.setConfigPartial({ pointDefaultColor: 'blue' })
+    const second = mouse('click', ...screen)
+
+    await expect.poll(() => onPointClick).toHaveBeenCalledTimes(2)
+    expect(onPointClick.mock.calls.map(call => call.slice(0, 2))).toEqual([[0, position], [0, position]])
+    expect(onPointClick.mock.calls[0]?.[2]).toBe(first)
+    expect(onPointClick.mock.calls[1]?.[2]).toBe(second)
+    expect(onBackgroundClick).not.toHaveBeenCalled()
+  } finally { destroy() }
+})
+
+it('picks the visible point after a CSS resize before the next canvas draw', async () => {
+  const onPointClick = vi.fn()
+  const onBackgroundClick = vi.fn()
+  const { host, graph, destroy } = clickScene({ backgroundColor: 'black', pointDefaultColor: 'red', onPointClick, onBackgroundClick })
+  host.style.position = 'fixed'
+  host.style.left = host.style.top = '10px'
+  const position: [number, number] = [140, 80]
+  const red = [255, 0, 0, 255]
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(...position))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    const mouse = canvasMouse(canvas)
+    const [x, y] = graph.spaceToScreenPosition(position)
+    expect(await displayedPixel(canvas, x, y)).toEqual(red)
+
+    host.style.width = '400px'
+    host.style.height = '180px'
+    const stretchedX = x * 2
+    const stretchedY = y * 1.5
+    expect([canvas.clientWidth, canvas.clientHeight]).toEqual([400, 180])
+    expect(await displayedPixel(canvas, stretchedX, stretchedY)).toEqual(red)
+    expect([canvas.width, canvas.height]).toEqual([200, 120])
+    const stretchedClick = mouse('click', stretchedX, stretchedY)
+    await expect.poll(() => onPointClick).toHaveBeenCalledExactlyOnceWith(0, position, stretchedClick)
+
+    graph.renderOneFrame()
+    expect([canvas.width, canvas.height]).toEqual([400, 180])
+    const resizedClick = mouse('click', ...graph.spaceToScreenPosition(position))
+    await expect.poll(() => onPointClick).toHaveBeenCalledTimes(2)
+    expect(onPointClick).toHaveBeenNthCalledWith(2, 0, position, resizedClick)
+    expect(onBackgroundClick).not.toHaveBeenCalled()
+  } finally { destroy() }
+})
 
 it('drops a pending click when the layout is replaced with the same point count', async () => {
   const onClick = vi.fn()
@@ -524,50 +604,41 @@ it('finishes a released gesture after the other canvas releases its live point d
   }
 })
 
-it('keeps host link hover styling independent of canvas pointer picks', async () => {
-  const host = document.createElement('div')
-  host.style.cssText = 'width:200px;height:120px'
-  document.body.append(host)
+it.each([
+  { style: 'transparent', hoveredLinkColor: 'rgba(0,0,0,0)', y: 60, color: [0, 0, 0, 255] },
+  { style: 'opaque red', hoveredLinkColor: 'red', y: 65, color: [255, 0, 0, 255] },
+])('keeps $style host link hover styling independent of canvas pointer picks', async ({ style, hoveredLinkColor, y, color }) => {
   const onLinkClick = vi.fn()
   const onBackgroundClick = vi.fn()
-  const graph = new Graph(host, {
-    webgpu: true,
-    spaceSize: 200,
-    pixelRatio: 1,
-    enableSimulation: false,
-    enableRenderLoop: false,
-    fitViewOnInit: false,
-    rescalePositions: false,
+  const { host, graph, destroy } = clickScene({
+    backgroundColor: 'black',
     linkDefaultWidth: 2,
     linkDefaultArrows: false,
-    hoveredLinkColor: 'rgba(0,0,0,0)',
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkColor,
     hoveredLinkWidthIncrease: 12,
     onLinkClick,
     onBackgroundClick,
   })
   try {
     await graph.ready
-    graph.setPointPositions(new Float32Array([40, 100, 160, 100]), true)
-    graph.setLinks(new Float32Array([0, 1]))
-    graph.render(1, 0)
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
     graph.setHostHoveredLink(0)
+    graph.renderOneFrame()
     const canvas = host.querySelector('canvas')!
-    const { left, top } = canvas.getBoundingClientRect()
-    const click = (y: number): void => {
-      canvas.dispatchEvent(new MouseEvent('click', { view: window, bubbles: true, clientX: left + 100, clientY: top + y }))
+    expect(readPixel(canvas, 100, y)).toEqual(color)
+    const click = canvasMouse(canvas)('click', 100, y)
+    if (style === 'transparent') {
+      await expect.poll(() => onLinkClick).toHaveBeenCalledExactlyOnceWith(0, click)
+      expect(onBackgroundClick).not.toHaveBeenCalled()
+    } else {
+      await expect.poll(() => onBackgroundClick).toHaveBeenCalledExactlyOnceWith(click)
+      expect(onLinkClick).not.toHaveBeenCalled()
     }
-    // The host hid the visible stroke; a canvas click still uses the pointer's own index.
-    click(60)
-    await expect.poll(() => onLinkClick).toHaveBeenCalledTimes(1)
-    expect(onLinkClick.mock.calls[0]?.[0]).toBe(0)
-    graph.setConfigPartial({ hoveredLinkColor: 'red' })
-    click(67)
-    await expect.poll(() => onBackgroundClick).toHaveBeenCalledTimes(1)
-    expect(onLinkClick).toHaveBeenCalledTimes(1)
-  } finally {
-    graph.destroy()
-    host.remove()
-  }
+  } finally { destroy() }
 })
 
 it('uses the fractional pointer position for repulsion and accepts a standalone mouse event', async () => {

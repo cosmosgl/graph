@@ -395,8 +395,13 @@ export class GraphRenderer {
     return true
   }
 
-  /** Null is an empty sample. An invalidated read resolves to undefined. */
-  public async pick (xCss: number, yCss: number, view: GraphView, pickLinks = true): Promise<GraphPick | null | undefined> {
+  /**
+   * Null is an empty sample. An invalidated read resolves to undefined.
+   * Snapshot reads survive style uploads. The caller checks the layout revision.
+   */
+  public async pick (
+    xCss: number, yCss: number, view: GraphView, pickLinks = true, mode: 'latest' | 'snapshot' = 'latest'
+  ): Promise<GraphPick | null | undefined> {
     if (this.isDisposed || this.device.isLost) return undefined
     if (!this.pointCount || xCss < 0 || yCss < 0 || xCss >= view.width || yCss >= view.height) return null
     const revision = this.pickRevision
@@ -423,7 +428,7 @@ export class GraphRenderer {
       })
       this.device.submit()
       const bytes = await staging.readAsync()
-      if (this.isDisposed || this.device.isLost || revision !== this.pickRevision) return undefined
+      if (this.isDisposed || this.device.isLost || (mode === 'latest' && revision !== this.pickRevision)) return undefined
       return readPointerPick(bytes, window)
     } finally { staging.destroy() }
   }

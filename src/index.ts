@@ -69,6 +69,7 @@ class GraphImplementation implements PositionTextureSource {
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
+  private lastWebGPUCanvasView?: GraphView
   private readonly pendingWebGPUClicks: PendingWebGPUClick[] = []
   private hasPendingWebGPUClear = false
   /** Canvas element, assigned asynchronously during device initialization */
@@ -2866,7 +2867,10 @@ class GraphImplementation implements PositionTextureSource {
     if (this.engine.backend === 'webgpu') {
       this.runSimulationStep(false, now !== undefined && this.engine.simulation.ownsDevice)
       const view = this.getWebGPUView(this.config.pixelRatio)
-      if (view && this.webgpuRenderer?.draw(view)) this.hasPendingWebGPUClear = false
+      if (view && this.webgpuRenderer?.draw(view)) {
+        this.lastWebGPUCanvasView = view
+        this.hasPendingWebGPUClear = false
+      }
       monitor?.end(frameNow)
       this.currentEvent = undefined
       return
@@ -2992,16 +2996,20 @@ class GraphImplementation implements PositionTextureSource {
     const { webgpuRenderer, device, config } = this
     if (this._isDestroyed || !webgpuRenderer || !device || device.isLost) return
     if (!(config.onClick || config.onPointClick || config.onLinkClick || config.onBackgroundClick)) return
-    const view = this.getWebGPUView(config.pixelRatio)
-    if (!view) return
-    view.hoveredLink = this.store.hoveredLinkIndex
-    const [x, y] = getCanvasPointerPosition(this.canvas, event)
+    const drawnView = this.lastWebGPUCanvasView ?? this.getWebGPUView(config.pixelRatio)
+    const { clientWidth, clientHeight } = this.canvas
+    if (!drawnView || !clientWidth || !clientHeight) return
+    const view = { ...drawnView, hoveredLink: this.store.hoveredLinkIndex }
+    const [canvasX, canvasY] = getCanvasPointerPosition(this.canvas, event)
+    // CSS can stretch the last frame before Graph draws at the new size.
+    const x = canvasX * view.width / clientWidth
+    const y = canvasY * view.height / clientHeight
 
     const click: PendingWebGPUClick = { event, revision: this.queryRevision }
     this.pendingWebGPUClicks.push(click)
     try {
       // Submit each sample while its click is being dispatched. Only delivery waits for earlier clicks.
-      const hit = await webgpuRenderer.pick(x, y, view, this.store.isLinkHoveringEnabled)
+      const hit = await webgpuRenderer.pick(x, y, view, this.store.isLinkHoveringEnabled, 'snapshot')
       click.target = hit === null ? 'background' : hit ?? 'cancelled'
     } catch (error) {
       click.target = 'cancelled'
