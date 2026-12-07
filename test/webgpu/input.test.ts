@@ -1712,12 +1712,14 @@ it.each([
   }
 })
 
-it.each(['before', 'after'])('resumes hover with the panned view when readback resolves %s mouseup', async timing => {
+it.each(['before movement', 'before mouseup', 'after mouseup'])('uses the panned view for hover with press readback %s', async timing => {
   const entered = vi.fn()
+  const started = vi.fn()
   const zoomed = vi.fn()
   const ended = vi.fn()
   const { graph, host, destroy } = dragScene({
     onPointMouseOver: entered,
+    onZoomStart: (_event, userDriven) => { if (userDriven) started() },
     onZoom: (_event, userDriven) => { if (userDriven) zoomed() },
     onZoomEnd: (_event, userDriven) => { if (userDriven) ended() },
   })
@@ -1735,20 +1737,25 @@ it.each(['before', 'after'])('resumes hover with the panned view when readback r
       canvasPointer(canvas, 'pointerdown', 20, 30, { buttons: 1 })
       mouse('mousedown', 20, 30, 1)
       await pending.sampled
+      if (timing === 'before movement') {
+        pending.release()
+        await expect.poll(() => started).toHaveBeenCalledOnce()
+      }
       // Move across the point's old pixel. After the pan, that location is background.
       canvasPointer(canvas, 'pointermove', 60, 60, { buttons: 1 })
       mouse('mousemove', 60, 60, 1)
-      if (timing === 'before') {
+      if (timing === 'before mouseup') {
         pending.release()
         await expect.poll(() => zoomed).toHaveBeenCalledOnce()
       }
       canvasPointer(canvas, 'pointerup', 60, 60)
       mouse('mouseup', 60, 60)
-      if (timing === 'after') pending.release()
+      if (timing === 'after mouseup') pending.release()
       await expect.poll(() => ended).toHaveBeenCalledOnce()
       expect(graph.spaceToScreenPosition([60, 100])).toEqual([100, 90])
-      await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
-      expect(await pending.pick.mock.results[1]?.value).toBeNull()
+      // A live pan can submit a hover at the old view before D3 handles mousemove.
+      await expect.poll(() => pending.pick.mock.calls.length).toBeGreaterThanOrEqual(2)
+      await expect.poll(async () => await pending.pick.mock.results.at(-1)?.value).toBeNull()
       expect(entered).not.toHaveBeenCalled()
     } finally { pending.restore() }
   } finally { destroy() }

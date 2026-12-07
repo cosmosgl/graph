@@ -2630,6 +2630,7 @@ class GraphImplementation implements PositionTextureSource {
         if (this.zoomInstance.isApplyingHostTransform) return
         if (this.engine.backend === 'webgpu' && (e.sourceEvent?.type === 'mousemove' || e.sourceEvent?.type === 'touchmove')) {
           this.webgpuPanView = this.getWebGPUView(this.config.pixelRatio)
+          this.updateWebGPUHover(e)
         }
         const userDriven = !!e.sourceEvent
         if (userDriven) this.updateMousePosition(e.sourceEvent)
