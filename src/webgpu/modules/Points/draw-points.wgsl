@@ -37,9 +37,9 @@ fn spriteVertex(vertex: u32, rank: u32) -> Sprite {
   let diameter = max(out.sizes.x, out.sizes.y);
   out.index = i;
   if (diameter <= 0.0) { return out; }
-  out.color = p.color;
+  let greyed = p.effects.y > 0.0;
+  out.color = applyPointGreyout(p.color, greyed);
   if (pointStrokeWidth(p) > 0.0) {
-    let greyed = p.effects.y > 0.0;
     var stroke = StrokeStyle(p.stroke, p.strokeDefaultColorWeight);
     if (greyed) {
       stroke = StrokeStyle(vec4f(0.0), 1.0);
@@ -52,16 +52,20 @@ fn spriteVertex(vertex: u32, rank: u32) -> Sprite {
     if (stroke.defaultWeight > 0.0) {
       var defaultColor = params.pointDefaultStrokeColor;
       if (greyed || defaultColor.a < 0.0) {
-        defaultColor = vec4f(effectShade(p.color.rgb, params.shades.x, params.shades.y), 1.0);
+        defaultColor = vec4f(effectShade(out.color.rgb, params.shades.x, params.shades.y), 1.0);
       }
       out.stroke += defaultColor * stroke.defaultWeight;
     }
   }
   out.ring = p.ring;
-  // -2 selects the per-fill OKLab shade, -1 disables the outline.
-  if (p.ring.a < -1.5) { out.ring = vec4f(effectShade(p.color.rgb, params.shades.z, params.shades.w), 1); }
+  // -2 follows the live default, -1 disables the outline.
+  if (p.ring.a < -1.5) {
+    out.ring = params.outlinedPointRingColor;
+    if (out.ring.a < 0.0) { out.ring = vec4f(effectShade(p.color.rgb, params.shades.z, params.shades.w), 1); }
+  }
+  if (greyed && out.ring.a > 0.0) { out.ring = vec4f(mix(out.ring.rgb, params.greyoutTarget, 0.65), out.ring.a); }
   let coreRadius = max(1.0, diameter) * 0.5;
-  let outlined = p.ring.a != -1.0 || out.ring.a > 0.0;
+  let outlined = p.ring.a != -1.0;
   out.spriteRadius = select(coreRadius, coreRadius * 1.3 + 1.0, outlined);
   let corners = array<vec2f,4>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(1,1));
   let windowAxes = vec2f(1, -1);
@@ -178,17 +182,17 @@ fn shadePoint(input: Sprite) -> vec4f {
       let halfTexel = 0.5 / vec2f(textureDimensions(atlas));
       let uv = mix(bounds.xy,bounds.zw,offset / input.sizes.y + vec2f(0.5));
       let image = textureSampleLevel(atlas, atlasSampler, clamp(uv, bounds.xy + halfTexel, bounds.zw - halfTexel), 0.0);
-      let imageRgb = select(image.rgb, mix(image.rgb,vec3f(p.effects.z),0.65),p.effects.y > 0.0);
+      let imageRgb = select(image.rgb, mix(image.rgb,params.greyoutTarget,0.65),p.effects.y > 0.0);
       color = mix(color, imageRgb, image.a);
       alpha = max(alpha, image.a);
       imageAlpha = image.a;
     }
   }
-  alpha *= p.effects.x;
   if (params.modes.x > 0.0) {
     if (alpha <= 0.0 || (imageAlpha <= 0.0 && coverage < 0.5)) { discard; }
     return encodedId(input.index,params.point.z);
   }
+  alpha *= p.effects.x;
   if (input.ring.a > 0.0) {
     let outer = min(max(1.0,max(input.sizes.x,input.sizes.y)) * 0.65, input.spriteRadius - 0.5);
     let inner = outer * 0.9;

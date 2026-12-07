@@ -23,6 +23,7 @@ const config: GraphConfig = {
   pointDefaultSize: 12,
 }
 const positions = (): Float32Array => new Float32Array([2000, 2048, 2096, 2048, NaN, NaN])
+const pointStyleEditHeaderFields = 6
 
 function coolingConfig (events: string[]): GraphConfig {
   return {
@@ -442,7 +443,7 @@ describe('WebGPU Graph', () => {
       const uploads = observeBufferUploads(graph)
       const expectUploads = (records: number, fieldsPerPoint: number): void => {
         const floatBytes = Float32Array.BYTES_PER_ELEMENT
-        const editFields = records ? 0 : 4 + pointCount * fieldsPerPoint
+        const editFields = records ? 0 : pointStyleEditHeaderFields + pointCount * fieldsPerPoint
         expect(uploads.bytes('cosmos-link-style')).toBe(0)
         expect(uploads.bytes('cosmos-point-style')).toBe(records * pointStride * floatBytes)
         expect(uploads.bytes('cosmos-point-style-edits')).toBe(editFields * floatBytes)
@@ -466,6 +467,105 @@ describe('WebGPU Graph', () => {
         expect(read(x + 8, y)).toEqual([0, 255, 0, 255])
         expect(read(x, y)).toEqual([255, 0, 0, 255])
       } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it.each([
+    { table: 'dense', pointCount: 3, firstRecords: 0, secondRecords: 0 },
+    { table: 'compact-to-dense', pointCount: 3, firstRecords: 3, secondRecords: 0 },
+    { table: 'stable compact', pointCount: 4, firstRecords: 2, secondRecords: 2 },
+  ])('limits $table ring-color uploads to point styles', async ({ table, pointCount, firstRecords, secondRecords }) => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+      pointDefaultSize: 32,
+      outlinedPointRingColor: '#00ff00',
+    })
+    try {
+      await graph.ready
+      if (table === 'dense') graph.setPointSizes(Float32Array.of(32, 36, NaN))
+      if (pointCount === 4) graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2000, 2100, 2096, 2100))
+      graph.render(undefined, 0)
+      // Every slot inherits the same outline before the first override.
+      graph.setConfigPartial({ outlinedPointIndices: Array.from({ length: pointCount }, (_, id) => id) })
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+      expect(read(x + 19, y)).toEqual([0, 255, 0, 255])
+
+      const position = graph.getPointPositionBuffer()!
+      const uploads = observeBufferUploads(graph)
+      try {
+        const floatBytes = Float32Array.BYTES_PER_ELEMENT
+        const colors = new Float32Array(pointCount * 4).fill(NaN)
+        const updates = [
+          { rgba: [0, 0, 1, 1], pixel: [0, 0, 255, 255], records: firstRecords, order: table === 'compact-to-dense' ? pointCount : 0 },
+          { rgba: [1, 0, 1, 1], pixel: [255, 0, 255, 255], records: secondRecords, order: 0 },
+        ]
+        for (const { rgba, pixel, records, order } of updates) {
+          uploads.clear()
+          colors.set(rgba)
+          graph.setPointRingColors(colors)
+          graph.render(undefined, 0)
+          expect(uploads.bytes('cosmos-point-style')).toBe(records * pointStride * floatBytes)
+          const editFields = records ? 0 : pointStyleEditHeaderFields + pointCount * 4
+          expect(uploads.bytes('cosmos-point-style-edits')).toBe(editFields * floatBytes)
+          expect(uploads.bytes('cosmos-point-order')).toBe(order * Uint32Array.BYTES_PER_ELEMENT)
+          for (const id of ['cosmos-link-style', 'cosmos-link-colors', 'cosmos-link-widths', position.buffer.id]) {
+            expect(uploads.bytes(id), id).toBe(0)
+          }
+          expect(graph.getPointPositionBuffer()?.buffer).toBe(position.buffer)
+          expect(graph.getPointPositionBuffer()?.version).toBe(position.version)
+          graph.renderOneFrame()
+          expect(read(x + 19, y)).toEqual(pixel)
+          expect(read(x, y)).toEqual([255, 0, 0, 255])
+        }
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it('keeps the applied ring color after a rejected upload and retries the queued color', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultSize: 32,
+      outlinedPointIndices: [0],
+    })
+    try {
+      await graph.ready
+      graph.setPointSizes(Float32Array.of(32, 36, NaN))
+      const colors = new Float32Array(12).fill(NaN)
+      colors.set([0, 0, 1, 1])
+      graph.setPointRingColors(colors)
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+      expect(read(x + 19, y)).toEqual([0, 0, 255, 255])
+
+      const device = graph.simulation.device!
+      const createBuffer = device.createBuffer.bind(device)
+      const failAllocation = vi.spyOn(device, 'createBuffer').mockImplementation(props => {
+        if ('id' in props && props.id === 'cosmos-point-style-edits') throw new Error('Ring edit allocation failed')
+        return createBuffer(props)
+      })
+      try {
+        colors.set([1, 0, 1, 1])
+        graph.setPointRingColors(colors)
+        expect(() => graph.render(undefined, 0)).toThrow('Ring edit allocation failed')
+      } finally { failAllocation.mockRestore() }
+
+      // Refreshing outline membership reuses the applied colors even after the failed upload.
+      graph.setConfigPartial({ outlinedPointIndices: [0, 1] })
+      graph.renderOneFrame()
+      expect(read(x + 19, y)).toEqual([0, 0, 255, 255])
+
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      expect(read(x + 19, y)).toEqual([255, 0, 255, 255])
     } finally { cleanup() }
   })
 
@@ -895,6 +995,11 @@ describe('WebGPU Graph', () => {
       // The thin blue link arrives from the left and ends under the red point.
       expect(pixel(cx - 16 * pixelRatio, cy)).toEqual([0, 0, 255, 255])
       expect(pixel(cx + 16 * pixelRatio, cy)).toEqual([0, 0, 0, 255])
+      const green = pixel(cx + radius, cy)[1]
+      graph.setConfigPartial({ focusedPointRingColor: '#f0f' })
+      graph.renderOneFrame()
+      expect(pixel(cx + radius, cy)).toEqual([green, 0, green, 255])
+
       const canvas = host.querySelector('canvas')!
       const { left, top } = canvas.getBoundingClientRect()
       canvas.dispatchEvent(new MouseEvent('click', { clientX: left + x, clientY: top + y, bubbles: true }))

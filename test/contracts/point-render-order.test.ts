@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import type { GraphConfig } from '@cosmos.gl/graph'
+import { describe, it, expect, vi } from 'vitest'
+import { TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
 import { createRenderTarget } from '../graph-render-target'
 import { createContractDevice } from '../host-target'
@@ -166,7 +166,6 @@ describe('drawing by the render order', () => {
     await graph.ready
     const target = createRenderTarget(device, 200)
     const expectFrontPoint = async (index: number): Promise<void> => {
-      graph.render()
       await target.draw(graph)
       expect(target.pixel(100, 100)).toEqual(colors[index])
       await target.draw(graph, { picking: { alpha: 1 } })
@@ -182,22 +181,97 @@ describe('drawing by the render order', () => {
 
       await expectFrontPoint(3)
       graph.setPointRenderOrder([1])
+      graph.render(undefined, 0)
       await expectFrontPoint(1)
       graph.setPointRenderOrder(null)
+      graph.render(undefined, 0)
       await expectFrontPoint(3)
 
       // Highlighting layers the host pick like the visible draw: a highlighted point
       // wins over every greyed one, whatever the order; the order applies within a group
       graph.setConfigPartial({ highlightedPointIndices: [0, 2] })
       await expectFrontPoint(2)
-      graph.setPointRenderOrder([2, 1, 0, 3])
+      graph.setPointRenderOrder([2, 0, 3, 1])
+      graph.render(undefined, 0)
       await expectFrontPoint(0)
       graph.setConfigPartial({ highlightedPointIndices: undefined })
-      await expectFrontPoint(3)
+      await expectFrontPoint(1)
     } finally {
       graph.destroy()
       target.destroy()
       destroyDevice()
     }
   })
+})
+
+it('applies highlight appearance immediately during a point fill transition', async () => {
+  const { device, destroy: destroyDevice } = await createContractDevice({
+    createCanvasContext: { canvas: document.createElement('canvas') },
+  })
+  const host = document.createElement('div')
+  host.style.cssText = 'width:128px;height:128px'
+  document.body.appendChild(host)
+  const ended = vi.fn()
+  const graph = createContractGraph(host, {
+    ...CONFIG,
+    enableRenderLoop: false,
+    pixelRatio: 1,
+    rescalePositions: false,
+    pointDefaultSize: 16,
+    pointDefaultColor: '#ff0000',
+    pointGreyoutColor: '#00ff00',
+    pointGreyoutOpacity: 1,
+    highlightedPointIndices: [1],
+    transitionEasing: TransitionEasing.Linear,
+    onTransitionEnd: ended,
+  }, Promise.resolve(device))
+  const target = createRenderTarget(device, 128)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  const drawFirstPoint = async (): Promise<number[]> => {
+    await target.draw(graph)
+    return target.pixel(32, 64)
+  }
+  const expectFirstPointPick = async (): Promise<void> => {
+    await target.draw(graph, { picking: { alpha: 1 } })
+    expect(target.pixel(32, 64)).toEqual([1, 0, 0, 255])
+  }
+  try {
+    graph.setPointPositions(Float32Array.of(2016, 2048, 2080, 2048, 1984, 1984, 2112, 2112))
+    graph.render(undefined, 0)
+    await graph.ready
+    graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
+    const colors = new Float32Array(16).fill(NaN)
+    colors.set([0, 0, 1, 1])
+    graph.setPointColors(colors)
+    graph.render(undefined, 1000)
+    clock.mockReturnValue(1500)
+    graph.renderOneFrame()
+    expect(await drawFirstPoint()).toEqual([0, 255, 0, 255])
+
+    graph.setConfigPartial({ pointGreyoutColor: '#ff00ff' })
+    expect(await drawFirstPoint()).toEqual([255, 0, 255, 255])
+    graph.setConfigPartial({ pointGreyoutOpacity: 0 })
+    expect(await drawFirstPoint()).toEqual([0, 0, 0, 0])
+    await expectFirstPointPick()
+    graph.setConfigPartial({ highlightedPointIndices: [0] })
+    const midpoint = await drawFirstPoint()
+    const expected = [128, 0, 128, 255]
+    expect(Math.max(...midpoint.map((channel, i) => Math.abs(channel - expected[i]!)))).toBeLessThanOrEqual(1)
+    graph.setConfigPartial({ pointOpacity: 0 })
+    expect(await drawFirstPoint()).toEqual([0, 0, 0, 0])
+    await expectFirstPointPick()
+    graph.setConfigPartial({ pointOpacity: 1 })
+    expect(ended).not.toHaveBeenCalled()
+
+    clock.mockReturnValue(2000)
+    graph.renderOneFrame()
+    expect(await drawFirstPoint()).toEqual([0, 0, 255, 255])
+    expect(ended.mock.calls).toEqual([[false]])
+  } finally {
+    clock.mockRestore()
+    graph.destroy()
+    target.destroy()
+    destroyDevice()
+    host.remove()
+  }
 })

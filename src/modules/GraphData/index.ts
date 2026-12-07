@@ -56,8 +56,6 @@ const toPointPairs = (linksByPoint: LinksByPoint | undefined): PointPairs | unde
 export class GraphData {
   public inputPointPositions: Float32Array | undefined
   public inputPointColors: Float32Array | undefined
-  /** Raw per-point outer-ring RGBA; any NaN channel uses the configured ring color for the point. */
-  public inputPointRingColors: Float32Array | undefined
   /** Raw per-point stroke colors from `setPointStrokeColors` (RGBA, `NaN` = use the default). */
   public inputPointStrokeColors: Float32Array | undefined
   /** Raw per-point stroke widths from `setPointStrokeWidths` (CSS px, `NaN` = use `pointDefaultStrokeWidth`). */
@@ -159,6 +157,8 @@ export class GraphData {
   private _pointRenderOrderPointsNumber: number | undefined
   private _inputPointSizes: Float32Array | undefined
   private _arePointSizesStale = false
+  private _inputPointRingColors: Float32Array | undefined
+  private _arePointRingColorsStale = false
   private _sourceIndexToTargetIndices: PointPairs | undefined
   private _targetIndexToSourceIndices: PointPairs | undefined
 
@@ -225,6 +225,11 @@ export class GraphData {
     return this._inputPointRenderOrder
   }
 
+  /** Raw per-point outer-ring RGBA. Any NaN channel uses the configured color for the whole point. */
+  public get inputPointRingColors (): Float32Array | undefined {
+    return this._inputPointRingColors
+  }
+
   public get inputPointSizes (): Float32Array | undefined {
     return this._inputPointSizes
   }
@@ -242,6 +247,11 @@ export class GraphData {
   public set inputPointRenderOrder (order: ArrayLike<number> | undefined) {
     this._inputPointRenderOrder = order
     this._isPointRenderOrderStale = true
+  }
+
+  public set inputPointRingColors (colors: Float32Array | undefined) {
+    this._inputPointRingColors = colors
+    this._arePointRingColorsStale = true
   }
 
   public set inputPointSizes (sizes: Float32Array | undefined) {
@@ -317,6 +327,17 @@ export class GraphData {
     if (isNumber(raw)) return raw as number
     if (this.pointPositions && isPointAbsent(this.pointPositions, index)) return EXIT_DEFAULT_COLOR_CHANNEL
     return this.defaultRgba[channel] as number
+  }
+
+  /** Snapshots a complete RGBA array for the applied layout. NaNs still select the configured color. */
+  public updatePointRingColor (): void {
+    const { pointsNumber, inputPointRingColors } = this
+    if (!pointsNumber || inputPointRingColors?.length !== pointsNumber * 4) {
+      this.pointRingColors = undefined
+    } else if (this._arePointRingColorsStale || this.pointRingColors?.length !== inputPointRingColors.length) {
+      this.pointRingColors = inputPointRingColors.slice()
+    }
+    this._arePointRingColorsStale = false
   }
 
   /**
@@ -706,7 +727,7 @@ export class GraphData {
   public update (): void {
     this.updatePoints()
     this.updatePointColor()
-    this.pointRingColors = this.inputPointRingColors
+    this.updatePointRingColor()
     this.updatePointSize()
     this.updatePointStrokeColor()
     this.updatePointStrokeWidth()

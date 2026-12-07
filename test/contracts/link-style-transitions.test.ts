@@ -69,6 +69,27 @@ function expectColor (actual: number[], expected: number[]): void {
   expect(Math.max(...actual.map((channel, i) => Math.abs(channel - expected[i]!))), `${actual} should match ${expected}`).toBeLessThanOrEqual(1)
 }
 
+it('keeps the link gradient when an endpoint is greyed out by live highlighting', async () => {
+  const { graph, target, frame, destroy } = await createScene(Float32Array.of(1, 0, 0, 1), Float32Array.of(4))
+  try {
+    graph.setConfigPartial({ linkColorInterpolateFromEndpoints: true, pointGreyoutColor: '#00ff00' })
+    graph.setPointColors(Float32Array.of(1, 0, 0, 1, 0, 0, 1, 1))
+    graph.render(undefined, 0)
+    await frame(1000)
+    const left = target.pixel(48, 64)
+    const right = target.pixel(80, 64)
+    expect(left[0]).toBeGreaterThan(left[2]!)
+    expect(right[2]).toBeGreaterThan(right[0]!)
+    expect([left[1], left[3], right[1], right[3]]).toEqual([0, 255, 0, 255])
+
+    graph.setConfigPartial({ highlightedPointIndices: [0] })
+    await frame(1000)
+    expectColor(target.pixel(96, 64), [0, 255, 0, 255])
+    expectColor(target.pixel(48, 64), left)
+    expectColor(target.pixel(80, 64), right)
+  } finally { destroy() }
+})
+
 it('draws the interpolated link color and width through an unrelated point color update', async () => {
   const { graph, ended, target, frame, destroy } = await createScene(Float32Array.of(1, 0, 0, 1), Float32Array.of(4))
   try {

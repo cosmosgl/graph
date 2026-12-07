@@ -1,7 +1,7 @@
 import { Buffer, type Device, type Texture } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '@/graph/config'
-import { getRgbaColor, isNumber, rgbToBrightness } from '@/graph/helper'
+import { getRgbaColor, isNumber } from '@/graph/helper'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { createAtlasDataFromImageData } from '@/graph/modules/Points/atlas-utils'
 import records from '../../style-records.wgsl?raw'
@@ -15,7 +15,7 @@ const noColor: Rgba = [0, 0, 0, -1]
 const deriveColor: Rgba = [0, 0, 0, -2]
 const transparent: Rgba = [0, 0, 0, 0]
 export { pointStride } from './style-table'
-export type PointChannels = { colors: boolean; sizes: boolean; strokeColors?: boolean; strokeWidths?: boolean }
+export type PointChannels = { colors: boolean; sizes: boolean; strokeColors?: boolean; strokeWidths?: boolean; ringColors?: boolean }
 
 export function shadeDirection (value: GraphConfigInterface['pointDefaultStrokeColor']): number {
   if (value === 'darken') return -1
@@ -37,6 +37,11 @@ function copyColor (dest: Float32Array, offset: number, value: Float32Array | un
   }
   dest.set(fallback, offset)
   return false
+}
+
+function writeRing (target: Float32Array, offset: number, colors: Float32Array | undefined, index: number, outlined: ReadonlySet<number>): void {
+  if (outlined.has(index)) copyColor(target, offset, colors, index, deriveColor)
+  else target.set(noColor, offset)
 }
 
 // The same unhighlighted color feeds both animation endpoints. Missing input
@@ -77,25 +82,15 @@ export class Points {
   public get imageCount (): number { return this.imageAtlas?.images?.length ?? 0 }
 
   public pack (
-    data: GraphData, config: GraphConfigInterface, background: Rgba, preferCompact: boolean,
-    ordering?: { mask: PointHighlightMask; order: Uint32Array }
+    data: GraphData, config: GraphConfigInterface, preferCompact: boolean,
+    ordering?: { mask: PointHighlightMask; order: Uint32Array }, outlined: ReadonlySet<number> = new Set(config.outlinedPointIndices)
   ): PointStyleTable & {
     mask: PointHighlightMask;
     order: Uint32Array;
-    greyExitColor: Rgba;
+    outlined: ReadonlySet<number>;
   } {
     const pointCount = data.pointsNumber ?? 0
-    const [r, g, b] = background
-    const grey = rgbToBrightness(r, g, b) < 0.65 ? 0.2 : 0.8
     const mask = ordering?.mask ?? new PointHighlightMask(pointCount, config.highlightedPointIndices)
-    const outlined = new Set(config.outlinedPointIndices ?? [])
-    const greyColor = config.pointGreyoutColor ? getRgbaColor(config.pointGreyoutColor) : undefined
-    const greyExitColor: Rgba = greyColor || [
-      (grey < 0.5 ? grey : Math.max(r, grey)) * 0.65,
-      (grey < 0.5 ? grey : Math.max(g, grey)) * 0.65,
-      (grey < 0.5 ? grey : Math.max(b, grey)) * 0.65, 0,
-    ]
-    const ring = outlineColor(config.outlinedPointRingColor)
 
     const tryShared = preferCompact || hasOnlyDefaultPointStyles(data, config)
     const table = packPointStyles(pointCount, storageLimit(this.device), tryShared, (i, attributes, at, dense) => {
@@ -110,30 +105,29 @@ export class Points {
       attributes[at + 22] = writeStrokeWidth(data.pointStrokeWidths?.[i], attributes, at + 6)
       attributes[at + 7] = imageIndex >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
       const hasStrokeColor = copyColor(attributes, at + 8, data.pointStrokeColors, i, transparent)
-      if (outlined.has(i)) copyColor(attributes, at + 12, data.pointRingColors, i, ring)
-      else attributes.set(noColor, at + 12)
-      attributes[at + 16] = isGreyed ? config.pointGreyoutOpacity ?? config.pointOpacity : config.pointOpacity
+      writeRing(attributes, at + 12, data.pointRingColors, i, outlined)
       attributes[at + 17] = Number(isGreyed)
-      attributes[at + 18] = grey
       attributes[at + 20] = imageIndex
       attributes[at + 21] = Number(!hasStrokeColor)
     })
-    return { ...table, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), greyExitColor }
+    return { ...table, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), outlined }
   }
 
   /** Update the changed lanes of the same records used by canvas, host, link gradients and picking. */
   public updateStyles (
-    target: Buffer, data: GraphData, config: GraphConfigInterface, channels: PointChannels, snapshot: boolean
+    target: Buffer, data: GraphData, config: GraphConfigInterface, channels: PointChannels, snapshot: boolean, outlined: ReadonlySet<number>
   ): Buffer | undefined {
     const count = data.pointsNumber ?? 0
     const colorFields = channels.colors ? 5 : 0 // RGBA and the per-channel default mask
     const sizeFields = channels.sizes ? 3 : 0 // diameter, image diameter, default-size bit
     const strokeColorFields = channels.strokeColors ? 5 : 0 // RGBA and the default weight
     const strokeWidthFields = channels.strokeWidths ? 2 : 0 // width and the default weight
-    const stride = colorFields + sizeFields + strokeColorFields + strokeWidthFields
-    const headerFields = 4
+    const ringOffset = colorFields + sizeFields + strokeColorFields + strokeWidthFields
+    const ringFields = channels.ringColors ? 4 : 0
+    const stride = ringOffset + ringFields
+    const headerFields = 6
     const edits = new Float32Array(headerFields + count * stride)
-    edits.set([stride, colorFields, sizeFields, strokeColorFields])
+    edits.set([stride, colorFields, sizeFields, strokeColorFields, strokeWidthFields, ringFields])
     if (channels.colors) {
       for (let i = 0; i < count; i++) {
         const at = headerFields + i * stride
@@ -160,6 +154,11 @@ export class Points {
       for (let i = 0; i < count; i++) {
         const at = headerFields + i * stride + colorFields + sizeFields + strokeColorFields
         edits[at + 1] = writeStrokeWidth(data.pointStrokeWidths?.[i], edits, at)
+      }
+    }
+    if (channels.ringColors) {
+      for (let i = 0; i < count; i++) {
+        writeRing(edits, headerFields + i * stride + ringOffset, data.pointRingColors, i, outlined)
       }
     }
     this.styleKernel ??= new Kernel(this.device, {

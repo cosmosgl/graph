@@ -2,8 +2,7 @@ export const pointStride = 24
 const idLane = 18
 
 /** Dense buffers contain one Point per ID. Compact buffers start with a shared Point,
- * followed by exceptions in ascending ID order. The image grey level is identical
- * in every record; its word in an exception stores the uint32 ID instead. */
+ * followed by exceptions in ascending ID order. Each exception stores its uint32 ID in effects.z. */
 export interface PointStyleTable { attributes: Float32Array; ids?: Uint32Array }
 
 export function packPointStyles (

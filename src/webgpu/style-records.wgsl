@@ -2,8 +2,8 @@ struct Point {
   color: vec4f,
   metrics: vec4f,          // size, shape ID, stroke width, image size
   stroke: vec4f,
-  ring: vec4f,             // negative alpha when there is no outline
-  effects: vec4f,           // opacity, greyed flag, brightness of grey mix, default-channel mask (RGBA, size)
+  ring: vec4f,             // explicit RGBA, alpha -1 disables the ring, alpha -2 inherits
+  effects: vec4f,          // draw-time opacity, greyed flag, compact exception ID, default-channel mask (RGBA, size)
   imageIndex: f32,         // index into the currently submitted atlas, -1 for no image
   strokeDefaultColorWeight: f32,
   strokeDefaultWidthWeight: f32,

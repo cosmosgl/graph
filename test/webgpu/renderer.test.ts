@@ -406,13 +406,13 @@ it.each(['link widths', 'point colors and sizes'])('matches full uploads when %s
   }
 })
 
-it('applies a highlight to the displayed style and invalidates a pick from the preceding frame', async () => {
+it('applies a highlight to the displayed style and invalidates a pick when point priority changes', async () => {
   const config = createDefaultConfig()
   config.pointGreyoutColor = '#0f0'
   const scene = await createScene(config)
   const { data, view, renderer, framebuffer, readPixel } = scene
   try {
-    data.inputPointColors = new Float32Array([1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1])
+    data.inputPointColors = new Float32Array([0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1])
     data.update()
     renderer.update({ animate: true })
     const halfway = { ...view, styleProgress: 0.5 }
@@ -421,13 +421,13 @@ it('applies a highlight to the displayed style and invalidates a pick from the p
     expect(await readPixel(160, 64)).toEqual([0, 0, 255, 255])
 
     const pendingPick = renderer.pick(16, 32, halfway)
-    config.highlightedPointIndices = [2]
+    config.highlightedPointIndices = [0]
     renderer.updatePointHighlights()
     expect(await pendingPick).toBeUndefined()
     renderer.draw(halfway, framebuffer)
-    expect(await readPixel(32, 64)).toEqual([128, 128, 128, 255])
+    expect(await readPixel(32, 64)).toEqual([128, 0, 128, 255])
     expect(await readPixel(160, 64)).toEqual([0, 255, 0, 255])
-    expect(await renderer.pick(16, 32, halfway)).toEqual({ kind: 'point', index: 2, position: [16, 32] })
+    expect(await renderer.pick(16, 32, halfway)).toEqual({ kind: 'point', index: 0, position: [16, 32] })
     renderer.draw({ ...view, styleProgress: 1 }, framebuffer)
     expect(await readPixel(32, 64)).toEqual([0, 0, 255, 255])
     expect(scene.errors).toEqual([])

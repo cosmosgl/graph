@@ -7,8 +7,10 @@ import patch from './highlight-points.wgsl?raw'
 export class PointHighlightMask {
   public readonly words: Uint32Array
   public readonly greyCount: number
+  public readonly isActive: boolean
 
   public constructor (public readonly count: number, indices?: readonly number[]) {
+    this.isActive = indices !== undefined
     this.words = new Uint32Array(Math.ceil(count / 32))
     let greyCount = 0
     if (indices) {
@@ -70,7 +72,6 @@ const layout: ShaderLayout = {
   bindings: [
     { name: 'points', type: 'storage', group: 0, location: 0 },
     { name: 'changes', type: 'read-only-storage', group: 0, location: 1 },
-    { name: 'opacity', type: 'uniform', group: 0, location: 2 },
   ],
 }
 
@@ -80,22 +81,20 @@ export class PointHighlightPass {
 
   public constructor (private readonly device: Device) {}
 
-  public apply (points: Buffer, changes: Uint32Array, normalOpacity: number, greyOpacity: number): void {
+  public apply (points: Buffer, changes: Uint32Array): void {
     const device = this.device
     this.kernel ??= new Kernel(device, { id: 'cosmos-point-highlights', source: records + patch, shaderLayout: layout })
     const resources: Array<{ destroy(): void }> = []
     try {
       const changesBuffer = device.createBuffer({ data: changes, usage: Buffer.STORAGE })
       resources.push(changesBuffer)
-      const opacity = device.createBuffer({ data: new Float32Array([normalOpacity, greyOpacity]), usage: Buffer.UNIFORM })
-      resources.push(opacity)
       const groups = Math.ceil(changes.length / 6) // Two 32-point words per workgroup.
       const x = Math.min(groups, device.limits.maxComputeWorkgroupsPerDimension)
       const encoder = device.createCommandEncoder()
       resources.push(encoder)
       const pass = encoder.beginComputePass({})
       try {
-        this.kernel.dispatch(pass, { x, y: Math.ceil(groups / x), bindings: { points, changes: changesBuffer, opacity } })
+        this.kernel.dispatch(pass, { x, y: Math.ceil(groups / x), bindings: { points, changes: changesBuffer } })
       } finally { pass.end() }
       device.submit(encoder.finish())
     } finally {

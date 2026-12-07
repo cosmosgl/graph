@@ -1644,11 +1644,10 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   public updateRingColor (): void {
-    const count = this.data.pointsNumber
-    const colors = this.data.inputPointRingColors
+    this.data.updatePointRingColor()
+    const colors = this.data.pointRingColors
     // Config-only rings use uniforms: no per-point buffer or attribute is needed.
-    // A mismatched channel falls back everywhere, just like an omitted channel.
-    if (!count || colors?.length !== count * 4) {
+    if (!colors) {
       if (this.ringColorBuffer && !this.ringColorBuffer.destroyed) {
         this.ringColorBuffer.destroy()
       }

@@ -5,7 +5,7 @@ import {
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph'
 import type { GraphConfig, GraphConfigInterface } from '@/graph/config'
-import { clamp, getRgbaColor } from '@/graph/helper'
+import { clamp, getRgbaColor, rgbToBrightness } from '@/graph/helper'
 import type { GraphDrawOptions } from '@/graph/host-rendering'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
@@ -73,7 +73,7 @@ type PreviousStyles = {
   pointAnimation: number; linkAnimation: number;
 }
 
-export type AnimatedPointChannels = PointChannels & { strokeColors: boolean; strokeWidths: boolean }
+export type AnimatedPointChannels = Required<Pick<PointChannels, 'colors' | 'sizes' | 'strokeColors' | 'strokeWidths'>>
 export type AnimatedLinkChannels = { colors: boolean; widths: boolean }
 
 const pointTransitionChannels: Record<keyof AnimatedPointChannels, PointTransitionChannel> = {
@@ -110,6 +110,7 @@ type StyleUpdate = {
   linkColorsOnly?: boolean;
   linkTopologyOnly?: boolean;
   pointChannels?: PointChannels;
+  outlinedPoints?: ReadonlySet<number>;
 }
 type EncodeOptions = {
   draw?: GraphDrawOptions;
@@ -122,11 +123,7 @@ type EncodeOptions = {
   coverPoints?: boolean;
 }
 // These settings are packed on render. Default colors and sizes refresh separately.
-const packedPointConfigKeys = [
-  'backgroundColor', 'pointDefaultShape',
-  'pointOpacity', 'pointGreyoutOpacity', 'pointGreyoutColor', 'highlightedPointIndices',
-  'outlinedPointIndices', 'outlinedPointRingColor', 'focusedPointRingColor',
-] as const satisfies readonly (keyof GraphConfigInterface)[]
+const packedPointConfigKeys = ['pointDefaultShape'] as const satisfies readonly (keyof GraphConfigInterface)[]
 const packedLinkConfigKeys = [
   'linkDefaultStyle', 'linkDefaultArrows', 'highlightedLinkIndices',
 ] as const satisfies readonly (keyof GraphConfigInterface)[]
@@ -167,7 +164,7 @@ const pointerShader = [`const pickWindowSize = ${PICKING_WINDOW_SIZE}.0;`, recor
 const noColor: Rgba = [0, 0, 0, -1]
 const transparent: Rgba = [0, 0, 0, 0]
 const pickBytesPerRow = 256 // WebGPU aligns rows in a texture-to-buffer copy.
-const viewUniformBytes = 25 * 16
+const viewUniformBytes = 27 * 16
 
 /** The point window stores ID and world position together. The final row stores the link ID. */
 function readPointerPick (bytes: Uint8Array, window: PickingWindow): GraphPick | null {
@@ -206,6 +203,7 @@ export class GraphRenderer {
   private orderBuffer?: Buffer
   private readonly highlightPass: PointHighlightPass
   private highlightMask?: PointHighlightMask
+  private outlinedPoints: ReadonlySet<number> = new Set()
   private order?: Uint32Array
   private baseOrder?: Uint32Array
   private pointSizes: SizeValues = 0
@@ -218,10 +216,12 @@ export class GraphRenderer {
   private frameFence?: Fence
   private isDisposed = false
   private transparentBackground: Rgba = transparent
-  private greyExitColor: Rgba = transparent
+  private greyoutColor: Rgba = transparent
+  private greyoutTarget: [number, number, number] = [0.2, 0.2, 0.2]
   private hoverColor: Rgba = noColor
   private hoverRing: Rgba = transparent
   private focusRing: Rgba = transparent
+  private outlineRing: Rgba = transparent
   private kernels = new Map<string, RenderKernel>()
   private readonly hostUniforms: HostViewUniforms
   private readonly shouldTrackPointSizes: boolean
@@ -314,17 +314,19 @@ export class GraphRenderer {
     const colorsOnly = !!options.linkColorsOnly && !!this.lines.buffer && sameCounts
     const topologyOnly = !!options.linkTopologyOnly && !!this.pointBuffer && this.pointCount === this.data.pointsNumber
     const pointChannels = this.pointCount && this.pointBuffer && this.highlightMask && sameCounts ? options.pointChannels : undefined
+    const outlined = options.outlinedPoints ?? this.outlinedPoints
     const previous = this.capturePrevious(options, widthsOnly || colorsOnly || topologyOnly, !!pointChannels)
     try {
       if (pointChannels && (prepared || this.styleIds.has(this.pointBuffer!) || hasOnlyDefaultPointStyles(this.data, this.config))) {
-        this.updateAllStyles(previous, true, prepared)
+        this.updateAllStyles(previous, true, prepared, outlined)
       } else if (pointChannels) {
         const sizes = pointChannels.sizes && this.shouldTrackPointSizes
           ? captureSizes(this.pointCount, i => this.data.pointSizes?.[i] ?? NaN)
           : this.pointSizes
-        const source = this.points.updateStyles(this.pointBuffer!, this.data, this.config, pointChannels, previous?.points === this.pointBuffer)
+        const source = this.points.updateStyles(this.pointBuffer!, this.data, this.config, pointChannels, previous?.points === this.pointBuffer, outlined)
         if (source && previous) previous.points = source
         this.pointSizes = sizes
+        this.outlinedPoints = outlined
         if (pointChannels.colors || pointChannels.sizes) this.opaquePointArea = estimateOpaqueArea(this.data)
       } else if (topologyOnly) {
         this.lines.update(this.data, this.config, !!previous && previous.links === this.lines.buffer)
@@ -352,6 +354,9 @@ export class GraphRenderer {
   /** The canvas expects a premultiplied clear color. */
   public updateBackgroundColor ([r, g, b, a]: Rgba): void {
     this.transparentBackground = a > 0 ? [r * a, g * a, b * a, a] : transparent
+    this.greyoutTarget = rgbToBrightness(r, g, b) >= 0.65
+      ? [Math.max(r, 0.8), Math.max(g, 0.8), Math.max(b, 0.8)]
+      : [0.2, 0.2, 0.2]
   }
 
   /** Record packed style invalidation before applying simulation config, which can rebuild synchronously. */
@@ -378,13 +383,20 @@ export class GraphRenderer {
     previous: GraphConfigInterface, supplied: GraphConfig, pointChannels: PointChannels,
     linkPicking: { enabled: boolean; hasHoveredLink: boolean }, continueTransition = false
   ): { points: boolean; links: boolean } {
-    const hoverVisibilityChanged = this.updateHoverColors()
+    const hoverVisibilityChanged = this.updateConfigColors()
     if (hoverVisibilityChanged) this.pickRevision++
     if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) {
       return { points: false, links: false }
     }
     const { config } = this
-    if (pointChannels.colors || pointChannels.sizes) this.update({ pointChannels, continueTransition })
+    const outlinedPoints = previous.outlinedPointIndices !== config.outlinedPointIndices || Array.isArray(supplied.outlinedPointIndices)
+      ? this.changedOutlines(config.outlinedPointIndices)
+      : undefined
+    if (pointChannels.colors || pointChannels.sizes || outlinedPoints) {
+      this.update({ pointChannels: { ...pointChannels, ringColors: !!outlinedPoints }, outlinedPoints, continueTransition })
+    }
+    const pointPriorityChanged = (previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)) &&
+      this.updatePointHighlights()
     // A color default change refreshes the fill immediately, including during a size transition.
     if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
     const linkStylesChanged = this.lines.count > 0 && (previous.linkDefaultColor !== config.linkDefaultColor ||
@@ -394,7 +406,8 @@ export class GraphRenderer {
       this.pickRevision++
     }
     return {
-      points: !!pointChannels.sizes || previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
+      points: pointPriorityChanged || !!pointChannels.sizes ||
+        previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
       links: linkPicking.enabled && this.lines.count > 0 && (linkStylesChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
         Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])),
     }
@@ -412,20 +425,32 @@ export class GraphRenderer {
     return displayedSize(index, progress, this.lines.widths, source, previous?.linkCount, raw => Number.isNaN(raw) ? this.config.linkDefaultWidth : raw)
   }
 
-  public updatePointHighlights (): void {
-    this.pickRevision++
-    if (!this.pointBuffer || !this.orderBuffer || !this.highlightMask || !this.order) return
+  public isPointHighlighted (index: number): boolean {
+    const mask = this.highlightMask
+    return !!mask?.isActive && index >= 0 && index < mask.count && !mask.isGreyed(index)
+  }
+
+  public isPointOutlined (index: number): boolean {
+    return this.outlinedPoints.has(index)
+  }
+
+  /** Refresh the visible mask and report whether the picking order changed. */
+  public updatePointHighlights (): boolean {
+    if (!this.pointBuffer || !this.orderBuffer || !this.highlightMask || !this.order) return false
     const mask = new PointHighlightMask(this.pointCount, this.config.highlightedPointIndices)
     const changes = mask.changesFrom(this.highlightMask)
-    if (!changes.length) return
+    if (!changes.length) {
+      this.highlightMask = mask
+      return false
+    }
     if (this.styleIds.has(this.pointBuffer)) {
       const first = changes[0]!
       const end = changes[changes.length - 3]! + 1
       this.orderBuffer.write(mask.words.subarray(first, end), (this.pointCount + first) * 4)
     } else {
-      const normal = this.config.pointOpacity
-      this.highlightPass.apply(this.pointBuffer, changes, normal, this.config.pointGreyoutOpacity ?? normal)
+      this.highlightPass.apply(this.pointBuffer, changes)
     }
+    let orderChanged = false
     if (mask.splitsOrder || this.highlightMask.splitsOrder) {
       const order = mask.drawOrder(this.baseOrder)
       let first = 0
@@ -435,9 +460,12 @@ export class GraphRenderer {
         while (order[end - 1] === this.order[end - 1]) end--
         this.orderBuffer.write(order.subarray(first, end), first * Uint32Array.BYTES_PER_ELEMENT)
         this.order = order
+        orderChanged = true
       }
     }
     this.highlightMask = mask
+    if (orderChanged) this.pickRevision++
+    return orderChanged
   }
 
   /** Record into a pass opened on the supplied device. The host owns clearing, ending and submitting. */
@@ -585,26 +613,39 @@ export class GraphRenderer {
     return ids ? ids.length + 1 : 0
   }
 
-  private packPointStyles (pointsOnly: boolean): ReturnType<Points['pack']> {
-    const background = getRgbaColor(this.config.backgroundColor)
-    const clearColor = background[3] > 0 ? background : transparent
+  private changedOutlines (indices?: readonly number[]): ReadonlySet<number> | undefined {
+    const next = new Set(indices)
+    if (next.size !== this.outlinedPoints.size) return next
+    for (const index of next) if (!this.outlinedPoints.has(index)) return next
+    return undefined
+  }
+
+  private packPointStyles (pointsOnly: boolean, outlined = pointsOnly ? this.outlinedPoints : undefined): ReturnType<Points['pack']> {
     const wasCompact = !!this.pointBuffer && this.styleIds.has(this.pointBuffer)
     const ordering = pointsOnly && this.highlightMask && this.order ? { mask: this.highlightMask, order: this.order } : undefined
-    return this.points.pack(this.data, this.config, clearColor, wasCompact, ordering)
+    return this.points.pack(this.data, this.config, wasCompact, ordering, outlined)
   }
 
-  private updateAllStyles (previous: PreviousStyles | undefined, pointsOnly: boolean, prepared?: ReturnType<Points['pack']>): void {
-    this.points.withAtlas(this.data.inputImageData, () => this.uploadStyles(previous, pointsOnly, prepared ?? this.packPointStyles(pointsOnly)))
+  private updateAllStyles (
+    previous: PreviousStyles | undefined, pointsOnly: boolean, prepared?: ReturnType<Points['pack']>, outlined?: ReadonlySet<number>
+  ): void {
+    this.points.withAtlas(this.data.inputImageData, () => this.uploadStyles(previous, pointsOnly, prepared ?? this.packPointStyles(pointsOnly, outlined)))
   }
 
-  private updateHoverColors (): boolean {
-    const { hoveredLinkColor, hoveredPointRingColor } = this.config
+  private updateConfigColors (): boolean {
+    const { hoveredLinkColor, hoveredPointRingColor, focusedPointRingColor, outlinedPointRingColor, pointGreyoutColor } = this.config
     const wasLinkHidden = this.hoverColor[3] === 0
     const color = hoveredLinkColor ? getRgbaColor(hoveredLinkColor) : noColor
     // Keep a snapshot of caller-owned tuples. CSS transparent can have undefined RGB channels.
     this.hoverColor = color[3] === 0 ? transparent : [...color]
     const [r, g, b] = getRgbaColor(hoveredPointRingColor)
     this.hoverRing = [r, g, b, hoveredPointRingOpacity]
+    const [fr, fg, fb] = getRgbaColor(focusedPointRingColor)
+    this.focusRing = [fr, fg, fb, focusedPointRingOpacity]
+    const outline = outlineColor(outlinedPointRingColor)
+    this.outlineRing = outline[3] === 0 ? transparent : [...outline]
+    const greyout = pointGreyoutColor ? getRgbaColor(pointGreyoutColor) : transparent
+    this.greyoutColor = greyout[3] === 0 ? transparent : [...greyout]
     return wasLinkHidden !== (this.hoverColor[3] === 0)
   }
 
@@ -614,7 +655,7 @@ export class GraphRenderer {
     const pointCount = data.pointsNumber ?? 0
     const background = getRgbaColor(config.backgroundColor)
     const wasCompact = !!this.pointBuffer && this.styleIds.has(this.pointBuffer)
-    const { attributes, ids, order, mask, greyExitColor } = styles
+    const { attributes, ids, order, mask, outlined } = styles
     const pointSizes = this.shouldTrackPointSizes ? captureSizes(pointCount, i => data.pointSizes?.[i] ?? NaN) : 0
     const oldPointTarget = previous?.points === this.pointBuffer ? undefined : this.pointBuffer
     let pointBuffer: Buffer | undefined
@@ -651,12 +692,9 @@ export class GraphRenderer {
     this.pointCount = pointCount
     this.opaquePointArea = estimateOpaqueArea(data)
     this.updateBackgroundColor(background)
-    this.greyExitColor = greyExitColor
-    this.updateHoverColors()
-    // The reference stores the configured RGB with a fixed interface opacity.
-    const [fr, fg, fb] = getRgbaColor(config.focusedPointRingColor)
-    this.focusRing = [fr, fg, fb, focusedPointRingOpacity]
+    this.updateConfigColors()
     this.highlightMask = mask
+    this.outlinedPoints = outlined
     this.order = order
     this.baseOrder = data.pointRenderOrder
   }
@@ -839,12 +877,14 @@ export class GraphRenderer {
       ...(view.pointProjection?.transform ?? [view.scale, view.scale, 2 * view.x / view.width - 1, 1 - 2 * view.y / view.height]),
       ...(linkPickPixel ?? [0, 0]), this.previous?.pointAnimation ?? 0, this.previous?.linkAnimation ?? 0,
       ...(this.lines.uniformRgb ?? [0, 0, 0]), view.previousPositions ? view.styleProgress ?? 1 : 1,
-      ...this.greyExitColor,
+      ...this.greyoutColor,
       c.pointOpacity, c.pointGreyoutOpacity ?? -1, c.pointGreyoutColor ? 1 : 0, view.hostHoveredPoint ?? -1,
       fragmentOffset?.[0] ?? region[0], fragmentOffset?.[1] ?? region[1],
       0, 0, 0, 0, c.pointDefaultSize, c.pointDefaultStrokeWidth,
       ...outlineColor(c.pointDefaultStrokeColor),
       ...this.data.linkDefaultRgba, c.linkDefaultWidth, c.linkGreyoutOpacity, 0, 0,
+      ...this.greyoutTarget, 0,
+      ...this.outlineRing,
     ])
     new Uint32Array(params.buffer).set([
       this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount, this.points.imageCount,

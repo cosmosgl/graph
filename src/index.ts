@@ -2527,6 +2527,7 @@ class GraphImplementation implements PositionTextureSource {
       return { position, styleSource }
     } catch (error) {
       if (this.preparingWebGPUStyleSource === styleSource) this.preparingWebGPUStyleSource = undefined
+      this.isPointRingColorUpdateNeeded ||= changes.pointRingColors
       this.isPointColorUpdateNeeded ||= changes.pointColors
       this.isPointSizeUpdateNeeded ||= changes.pointSizes
       this.isPointStrokeColorUpdateNeeded ||= changes.pointStrokeColors
@@ -4051,8 +4052,8 @@ class GraphImplementation implements PositionTextureSource {
         this.store.hoveredPoint.index,
         this.store.hoveredPoint.position,
         event,
-        this.points?.isPointHighlighted(idx) ?? this.config.highlightedPointIndices?.includes(idx) ?? false,
-        this.points?.isPointOutlined(idx) ?? this.config.outlinedPointIndices?.includes(idx) ?? false
+        this.points?.isPointHighlighted(idx) ?? this.webgpuRenderer?.isPointHighlighted(idx) ?? false,
+        this.points?.isPointOutlined(idx) ?? this.webgpuRenderer?.isPointOutlined(idx) ?? false
       )
     }
     if (link.mouseover && this.store.hoveredLinkIndex !== undefined) {

@@ -29,11 +29,7 @@ struct Ring {
   out.color = select(params.hoverRing, params.focusRing, instance == 2u);
   out.color.a *= params.pointRings.x;
   if (p.effects.y > 0.0) {
-    if (params.pointRings.z > 0.0) {
-      out.color = params.greyExitColor;
-    } else {
-      out.color = vec4f(out.color.rgb * 0.35 + params.greyExitColor.rgb, out.color.a);
-    }
+    out.color = applyPointGreyout(out.color, true);
     if (params.pointRings.y >= 0.0) { out.color.a *= params.pointRings.y; }
   }
   return out;

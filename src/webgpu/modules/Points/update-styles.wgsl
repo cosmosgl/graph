@@ -3,6 +3,8 @@ struct Edits {
   colorFields: f32,
   sizeFields: f32,
   strokeColorFields: f32,
+  strokeWidthFields: f32,
+  ringFields: f32,
   fields: array<f32>,
 }
 @group(0) @binding(0) var<storage, read_write> points: array<Point>;
@@ -18,6 +20,7 @@ fn main(@builtin(global_invocation_id) invocation: vec3u, @builtin(num_workgroup
   let colorFields = u32(edits.colorFields);
   let sizeFields = u32(edits.sizeFields);
   let strokeColorFields = u32(edits.strokeColorFields);
+  let strokeWidthFields = u32(edits.strokeWidthFields);
   var defaults = u32(points[i].effects.w);
   if (colorFields > 0u) {
     points[i].color = vec4f(edits.fields[at], edits.fields[at + 1u], edits.fields[at + 2u], edits.fields[at + 3u]);
@@ -37,8 +40,12 @@ fn main(@builtin(global_invocation_id) invocation: vec3u, @builtin(num_workgroup
     points[i].strokeDefaultColorWeight = edits.fields[color + 4u];
   }
   let strokeWidthOffset = colorFields + sizeFields + strokeColorFields;
-  if (stride > strokeWidthOffset) {
+  if (strokeWidthFields > 0u) {
     points[i].metrics.z = edits.fields[at + strokeWidthOffset];
     points[i].strokeDefaultWidthWeight = edits.fields[at + strokeWidthOffset + 1u];
+  }
+  if (edits.ringFields > 0.0) {
+    let ring = at + strokeWidthOffset + strokeWidthFields;
+    points[i].ring = vec4f(edits.fields[ring], edits.fields[ring + 1u], edits.fields[ring + 2u], edits.fields[ring + 3u]);
   }
 }

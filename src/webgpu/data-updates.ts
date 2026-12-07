@@ -50,9 +50,10 @@ export function applyWebGPUDataUpdates ({
     sizes: changes.pointSizes,
     strokeColors: changes.pointStrokeColors,
     strokeWidths: changes.pointStrokeWidths,
+    ringColors: changes.pointRingColors,
   }
-  const pointStyleChanged = pointChannels.colors || pointChannels.sizes || pointChannels.strokeColors || pointChannels.strokeWidths
-  const otherPointEdits = changes.pointRingColors || changes.pointShapes || changes.pointImageIndices
+  const pointStyleChanged = pointChannels.colors || pointChannels.sizes || pointChannels.strokeColors || pointChannels.strokeWidths || pointChannels.ringColors
+  const otherPointEdits = changes.pointShapes || changes.pointImageIndices
   const otherLinkEdits = changes.linkArrows || changes.linkStyles || invalidation.links
   const canUpdateLinksOnly = canUpdateChannels && !pointStyleChanged && !otherPointEdits && !changes.pointImageSizes
   const linkTopologyOnly = canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate

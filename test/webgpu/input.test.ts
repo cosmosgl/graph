@@ -835,6 +835,35 @@ it.each([
   }
 })
 
+it.each([
+  { change: 'greying out every point', highlightedPointIndices: [], isHighlighted: false },
+  { change: 'highlighting the frontmost point', highlightedPointIndices: [1], isHighlighted: true },
+  { change: 'highlighting every point', highlightedPointIndices: [0, 1], isHighlighted: true },
+])('keeps an in-flight hover while $change without changing point priority', async ({ highlightedPointIndices, isHighlighted }) => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({ onPointMouseOver: entered })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80, 140, 80))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const event = movePointer(host.querySelector('canvas')!, 140, 80)
+    await pending.sampled
+
+    graph.setConfigPartial({ highlightedPointIndices })
+    pending.release()
+
+    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 1 })
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(1, [140, 80], event, isHighlighted, false)
+    expect(entered.mock.calls[0]?.[2]).toBe(event)
+    expect(pending.pick).toHaveBeenCalledOnce()
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
 it('discards an in-flight hover and checks the new point scale on the next manual frame', async () => {
   const entered = vi.fn()
   const { host, graph, destroy } = clickScene({ pointSizeScale: 4, onPointMouseOver: entered })
@@ -857,6 +886,37 @@ it('discards an in-flight hover and checks the new point scale on the next manua
     expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 0 })
     expect(await pending.pick.mock.results[1]?.value).toBeNull()
     expect(entered).not.toHaveBeenCalled()
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('resamples a stationary pointer after live highlighting changes point priority', async () => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({ outlinedPointIndices: [0], onPointMouseOver: entered })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80, 140, 80))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    movePointer(host.querySelector('canvas')!, 140, 80)
+    await pending.sampled
+
+    graph.setConfigPartial({ highlightedPointIndices: [0] })
+    graph.renderOneFrame()
+    expect(pending.pick).toHaveBeenCalledOnce()
+    pending.release()
+
+    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 1 })
+    await expect.poll(() => entered.mock.calls).toEqual([[0, [140, 80], undefined, true, true]])
+    expect(pending.pick).toHaveBeenCalledTimes(2)
+
+    graph.setConfigPartial({ highlightedPointIndices: undefined })
+    graph.renderOneFrame()
+    await expect.poll(() => entered).toHaveBeenNthCalledWith(2, 1, [140, 80], undefined, false, false)
+    expect(entered).toHaveBeenCalledTimes(2)
   } finally {
     pending.restore()
     destroy()
