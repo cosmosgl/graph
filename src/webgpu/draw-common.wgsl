@@ -17,7 +17,7 @@ struct Params {
   pointViewport: vec4f,    // world origin and full CSS viewport
   pointProjection: vec4f,  // x/y clip-space scales and translations from Zoom
   linkPickPixel: vec2f,    // top-left texel of WebGL's CSS-resolution pointer index pass
-  animateSizes: vec2f,     // point size and link width channels queued for this cycle
+  animatedStyles: vec2f,  // bit mask of point channels and whether link width animates
   uniformLinkRgb: vec3f,  // shared solid-link color; opacity and width still vary per link
   positionProgress: f32,
   greyExitColor: vec4f,   // greyed version of the transparent black exit default
@@ -26,6 +26,7 @@ struct Params {
   pointRecords: vec2u,     // physical current/previous records; zero selects dense point IDs
   pointMaskOffset: u32,    // compact styles keep the highlight bitmap after the draw order
   imageCount: u32,
+  pointDefaultSize: f32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -77,16 +78,16 @@ fn currentPoint(i: u32, presence: f32) -> Point {
   next.metrics.w = imageDiameter(next, params.imageCount);
   if (params.transition.x >= 1.0 || i >= u32(params.transition.y)) { return next; }
   // The selection is live. Apply it to both raw fills at the current frame.
-  var previous = readPreviousPoint(i, params.pointRecords.y);
+  var previous = resolvePointDefaultSize(readPreviousPoint(i, params.pointRecords.y), params.pointDefaultSize);
   previous.effects.x = next.effects.x;
   previous.effects.y = next.effects.y;
-  return interpolatePoint(applyPresence(previous, presence),next,params.transition.x,params.animateSizes.x);
+  return interpolatePoint(applyPresence(previous, presence),next,params.transition.x,u32(params.animatedStyles.x));
 }
 
 fn currentLink(i: u32) -> Link {
   let next = links[i];
   if (params.transition.x >= 1.0 || i >= u32(params.transition.z)) { return next; }
-  return interpolateLink(previousLinks[i],next,params.transition.x,params.animateSizes.y);
+  return interpolateLink(previousLinks[i],next,params.transition.x,params.animatedStyles.y);
 }
 
 fn screen(world: vec2f) -> vec2f {

@@ -1,6 +1,6 @@
 export type SizeValues = number | Float32Array
 
-function valueAt (values: SizeValues, index: number): number {
+export function sizeAt (values: SizeValues, index: number): number {
   return typeof values === 'number' ? values : values[index]!
 }
 
@@ -11,7 +11,7 @@ export function captureSizes (count: number, read: (index: number) => number): S
   let values: Float32Array | undefined
   for (let i = 1; i < count; i++) {
     const value = Math.fround(read(i))
-    if (!values && value !== first) {
+    if (!values && !Object.is(value, first)) {
       values = new Float32Array(count)
       values.fill(first, 0, i)
     }
@@ -21,9 +21,11 @@ export function captureSizes (count: number, read: (index: number) => number): S
 }
 
 /** Mirrors the size or width in the drawn record. New slots use their target from the first frame. */
-export function displayedSize (index: number, progress: number, target: SizeValues, source?: SizeValues, sourceCount = 0): number {
-  const to = valueAt(target, index)
+export function displayedSize (
+  index: number, progress: number, target: SizeValues, source?: SizeValues, sourceCount = 0, resolve = (size: number): number => size
+): number {
+  const to = resolve(sizeAt(target, index))
   if (source === undefined || index >= sourceCount || progress >= 1) return to
-  const from = valueAt(source, index)
+  const from = resolve(sizeAt(source, index))
   return from + (to - from) * progress
 }

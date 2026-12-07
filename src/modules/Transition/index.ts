@@ -174,8 +174,10 @@ export class Transition {
    *
    * Uses the render override from `setDurationOverride()` (if any), else
    * `config.transitionDuration`, and clears the override so it applies once.
+   * `activate`, when supplied, confirms ownership of prepared resources after
+   * interruption callbacks and before `onTransitionStart`.
    */
-  public start (): void {
+  public start (activate?: () => boolean): void {
     // Consume the override even when nothing is pending, so it can't linger into a later render.
     const transitionDuration = this.duration
     this.overrideDuration = undefined
@@ -194,6 +196,11 @@ export class Transition {
       this.end(true)
       // An interruption callback can consume the queue in a newer render.
       if (this.isActive || !this.isPending) return
+    }
+
+    if (activate && !activate()) {
+      this.dequeueAll()
+      return
     }
 
     this.activeDuration = transitionDuration
