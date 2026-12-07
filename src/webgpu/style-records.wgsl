@@ -9,7 +9,7 @@ struct Point {
   strokeDefaultWidthWeight: f32,
 }
 struct Link {
-  geometry: vec4f,         // point indices, width, pattern + 4 for arrowheads
+  geometry: vec4f,         // point indices, width, pattern + arrow/greyed flags
   color: vec4f,
 }
 
@@ -22,6 +22,10 @@ const pointSizeChannel = 2u;
 const pointStrokeColorChannel = 4u;
 const pointOpacityChannel = 8u;
 const pointStrokeWidthChannel = 16u;
+const linkColorChannel = 1u;
+const linkWidthChannel = 2u;
+const linkArrowFlag = 4u;
+const linkGreyedFlag = 8u;
 
 fn resolvePointDefaultSize(point: Point, size: f32) -> Point {
   var p = point;
@@ -68,9 +72,45 @@ fn freezePoint(previous: Point, next: Point, time: f32, channels: u32, size: f32
   p.effects.w = f32((nextDefaults & ~animated) | (mixedDefaults & animated));
   return p;
 }
-fn interpolateLink(previous: Link, next: Link, time: f32, animateWidth: f32) -> Link {
+fn inheritsLinkDefault(value: f32) -> bool {
+  return (bitcast<u32>(value) & 0x7fffffffu) > 0x7f800000u;
+}
+
+fn resolveLinkValue(value: f32, fallback: f32) -> f32 {
+  return select(value, fallback, inheritsLinkDefault(value));
+}
+
+fn resolveLink(edge: Link, defaultWidth: f32, defaultColor: vec4f) -> Link {
+  var resolved = edge;
+  resolved.geometry.z = resolveLinkValue(edge.geometry.z, defaultWidth);
+  let colorDefaults = (bitcast<vec4u>(edge.color) & vec4u(0x7fffffffu)) > vec4u(0x7f800000u);
+  resolved.color = select(edge.color, defaultColor, colorDefaults);
+  return resolved;
+}
+
+fn interpolateLink(previous: Link, next: Link, time: f32, channels: u32) -> Link {
   var edge = next;
-  edge.color = mix(previous.color,next.color,time);
-  if (animateWidth > 0.0) { edge.geometry.z = mix(previous.geometry.z,next.geometry.z,time); }
+  if ((channels & linkColorChannel) != 0u) { edge.color = mix(previous.color, next.color, time); }
+  if ((channels & linkWidthChannel) != 0u) { edge.geometry.z = mix(previous.geometry.z, next.geometry.z, time); }
+  return edge;
+}
+
+fn freezeLinkValue(previous: f32, next: f32, time: f32, fallback: f32) -> f32 {
+  if (time <= 0.0) { return previous; }
+  // Two default endpoints can still follow the configured default after this freeze.
+  if (time >= 1.0 || (inheritsLinkDefault(previous) && inheritsLinkDefault(next))) { return next; }
+  return mix(resolveLinkValue(previous, fallback), resolveLinkValue(next, fallback), time);
+}
+
+fn freezeLink(previous: Link, next: Link, time: f32, channels: u32, defaultWidth: f32, defaultColor: vec4f) -> Link {
+  var edge = next;
+  if ((channels & linkColorChannel) != 0u) {
+    for (var channel = 0u; channel < 4u; channel++) {
+      edge.color[channel] = freezeLinkValue(previous.color[channel], next.color[channel], time, defaultColor[channel]);
+    }
+  }
+  if ((channels & linkWidthChannel) != 0u) {
+    edge.geometry.z = freezeLinkValue(previous.geometry.z, next.geometry.z, time, defaultWidth);
+  }
   return edge;
 }

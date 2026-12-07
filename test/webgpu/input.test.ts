@@ -550,6 +550,181 @@ it.each(['CSS color', 'reused RGBA tuple'])('redraws a hovered link and repicks 
   } finally { destroy() }
 })
 
+it.each([[4, 16], [16, 4]])('refreshes stationary link hover when its width animates from %i to %i', async (from, to) => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    transitionEasing: TransitionEasing.Linear,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkWidthIncrease: 0,
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.setLinkWidths(Float32Array.of(from))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    movePointer(host.querySelector('canvas')!, 100, 67)
+    const widening = from < to
+    const initialHit = widening ? null : { kind: 'link', index: 0 }
+    const finalHit = widening ? { kind: 'link', index: 0 } : null
+    expect(await pick.mock.results[0]!.value).toEqual(initialHit)
+
+    graph.setLinkWidths(Float32Array.of(to))
+    graph.render(undefined, 1000)
+    graph.renderOneFrame()
+    expect(await pick.mock.results[1]!.value).toEqual(initialHit)
+
+    clock.mockReturnValue(1750)
+    graph.renderOneFrame()
+    expect(pick).toHaveBeenCalledTimes(3)
+    expect(await pick.mock.results[2]!.value).toEqual(finalHit)
+
+    clock.mockReturnValue(2000)
+    graph.renderOneFrame()
+    expect(pick).toHaveBeenCalledTimes(4)
+    expect(await pick.mock.results[3]!.value).toEqual(finalHit)
+    expect(entered.mock.calls).toEqual([[0]])
+    expect(left.mock.calls).toEqual(widening ? [] : [[undefined]])
+
+    for (const now of [2100, 2200, 2300]) {
+      clock.mockReturnValue(now)
+      graph.renderOneFrame()
+    }
+    expect(pick).toHaveBeenCalledTimes(4)
+  } finally {
+    clock.mockRestore()
+    pick.mockRestore()
+    destroy()
+  }
+})
+
+it('clears stationary link hover on the frame that completes its fade to transparent', async () => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    transitionEasing: TransitionEasing.Linear,
+    linkDefaultWidth: 4,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.setLinkColors(Float32Array.of(1, 0, 0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    movePointer(host.querySelector('canvas')!, 100, 60)
+    expect(await pick.mock.results[0]!.value).toEqual({ kind: 'link', index: 0 })
+
+    graph.setLinkColors(Float32Array.of(1, 0, 0, 0))
+    graph.render(undefined, 1000)
+    graph.renderOneFrame()
+    expect(await pick.mock.results[1]!.value).toEqual({ kind: 'link', index: 0 })
+
+    clock.mockReturnValue(1500)
+    graph.renderOneFrame()
+    expect(pick).toHaveBeenCalledTimes(3)
+    expect(await pick.mock.results[2]!.value).toEqual({ kind: 'link', index: 0 })
+    expect(left).not.toHaveBeenCalled()
+
+    clock.mockReturnValue(2000)
+    graph.renderOneFrame()
+    expect(pick).toHaveBeenCalledTimes(4)
+    expect(await pick.mock.results[3]!.value).toBeNull()
+    expect(entered.mock.calls).toEqual([[0]])
+    expect(left.mock.calls).toEqual([[undefined]])
+  } finally {
+    clock.mockRestore()
+    pick.mockRestore()
+    destroy()
+  }
+})
+
+it('coalesces delayed link hover reads through animation completion without starving a sample', async () => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    linkDefaultWidth: 4,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkColor: 'red',
+    hoveredLinkWidthIncrease: 0,
+    transitionEasing: TransitionEasing.Linear,
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  const realPick = GraphRenderer.prototype.pick
+  const pending = holdNextPick()
+  let markSecondSampled!: () => void
+  const secondSampled = new Promise<void>(resolve => { markSecondSampled = resolve })
+  let releaseSecond!: () => void
+  const holdSecond = new Promise<void>(resolve => { releaseSecond = resolve })
+  pending.pick.mockImplementationOnce(async function (this: GraphRenderer, ...args) {
+    const hit = await realPick.apply(this, args)
+    markSecondSampled()
+    await holdSecond
+    return hit
+  })
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  const frame = (time: number): void => {
+    clock.mockReturnValue(time)
+    graph.renderOneFrame()
+  }
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.setLinkColors(Float32Array.of(1, 0, 0, 1))
+    graph.render(0, 0)
+    graph.setLinkColors(Float32Array.of(1, 0, 0, 0))
+    graph.render(0, 1000)
+    frame(1000)
+    movePointer(host.querySelector('canvas')!, 100, 60)
+    await pending.sampled
+
+    frame(1250)
+    frame(1500)
+    expect(pending.pick).toHaveBeenCalledOnce()
+    pending.release()
+    await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
+    await secondSampled
+    expect(entered).toHaveBeenCalledExactlyOnceWith(0)
+
+    frame(1750)
+    frame(2000)
+    frame(2100)
+    expect(pending.pick).toHaveBeenCalledTimes(2)
+    releaseSecond()
+    await expect.poll(() => left).toHaveBeenCalledOnce()
+    expect(pending.pick).toHaveBeenCalledTimes(3)
+    expect(await pending.pick.mock.results[2]?.value).toBeNull()
+    expect(entered).toHaveBeenCalledExactlyOnceWith(0)
+    frame(2200)
+    frame(2300)
+    expect(pending.pick).toHaveBeenCalledTimes(3)
+  } finally {
+    releaseSecond()
+    pending.restore()
+    clock.mockRestore()
+    destroy()
+  }
+})
+
 it('delivers a pending point hover when the currently hovered link turns transparent', async () => {
   const callbacks = vi.fn()
   const { host, graph, destroy } = clickScene({

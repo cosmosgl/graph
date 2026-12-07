@@ -7,6 +7,7 @@ struct PickBounds {
   count: vec4u, // points, links, pointer window
   pointRecords: u32,
   imageCount: u32,
+  linkDefaultWidth: f32,
 }
 @group(0) @binding(0) var<uniform> params: PickBounds;
 @group(0) @binding(1) var<storage,read> positions: array<vec4f>;
@@ -63,13 +64,14 @@ fn candidates(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocatio
     let b = positions[u32(edge.y)];
     let start = (ndc(a.xy) * vec2f(0.5,-0.5) + 0.5) * params.viewport.zw;
     let end = (ndc(b.xy) * vec2f(0.5,-0.5) + 0.5) * params.viewport.zw;
-    let arrow = edge.w >= 4.0;
-    let width = min(edge.z * params.query.w * select(1.0,params.width.x,arrow), select(64.0,128.0,arrow));
+    let arrow = (u32(edge.w) & linkArrowFlag) != 0u;
+    let edgeWidth = resolveLinkValue(edge.z, params.linkDefaultWidth);
+    let width = min(edgeWidth * params.query.w * select(1.0,params.width.x,arrow), select(64.0,128.0,arrow));
     // The rasterizer offsets the endpoints in world space before projecting;
     // allow a float rounding unit at either endpoint as well as the AA fringe.
     let worldRoundoff = max(abs(a.xy),abs(b.xy)) * abs(params.projection.xy) * 0.00000024;
     let pad = (0.5 * width + params.width.y) * params.width.w + worldRoundoff + 2.0;
-    if (edge.z > 0.0 && any(a.xy != b.xy) && a.w <= 0.5 && b.w <= 0.5 && all(params.query.xy >= min(start,end) - pad) && all(params.query.xy <= max(start,end) + pad)) {
+    if (edgeWidth > 0.0 && any(a.xy != b.xy) && a.w <= 0.5 && b.w <= 0.5 && all(params.query.xy >= min(start,end) - pad) && all(params.query.xy <= max(start,end) + pad)) {
       atomicOr(&masks[word],bit);
     }
   }

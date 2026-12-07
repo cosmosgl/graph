@@ -14,6 +14,11 @@ export enum PointTransitionChannel {
   StrokeWidth = 16,
 }
 
+export enum LinkTransitionChannel {
+  Color = 1,
+  Width = 2,
+}
+
 const layout: ShaderLayout = {
   attributes: [],
   bindings: [
@@ -26,13 +31,13 @@ const layout: ShaderLayout = {
 
 function shader (kind: StyleKind): string {
   const sample = kind === 'Point'
-    ? 'freezePoint(prior[i],next[i],state.time,u32(state.animate),state.defaultSize)'
-    : 'interpolateLink(prior[i],next[i],state.time,state.animate)'
+    ? 'freezePoint(prior[i],next[i],state.time,u32(state.channels),state.defaultSize)'
+    : 'freezeLink(prior[i],next[i],state.time,u32(state.channels),state.defaultSize,state.defaultColor)'
   return `${records}
 @group(0) @binding(0) var<storage,read> prior: array<${kind}>;
 @group(0) @binding(1) var<storage,read> next: array<${kind}>;
 @group(0) @binding(2) var<storage,read_write> result: array<${kind}>;
-struct State { time: f32, fromCount: f32, toCount: f32, groupsX: f32, animate: f32, defaultSize: f32 }
+struct State { time: f32, fromCount: f32, toCount: f32, groupsX: f32, channels: f32, defaultSize: f32, defaultColor: vec4f }
 @group(0) @binding(3) var<uniform> state: State;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) invocation: vec3u) {
@@ -87,7 +92,7 @@ export class StyleTransition {
 
   public freeze (
     kind: StyleKind, prior: Buffer, next: Buffer, time: number, fromCount: number, toCount: number,
-    animate: boolean | number, defaultSize = 0
+    channels: number, defaultSize = 0, defaultColor: readonly [number, number, number, number] = [0, 0, 0, 0]
   ): Buffer {
     let kernel = this.kernels.get(kind)
     if (!kernel) {
@@ -96,7 +101,9 @@ export class StyleTransition {
     }
     const groups = Math.ceil(toCount / 64)
     const x = Math.min(groups, this.device.limits.maxComputeWorkgroupsPerDimension)
-    const state = this.device.createBuffer({ data: new Float32Array([time, fromCount, toCount, x, +animate, defaultSize, 0, 0]), usage: Buffer.UNIFORM })
+    const state = this.device.createBuffer({
+      data: new Float32Array([time, fromCount, toCount, x, channels, defaultSize, 0, 0, ...defaultColor]), usage: Buffer.UNIFORM,
+    })
     try {
       const result = this.device.createBuffer({ byteLength: next.byteLength, usage: Buffer.STORAGE | Buffer.COPY_DST })
       try {

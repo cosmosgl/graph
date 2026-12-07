@@ -285,8 +285,9 @@ describe('Graph simulation and position transitions', () => {
     } finally { cleanup() }
   })
 
-  it.each(['positions', 'stroke color', 'stroke width'] as const)('applies a callback position edit during a config rebuild with pending %s', async pending => {
-    const callbackTarget = Float32Array.of(170, 100)
+  const rebuildEdits = ['positions', 'stroke color', 'stroke width', 'link color', 'link width'] as const
+  it.each(rebuildEdits)('applies a callback position edit during a config rebuild with pending %s', async pending => {
+    const callbackTarget = Float32Array.of(170, 100, 190, 100)
     const onTransitionEnd = vi.fn((interrupted: boolean) => {
       if (interrupted) graph.setPointPositions(callbackTarget, true)
     })
@@ -299,19 +300,22 @@ describe('Graph simulation and position transitions', () => {
     })
     try {
       await graph.ready
-      graph.setPointPositions(Float32Array.of(90, 100), true)
+      graph.setPointPositions(Float32Array.of(90, 100, 190, 100), true)
+      graph.setLinks(Float32Array.of(0, 1))
       graph.render(undefined, 0)
       const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
       try {
-        graph.setPointPositions(Float32Array.of(110, 100), true)
+        graph.setPointPositions(Float32Array.of(110, 100, 190, 100), true)
         graph.render(undefined, 1000)
         clock.mockReturnValue(1500)
         graph.renderOneFrame()
-        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(100, 100))
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(100, 100, 190, 100))
 
-        if (pending === 'stroke color') graph.setPointStrokeColors(Float32Array.of(1, 0, 0, 1))
-        else if (pending === 'stroke width') graph.setPointStrokeWidths(Float32Array.of(4))
-        else graph.setPointPositions(Float32Array.of(120, 100), true)
+        if (pending === 'stroke color') graph.setPointStrokeColors(Float32Array.of(1, 0, 0, 1, 0, 0, 1, 1))
+        else if (pending === 'stroke width') graph.setPointStrokeWidths(Float32Array.of(4, 2))
+        else if (pending === 'link color') graph.setLinkColors(Float32Array.of(0, 0, 1, 1))
+        else if (pending === 'link width') graph.setLinkWidths(Float32Array.of(6))
+        else graph.setPointPositions(Float32Array.of(120, 100, 190, 100), true)
         graph.setConfigPartial({ spaceSize: 4096 })
         expect(onTransitionEnd.mock.calls).toEqual([[true]])
         expect(await graph.getPointPositionsAsync()).toEqual(callbackTarget)

@@ -33,7 +33,9 @@ import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
 import type { PointChannels } from '@/graph/webgpu/modules/Points'
 import { PositionTransition, type PreparedPositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
-import { getWebGPUCanvasBitmapSize, GraphRenderer, type AnimatedPointChannels, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
+import {
+  getWebGPUCanvasBitmapSize, GraphRenderer, type AnimatedLinkChannels, type AnimatedPointChannels, type GraphPick, type GraphView,
+} from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
@@ -60,6 +62,7 @@ type WebGPUHoverRequest = {
   layoutRevision: number;
   hoverRevision: number;
   linkRevision: number;
+  linkProgress: number;
   positionVersion: number | undefined;
   submitted: boolean;
 }
@@ -78,6 +81,9 @@ type WebGPUUpdate = {
   from?: PointPositionBuffer;
   pointChannels: PointChannels;
   animatePointChannels?: AnimatedPointChannels;
+  animateLinkChannels?: AnimatedLinkChannels;
+  dropPointTransition: boolean;
+  dropLinkTransition: boolean;
   linkTopologyOnly: boolean;
   linkWidthsOnly: boolean;
   pointStylesOnly: boolean;
@@ -91,6 +97,11 @@ const webgpuPointTransitions = [
   ['sizes', TransitionProperty.PointSizes],
   ['strokeColors', TransitionProperty.PointStrokeColors],
   ['strokeWidths', TransitionProperty.PointStrokeWidths],
+] as const
+
+const webgpuLinkTransitions = [
+  ['colors', TransitionProperty.LinkColors],
+  ['widths', TransitionProperty.LinkWidths],
 ] as const
 
 // These settings are packed on render. Default colors and sizes have their own config refresh.
@@ -134,7 +145,7 @@ class GraphImplementation implements PositionTextureSource {
   private webgpuRenderer?: GraphRenderer
   private webgpuPositionTransition?: PositionTransition
   private preparingWebGPUPositionCycle?: object
-  private preparingWebGPUPointStyleSource?: object
+  private preparingWebGPUStyleSource?: object
   private isWebGPUFullStyleUploadNeeded = true
   private lastWebGPUCanvasView?: GraphView
   private webgpuPanView?: GraphView
@@ -416,7 +427,7 @@ class GraphImplementation implements PositionTextureSource {
         const { simulation } = this.engine
         this.webgpuRenderer = new GraphRenderer(device, this.graph, this.config, () => simulation.getPointPositionBuffer(), {
           ownsCanvas: !this._isHeadless && simulation.ownsDevice,
-          trackPointSizes: !this._isHeadless,
+          trackSizes: !this._isHeadless,
         })
       }
 
@@ -487,13 +498,17 @@ class GraphImplementation implements PositionTextureSource {
     return engine.simulation
   }
 
-  private get hasActivePointStyleTransition (): boolean {
-    return webgpuPointTransitions.some(([, property]) => this.transition.isActiveFor(property))
+  private get hasActiveLinkStyleTransition (): boolean {
+    return webgpuLinkTransitions.some(([, property]) => this.transition.isActiveFor(property))
   }
 
-  private get isPreparingWebGPUPointStyles (): boolean {
-    const source = this.webgpuRenderer?.pointTransitionSource
-    return !!source && source === this.preparingWebGPUPointStyleSource
+  private get hasActiveWebGPUStyleTransition (): boolean {
+    return this.hasActiveLinkStyleTransition || webgpuPointTransitions.some(([, property]) => this.transition.isActiveFor(property))
+  }
+
+  private get isPreparingWebGPUStyles (): boolean {
+    const source = this.webgpuRenderer?.styleTransitionSource
+    return !!source && source === this.preparingWebGPUStyleSource
   }
 
   /**
@@ -959,6 +974,9 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return undefined
     const width = this.graph.linkWidths?.[index]
     if (width === undefined) return undefined
+    if (this.webgpuRenderer?.isAnimatingLinkStyle('widths')) {
+      return this.webgpuRenderer.getLinkWidth(index, this.isPreparingWebGPUStyles ? 0 : this.transition.progress)
+    }
     return this.lines && this.transition.isActiveFor(TransitionProperty.LinkWidths)
       ? this.lines.getAnimatedWidth(index, this.transition.progress)
       : this.graph.getResolvedLinkWidth(index)
@@ -1694,7 +1712,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.graph.pointSizes === undefined && this.graph.pointImageSizes === undefined) return undefined
     if (!this.graph.isPointIndex(index)) return undefined
     let shapeSize: number | undefined
-    if (this.preparingWebGPUPointStyleSource && this.preparingWebGPUPointStyleSource === this.webgpuRenderer?.pointTransitionSource) {
+    if (this.preparingWebGPUStyleSource && this.preparingWebGPUStyleSource === this.webgpuRenderer?.styleTransitionSource) {
       shapeSize = this.webgpuRenderer.getPointSize(index, 0)
     } else if (this.transition.isActiveFor(TransitionProperty.PointSizes)) {
       shapeSize = this.engine.backend === 'webgpu'
@@ -2419,8 +2437,8 @@ class GraphImplementation implements PositionTextureSource {
     const positionTransition = this.webgpuPositionTransition
     const previousPositions = positionTransition?.source
     const isPreparing = (this.preparingWebGPUPositionCycle && this.preparingWebGPUPositionCycle === positionTransition?.activeCycle) ||
-      (this.preparingWebGPUPointStyleSource && this.preparingWebGPUPointStyleSource === this.webgpuRenderer?.pointTransitionSource)
-    if (!previousPositions && !isPreparing && !this.hasActivePointStyleTransition) return view
+      this.isPreparingWebGPUStyles
+    if (!previousPositions && !isPreparing && !this.hasActiveWebGPUStyleTransition) return view
     const styleProgress = isPreparing ? 0 : this.transition.progress
     return { ...view, previousPositions, styleProgress }
   }
@@ -2461,7 +2479,7 @@ class GraphImplementation implements PositionTextureSource {
     // An outgoing stroke still needs its source even if the queued widths are zero.
     const widths = this.graph.inputPointStrokeWidths
     return this.graph.hasPointStroke || this.transition.isActiveFor(TransitionProperty.PointStrokeWidths) ||
-      (this.isPreparingWebGPUPointStyles && !!renderer?.hasStrokeWidthTransition) || (widths?.length === pointCount && widths.some(width => width > 0))
+      (this.isPreparingWebGPUStyles && !!renderer?.isAnimatingPointStyle('strokeWidths')) || (widths?.length === pointCount && widths.some(width => width > 0))
   }
 
   private resolveWebGPUUpdate (simulation: WebGPUSimulation, render?: { duration: number }): WebGPUUpdate {
@@ -2472,7 +2490,9 @@ class GraphImplementation implements PositionTextureSource {
     const pointChannels = { colors: this.isPointColorUpdateNeeded, sizes: this.isPointSizeUpdateNeeded }
     const pointCount = Math.floor((this.graph.inputPointPositions?.length ?? 0) / 2)
     const linkCount = Math.floor((this.graph.inputLinks?.length ?? 0) / 2)
-    const isPreparingPointStyles = this.isPreparingWebGPUPointStyles
+    const linkChannels = { colors: this.isLinkColorUpdateNeeded, widths: this.isLinkWidthUpdateNeeded }
+    const linkStylesChanged = linkCount > 0 && (linkChannels.colors || linkChannels.widths)
+    const isPreparingStyles = this.isPreparingWebGPUStyles
     const strokeVisible = this.hasPendingWebGPUStrokeTransition(pointCount)
     const styleChannels = {
       ...pointChannels,
@@ -2486,24 +2506,31 @@ class GraphImplementation implements PositionTextureSource {
     const canAnimate = !this._isFirstRenderAfterInit && pointCount > 0 && duration > 0
     const from = positionsChanged && canAnimate ? simulation.getPointPositionBuffer() : undefined
     const positionCycle = this.webgpuPositionTransition?.activeCycle
-    const isPreparing = isPreparingPointStyles || (!!positionCycle && positionCycle === this.preparingWebGPUPositionCycle)
+    const isPreparing = isPreparingStyles || (!!positionCycle && positionCycle === this.preparingWebGPUPositionCycle)
     const animatePointChannels = canAnimate && pointStylesChanged ? styleChannels : undefined
+    const animateLinkChannels = canAnimate && linkStylesChanged ? linkChannels : undefined
     const pointStylesOnly = canUpdateChannels && pointStylesChanged && !otherPointStyleEdits &&
       (!this.isPointImageSizesUpdateNeeded || pointChannels.sizes) && !otherLinkEdits && !this.isLinkWidthUpdateNeeded
-    const wasAnimatingPointStyles = this.hasActivePointStyleTransition
-    const continueTransition = !positionsChanged && !pointStylesChanged && (isPreparing || wasAnimatingPointStyles)
-    const replacesStyleCycle = pointStylesChanged && wasAnimatingPointStyles && !isPreparing
-    const retiresPositionCycle = !positionsChanged && !!positionCycle && pointStylesChanged && (!!animatePointChannels || !isPreparing)
+    const wasAnimatingStyles = this.hasActiveWebGPUStyleTransition
+    const replacesStyleCycle = !isPreparing && ((pointStylesChanged && wasAnimatingStyles) ||
+      (linkStylesChanged && this.hasActiveLinkStyleTransition))
+    const animatesStyles = !!(animatePointChannels || animateLinkChannels)
+    const continueTransition = !positionsChanged && !animatesStyles && !replacesStyleCycle && (isPreparing || wasAnimatingStyles)
+    // A link-only snap can update its style without ending a position-only cycle.
+    const retiresPositionCycle = !positionsChanged && !!positionCycle && (animatesStyles || replacesStyleCycle || (pointStylesChanged && !isPreparing))
     return {
       duration,
       // A prepared style target is still at progress zero during interruption callbacks.
-      previousProgress: isPreparingPointStyles ? 0 : this.transition.progress,
+      previousProgress: isPreparingStyles ? 0 : this.transition.progress,
       pointCount,
       linkCount,
       positionsChanged,
       from,
       pointChannels,
       animatePointChannels,
+      animateLinkChannels,
+      dropPointTransition: pointStylesChanged,
+      dropLinkTransition: linkStylesChanged,
       linkTopologyOnly: canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate,
       linkWidthsOnly: canUpdateLinksOnly && this.isLinkWidthUpdateNeeded && !otherLinkEdits,
       pointStylesOnly,
@@ -2515,30 +2542,40 @@ class GraphImplementation implements PositionTextureSource {
 
   private applyWebGPUData (
     simulation: WebGPUSimulation, renderer: GraphRenderer, update: WebGPUUpdate, alpha?: number
-  ): { position?: PreparedPositionTransition; pointStyleSource?: object } {
-    const { from, pointCount, linkCount, pointChannels, animatePointChannels, continueTransition, linkTopologyOnly, previousProgress } = update
+  ): { position?: PreparedPositionTransition; styleSource?: object } {
+    const {
+      from, pointCount, linkCount, pointChannels, animatePointChannels, animateLinkChannels,
+      continueTransition, linkTopologyOnly, previousProgress, dropPointTransition, dropLinkTransition,
+    } = update
     const strokeColorsChanged = this.isPointStrokeColorUpdateNeeded
     const strokeWidthsChanged = this.isPointStrokeWidthUpdateNeeded
+    const linkColorsChanged = this.isLinkColorUpdateNeeded
+    const linkWidthsChanged = this.isLinkWidthUpdateNeeded
     // Edits queued by an apply callback belong to the next render.
     this.clearRenderUpdateFlags()
     this.isWebGPUFullStyleUploadNeeded = false
     let position: PreparedPositionTransition | undefined
-    let pointStyleSource: object | undefined
+    let styleSource: object | undefined
     try {
+      const animate = !!(animatePointChannels || animateLinkChannels)
       renderer.withStyleCapacityCheck(pointCount, linkCount, !!animatePointChannels && previousProgress < 1, prepare => {
-        const uploadStyles = (pointsOnly: boolean): void => {
+        const uploadStyles = (pointsOnly: boolean, linkWidthsOnly = false): void => {
           renderer.update({
             linkTopologyOnly,
+            linkWidthsOnly,
             pointChannels: pointsOnly ? pointChannels : undefined,
-            animate: !!animatePointChannels,
+            animate,
             animatePointChannels,
+            animateLinkChannels,
             previousProgress,
             continueTransition,
-          }, linkTopologyOnly ? undefined : prepare?.(pointsOnly))
-          if (animatePointChannels) this.preparingWebGPUPointStyleSource = pointStyleSource = renderer.pointTransitionSource
+            dropPointTransition,
+            dropLinkTransition,
+          }, linkTopologyOnly || linkWidthsOnly ? undefined : prepare?.(pointsOnly))
+          if (animate) this.preparingWebGPUStyleSource = styleSource = renderer.styleTransitionSource
         }
         if (update.linkWidthsOnly && simulation.applyLinkWidthUpdate(alpha, () => {
-          if (this.graph.linksNumber) renderer.update({ linkWidthsOnly: true, continueTransition })
+          if (this.graph.linksNumber) uploadStyles(false, true)
         })) return
         if (update.pointStylesOnly && simulation.applyPointStyleUpdate(pointChannels.colors, pointChannels.sizes, alpha, () => uploadStyles(true))) {
           if (pointChannels.sizes) this.webgpuAreaSelection?.invalidateFootprints()
@@ -2554,15 +2591,17 @@ class GraphImplementation implements PositionTextureSource {
           uploadStyles(false)
         })
       })
-      return { position, pointStyleSource }
+      return { position, styleSource }
     } catch (error) {
       position?.discard()
-      if (this.preparingWebGPUPointStyleSource === pointStyleSource) this.preparingWebGPUPointStyleSource = undefined
+      if (this.preparingWebGPUStyleSource === styleSource) this.preparingWebGPUStyleSource = undefined
       this.isWebGPUFullStyleUploadNeeded = true
       this.isPointColorUpdateNeeded ||= pointChannels.colors
       this.isPointSizeUpdateNeeded ||= pointChannels.sizes
       this.isPointStrokeColorUpdateNeeded ||= strokeColorsChanged
       this.isPointStrokeWidthUpdateNeeded ||= strokeWidthsChanged
+      this.isLinkColorUpdateNeeded ||= linkColorsChanged
+      this.isLinkWidthUpdateNeeded ||= linkWidthsChanged
       throw error
     }
   }
@@ -2572,17 +2611,17 @@ class GraphImplementation implements PositionTextureSource {
     // A config callback can destroy the Graph before the rebuild.
     if (!renderer) return
     const update = this.resolveWebGPUUpdate(simulation, render)
-    const { positionsChanged, duration, animatePointChannels } = update
+    const { positionsChanged, duration, animatePointChannels, animateLinkChannels } = update
     const positionCycle = this.webgpuPositionTransition?.activeCycle
-    const { position, pointStyleSource } = this.applyWebGPUData(simulation, renderer, update, alpha)
+    const { position, styleSource } = this.applyWebGPUData(simulation, renderer, update, alpha)
     const transition = this.transition
     let preparedCycle: object | undefined
     let animatePositions = false
     try {
       if (this._isDestroyed) return
       // A topology upload can cancel a pan and let onZoomEnd start a new cycle.
-      if (!positionsChanged && (pointStyleSource || update.retiresPositionCycle || update.replacesStyleCycle) &&
-        (positionCycle !== this.webgpuPositionTransition?.activeCycle || pointStyleSource !== renderer.pointTransitionSource)) return
+      if (!positionsChanged && (styleSource || update.retiresPositionCycle || update.replacesStyleCycle) &&
+        (positionCycle !== this.webgpuPositionTransition?.activeCycle || styleSource !== renderer.styleTransitionSource)) return
       if (positionsChanged) {
         if (position) {
           const positionTransition = this.webgpuPositionTransition = position.commit()
@@ -2602,30 +2641,38 @@ class GraphImplementation implements PositionTextureSource {
           transition.dequeue(TransitionProperty.Positions)
           // The snap has replaced the position and style sources of the old cycle.
           transition.end(true)
-          if (!this._isDestroyed && !this.webgpuPositionTransition?.activeCycle && renderer.pointTransitionSource === pointStyleSource) {
+          if (!this._isDestroyed && !this.webgpuPositionTransition?.activeCycle && renderer.styleTransitionSource === styleSource) {
             this.webgpuPressPicking?.cancel()
           }
         }
       }
       if (this._isDestroyed) return
-      const animatePointStyles = !!pointStyleSource && pointStyleSource === renderer.pointTransitionSource
-      if (!animatePositions && pointStyleSource && !animatePointStyles) return
+      const animateStyles = !!styleSource && styleSource === renderer.styleTransitionSource
+      if (!animatePositions && styleSource && !animateStyles) return
       if (update.retiresPositionCycle) this.webgpuPositionTransition?.clear()
-      if (animatePositions || animatePointStyles) {
+      if (animatePositions || animateStyles) {
         transition.setDurationOverride(duration)
         if (animatePositions) transition.queue(TransitionProperty.Positions)
-        if (animatePointStyles && animatePointChannels) {
+        if (animateStyles && animatePointChannels) {
           for (const [channel, property] of webgpuPointTransitions) if (animatePointChannels[channel]) transition.queue(property)
+        }
+        if (animateStyles && animateLinkChannels) {
+          for (const [channel, property] of webgpuLinkTransitions) if (animateLinkChannels[channel]) transition.queue(property)
         }
         transition.start(properties => {
           if (this._isDestroyed || (preparedCycle && preparedCycle !== this.webgpuPositionTransition?.activeCycle)) return false
-          if (animatePointStyles && pointStyleSource !== renderer.pointTransitionSource) {
-            // A callback can snap newer styles during interruption while leaving the prepared positions intact.
-            for (const [, property] of webgpuPointTransitions) properties.delete(property)
-            if (!animatePositions) return false
+          if (animateStyles) {
+            // A callback can snap one family of styles while the other keeps its source.
+            const ownsStyles = styleSource === renderer.styleTransitionSource
+            for (const [channel, property] of webgpuPointTransitions) {
+              if (!ownsStyles || !renderer.isAnimatingPointStyle(channel)) properties.delete(property)
+            }
+            for (const [channel, property] of webgpuLinkTransitions) {
+              if (!ownsStyles || !renderer.isAnimatingLinkStyle(channel)) properties.delete(property)
+            }
           }
           if (this.preparingWebGPUPositionCycle === preparedCycle) this.preparingWebGPUPositionCycle = undefined
-          if (this.preparingWebGPUPointStyleSource === pointStyleSource) this.preparingWebGPUPointStyleSource = undefined
+          if (this.preparingWebGPUStyleSource === styleSource) this.preparingWebGPUStyleSource = undefined
           return true
         })
       } else if (update.retiresPositionCycle || (!positionsChanged && update.replacesStyleCycle)) {
@@ -2636,7 +2683,7 @@ class GraphImplementation implements PositionTextureSource {
       throw error
     } finally {
       if (this.preparingWebGPUPositionCycle === preparedCycle) this.preparingWebGPUPositionCycle = undefined
-      if (this.preparingWebGPUPointStyleSource === pointStyleSource) this.preparingWebGPUPointStyleSource = undefined
+      if (this.preparingWebGPUStyleSource === styleSource) this.preparingWebGPUStyleSource = undefined
       position?.discard()
     }
     if (this._isDestroyed) return
@@ -2673,7 +2720,7 @@ class GraphImplementation implements PositionTextureSource {
       if (webgpuPackedLinkConfig.some(packedConfigChanged)) this.isLinkStyleUpdateNeeded = true
       engine.simulation.applyConfigChanges(prevConfig, alpha => {
         if (engine.simulation.hasPendingPositionUpdate || this.isPointColorUpdateNeeded || this.isPointSizeUpdateNeeded ||
-            this.hasPendingWebGPUStrokeTransition() ||
+            this.hasPendingWebGPUStrokeTransition() || this.isLinkColorUpdateNeeded || this.isLinkWidthUpdateNeeded ||
             (!prevConfig.enableSimulation && this.config.enableSimulation)) {
           this.webgpuPositionTransition?.clear()
           this.transition.end(true)
@@ -2694,7 +2741,7 @@ class GraphImplementation implements PositionTextureSource {
       const pickingChanges = this.webgpuRenderer?.applyConfigChanges(
         prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
         { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined },
-        this.hasActivePointStyleTransition || !!this.preparingWebGPUPointStyleSource
+        this.hasActiveWebGPUStyleTransition || this.isPreparingWebGPUStyles
       )
       if (pickingChanges?.points) this.webgpuHoverRevision++
       if (pickingChanges?.links || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuLinkHoverRevision++
@@ -3483,8 +3530,7 @@ class GraphImplementation implements PositionTextureSource {
     const cycle = this.webgpuPositionTransition?.activeCycle
     // A nested frame can arrive before the replacement has started its own clock.
     if (cycle && cycle === this.preparingWebGPUPositionCycle) return
-    const pointStyleSource = this.webgpuRenderer?.pointTransitionSource
-    if (pointStyleSource && pointStyleSource === this.preparingWebGPUPointStyleSource) return
+    if (this.isPreparingWebGPUStyles) return
     this.transition.step(() => {
       if (this._isDestroyed || !interpolatePositions) return
       if (this.engine.backend === 'webgpu') {
@@ -3932,6 +3978,13 @@ class GraphImplementation implements PositionTextureSource {
     this.processHoverResult(picked, pickedLink, this.currentEvent)
   }
 
+  private getWebGPULinkHoverProgress (view: GraphView): number {
+    const renderer = this.webgpuRenderer
+    if (!this.store.isLinkHoveringEnabled || !this.config.renderLinks ||
+        (!renderer?.isAnimatingLinkStyle('colors') && !renderer?.isAnimatingLinkStyle('widths'))) return 1
+    return view.styleProgress ?? this.withWebGPUTransition(view).styleProgress ?? 1
+  }
+
   private updateWebGPUHover (event?: WebGPUHoverEvent): void {
     if (this._isDestroyed || this.device?.isLost || !this.webgpuRenderer) return
     const hoverPaused = this.dragInstance.isActive || this.webgpuPressPicking?.isPending ||
@@ -3962,15 +4015,17 @@ class GraphImplementation implements PositionTextureSource {
     const layoutRevision = this.queryRevision
     const hoverRevision = this.webgpuHoverRevision
     const linkRevision = this.webgpuLinkHoverRevision
+    // Animation progress requests a newer sample while allowing an in-flight read to finish.
+    const linkProgress = position ? this.getWebGPULinkHoverProgress(view) : 1
     const positionVersion = this.getPointPositionBuffer()?.version
     if (latest && latest.layoutRevision === layoutRevision && latest.hoverRevision === hoverRevision &&
-        latest.linkRevision === linkRevision && latest.positionVersion === positionVersion) {
+        latest.linkRevision === linkRevision && latest.linkProgress === linkProgress && latest.positionVersion === positionVersion) {
       // A press can pause this request before it reaches the GPU.
       if (latest.position && !latest.submitted && !this.hasPendingWebGPUHover) this.readWebGPUHover(latest)
       return
     }
 
-    const request = { event, position, view, geometry, layoutRevision, hoverRevision, linkRevision, positionVersion, submitted: false }
+    const request = { event, position, view, geometry, layoutRevision, hoverRevision, linkRevision, linkProgress, positionVersion, submitted: false }
     this.latestWebGPUHover = request
     if (!position) this.applyWebGPUHover(null, event)
     else if (!this.hasPendingWebGPUHover) this.readWebGPUHover(request)
@@ -3991,6 +4046,7 @@ class GraphImplementation implements PositionTextureSource {
     let retryLinkPick = false
     try {
       const pickView = this.withWebGPUTransition({ ...view, hoveredLink: this.store.hoveredLinkIndex })
+      request.linkProgress = this.getWebGPULinkHoverProgress(pickView)
       // Graph checks the dependencies of this sample, including changes made after readback.
       const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled, 'snapshot')
       // A physics tick asks for another sample. Pointer, view, and explicit layout changes supersede this one.

@@ -60,6 +60,7 @@ export class PointerCandidates {
       Math.max(1, 2 * config.linkArrowsSizeScale), extraWidth / 2 + 1 / view.pixelRatio,
       config.scalePointsOnZoom ? zoom : fixed, Math.max(Math.abs(projection.transform[0]), Math.abs(projection.transform[1])) / zoom])
     new Uint32Array(values.buffer).set([pointCount, linkCount, PICKING_WINDOW_SIZE, groups, pointRecords, imageCount], 20)
+    values[26] = config.linkDefaultWidth
     this.params.write(values)
     const pass = this.device.beginComputePass({})
     try {

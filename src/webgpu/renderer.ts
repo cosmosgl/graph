@@ -19,7 +19,7 @@ import { hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDire
 import { estimateOpaqueArea } from './modules/Points/occlusion'
 import { interruptedPointTable, readPointStyle } from './modules/Points/style-table'
 import { PointHighlightPass, PointHighlightMask } from './modules/Points/highlights'
-import { PointTransitionChannel, StyleTransition } from './style-transition'
+import { LinkTransitionChannel, PointTransitionChannel, StyleTransition } from './style-transition'
 import { captureSizes, displayedSize, sizeAt, type SizeValues } from './size-transition'
 import { HostViewUniforms } from './host-view-uniforms'
 import { PointerCandidates } from './pointer-candidates'
@@ -70,19 +70,42 @@ type PreviousStyles = {
   points?: Buffer; links?: Buffer;
   pointCount: number; linkCount: number;
   pointSizes: SizeValues; linkWidths: SizeValues;
-  pointAnimation: number; animateLinkWidths: boolean;
+  pointAnimation: number; linkAnimation: number;
 }
 
 export type AnimatedPointChannels = PointChannels & { strokeColors: boolean; strokeWidths: boolean }
+export type AnimatedLinkChannels = { colors: boolean; widths: boolean }
+
+const pointTransitionChannels: Record<keyof AnimatedPointChannels, PointTransitionChannel> = {
+  colors: PointTransitionChannel.Color,
+  sizes: PointTransitionChannel.Size,
+  strokeColors: PointTransitionChannel.StrokeColor,
+  strokeWidths: PointTransitionChannel.StrokeWidth,
+}
+const linkTransitionChannels: Record<keyof AnimatedLinkChannels, LinkTransitionChannel> = {
+  colors: LinkTransitionChannel.Color, widths: LinkTransitionChannel.Width,
+}
+
+function transitionMask<K extends string> (channels: Record<K, number>, selected?: Record<K, boolean>): number {
+  if (!selected) return 0
+  let mask = 0
+  for (const channel of Object.keys(channels) as K[]) {
+    if (selected[channel]) mask |= channels[channel]
+  }
+  return mask
+}
 
 type StyleUpdate = {
   animate?: boolean;
   previousProgress?: number;
-  /** When supplied, animate only these point channels and leave all link lanes at their targets. */
+  /** Supplying either channel selection limits animation to the named lanes. */
   animatePointChannels?: AnimatedPointChannels;
+  animateLinkChannels?: AnimatedLinkChannels;
   animatePointSizes?: boolean;
   animateLinkWidths?: boolean;
   continueTransition?: boolean;
+  dropPointTransition?: boolean;
+  dropLinkTransition?: boolean;
   linkWidthsOnly?: boolean;
   linkTopologyOnly?: boolean;
   pointChannels?: PointChannels;
@@ -100,7 +123,7 @@ type EncodeOptions = {
 const linkPickConfigKeys = [
   'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
   'curvedLinks', 'curvedLinkSegments', 'curvedLinkWeight', 'curvedLinkControlPointDistance',
-  'linkOpacity', 'linkBlending', 'linkVisibilityDistanceRange', 'linkVisibilityMinTransparency',
+  'linkOpacity', 'linkBlending', 'linkGreyoutOpacity', 'linkVisibilityDistanceRange', 'linkVisibilityMinTransparency',
   'hoveredLinkWidthIncrease', 'focusedLinkIndex', 'focusedLinkWidthIncrease',
 ] as const satisfies readonly (keyof GraphConfigInterface)[]
 
@@ -134,7 +157,7 @@ const pointerShader = [`const pickWindowSize = ${PICKING_WINDOW_SIZE}.0;`, recor
 const noColor: Rgba = [0, 0, 0, -1]
 const transparent: Rgba = [0, 0, 0, 0]
 const pickBytesPerRow = 256 // WebGPU aligns rows in a texture-to-buffer copy.
-const viewUniformBytes = 23 * 16
+const viewUniformBytes = 25 * 16
 
 /** The point window stores ID and world position together. The final row stores the link ID. */
 function readPointerPick (bytes: Uint8Array, window: PickingWindow): GraphPick | null {
@@ -232,12 +255,16 @@ export class GraphRenderer {
     return this.frameFence !== undefined
   }
 
-  public get pointTransitionSource (): Buffer | undefined {
-    return this.previous?.points
+  public get styleTransitionSource (): object | undefined {
+    return this.previous
   }
 
-  public get hasStrokeWidthTransition (): boolean {
-    return ((this.previous?.pointAnimation ?? 0) & PointTransitionChannel.StrokeWidth) !== 0
+  public isAnimatingPointStyle (channel: keyof AnimatedPointChannels): boolean {
+    return ((this.previous?.pointAnimation ?? 0) & pointTransitionChannels[channel]) !== 0
+  }
+
+  public isAnimatingLinkStyle (channel: keyof AnimatedLinkChannels): boolean {
+    return ((this.previous?.linkAnimation ?? 0) & linkTransitionChannels[channel]) !== 0
   }
 
   public setImageData (images: ImageData[]): boolean {
@@ -272,8 +299,9 @@ export class GraphRenderer {
   public update (options: StyleUpdate = {}, prepared?: ReturnType<Points['pack']>): void {
     const sameCounts = this.lines.count === (this.data.linksNumber ?? 0) && this.pointCount === (this.data.pointsNumber ?? 0)
     const widthsOnly = !!options.linkWidthsOnly && !!this.lines.buffer && sameCounts
+    const topologyOnly = !!options.linkTopologyOnly && !!this.pointBuffer && this.pointCount === this.data.pointsNumber
     const pointChannels = this.pointCount && this.pointBuffer && this.highlightMask && sameCounts ? options.pointChannels : undefined
-    const previous = this.capturePrevious(options, widthsOnly, !!pointChannels)
+    const previous = this.capturePrevious(options, widthsOnly || topologyOnly, !!pointChannels)
     try {
       if (pointChannels && (prepared || this.styleIds.has(this.pointBuffer!) || hasOnlyDefaultPointStyles(this.data, this.config))) {
         this.updateAllStyles(previous, true, prepared)
@@ -285,8 +313,8 @@ export class GraphRenderer {
         if (source && previous) previous.points = source
         this.pointSizes = sizes
         this.opaquePointArea = estimateOpaqueArea(this.data)
-      } else if (options.linkTopologyOnly && this.pointBuffer && this.pointCount === this.data.pointsNumber) {
-        this.lines.update(this.data, this.config, false)
+      } else if (topologyOnly) {
+        this.lines.update(this.data, this.config, !!previous && previous.links === this.lines.buffer)
       } else if (widthsOnly) {
         const snapshot = this.lines.updateWidths(this.data, !!previous && previous.links === this.lines.buffer)
         if (snapshot && previous) previous.links = snapshot
@@ -301,6 +329,8 @@ export class GraphRenderer {
     if (previous || !options.continueTransition) {
       this.releasePrevious()
       this.previous = previous
+    } else if (options.dropPointTransition || options.dropLinkTransition) {
+      this.releasePrevious(!!options.dropPointTransition, !!options.dropLinkTransition)
     }
     this.pickRevision++
   }
@@ -344,8 +374,9 @@ export class GraphRenderer {
   }
 
   public getLinkWidth (index: number, progress: number): number {
-    const source = this.previous?.animateLinkWidths ? this.previous.linkWidths : undefined
-    return displayedSize(index, progress, this.lines.widths, source, this.previous?.linkCount)
+    const previous = this.previous
+    const source = this.isAnimatingLinkStyle('widths') ? previous?.linkWidths : undefined
+    return displayedSize(index, progress, this.lines.widths, source, previous?.linkCount, raw => Number.isNaN(raw) ? this.config.linkDefaultWidth : raw)
   }
 
   public updatePointHighlights (): void {
@@ -598,39 +629,44 @@ export class GraphRenderer {
   }
 
   /** Retain or freeze the displayed styles once, before an interrupting update changes their targets. */
-  private capturePrevious (options: StyleUpdate, widthsOnly: boolean, pointsOnly: boolean): PreviousStyles | undefined {
+  private capturePrevious (options: StyleUpdate, linksOnly: boolean, pointsOnly: boolean): PreviousStyles | undefined {
     if (!options.animate || !this.pointCount || !this.pointBuffer || !this.lines.buffer) return undefined
-    const pointChannels = options.animatePointChannels
-    const pointAnimation = pointChannels
-      ? (pointChannels.colors ? PointTransitionChannel.Color : 0) | (pointChannels.sizes ? PointTransitionChannel.Size : 0) |
-        (pointChannels.strokeColors ? PointTransitionChannel.StrokeColor : 0) | (pointChannels.strokeWidths ? PointTransitionChannel.StrokeWidth : 0)
+    const selective = !!options.animatePointChannels || !!options.animateLinkChannels
+    const pointAnimation = selective
+      ? transitionMask(pointTransitionChannels, options.animatePointChannels)
       : PointTransitionChannel.Color | PointTransitionChannel.StrokeColor | PointTransitionChannel.StrokeWidth | PointTransitionChannel.Opacity |
         ((options.animatePointSizes ?? true) ? PointTransitionChannel.Size : 0)
-    if (pointChannels && !pointAnimation) return undefined
-    let points = widthsOnly ? undefined : this.pointBuffer
-    let links = pointsOnly || pointChannels ? undefined : this.lines.buffer
+    const linkAnimation = selective
+      ? transitionMask(linkTransitionChannels, options.animateLinkChannels)
+      : LinkTransitionChannel.Color | ((options.animateLinkWidths ?? true) ? LinkTransitionChannel.Width : 0)
+    let points = pointAnimation && !linksOnly ? this.pointBuffer : undefined
+    let links = linkAnimation && this.lines.count && !pointsOnly ? this.lines.buffer : undefined
     let pointSizes = this.pointSizes
     let linkWidths = this.lines.widths
-    const animateLinkWidths = !pointChannels && (options.animateLinkWidths ?? true)
     const progress = Math.max(0, Math.min(1, options.previousProgress ?? 1))
     const previous = this.previous
     if (previous && progress < 1) {
       if (this.shouldTrackPointSizes && (pointAnimation & previous.pointAnimation & PointTransitionChannel.Size)) {
-        pointSizes = this.freezePointSizes(previous, progress)
+        pointSizes = this.freezeSizes(
+          this.pointSizes, previous.pointSizes, this.pointCount, previous.pointCount, this.config.pointDefaultSize, progress
+        )
       }
-      if (this.options.trackSizes && animateLinkWidths && previous.animateLinkWidths) {
-        linkWidths = captureSizes(this.lines.count, i => this.getLinkWidth(i, progress))
+      if (this.options.trackSizes && (linkAnimation & previous.linkAnimation & LinkTransitionChannel.Width)) {
+        linkWidths = this.freezeSizes(
+          this.lines.widths, previous.linkWidths, this.lines.count, previous.linkCount, this.config.linkDefaultWidth, progress
+        )
       }
-      if (previous.points && (points || !pointChannels)) {
+      if (previous.points && (points || !selective)) {
         points = this.interpolation.freezePoints(
           previous.points, this.pointBuffer, progress, previous.pointCount, this.pointCount, previous.pointAnimation,
           this.config.pointDefaultSize, this.styleIds
         )
       }
       try {
-        if (previous.links && !pointChannels) {
+        if (previous.links && this.lines.count && (links || !selective)) {
           links = this.interpolation.freeze(
-            'Link', previous.links, this.lines.buffer, progress, previous.linkCount, this.lines.count, previous.animateLinkWidths
+            'Link', previous.links, this.lines.buffer, progress, previous.linkCount, this.lines.count, previous.linkAnimation,
+            this.config.linkDefaultWidth, this.data.linkDefaultRgba
           )
         }
       } catch (error) {
@@ -638,15 +674,26 @@ export class GraphRenderer {
         throw error
       }
     }
-    return { points, links, pointCount: this.pointCount, linkCount: this.lines.count, pointSizes, linkWidths, pointAnimation, animateLinkWidths }
+    if (!points && !links) return undefined
+    return {
+      points,
+      links,
+      pointCount: this.pointCount,
+      linkCount: this.lines.count,
+      pointSizes,
+      linkWidths,
+      pointAnimation: points ? pointAnimation : 0,
+      linkAnimation: links ? linkAnimation : 0,
+    }
   }
 
-  private freezePointSizes (previous: PreviousStyles, progress: number): SizeValues {
-    const defaultSize = this.config.pointDefaultSize
-    return captureSizes(this.pointCount, i => {
-      const target = sizeAt(this.pointSizes, i)
-      if (i >= previous.pointCount) return target
-      const source = sizeAt(previous.pointSizes, i)
+  private freezeSizes (
+    current: SizeValues, prior: SizeValues, count: number, priorCount: number, defaultSize: number, progress: number
+  ): SizeValues {
+    return captureSizes(count, i => {
+      const target = sizeAt(current, i)
+      if (i >= priorCount) return target
+      const source = sizeAt(prior, i)
       if (progress <= 0) return source
       if (Number.isNaN(source) && Number.isNaN(target)) return NaN
       const from = Number.isNaN(source) ? defaultSize : source
@@ -655,10 +702,20 @@ export class GraphRenderer {
     })
   }
 
-  private releasePrevious (): void {
-    this.previous?.points?.destroy()
-    this.previous?.links?.destroy()
-    this.previous = undefined
+  private releasePrevious (points = true, links = true): void {
+    const previous = this.previous
+    if (!previous) return
+    if (points) {
+      previous.points?.destroy()
+      previous.points = undefined
+      previous.pointAnimation = 0
+    }
+    if (links) {
+      previous.links?.destroy()
+      previous.links = undefined
+      previous.linkAnimation = 0
+    }
+    if (!previous.points && !previous.links) this.previous = undefined
   }
 
   private canUseSolidLinks (view: GraphView): boolean {
@@ -747,13 +804,14 @@ export class GraphRenderer {
       shadeDirection(c.outlinedPointRingColor), outlinedPointRingContrast,
       originX, originY, view.width, view.height,
       ...(view.pointProjection?.transform ?? [view.scale, view.scale, 2 * view.x / view.width - 1, 1 - 2 * view.y / view.height]),
-      ...(linkPickPixel ?? [0, 0]), this.previous?.pointAnimation ?? 0, Number(this.previous?.animateLinkWidths ?? false),
+      ...(linkPickPixel ?? [0, 0]), this.previous?.pointAnimation ?? 0, this.previous?.linkAnimation ?? 0,
       ...(this.lines.uniformRgb ?? [0, 0, 0]), view.previousPositions ? view.styleProgress ?? 1 : 1,
       ...this.greyExitColor,
       c.pointOpacity, c.pointGreyoutOpacity ?? -1, c.pointGreyoutColor ? 1 : 0, view.hostHoveredPoint ?? -1,
       fragmentOffset?.[0] ?? region[0], fragmentOffset?.[1] ?? region[1],
       0, 0, 0, 0, c.pointDefaultSize, c.pointDefaultStrokeWidth,
       ...outlineColor(c.pointDefaultStrokeColor),
+      ...this.data.linkDefaultRgba, c.linkDefaultWidth, c.linkGreyoutOpacity, 0, 0,
     ])
     new Uint32Array(params.buffer).set([
       this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount, this.points.imageCount,

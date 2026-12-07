@@ -58,7 +58,7 @@ function expectColor (actual: number[], expected: number[]): void {
   expect(Math.max(...actual.map((channel, i) => Math.abs(channel - expected[i]!))), `${actual} should match ${expected}`).toBeLessThanOrEqual(1)
 }
 
-it('interpolates point fill and stroke while link edits snap', async () => {
+it('interpolates point fill, stroke and link color on the same clock', async () => {
   const { graph, target, destroy } = await createScopeScene()
   try {
     graph.setPointStrokeColors(Float32Array.of(1, 0, 1, 1, 1, 0, 1, 1))
@@ -80,14 +80,46 @@ it('interpolates point fill and stroke while link edits snap', async () => {
       await target.draw(graph)
       expectColor(target.pixel(32, 64), [128, 0, 128, 255])
       expectColor(target.pixel(41, 64), [128, 128, 128, 255])
-      expect(target.pixel(64, 64)).toEqual([0, 255, 255, 255])
+      expectColor(target.pixel(64, 64), [128, 255, 128, 255])
 
       clock.mockReturnValue(2000)
       graph.renderOneFrame()
       await target.draw(graph)
       expect(target.pixel(41, 64)).toEqual([0, 255, 0, 255])
+      expect(target.pixel(64, 64)).toEqual([0, 255, 255, 255])
     } finally { clock.mockRestore() }
   } finally { destroy() }
+})
+
+it('retargets link color and width from the displayed sample', async () => {
+  const ended = vi.fn()
+  const { graph, target, destroy } = await createScopeScene({ onTransitionEnd: ended })
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  try {
+    graph.setLinkWidths(Float32Array.of(4))
+    graph.setLinkColors(Float32Array.of(1, 0, 0, 1))
+    graph.render(undefined, 0)
+    graph.setLinkWidths(Float32Array.of(12))
+    graph.setLinkColors(Float32Array.of(0, 0, 1, 1))
+    graph.render(undefined, 1000)
+
+    const sample = async (time: number, width: number, color: number[]): Promise<void> => {
+      clock.mockReturnValue(time)
+      graph.renderOneFrame()
+      await target.draw(graph)
+      expect(graph.getLinkWidthByIndex(0)).toBe(width)
+      expectColor(target.pixel(64, 64), color)
+    }
+    await sample(1500, 8, [128, 0, 128, 255])
+    graph.setLinkWidths(Float32Array.of(16))
+    graph.setLinkColors(Float32Array.of(0, 1, 0, 1))
+    graph.render(undefined, 800)
+    expect(ended.mock.calls).toEqual([[true]])
+    await sample(1500, 8, [128, 0, 128, 255])
+    await sample(1900, 12, [64, 128, 64, 255])
+    await sample(2300, 16, [0, 255, 0, 255])
+    expect(ended.mock.calls).toEqual([[true], [false]])
+  } finally { clock.mockRestore(); destroy() }
 })
 
 it('resumes an interrupted stroke tween from its displayed color', async () => {
@@ -122,7 +154,7 @@ it('resumes an interrupted stroke tween from its displayed color', async () => {
   } finally { clock.mockRestore(); destroy() }
 })
 
-it('keeps the replacement point styles when the interruption callback renders a link width update and a frame', async () => {
+it.each([false, true])('keeps prepared point styles through a nested link snap with pending link animation: %s', async animateLink => {
   const ended = vi.fn((interrupted: boolean) => {
     if (!interrupted) return
     graph.setLinkWidths(Float32Array.of(8))
@@ -143,6 +175,7 @@ it('keeps the replacement point styles when the interruption callback renders a 
 
     graph.setPointColors(Float32Array.of(0, 1, 0, 1, 1, 0, 0, 1))
     graph.setPointSizes(Float32Array.of(56, 24))
+    if (animateLink) graph.setLinkWidths(Float32Array.of(12))
     graph.render(undefined, 1000)
     expect(ended.mock.calls).toEqual([[true]])
     expect(graph.getLinkWidthByIndex(0)).toBe(8)
@@ -154,6 +187,7 @@ it('keeps the replacement point styles when the interruption callback renders a 
     await target.draw(graph)
     expectColor(target.pixel(32, 64), [64, 128, 64, 255])
     expect(graph.getPointRadiusByIndex(0)).toBe(44)
+    expect(graph.getLinkWidthByIndex(0)).toBe(8)
     expect(ended.mock.calls).toEqual([[true]])
 
     clock.mockReturnValue(2500)

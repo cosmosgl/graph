@@ -9,10 +9,12 @@ import records from '../../style-records.wgsl?raw'
 import updateWidths from './update-widths.wgsl?raw'
 
 const linkStride = 8
+const arrowFlag = 4
+const greyedFlag = 8
 
 type LinkRgb = [number, number, number]
 
-/** Pack each link as endpoint indices, width, stroke style and arrow flag, and RGBA. */
+/** Pack endpoints, raw width, stroke flags and raw RGBA. NaN channels follow live defaults. */
 function packLinks (data: GraphData, config: GraphConfigInterface): {
   edges: Float32Array;
   hasOnlySolidLinks: boolean;
@@ -22,6 +24,8 @@ function packLinks (data: GraphData, config: GraphConfigInterface): {
   const linkCount = data.linksNumber ?? 0
   const edges = new Float32Array(linkCount * linkStride)
   const highlightedLinks = config.highlightedLinkIndices && new Set(config.highlightedLinkIndices)
+  const defaultColor = data.linkDefaultRgba
+  const uniformRgb: LinkRgb = [0, 0, 0]
   let hasOnlySolidLinks = true
   let sameRgb = linkCount > 0
   for (let i = 0; i < linkCount; i++) {
@@ -30,17 +34,22 @@ function packLinks (data: GraphData, config: GraphConfigInterface): {
     const target = data.links?.[2 * i + 1] ?? -1
     edges[at] = Number.isInteger(source) && source >= 0 ? source : pointCount
     edges[at + 1] = Number.isInteger(target) && target >= 0 ? target : pointCount
-    edges[at + 2] = data.getResolvedLinkWidth(i)
-    const style = (data.linkStyles?.[i] ?? 0) + (data.linkArrows?.[i] ? 4 : 0)
-    edges[at + 3] = style
+    edges[at + 2] = data.linkWidths?.[i] ?? NaN
+    const style = (data.linkStyles?.[i] ?? 0) + (data.linkArrows?.[i] ? arrowFlag : 0)
+    const greyed = highlightedLinks && !highlightedLinks.has(i)
+    edges[at + 3] = style + (greyed ? greyedFlag : 0)
     if (style !== 0) hasOnlySolidLinks = false
-    for (let ch = 0; ch < 4; ch++) edges[at + 4 + ch] = data.getResolvedLinkColorChannel(i, ch)
-    if (highlightedLinks && !highlightedLinks.has(i)) {
-      edges[at + 7] = (edges[at + 7] ?? 0) * (config.linkBlending ? config.linkGreyoutOpacity : 0)
+    sameRgb &&= hasOnlySolidLinks
+    for (let ch = 0; ch < 4; ch++) {
+      const color = data.linkColors?.[4 * i + ch] ?? NaN
+      edges[at + 4 + ch] = color
+      if (!sameRgb || ch === 3) continue
+      const resolved = Math.fround(Number.isNaN(color) ? defaultColor[ch]! : color)
+      if (i === 0) uniformRgb[ch] = resolved
+      else sameRgb = uniformRgb[ch] === resolved
     }
-    sameRgb &&= hasOnlySolidLinks && edges[at + 4] === edges[4] && edges[at + 5] === edges[5] && edges[at + 6] === edges[6]
   }
-  return { edges, hasOnlySolidLinks, uniformRgb: sameRgb ? [edges[4]!, edges[5]!, edges[6]!] : undefined }
+  return { edges, hasOnlySolidLinks, uniformRgb: sameRgb ? uniformRgb : undefined }
 }
 
 /** Link records are shared by canvas, host and picking passes. */
@@ -79,7 +88,7 @@ export class Lines {
     const device = this.device
     let previous: Buffer | undefined
     let widths: Buffer | undefined
-    const resolved = captureSizes(this.count, i => data.getResolvedLinkWidth(i))
+    const raw = captureSizes(this.count, i => data.linkWidths?.[i] ?? NaN)
     const encoder = device.createCommandEncoder()
     try {
       if (snapshot) {
@@ -98,7 +107,7 @@ export class Lines {
             ],
           },
         })
-        const values = typeof resolved === 'number' ? new Float32Array(this.count).fill(resolved) : resolved
+        const values = typeof raw === 'number' ? new Float32Array(this.count).fill(raw) : raw
         widths = device.createBuffer({ id: 'cosmos-link-widths', data: values, usage: Buffer.STORAGE })
         const groups = Math.ceil(this.count / 64)
         const x = Math.min(groups, device.limits.maxComputeWorkgroupsPerDimension)
@@ -108,7 +117,7 @@ export class Lines {
         } finally { pass.end() }
       }
       device.submit(encoder.finish())
-      if (this.trackSizes) this.widths = resolved
+      if (this.trackSizes) this.widths = raw
       return previous
     } catch (e) {
       previous?.destroy()

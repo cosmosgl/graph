@@ -17,7 +17,7 @@ struct Params {
   pointViewport: vec4f,    // world origin and full CSS viewport
   pointProjection: vec4f,  // x/y clip-space scales and translations from Zoom
   linkPickPixel: vec2f,    // top-left texel of WebGL's CSS-resolution pointer index pass
-  animatedStyles: vec2f,  // bit mask of point channels and whether link width animates
+  animatedStyles: vec2f,  // independent bit masks of point and link channels
   uniformLinkRgb: vec3f,  // shared solid-link color; opacity and width still vary per link
   positionProgress: f32,
   greyExitColor: vec4f,   // greyed version of the transparent black exit default
@@ -29,6 +29,9 @@ struct Params {
   pointDefaultSize: f32,
   pointDefaultStrokeWidth: f32,
   pointDefaultStrokeColor: vec4f,
+  linkDefaultColor: vec4f,
+  linkDefaultWidth: f32,
+  linkGreyoutOpacity: f32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -87,9 +90,17 @@ fn currentPoint(i: u32, presence: f32) -> Point {
 }
 
 fn currentLink(i: u32) -> Link {
-  let next = links[i];
-  if (params.transition.x >= 1.0 || i >= u32(params.transition.z)) { return next; }
-  return interpolateLink(previousLinks[i],next,params.transition.x,params.animatedStyles.y);
+  var edge = resolveLink(links[i], params.linkDefaultWidth, params.linkDefaultColor);
+  if (params.transition.x < 1.0 && i < u32(params.transition.z)) {
+    let previous = resolveLink(previousLinks[i], params.linkDefaultWidth, params.linkDefaultColor);
+    edge = interpolateLink(previous, edge, params.transition.x, u32(params.animatedStyles.y));
+  }
+  let flags = u32(edge.geometry.w);
+  if ((flags & linkGreyedFlag) != 0u) {
+    edge.color.a *= select(0.0, params.linkGreyoutOpacity, params.link.w > 0.0);
+  }
+  edge.geometry.w = f32(flags & ~linkGreyedFlag);
+  return edge;
 }
 
 fn screen(world: vec2f) -> vec2f {
