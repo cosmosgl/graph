@@ -2,10 +2,11 @@ import { Buffer, type Device } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
 import source from '@/graph/modules/Points/interpolate-position.wgsl?raw'
 import type { PointPositionBuffer } from './simulation'
+import { captureFitTargets, type PositionScales } from './simulation-data'
 import { workgroupGrid } from './modules/Shared/compute'
 
 /** Queue the copy before applyData can replace or overwrite the current allocation. */
-export function copyPositions ({ device, buffer, count }: PointPositionBuffer): Buffer {
+function copyPositions ({ device, buffer, count }: PointPositionBuffer): Buffer {
   const size = count * 16
   const copy = device.createBuffer({ id: 'cosmos-position-transition-source', byteLength: size, usage: Buffer.STORAGE | Buffer.COPY_DST })
   try {
@@ -21,16 +22,24 @@ export function copyPositions ({ device, buffer, count }: PointPositionBuffer): 
   }
 }
 
+interface PositionTransitionBuffers {
+  previous: Buffer;
+  target: Buffer;
+  fitTargets: Float32Array;
+}
+
+export interface PreparedPositionTransition {
+  commit(): PositionTransition;
+  discard(): void;
+}
+
 export class PositionTransition {
   private readonly kernel: Kernel
   private readonly uniform: Buffer
   private readonly progress = new Float32Array(1)
-  private previous?: Buffer
-  private target?: Buffer
-  // A sparse edit moves the animated point immediately. Fits still frame the bulk layout.
-  private fitTargets?: Float32Array
+  private buffers?: PositionTransitionBuffers
 
-  public constructor (private readonly device: Device) {
+  private constructor (private readonly device: Device) {
     this.kernel = new Kernel(device, {
       source,
       shaderLayout: {
@@ -51,22 +60,56 @@ export class PositionTransition {
   }
 
   /** Borrowed by the renderer for the prior absence of each slot. */
-  public get source (): Buffer | undefined { return this.previous }
+  public get source (): Buffer | undefined { return this.buffers?.previous }
+
+  /** Identifies the committed animation across callbacks that can replace it. */
+  public get activeCycle (): object | undefined { return this.buffers }
 
   /** Stage targets alongside the layout so a failed allocation preserves the active animation. */
-  public prepareTarget (packed: Float32Array): Buffer {
-    return this.device.createBuffer({ id: 'cosmos-position-transition-target', data: packed, usage: Buffer.STORAGE | Buffer.COPY_DST })
-  }
+  public static prepare (
+    current: PositionTransition | undefined,
+    live: PointPositionBuffer,
+    packedPositions: Float32Array,
+    pointPositions: Float32Array,
+    scales: PositionScales
+  ): PreparedPositionTransition {
+    // Fits frame the bulk layout even if a sparse edit moves an animated point.
+    const fitTargets = captureFitTargets(pointPositions, scales)
+    const previous = copyPositions(live)
+    let target: Buffer | undefined
+    let transition: PositionTransition
+    try {
+      target = live.device.createBuffer({
+        id: 'cosmos-position-transition-target', data: packedPositions, usage: Buffer.STORAGE | Buffer.COPY_DST,
+      })
+      transition = current ?? new PositionTransition(live.device)
+    } catch (error) {
+      previous.destroy()
+      target?.destroy()
+      throw error
+    }
 
-  public begin (previous: Buffer, target: Buffer, fitTargets: Float32Array): void {
-    this.clear()
-    this.previous = previous
-    this.target = target
-    this.fitTargets = fitTargets
+    let prepared: PositionTransitionBuffers | undefined = { previous, target, fitTargets }
+    return {
+      commit (): PositionTransition {
+        if (!prepared) throw new Error('The position transition is no longer prepared.')
+        transition.clear()
+        transition.buffers = prepared
+        prepared = undefined
+        return transition
+      },
+      discard (): void {
+        if (!prepared) return
+        prepared.previous.destroy()
+        prepared.target.destroy()
+        prepared = undefined
+        if (!current) transition.destroy()
+      },
+    }
   }
 
   public positionsForFit (indices?: readonly number[]): Float32Array | undefined {
-    const xy = this.fitTargets
+    const xy = this.buffers?.fitTargets
     if (!xy || !indices) return xy
     const subset = new Float32Array(indices.length * 2)
     for (const [i, id] of indices.entries()) {
@@ -79,14 +122,17 @@ export class PositionTransition {
 
   /** Snap the edited slot while the other points continue toward their destinations. */
   public edit (index: number, record: Float32Array): void {
+    if (!this.buffers) return
+    const { previous, target } = this.buffers
     const offset = index * 16
-    for (const buffer of [this.previous, this.target]) {
-      if (buffer && offset + 16 <= buffer.byteLength) buffer.write(record, offset)
+    for (const buffer of [previous, target]) {
+      if (offset + 16 <= buffer.byteLength) buffer.write(record, offset)
     }
   }
 
   public write (live: PointPositionBuffer, progress: number): boolean {
-    if (!this.previous || !this.target) return false
+    if (!this.buffers) return false
+    const { previous, target } = this.buffers
     this.progress[0] = progress
     this.uniform.write(this.progress)
     const encoder = this.device.createCommandEncoder()
@@ -96,7 +142,7 @@ export class PositionTransition {
         this.kernel.dispatch(pass, {
           ...workgroupGrid(Math.ceil(live.count / 64), this.device.limits.maxComputeWorkgroupsPerDimension),
           bindings: {
-            previous: this.previous, destinations: this.target, live: live.buffer, progress: this.uniform,
+            previous, destinations: target, live: live.buffer, progress: this.uniform,
           },
         })
       } finally { pass.end() }
@@ -107,10 +153,10 @@ export class PositionTransition {
   }
 
   public clear (): void {
-    this.previous?.destroy()
-    this.target?.destroy()
-    this.previous = this.target = undefined
-    this.fitTargets = undefined
+    if (!this.buffers) return
+    this.buffers.previous.destroy()
+    this.buffers.target.destroy()
+    this.buffers = undefined
   }
 
   public destroy (): void {

@@ -1,8 +1,9 @@
 import type { Buffer } from '@luma.gl/core'
 import { Graph, TransitionEasing } from '@cosmos.gl/graph'
 import { expect, it, vi } from 'vitest'
+import { GraphRenderer } from '../../src/webgpu/renderer'
 
-it('releases a rejected position snapshot and keeps the current animation available for retry', async () => {
+it.each(['target allocation', 'renderer preparation'])('releases staged positions when %s fails and can retry', async failure => {
   const host = document.createElement('div')
   host.style.cssText = 'width:320px;height:200px'
   document.body.append(host)
@@ -32,20 +33,29 @@ it('releases a rejected position snapshot and keeps the current animation availa
       const device = graph.simulation.device!
       const createBuffer = device.createBuffer.bind(device)
       let rejectedSource: Buffer | undefined
+      let rejectedTarget: Buffer | undefined
       const failAllocation = vi.spyOn(device, 'createBuffer').mockImplementation(props => {
         const id = 'id' in props ? props.id : undefined
-        if (id === 'cosmos-position-transition-target') throw Error('target allocation failed')
+        if (failure === 'target allocation' && id === 'cosmos-position-transition-target') throw Error(`${failure} failed`)
         const buffer = createBuffer(props)
         if (id === 'cosmos-position-transition-source') rejectedSource = buffer
+        if (id === 'cosmos-position-transition-target') rejectedTarget = buffer
         return buffer
       })
+      const failPreparation = failure === 'renderer preparation'
+        ? vi.spyOn(GraphRenderer.prototype, 'update').mockImplementationOnce(() => { throw Error(`${failure} failed`) })
+        : undefined
       try {
         graph.setPointPositions(Float32Array.of(160, 100))
-        expect(() => graph.render(undefined, 1000)).toThrow('target allocation failed')
+        expect(() => graph.render(undefined, 1000)).toThrow(`${failure} failed`)
         expect(rejectedSource?.destroyed).toBe(true)
+        expect(rejectedTarget?.destroyed).toBe(failure === 'renderer preparation' ? true : undefined)
         expect(ended).not.toHaveBeenCalled()
         expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(90, 100))
-      } finally { failAllocation.mockRestore() }
+      } finally {
+        failPreparation?.mockRestore()
+        failAllocation.mockRestore()
+      }
 
       now += 250
       graph.renderOneFrame()

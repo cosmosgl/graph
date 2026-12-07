@@ -3,7 +3,7 @@ import 'd3-transition'
 import { easeQuadInOut, easeQuadIn, easeQuadOut } from 'd3-ease'
 import { D3ZoomEvent } from 'd3-zoom'
 import { D3DragEvent } from 'd3-drag'
-import { Device, Framebuffer, type Buffer, type RenderPass } from '@luma.gl/core'
+import { Device, Framebuffer, type RenderPass } from '@luma.gl/core'
 
 import { applyConfig, validateConfig, createDefaultConfig, resetConfigToDefaults, GraphConfigInterface, type GraphConfig } from '@/graph/config'
 import { getRgbaColor, getMaxPointSize, readPixels, extractIndicesFromPixels, sanitizeHtml, generateRandomId } from '@/graph/helper'
@@ -30,11 +30,10 @@ import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-ren
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
-import { copyPositions, PositionTransition } from '@/graph/webgpu/position-transition'
+import { PositionTransition, type PreparedPositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
 import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
-import { captureFitTargets } from '@/graph/webgpu/simulation-data'
 
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
@@ -110,7 +109,7 @@ class GraphImplementation implements PositionTextureSource {
   private webgpuAreaSelection?: AreaSelection
   private webgpuRenderer?: GraphRenderer
   private webgpuPositionTransition?: PositionTransition
-  private preparingWebGPUPositionSource?: Buffer
+  private preparingWebGPUPositionCycle?: object
   private isWebGPUFullStyleUploadNeeded = true
   private lastWebGPUCanvasView?: GraphView
   private webgpuPanView?: GraphView
@@ -293,11 +292,11 @@ class GraphImplementation implements PositionTextureSource {
               this.queryRevision++
               this.webgpuPressSubject = undefined
               this.webgpuPanView = undefined
-              if (positionsChanged && !rendererPrepared && this.webgpuPositionTransition?.source) {
+              if (positionsChanged && !rendererPrepared && this.webgpuPositionTransition?.activeCycle) {
                 // The standalone simulation has already replaced the live positions.
                 this.webgpuPositionTransition.clear()
                 this.transition.end(true)
-                if (this._isDestroyed || this.webgpuPositionTransition.source) return
+                if (this._isDestroyed || this.webgpuPositionTransition.activeCycle) return
               }
               // A Graph upload prepares its transition before cancelling the old pan.
               if (!positionsChanged || !rendererPrepared) this.webgpuPressPicking?.cancel()
@@ -2375,7 +2374,7 @@ class GraphImplementation implements PositionTextureSource {
   private withWebGPUPositionTransition (view: GraphView): GraphView {
     const previousPositions = this.webgpuPositionTransition?.source
     if (!previousPositions) return view
-    const styleProgress = previousPositions === this.preparingWebGPUPositionSource ? 0 : this.transition.progress
+    const styleProgress = this.webgpuPositionTransition?.activeCycle === this.preparingWebGPUPositionCycle ? 0 : this.transition.progress
     return { ...view, previousPositions, styleProgress }
   }
 
@@ -2430,11 +2429,8 @@ class GraphImplementation implements PositionTextureSource {
     // Edits queued by an apply callback belong to the next render.
     this.clearRenderUpdateFlags()
     this.isWebGPUFullStyleUploadNeeded = false
-    let previous: Buffer | undefined
-    let target: Buffer | undefined
-    let fitTargets: Float32Array | undefined
-    let newPositionTransition: PositionTransition | undefined
-    let preparedSource: Buffer | undefined
+    let position: PreparedPositionTransition | undefined
+    let preparedCycle: object | undefined
     try {
       renderer.withStyleCapacityCheck(pointCount, linkCount, false, prepare => {
         if (linkWidthsOnly && simulation.applyLinkWidthUpdate(alpha, () => {
@@ -2443,32 +2439,27 @@ class GraphImplementation implements PositionTextureSource {
         // Pack styles from the resolved data before the simulation publishes the layout.
         simulation.applyValidatedData(alpha, (scales, packedPositions) => {
           if (from && packedPositions && this.graph.pointPositions) {
-            fitTargets = captureFitTargets(this.graph.pointPositions, scales)
-            previous = copyPositions(from)
-            const positionTransition = this.webgpuPositionTransition ?? (newPositionTransition = new PositionTransition(from.device))
-            target = positionTransition.prepareTarget(packedPositions)
+            position = PositionTransition.prepare(
+              this.webgpuPositionTransition, from, packedPositions, this.graph.pointPositions, scales
+            )
           }
           renderer.update({ linkTopologyOnly }, linkTopologyOnly ? undefined : prepare?.(false))
         })
       })
       if (this._isDestroyed) return
       if (positionsChanged) {
-        const positionTransition = this.webgpuPositionTransition ?? newPositionTransition
-        if (positionTransition && previous && target && fitTargets) {
-          this.webgpuPositionTransition = positionTransition
-          if (positionTransition === newPositionTransition) newPositionTransition = undefined
-          positionTransition.begin(previous, target, fitTargets)
-          const source = previous
-          this.preparingWebGPUPositionSource = preparedSource = source
-          previous = target = undefined
+        if (position) {
+          const positionTransition = this.webgpuPositionTransition = position.commit()
+          const cycle = positionTransition.activeCycle
+          this.preparingWebGPUPositionCycle = preparedCycle = cycle
           // Cancelling a pan can submit another layout from onZoomEnd.
           this.webgpuPressPicking?.cancel()
-          if (this._isDestroyed || positionTransition.source !== source) return
+          if (this._isDestroyed || this.webgpuPositionTransition?.activeCycle !== cycle) return
           this.writeWebGPUPositionTransition(simulation, 0)
           // Leave the shared queue untouched until callbacks have finished.
           this.pauseForPositionTransition(true)
-          if (this._isDestroyed || positionTransition.source !== source) return
-          this.preparingWebGPUPositionSource = undefined
+          if (this._isDestroyed || this.webgpuPositionTransition?.activeCycle !== cycle) return
+          this.preparingWebGPUPositionCycle = undefined
           transition.setDurationOverride(duration)
           transition.queue(TransitionProperty.Positions)
           transition.start()
@@ -2476,7 +2467,7 @@ class GraphImplementation implements PositionTextureSource {
           this.webgpuPositionTransition?.clear()
           transition.dequeue(TransitionProperty.Positions)
           this.webgpuPressPicking?.cancel()
-          if (!this._isDestroyed && !this.webgpuPositionTransition?.source && transition.isActiveFor(TransitionProperty.Positions)) {
+          if (!this._isDestroyed && !this.webgpuPositionTransition?.activeCycle && transition.isActiveFor(TransitionProperty.Positions)) {
             transition.end(true)
           }
         }
@@ -2485,10 +2476,8 @@ class GraphImplementation implements PositionTextureSource {
       this.isWebGPUFullStyleUploadNeeded = true
       throw error
     } finally {
-      if (this.preparingWebGPUPositionSource === preparedSource) this.preparingWebGPUPositionSource = undefined
-      previous?.destroy()
-      target?.destroy()
-      newPositionTransition?.destroy()
+      if (this.preparingWebGPUPositionCycle === preparedCycle) this.preparingWebGPUPositionCycle = undefined
+      position?.discard()
     }
     if (this._isDestroyed) return
     this.webgpuHoverRevision++
@@ -3328,13 +3317,13 @@ class GraphImplementation implements PositionTextureSource {
 
   private advanceTransition (interpolatePositions: boolean): void {
     if (!this.transition.isActive) return
-    const source = this.webgpuPositionTransition?.source
+    const cycle = this.webgpuPositionTransition?.activeCycle
     // A nested frame can arrive before the replacement has started its own clock.
-    if (source && source === this.preparingWebGPUPositionSource) return
+    if (cycle && cycle === this.preparingWebGPUPositionCycle) return
     this.transition.step(() => {
       if (this._isDestroyed || !interpolatePositions) return
       if (this.engine.backend === 'webgpu') {
-        if (source && source === this.webgpuPositionTransition?.source) {
+        if (cycle && cycle === this.webgpuPositionTransition?.activeCycle) {
           this.writeWebGPUPositionTransition(this.engine.simulation, this.transition.progress)
         }
       } else {
