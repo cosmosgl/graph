@@ -45,16 +45,23 @@ export function applyWebGPUDataUpdates ({
 }: DataUpdateOptions): { position?: PreparedPositionTransition; pointSizesUpdated: boolean } {
   const invalidation = renderer.takePackedStyleInvalidation()
   const canUpdateChannels = isRender && !invalidation.points && !changes.pointRenderOrder
-  const pointChannels = { colors: changes.pointColors, sizes: changes.pointSizes }
-  const pointPaintChanged = pointChannels.colors || pointChannels.sizes
-  const otherPointEdits = changes.pointStrokeColors || changes.pointStrokeWidths || changes.pointRingColors ||
-    changes.pointShapes || changes.pointImageIndices
-  const otherLinkEdits = changes.linkColors || changes.linkArrows || changes.linkStyles || invalidation.links
-  const canUpdateLinksOnly = canUpdateChannels && !pointPaintChanged && !otherPointEdits && !changes.pointImageSizes
+  const pointChannels = {
+    colors: changes.pointColors,
+    sizes: changes.pointSizes,
+    strokeColors: changes.pointStrokeColors,
+    strokeWidths: changes.pointStrokeWidths,
+  }
+  const pointStyleChanged = pointChannels.colors || pointChannels.sizes || pointChannels.strokeColors || pointChannels.strokeWidths
+  const otherPointEdits = changes.pointRingColors || changes.pointShapes || changes.pointImageIndices
+  const otherLinkEdits = changes.linkArrows || changes.linkStyles || invalidation.links
+  const canUpdateLinksOnly = canUpdateChannels && !pointStyleChanged && !otherPointEdits && !changes.pointImageSizes
   const linkTopologyOnly = canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate
-  const linkWidthsOnly = canUpdateLinksOnly && !linkTopologyOnly && changes.linkWidths && !otherLinkEdits
-  const pointStylesOnly = canUpdateChannels && pointPaintChanged && !otherPointEdits &&
-    (!changes.pointImageSizes || pointChannels.sizes) && !otherLinkEdits && !changes.linkWidths
+  let linkChannel: 'colors' | 'widths' | undefined
+  if (canUpdateLinksOnly && !linkTopologyOnly && !otherLinkEdits && changes.linkColors !== changes.linkWidths) {
+    linkChannel = changes.linkWidths ? 'widths' : 'colors'
+  }
+  const pointStylesOnly = canUpdateChannels && pointStyleChanged && !otherPointEdits &&
+    (!changes.pointImageSizes || pointChannels.sizes) && !otherLinkEdits && !changes.linkColors && !changes.linkWidths
 
   const { data } = simulation
   const pointCount = Math.floor((data.inputPointPositions?.length ?? 0) / 2)
@@ -66,21 +73,26 @@ export function applyWebGPUDataUpdates ({
   let pointSizesUpdated = false
   try {
     renderer.withStyleCapacityCheck(pointCount, linkCount, !!animatePointChannels && previousProgress < 1, prepare => {
-      const uploadStyles = (pointsOnly: boolean, widthsOnly = false): void => {
+      const uploadStyles = (pointsOnly: boolean, linkStyle?: 'colors' | 'widths'): void => {
         renderer.update({
           ...styleAnimation,
           linkTopologyOnly,
-          linkWidthsOnly: widthsOnly,
+          linkWidthsOnly: linkStyle === 'widths',
+          linkColorsOnly: linkStyle === 'colors',
           pointChannels: pointsOnly ? pointChannels : undefined,
           animate,
-        }, linkTopologyOnly || widthsOnly ? undefined : prepare?.(pointsOnly))
+        }, linkTopologyOnly || linkStyle ? undefined : prepare?.(pointsOnly))
         // The simulation may synchronously cancel a pan and reenter Graph after publishing.
         if (animate) onStylesPrepared(renderer.styleTransitionSource)
       }
-      if (linkWidthsOnly && simulation.applyLinkWidthUpdate(alpha, () => {
-        if (data.linksNumber) uploadStyles(false, true)
-      })) return
-      if (pointStylesOnly && simulation.applyPointStyleUpdate(pointChannels.colors, pointChannels.sizes, alpha, () => uploadStyles(true))) {
+      if (linkChannel) {
+        const uploadLinkStyles = (): void => { if (data.linksNumber) uploadStyles(false, linkChannel) }
+        const applied = linkChannel === 'widths'
+          ? simulation.applyLinkWidthUpdate(alpha, uploadLinkStyles)
+          : simulation.applyLinkColorUpdate(alpha, uploadLinkStyles)
+        if (applied) return
+      }
+      if (pointStylesOnly && simulation.applyPointStyleChannels(pointChannels, alpha, () => uploadStyles(true))) {
         pointSizesUpdated = pointChannels.sizes
         return
       }

@@ -107,6 +107,7 @@ type StyleUpdate = {
   dropPointTransition?: boolean;
   dropLinkTransition?: boolean;
   linkWidthsOnly?: boolean;
+  linkColorsOnly?: boolean;
   linkTopologyOnly?: boolean;
   pointChannels?: PointChannels;
 }
@@ -310,9 +311,10 @@ export class GraphRenderer {
   public update (options: StyleUpdate = {}, prepared?: ReturnType<Points['pack']>): void {
     const sameCounts = this.lines.count === (this.data.linksNumber ?? 0) && this.pointCount === (this.data.pointsNumber ?? 0)
     const widthsOnly = !!options.linkWidthsOnly && !!this.lines.buffer && sameCounts
+    const colorsOnly = !!options.linkColorsOnly && !!this.lines.buffer && sameCounts
     const topologyOnly = !!options.linkTopologyOnly && !!this.pointBuffer && this.pointCount === this.data.pointsNumber
     const pointChannels = this.pointCount && this.pointBuffer && this.highlightMask && sameCounts ? options.pointChannels : undefined
-    const previous = this.capturePrevious(options, widthsOnly || topologyOnly, !!pointChannels)
+    const previous = this.capturePrevious(options, widthsOnly || colorsOnly || topologyOnly, !!pointChannels)
     try {
       if (pointChannels && (prepared || this.styleIds.has(this.pointBuffer!) || hasOnlyDefaultPointStyles(this.data, this.config))) {
         this.updateAllStyles(previous, true, prepared)
@@ -323,12 +325,13 @@ export class GraphRenderer {
         const source = this.points.updateStyles(this.pointBuffer!, this.data, this.config, pointChannels, previous?.points === this.pointBuffer)
         if (source && previous) previous.points = source
         this.pointSizes = sizes
-        this.opaquePointArea = estimateOpaqueArea(this.data)
+        if (pointChannels.colors || pointChannels.sizes) this.opaquePointArea = estimateOpaqueArea(this.data)
       } else if (topologyOnly) {
         this.lines.update(this.data, this.config, !!previous && previous.links === this.lines.buffer)
-      } else if (widthsOnly) {
-        const snapshot = this.lines.updateWidths(this.data, !!previous && previous.links === this.lines.buffer)
-        if (snapshot && previous) previous.links = snapshot
+      } else if (widthsOnly || colorsOnly) {
+        const keepSource = !!previous && previous.links === this.lines.buffer
+        const source = widthsOnly ? this.lines.updateWidths(this.data, keepSource) : this.lines.updateColors(this.data, keepSource)
+        if (source && previous) previous.links = source
       } else {
         this.updateAllStyles(previous, false, prepared)
       }

@@ -6,6 +6,7 @@ import { updateStyleBuffer } from '../Shared/style-buffer'
 import { assertStorageSize } from '../Shared/compute'
 import { captureSizes, type SizeValues } from '../../size-transition'
 import records from '../../style-records.wgsl?raw'
+import updateColors from './update-colors.wgsl?raw'
 import updateWidths from './update-widths.wgsl?raw'
 
 const linkStride = 8
@@ -13,6 +14,14 @@ const arrowFlag = 4
 const greyedFlag = 8
 
 type LinkRgb = [number, number, number]
+type LinkLane = 'colors' | 'widths'
+
+function matchUniformRgb (rgb: LinkRgb, defaults: readonly number[], index: number, channel: number, color: number): boolean {
+  const resolved = Math.fround(Number.isNaN(color) ? defaults[channel]! : color)
+  if (index !== 0) return rgb[channel] === resolved
+  rgb[channel] = resolved
+  return true
+}
 
 /** Pack endpoints, raw width, stroke flags and raw RGBA. NaN channels follow live defaults. */
 function packLinks (data: GraphData, config: GraphConfigInterface): {
@@ -43,10 +52,7 @@ function packLinks (data: GraphData, config: GraphConfigInterface): {
     for (let ch = 0; ch < 4; ch++) {
       const color = data.linkColors?.[4 * i + ch] ?? NaN
       edges[at + 4 + ch] = color
-      if (!sameRgb || ch === 3) continue
-      const resolved = Math.fround(Number.isNaN(color) ? defaultColor[ch]! : color)
-      if (i === 0) uniformRgb[ch] = resolved
-      else sameRgb = uniformRgb[ch] === resolved
+      if (sameRgb && ch < 3) sameRgb = matchUniformRgb(uniformRgb, defaultColor, i, ch, color)
     }
   }
   return { edges, hasOnlySolidLinks, uniformRgb: sameRgb ? uniformRgb : undefined }
@@ -59,7 +65,7 @@ export class Lines {
   public hasOnlySolidLinks = false
   public uniformRgb?: LinkRgb
   public widths: SizeValues = 0
-  private widthKernel?: Kernel
+  private readonly laneKernels: Partial<Record<LinkLane, Kernel>> = {}
 
   public constructor (private readonly device: Device, private readonly trackSizes: boolean) {}
 
@@ -83,12 +89,41 @@ export class Lines {
 
   /** Patch only the width lane. An animation may need a GPU copy of the old target before this write. */
   public updateWidths (data: GraphData, snapshot: boolean): Buffer | undefined {
+    const raw = captureSizes(this.count, i => data.linkWidths?.[i] ?? NaN)
+    const values = typeof raw === 'number' ? new Float32Array(this.count).fill(raw) : raw
+    const previous = this.patchLane('widths', values, snapshot)
+    if (this.trackSizes) this.widths = raw
+    return previous
+  }
+
+  /** Patch only RGBA, retaining raw defaults and refreshing the solid-link uniform color. */
+  public updateColors (data: GraphData, snapshot: boolean): Buffer | undefined {
+    const colorCount = this.count * 4
+    const colors = data.linkColors?.length === colorCount ? data.linkColors : new Float32Array(colorCount).fill(NaN)
+    const uniformRgb: LinkRgb = [0, 0, 0]
+    const defaults = data.linkDefaultRgba
+    let sameRgb = this.hasOnlySolidLinks && this.count > 0
+    for (let i = 0; i < this.count && sameRgb; i++) {
+      for (let ch = 0; ch < 3 && sameRgb; ch++) sameRgb = matchUniformRgb(uniformRgb, defaults, i, ch, colors[i * 4 + ch]!)
+    }
+
+    const previous = this.patchLane('colors', colors, snapshot)
+    this.uniformRgb = sameRgb ? uniformRgb : undefined
+    return previous
+  }
+
+  public destroy (): void {
+    for (const kernel of Object.values(this.laneKernels)) kernel.destroy()
+    this.buffer?.destroy()
+    this.widths = 0
+  }
+
+  private patchLane (lane: LinkLane, values: Float32Array, snapshot: boolean): Buffer | undefined {
     if (!this.count && !snapshot) return undefined
     const target = this.buffer!
     const device = this.device
     let previous: Buffer | undefined
-    let widths: Buffer | undefined
-    const raw = captureSizes(this.count, i => data.linkWidths?.[i] ?? NaN)
+    let input: Buffer | undefined
     const encoder = device.createCommandEncoder()
     try {
       if (snapshot) {
@@ -97,40 +132,32 @@ export class Lines {
         encoder.copyBufferToBuffer({ sourceBuffer: target, destinationBuffer: previous, size })
       }
       if (this.count > 0) {
-        this.widthKernel ??= new Kernel(device, {
-          id: 'cosmos-update-link-widths',
-          source: records + updateWidths,
+        const kernel = this.laneKernels[lane] ??= new Kernel(device, {
+          id: `cosmos-update-link-${lane}`,
+          source: records + (lane === 'widths' ? updateWidths : updateColors),
           shaderLayout: {
             bindings: [
               { name: 'links', type: 'storage', group: 0, location: 0 },
-              { name: 'widths', type: 'read-only-storage', group: 0, location: 1 },
+              { name: lane, type: 'read-only-storage', group: 0, location: 1 },
             ],
           },
         })
-        const values = typeof raw === 'number' ? new Float32Array(this.count).fill(raw) : raw
-        widths = device.createBuffer({ id: 'cosmos-link-widths', data: values, usage: Buffer.STORAGE })
+        input = device.createBuffer({ id: `cosmos-link-${lane}`, data: values, usage: Buffer.STORAGE })
         const groups = Math.ceil(this.count / 64)
         const x = Math.min(groups, device.limits.maxComputeWorkgroupsPerDimension)
         const pass = encoder.beginComputePass({})
         try {
-          this.widthKernel.dispatch(pass, { x, y: Math.ceil(groups / x), bindings: { links: target, widths } })
+          kernel.dispatch(pass, { x, y: Math.ceil(groups / x), bindings: { links: target, [lane]: input } })
         } finally { pass.end() }
       }
       device.submit(encoder.finish())
-      if (this.trackSizes) this.widths = raw
       return previous
     } catch (e) {
       previous?.destroy()
       throw e
     } finally {
-      widths?.destroy()
+      input?.destroy()
       encoder.destroy()
     }
-  }
-
-  public destroy (): void {
-    this.widthKernel?.destroy()
-    this.buffer?.destroy()
-    this.widths = 0
   }
 }

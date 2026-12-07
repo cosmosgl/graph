@@ -4,6 +4,7 @@ import { applyConfig, createDefaultConfig, validateConfig, type GraphConfigInter
 import type { PositionsReadOptions } from '@/graph/simulation'
 import { GraphData } from '@/graph/modules/GraphData'
 import { ALPHA_MIN, Store } from '@/graph/modules/Store'
+import type { PointChannels } from './modules/Points'
 import { PointTrackerImpl, type PointTracker } from './modules/Points/point-tracker'
 import { assertStorageSize, upload, workgroupGrid } from './modules/Shared/compute'
 import { positionScales, unpackPositions, writePosition, type PositionScales } from './simulation-data'
@@ -316,11 +317,18 @@ export class GraphSimulation {
     }
   }
 
-  /** @internal Apply point paint and footprints without walking link data. A direct simulation setter can still require a full update. */
+  /** @internal Preserve the existing fill and size call signature. */
   public applyPointStyleUpdate (colors: boolean, sizes: boolean, alpha?: number, beforeCommit?: () => void): boolean {
+    return this.applyPointStyleChannels({ colors, sizes }, alpha, beforeCommit)
+  }
+
+  /** @internal Apply point paint and footprints without walking link data. A direct simulation setter can still require a full update. */
+  public applyPointStyleChannels ({ colors, sizes, strokeColors, strokeWidths }: PointChannels, alpha?: number, beforeCommit?: () => void): boolean {
     if (this.pendingUpdates && !(sizes && this.pendingUpdates === DataUpload.Sizes)) return false
     withPendingData(this.data, () => {
       if (colors) this.data.updatePointColor()
+      if (strokeColors) this.data.updatePointStrokeColor()
+      if (strokeWidths) this.data.updatePointStrokeWidth()
       if (sizes) {
         this.data.updatePointSize()
         this.data.updatePointImageSizes()
@@ -340,15 +348,14 @@ export class GraphSimulation {
     return true
   }
 
-  /** @internal A width edit affects drawing only. Any simulation setter queued alongside it still needs a full data update. */
+  /** @internal Any pending simulation setter can still require a full update. */
   public applyLinkWidthUpdate (alpha?: number, beforeCommit?: () => void): boolean {
-    if (this.pendingUpdates) return false
-    withPendingData(this.data, () => {
-      this.data.updateLinkWidth()
-      beforeCommit?.()
-    })
-    if (alpha !== undefined) this.store.alpha = alpha
-    return true
+    return this.applyLinkStyleUpdate('widths', alpha, beforeCommit)
+  }
+
+  /** @internal Any pending simulation setter can still require a full update. */
+  public applyLinkColorUpdate (alpha?: number, beforeCommit?: () => void): boolean {
+    return this.applyLinkStyleUpdate('colors', alpha, beforeCommit)
   }
 
   public applyData (alpha?: number): void {
@@ -585,6 +592,17 @@ export class GraphSimulation {
     this.programs = undefined
     this.store.isSimulationRunning = false
     this.releaseDevice()
+  }
+
+  private applyLinkStyleUpdate (channel: 'colors' | 'widths', alpha?: number, beforeCommit?: () => void): boolean {
+    if (this.pendingUpdates) return false
+    withPendingData(this.data, () => {
+      if (channel === 'colors') this.data.updateLinkColor()
+      else this.data.updateLinkWidth()
+      beforeCommit?.()
+    })
+    if (alpha !== undefined) this.store.alpha = alpha
+    return true
   }
 
   private queueUpload (channels: DataUpload): void {

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Graph, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphSimulation } from '../../src/webgpu'
 import { Lines } from '../../src/webgpu/modules/Lines'
-import { Points } from '../../src/webgpu/modules/Points'
+import { Points, pointStride } from '../../src/webgpu/modules/Points'
 import { AreaSelection } from '../../src/webgpu/modules/Points/area-selection'
 import { StyleTransition } from '../../src/webgpu/style-transition'
 
@@ -411,6 +411,108 @@ describe('WebGPU Graph', () => {
         expect(uploads.bytes('cosmos-link-style')).toBe(0)
         expect(graph.getPointRadiusByIndex(0)).toBe(26)
       } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it.each([
+    { table: 'dense', pointCount: 3, widthRecords: 0, colorRecords: 0 },
+    { table: 'compact-to-dense', pointCount: 3, widthRecords: 3, colorRecords: 0 },
+    { table: 'stable compact', pointCount: 4, widthRecords: 2, colorRecords: 2 },
+  ])('keeps link records when $table point stroke styles change', async ({ table, pointCount, widthRecords, colorRecords }) => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+      pointDefaultSize: 24,
+      pointDefaultStrokeColor: '#0000ff',
+      pointDefaultStrokeWidth: 0,
+    })
+    try {
+      await graph.ready
+      if (table === 'dense') graph.setPointSizes(Float32Array.of(24, 28, NaN))
+      // Four points let the shared record retain one style exception.
+      if (table === 'stable compact') graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2000, 2100, 2096, 2100))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+      expect(read(x + 8, y)).toEqual([255, 0, 0, 255])
+
+      const uploads = observeBufferUploads(graph)
+      const expectUploads = (records: number, fieldsPerPoint: number): void => {
+        const floatBytes = Float32Array.BYTES_PER_ELEMENT
+        const editFields = records ? 0 : 4 + pointCount * fieldsPerPoint
+        expect(uploads.bytes('cosmos-link-style')).toBe(0)
+        expect(uploads.bytes('cosmos-point-style')).toBe(records * pointStride * floatBytes)
+        expect(uploads.bytes('cosmos-point-style-edits')).toBe(editFields * floatBytes)
+      }
+      try {
+        const widths = new Float32Array(pointCount).fill(NaN)
+        widths[0] = 6
+        graph.setPointStrokeWidths(widths)
+        graph.render(undefined, 0)
+        expectUploads(widthRecords, 2)
+        graph.renderOneFrame()
+        expect(read(x + 8, y)).toEqual([0, 0, 255, 255])
+
+        uploads.clear()
+        const colors = new Float32Array(pointCount * 4).fill(NaN)
+        colors.set([0, 1, 0, 1])
+        graph.setPointStrokeColors(colors)
+        graph.render(undefined, 0)
+        expectUploads(colorRecords, 5)
+        graph.renderOneFrame()
+        expect(read(x + 8, y)).toEqual([0, 255, 0, 255])
+        expect(read(x, y)).toEqual([255, 0, 0, 255])
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it('patches only link RGBA and refreshes uniform RGB when the colors diverge', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000000',
+      linkBlending: true,
+      linkDefaultColor: '#ff0000',
+      linkDefaultWidth: 6,
+      linkDefaultArrows: false,
+      linkOpacity: 1,
+      linkVisibilityMinTransparency: 1,
+      transitionEasing: TransitionEasing.Linear,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2020, 2096, 2020, 2000, 2076, 2096, 2076))
+      graph.setLinks(Float32Array.of(0, 1, 2, 3))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const first = graph.spaceToScreenPosition([2048, 2020])
+      const second = graph.spaceToScreenPosition([2048, 2076])
+      expect(read(...first)).toEqual([255, 0, 0, 255])
+      expect(read(...second)).toEqual([255, 0, 0, 255])
+
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      const uploads = observeBufferUploads(graph)
+      try {
+        graph.setLinkColors(Float32Array.of(NaN, NaN, NaN, NaN, 0, 0, 1, 1))
+        graph.render(undefined, 1000)
+        expect(uploads.bytes('cosmos-link-colors')).toBe(8 * Float32Array.BYTES_PER_ELEMENT)
+        for (const id of ['cosmos-point-style', 'cosmos-point-order', 'cosmos-link-style', 'cosmos-link-widths']) {
+          expect(uploads.bytes(id), id).toBe(0)
+        }
+        clock.mockReturnValue(1500)
+        graph.renderOneFrame()
+        expect(read(...second)).toEqual([128, 0, 128, 255])
+        clock.mockReturnValue(2000)
+        graph.renderOneFrame()
+        expect(read(...first)).toEqual([255, 0, 0, 255])
+        expect(read(...second)).toEqual([0, 0, 255, 255])
+      } finally {
+        uploads.restore()
+        clock.mockRestore()
+      }
     } finally { cleanup() }
   })
 

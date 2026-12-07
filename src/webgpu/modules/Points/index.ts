@@ -15,7 +15,7 @@ const noColor: Rgba = [0, 0, 0, -1]
 const deriveColor: Rgba = [0, 0, 0, -2]
 const transparent: Rgba = [0, 0, 0, 0]
 export { pointStride } from './style-table'
-export type PointChannels = { colors: boolean; sizes: boolean }
+export type PointChannels = { colors: boolean; sizes: boolean; strokeColors?: boolean; strokeWidths?: boolean }
 
 export function shadeDirection (value: GraphConfigInterface['pointDefaultStrokeColor']): number {
   if (value === 'darken') return -1
@@ -52,6 +52,12 @@ function writeFill (data: GraphData, index: number, target: Float32Array, offset
     }
   }
   return defaults
+}
+
+function writeStrokeWidth (width: number | undefined, target: Float32Array, offset: number): number {
+  const fromDefault = !Number.isFinite(width)
+  target[offset] = fromDefault ? 0 : width!
+  return Number(fromDefault)
 }
 
 export function hasOnlyDefaultPointStyles (data: GraphData, config: GraphConfigInterface): boolean {
@@ -101,9 +107,7 @@ export class Points {
       attributes[at + 4] = defaultSize ? config.pointDefaultSize : size!
       if (defaultSize) attributes[at + 19]! += 16
       attributes[at + 5] = data.pointShapes?.[i] ?? Number(config.pointDefaultShape)
-      const width = data.pointStrokeWidths?.[i]
-      const hasStrokeWidth = Number.isFinite(width)
-      attributes[at + 6] = hasStrokeWidth ? width as number : 0
+      attributes[at + 22] = writeStrokeWidth(data.pointStrokeWidths?.[i], attributes, at + 6)
       attributes[at + 7] = imageIndex >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
       const hasStrokeColor = copyColor(attributes, at + 8, data.pointStrokeColors, i, transparent)
       if (outlined.has(i)) copyColor(attributes, at + 12, data.pointRingColors, i, ring)
@@ -113,7 +117,6 @@ export class Points {
       attributes[at + 18] = grey
       attributes[at + 20] = imageIndex
       attributes[at + 21] = Number(!hasStrokeColor)
-      attributes[at + 22] = Number(!hasStrokeWidth)
     })
     return { ...table, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), greyExitColor }
   }
@@ -124,24 +127,39 @@ export class Points {
   ): Buffer | undefined {
     const count = data.pointsNumber ?? 0
     const colorFields = channels.colors ? 5 : 0 // RGBA and the per-channel default mask
-    const stride = colorFields + (channels.sizes ? 3 : 0) // diameter, image diameter, default-size bit
-    const edits = new Float32Array(2 + count * stride)
-    edits[0] = colorFields
-    edits[1] = stride
+    const sizeFields = channels.sizes ? 3 : 0 // diameter, image diameter, default-size bit
+    const strokeColorFields = channels.strokeColors ? 5 : 0 // RGBA and the default weight
+    const strokeWidthFields = channels.strokeWidths ? 2 : 0 // width and the default weight
+    const stride = colorFields + sizeFields + strokeColorFields + strokeWidthFields
+    const headerFields = 4
+    const edits = new Float32Array(headerFields + count * stride)
+    edits.set([stride, colorFields, sizeFields, strokeColorFields])
     if (channels.colors) {
       for (let i = 0; i < count; i++) {
-        const at = 2 + i * stride
+        const at = headerFields + i * stride
         edits[at + 4] = writeFill(data, i, edits, at)
       }
     }
     if (channels.sizes) {
       for (let i = 0; i < count; i++) {
-        const at = 2 + i * stride + colorFields
+        const at = headerFields + i * stride + colorFields
         const size = data.pointSizes?.[i]
         const fromDefault = !isNumber(size)
         edits[at] = fromDefault ? config.pointDefaultSize : size!
         edits[at + 1] = (data.pointImageIndices?.[i] ?? -1) >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
         edits[at + 2] = fromDefault ? 16 : 0
+      }
+    }
+    if (channels.strokeColors) {
+      for (let i = 0; i < count; i++) {
+        const at = headerFields + i * stride + colorFields + sizeFields
+        edits[at + 4] = Number(!copyColor(edits, at, data.pointStrokeColors, i, transparent))
+      }
+    }
+    if (channels.strokeWidths) {
+      for (let i = 0; i < count; i++) {
+        const at = headerFields + i * stride + colorFields + sizeFields + strokeColorFields
+        edits[at + 1] = writeStrokeWidth(data.pointStrokeWidths?.[i], edits, at)
       }
     }
     this.styleKernel ??= new Kernel(this.device, {
