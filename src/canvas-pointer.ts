@@ -1,4 +1,5 @@
 type ClientPosition = { clientX: number; clientY: number }
+export type CanvasPointer = ClientPosition & { offsetX: number; offsetY: number }
 
 /** Convert a browser position to canvas CSS pixels under axis-aligned scaling. */
 export function clientToCanvasPosition (canvas: HTMLCanvasElement, position: ClientPosition): [number, number] {
@@ -19,6 +20,19 @@ export function getCanvasPointerPosition (canvas: HTMLCanvasElement, event: Mous
     return [event.offsetX / zoom, event.offsetY / zoom]
   }
   return clientToCanvasPosition(canvas, event)
+}
+
+/** Retain the native local offset while tracking the pointer in client coordinates. */
+export function trackCanvasPointer (
+  canvas: HTMLCanvasElement, event: MouseEvent, position = getCanvasPointerPosition(canvas, event)
+): CanvasPointer {
+  const [x, y] = clientToCanvasPosition(canvas, event)
+  return { clientX: event.clientX, clientY: event.clientY, offsetX: position[0] - x, offsetY: position[1] - y }
+}
+
+export function getTrackedCanvasPointerPosition (canvas: HTMLCanvasElement, pointer: CanvasPointer): [number, number] {
+  const [x, y] = clientToCanvasPosition(canvas, pointer)
+  return [x + pointer.offsetX, y + pointer.offsetY]
 }
 
 function fittedBitmapSize (fit: string, width: number, height: number, contentWidth: number, contentHeight: number): [number, number] {

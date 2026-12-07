@@ -22,7 +22,10 @@ import { Drag } from '@/graph/modules/Drag'
 import { GraphSimulation, type PointPositionTexture, type PositionTextureSource } from '@/graph/simulation'
 import type { PositionsReadOptions } from '@/graph/simulation'
 import type { PointTracker } from '@/graph/modules/Points/point-tracker'
-import { clientToCanvasPosition, getCanvasPointerPosition, mapCanvasBitmapPosition } from '@/graph/canvas-pointer'
+import {
+  clientToCanvasPosition, getCanvasPointerPosition, getTrackedCanvasPointerPosition, mapCanvasBitmapPosition,
+  trackCanvasPointer, type CanvasPointer,
+} from '@/graph/canvas-pointer'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
@@ -42,8 +45,8 @@ type PendingWebGPUPointerAction = {
   revision?: number;
   target?: PointerTarget | 'cancelled';
 }
-type WebGPUHoverPointer = { clientX: number; clientY: number; offsetX: number; offsetY: number }
-type WebGPUDragSubject = Hovered & { offset: [number, number]; hoverPointer: WebGPUHoverPointer | undefined }
+type RightClickPointer = CanvasPointer & { pointerType: string; pointerId?: number }
+type WebGPUDragSubject = Hovered & { offset: [number, number]; hoverPointer: CanvasPointer | undefined }
 type ZoomEvent = D3ZoomEvent<HTMLCanvasElement, undefined>
 type InteractionEvent = ZoomEvent | D3DragEvent<HTMLCanvasElement, undefined, Hovered> | MouseEvent
 type WebGPUHoverEvent = PointerEvent | ZoomEvent
@@ -95,11 +98,11 @@ class GraphImplementation implements PositionTextureSource {
   private lastWebGPUCanvasView?: GraphView
   private webgpuPanView?: GraphView
   private readonly pendingWebGPUPointerActions: PendingWebGPUPointerAction[] = []
-  private webgpuPressListeners?: AbortController
+  private interactionListeners?: AbortController
   private webgpuPressPicking?: ReturnType<typeof bindPressPicking>
   private webgpuPressSubject?: WebGPUDragSubject
   private webgpuDraggedPoint?: { index: number; pinnedAfterDrag: boolean; offset: [number, number] }
-  private webgpuHoverPointer?: WebGPUHoverPointer
+  private webgpuHoverPointer?: CanvasPointer
   private latestWebGPUHover?: WebGPUHoverRequest
   private hasPendingWebGPUHover = false
   private webgpuHoverRevision = 0
@@ -124,7 +127,7 @@ class GraphImplementation implements PositionTextureSource {
   private resizeObserver: ResizeObserver | undefined
   /** Set by the ResizeObserver; the next frame applies it via syncScreenSize(). */
   private _shouldSyncScreenSize = false
-  private isRightClickMouse = false
+  private rightClickPointer?: RightClickPointer
   private readonly longPress = new LongPress((event, position) => {
     if (this._isDestroyed) return
     // Points can move beneath the pointer during the hold.
@@ -2006,7 +2009,7 @@ class GraphImplementation implements PositionTextureSource {
     this.transition.abort()
     window.clearTimeout(this._fitViewOnInitTimeoutID)
     this.longPress.cancel()
-    this.webgpuPressListeners?.abort()
+    this.interactionListeners?.abort()
     this.stopFrames()
     this.resizeObserver?.disconnect()
     this.resizeObserver = undefined
@@ -2509,6 +2512,7 @@ class GraphImplementation implements PositionTextureSource {
     const h = this.canvas.clientHeight
     this.store.updateScreenSize(w, h)
     const canvas = select<HTMLCanvasElement, undefined>(this.canvas)
+    const listeners = this.interactionListeners = new AbortController()
     if (this.engine.backend === 'webgl') canvas.call(this.dragInstance.behavior)
 
     this.canvasD3Selection = canvas
@@ -2530,7 +2534,7 @@ class GraphImplementation implements PositionTextureSource {
         this._lastMouseY = event.clientY
         this.currentEvent = event
         this.updateMousePosition(event)
-        this.isRightClickMouse = (event.buttons & 2) !== 0
+        this.updateRightClickPointer(event)
 
         this.longPress.move(event)
 
@@ -2548,12 +2552,12 @@ class GraphImplementation implements PositionTextureSource {
         // flip _isPointerOnCanvas or clear hover — the primary pointer is still down.
         if (!event.isPrimary) return
         this.longPress.cancel(event.pointerId)
+        if (this.isRightClickPointer(event)) this.rightClickPointer = undefined
         this._isPointerOnCanvas = false
         if (this.engine.backend === 'webgpu') {
           this.webgpuHoverPointer = undefined
           this.latestWebGPUHover = undefined
           this.webgpuHoverRevision++
-          this.isRightClickMouse = false
           this.applyWebGPUHover(null, event)
           return
         }
@@ -2572,9 +2576,6 @@ class GraphImplementation implements PositionTextureSource {
         if (this.store.hoveredLinkIndex !== undefined && this.config.onLinkMouseOut) {
           this.config.onLinkMouseOut(event)
         }
-
-        // Reset right-click flag
-        this.isRightClickMouse = false
 
         // Clear hover states
         this.store.hoveredPoint = undefined
@@ -2601,6 +2602,7 @@ class GraphImplementation implements PositionTextureSource {
         this._lastMouseX = event.clientX
         this._lastMouseY = event.clientY
         this.updateMousePosition(event)
+        this.updateRightClickPointer(event)
         this.findHoveredItem(true)
         // The immediate pick may have shown/moved the hover ring
         this.requestRender()
@@ -2609,12 +2611,27 @@ class GraphImplementation implements PositionTextureSource {
         if (!event.isPrimary) return
         // Finger lifted before the long-press window expired — it's a tap.
         this.longPress.cancel(event.pointerId)
-        // pointermove normally updates this flag, but it doesn't fire on a still
-        // release — without this line, forceMouse would keep running.
-        this.isRightClickMouse = (event.buttons & 2) !== 0
       })
       .on('click.cosmos', this.onClick.bind(this))
       .on('contextmenu.cosmos', this.onContextMenu.bind(this))
+
+    // Release may happen outside the canvas or while D3 owns the window gesture.
+    const win = this.canvas.ownerDocument.defaultView!
+    const options = { capture: true, signal: listeners.signal }
+    win.addEventListener('pointerup', event => {
+      if (this.isRightClickPointer(event) && !(event.buttons & 2)) this.rightClickPointer = undefined
+    }, options)
+    win.addEventListener('pointercancel', event => {
+      if (this.isRightClickPointer(event)) this.rightClickPointer = undefined
+    }, options)
+    win.addEventListener('mouseup', event => {
+      const pointer = this.rightClickPointer
+      if (pointer?.pointerType === 'mouse' && !(event.buttons & 2) &&
+          (event.button === 2 || (!event.isTrusted && pointer.pointerId === undefined))) this.rightClickPointer = undefined
+    }, options)
+    win.addEventListener('blur', event => {
+      if (event.target === win) this.rightClickPointer = undefined
+    }, options)
 
     select(document)
       .on(`keydown.cosmos-${this._instanceId}`, (event) => { if (event.code === 'Space') this.setSpaceKeyPressed(true) })
@@ -2683,20 +2700,43 @@ class GraphImplementation implements PositionTextureSource {
       })
 
     if (this.engine.backend === 'webgpu') {
-      this.bindWebGPUPressPicking(this.canvasD3Selection)
+      this.bindWebGPUPressPicking(canvas, listeners.signal)
+      this.bindWebGPURightClick(canvas)
       this.updateCanvasTouchAction()
     } else if (!this.config.enableZoom || !this.config.enableDrag) {
       this.updateZoomDragBehaviors()
     }
   }
 
-  private bindWebGPUPressPicking (canvas: Selection<HTMLCanvasElement, undefined, null, undefined>): void {
+  private bindWebGPURightClick (canvas: Selection<HTMLCanvasElement, undefined, null, undefined>): void {
+    canvas.on('mousedown.cosmos mousemove.cosmos', (event: MouseEvent) => {
+      // Keep the fractional pointer position when a compatibility mouse event follows it.
+      // A native mousedown can still start a right-button chord without a pointerdown.
+      if (!(event.buttons & 2) || this.rightClickPointer?.pointerId !== undefined ||
+          (event.isTrusted && (event.type !== 'mousedown' || this.rightClickPointer))) return
+      this.rightClickPointer = { ...trackCanvasPointer(this.canvas, event), pointerType: 'mouse' }
+      this.requestRender()
+    })
+  }
+
+  private isRightClickPointer (event: PointerEvent): boolean {
+    const pointer = this.rightClickPointer
+    return pointer?.pointerType === event.pointerType && (pointer.pointerId === undefined || pointer.pointerId === event.pointerId)
+  }
+
+  private updateRightClickPointer (event: PointerEvent): void {
+    if (this.rightClickPointer && !this.isRightClickPointer(event)) return
+    this.rightClickPointer = event.buttons & 2
+      ? { ...trackCanvasPointer(this.canvas, event), pointerType: event.pointerType, pointerId: event.pointerId }
+      : undefined
+  }
+
+  private bindWebGPUPressPicking (canvas: Selection<HTMLCanvasElement, undefined, null, undefined>, signal: AbortSignal): void {
     // Capture Graph's D3 callbacks without replacing the canvas owner's drag listeners.
     const drag = select<HTMLCanvasElement, undefined>(this.canvas.ownerDocument.createElement('canvas'))
       .call(this.dragInstance.behavior.container(this.canvas))
-    this.webgpuPressListeners = new AbortController()
     this.webgpuPressPicking = bindPressPicking<WebGPUDragSubject>(canvas, drag, {
-      signal: this.webgpuPressListeners.signal,
+      signal,
       canDrag: event => this.config.enableDrag && !this.store.isSpaceKeyPressed && !event.ctrlKey &&
         (!('button' in event) || event.button === 0) &&
         !this.transition.isActiveFor(TransitionProperty.Positions) && !this.transition.isActiveFor(TransitionProperty.PointSizes),
@@ -2823,17 +2863,28 @@ class GraphImplementation implements PositionTextureSource {
     // A zoom gesture suspends the forces unless configured otherwise.
     const enableSimulationDuringZoom = this.zoomInstance.shouldEnableSimulationDuringZoomOverride ?? this.config.enableSimulationDuringZoom
     const blockedByInteraction = this.zoomInstance.isRunning && !enableSimulationDuringZoom
+    // Right-click repulsion runs regardless of isSimulationRunning.
+    const pointer = this.getRightClickRepulsionPosition()
     if (engine.backend === 'webgpu') {
-      return engine.simulation.runSimulationStep(forceExecution, undefined, blockedByInteraction, isOwnedAutomaticFrame)
+      return engine.simulation.runSimulationStep(forceExecution, pointer, blockedByInteraction, isOwnedAutomaticFrame)
     }
 
-    // Right-click repulsion runs regardless of isSimulationRunning.
-    const applyMouseRepulsion = this.isRightClickMouse && this.config.enableRightClickRepulsion
-    const forcesRan = engine.simulation.runSimulationStep(forceExecution, { applyMouseRepulsion, blockedByInteraction, held: isOwnedAutomaticFrame })
+    if (pointer) this.store.mousePosition = pointer
+    const forcesRan = engine.simulation.runSimulationStep(forceExecution, {
+      applyMouseRepulsion: !!pointer, blockedByInteraction, held: isOwnedAutomaticFrame,
+    })
 
     // The step moved the points — the picking buffers no longer match them
-    if (forcesRan || applyMouseRepulsion) this.markPickingBuffersStale()
+    if (forcesRan || pointer) this.markPickingBuffersStale()
     return forcesRan
+  }
+
+  private getRightClickRepulsionPosition (): [number, number] | undefined {
+    if (!this.rightClickPointer || !this.config.enableRightClickRepulsion) return undefined
+    const [width, height] = this.store.screenSize
+    const local = getTrackedCanvasPointerPosition(this.canvas, this.rightClickPointer)
+    const position = mapCanvasBitmapPosition(this.canvas, local, { width, height })
+    return position ? this.screenToSpacePosition(position) : undefined
   }
 
   private initPrograms (): void {
@@ -2962,9 +3013,9 @@ class GraphImplementation implements PositionTextureSource {
     if (this.transition.isActive) return true
     if (this.dragInstance.isActive) return true
     if (this.zoomInstance.isRunning) return true // user gesture or programmatic d3 transition
-    if (this.engine.backend === 'webgpu') return false
     // Right-click repulsion runs regardless of isSimulationRunning (see runSimulationStep)
-    if (this.isRightClickMouse && this.config.enableRightClickRepulsion) return true
+    if (this.rightClickPointer && this.config.enableRightClickRepulsion && this.config.enableSimulation) return true
+    if (this.engine.backend === 'webgpu') return false
     // An issued async pick lands in resolvePendingPick() one or more frames
     // AFTER detection ran — by which time hasPendingHoverWork() is already
     // false. Keep the loop alive until the readback is collected, or the last
@@ -3457,13 +3508,9 @@ class GraphImplementation implements PositionTextureSource {
     const hoverPaused = this.dragInstance.isActive || this.webgpuPressPicking?.isPending
     let canvasPosition: [number, number] | undefined
     if (event && 'pointerId' in event) {
-      const [x, y] = clientToCanvasPosition(this.canvas, event)
       canvasPosition = getCanvasPointerPosition(this.canvas, event)
-      // Preserve the native local offset while tracking canvas movement in client coordinates.
       const previous = this.webgpuHoverPointer
-      const pointer = {
-        clientX: event.clientX, clientY: event.clientY, offsetX: canvasPosition[0] - x, offsetY: canvasPosition[1] - y,
-      }
+      const pointer = trackCanvasPointer(this.canvas, event, canvasPosition)
       this.webgpuHoverPointer = pointer
       if (hoverPaused && previous && (previous.clientX !== pointer.clientX || previous.clientY !== pointer.clientY ||
           previous.offsetX !== pointer.offsetX || previous.offsetY !== pointer.offsetY)) {
@@ -3475,10 +3522,7 @@ class GraphImplementation implements PositionTextureSource {
     if (!pointer || hoverPaused) return
     const view = this.getWebGPUInteractionView()
     if (!view) return
-    if (!canvasPosition) {
-      const [x, y] = clientToCanvasPosition(this.canvas, pointer)
-      canvasPosition = [x + pointer.offsetX, y + pointer.offsetY]
-    }
+    canvasPosition ??= getTrackedCanvasPointerPosition(this.canvas, pointer)
     const { clientWidth, clientHeight } = this.canvas
     const position = clientWidth && clientHeight ? mapCanvasBitmapPosition(this.canvas, canvasPosition, view) : null
     const geometry = [view.width, view.height, view.pixelRatio, view.x, view.y, view.scale, ...(position ?? [])]
