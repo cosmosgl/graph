@@ -15,7 +15,7 @@ import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity }
 import { Lines } from './modules/Lines'
 import { assertStorageSize, storageLimit } from './modules/Shared/compute'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
-import { hasOnlyDefaultPointStyles, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
+import { hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
 import { estimateOpaqueArea } from './modules/Points/occlusion'
 import { interruptedPointTable, readPointStyle } from './modules/Points/style-table'
 import { PointHighlightPass, PointHighlightMask } from './modules/Points/highlights'
@@ -73,11 +73,13 @@ type PreviousStyles = {
   pointAnimation: number; animateLinkWidths: boolean;
 }
 
+export type AnimatedPointChannels = PointChannels & { strokeColors: boolean; strokeWidths: boolean }
+
 type StyleUpdate = {
   animate?: boolean;
   previousProgress?: number;
   /** When supplied, animate only these point channels and leave all link lanes at their targets. */
-  animatePointChannels?: PointChannels;
+  animatePointChannels?: AnimatedPointChannels;
   animatePointSizes?: boolean;
   animateLinkWidths?: boolean;
   continueTransition?: boolean;
@@ -132,7 +134,7 @@ const pointerShader = [`const pickWindowSize = ${PICKING_WINDOW_SIZE}.0;`, recor
 const noColor: Rgba = [0, 0, 0, -1]
 const transparent: Rgba = [0, 0, 0, 0]
 const pickBytesPerRow = 256 // WebGPU aligns rows in a texture-to-buffer copy.
-const viewUniformBytes = 22 * 16
+const viewUniformBytes = 23 * 16
 
 /** The point window stores ID and world position together. The final row stores the link ID. */
 function readPointerPick (bytes: Uint8Array, window: PickingWindow): GraphPick | null {
@@ -232,6 +234,10 @@ export class GraphRenderer {
 
   public get pointTransitionSource (): Buffer | undefined {
     return this.previous?.points
+  }
+
+  public get hasStrokeWidthTransition (): boolean {
+    return ((this.previous?.pointAnimation ?? 0) & PointTransitionChannel.StrokeWidth) !== 0
   }
 
   public setImageData (images: ImageData[]): boolean {
@@ -596,8 +602,9 @@ export class GraphRenderer {
     if (!options.animate || !this.pointCount || !this.pointBuffer || !this.lines.buffer) return undefined
     const pointChannels = options.animatePointChannels
     const pointAnimation = pointChannels
-      ? (pointChannels.colors ? PointTransitionChannel.Color : 0) | (pointChannels.sizes ? PointTransitionChannel.Size : 0)
-      : PointTransitionChannel.Color | PointTransitionChannel.Stroke | PointTransitionChannel.Opacity |
+      ? (pointChannels.colors ? PointTransitionChannel.Color : 0) | (pointChannels.sizes ? PointTransitionChannel.Size : 0) |
+        (pointChannels.strokeColors ? PointTransitionChannel.StrokeColor : 0) | (pointChannels.strokeWidths ? PointTransitionChannel.StrokeWidth : 0)
+      : PointTransitionChannel.Color | PointTransitionChannel.StrokeColor | PointTransitionChannel.StrokeWidth | PointTransitionChannel.Opacity |
         ((options.animatePointSizes ?? true) ? PointTransitionChannel.Size : 0)
     if (pointChannels && !pointAnimation) return undefined
     let points = widthsOnly ? undefined : this.pointBuffer
@@ -745,7 +752,8 @@ export class GraphRenderer {
       ...this.greyExitColor,
       c.pointOpacity, c.pointGreyoutOpacity ?? -1, c.pointGreyoutColor ? 1 : 0, view.hostHoveredPoint ?? -1,
       fragmentOffset?.[0] ?? region[0], fragmentOffset?.[1] ?? region[1],
-      0, 0, 0, 0, c.pointDefaultSize, 0,
+      0, 0, 0, 0, c.pointDefaultSize, c.pointDefaultStrokeWidth,
+      ...outlineColor(c.pointDefaultStrokeColor),
     ])
     new Uint32Array(params.buffer).set([
       this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount, this.points.imageCount,

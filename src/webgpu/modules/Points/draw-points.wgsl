@@ -12,6 +12,11 @@ struct Sprite {
   @location(9) @interpolate(flat) color: vec4f,
 }
 
+fn pointStrokeWidth(point: Point) -> f32 {
+  let weight = point.strokeDefaultWidthWeight;
+  return point.metrics.z + select(0.0, weight * params.pointDefaultStrokeWidth, weight > 0.0);
+}
+
 // Subpixel ties round upward in WebGL's lower-left window coordinates.
 fn snapSpriteEdge(edge: vec2f, subdivisions: f32) -> vec2f {
   let scaled = edge * subdivisions;
@@ -33,9 +38,24 @@ fn spriteVertex(vertex: u32, rank: u32) -> Sprite {
   out.index = i;
   if (diameter <= 0.0) { return out; }
   out.color = p.color;
-  out.stroke = p.stroke;
-  if (out.stroke.a < 0.0 && p.metrics.z > 0.0) {
-    out.stroke = vec4f(effectShade(p.color.rgb, params.shades.x, params.shades.y), 1);
+  if (pointStrokeWidth(p) > 0.0) {
+    let greyed = p.effects.y > 0.0;
+    var stroke = StrokeStyle(p.stroke, p.strokeDefaultColorWeight);
+    if (greyed) {
+      stroke = StrokeStyle(vec4f(0.0), 1.0);
+    } else if ((u32(params.animatedStyles.x) & pointStrokeColorChannel) != 0u &&
+        params.transition.x < 1.0 && i < u32(params.transition.y)) {
+      let previous = readPreviousPoint(i, params.pointRecords.y);
+      stroke = interpolateStrokeStyle(previous, p, params.transition.x);
+    }
+    out.stroke = stroke.color;
+    if (stroke.defaultWeight > 0.0) {
+      var defaultColor = params.pointDefaultStrokeColor;
+      if (greyed || defaultColor.a < 0.0) {
+        defaultColor = vec4f(effectShade(p.color.rgb, params.shades.x, params.shades.y), 1.0);
+      }
+      out.stroke += defaultColor * stroke.defaultWeight;
+    }
   }
   out.ring = p.ring;
   // -2 selects the per-fill OKLab shade, -1 disables the outline.
@@ -143,7 +163,7 @@ fn shadePoint(input: Sprite) -> vec4f {
     coverage = 1.0 - smoothstep(-0.5,0.5,distance);
     color = input.color.rgb;
     alpha = coverage * input.color.a * min(1.0,input.sizes.x * input.sizes.x);
-    let strokeWidth = clamp(p.metrics.z * params.camera.w,0.0,radius * inradius(shape) * 0.5);
+    let strokeWidth = clamp(pointStrokeWidth(p) * params.camera.w,0.0,radius * inradius(shape) * 0.5);
     if (strokeWidth > 0.0) {
       let band = abs(distance + strokeWidth * 0.5) - strokeWidth * 0.5;
       color = mix(color,input.stroke.rgb,(1.0 - smoothstep(-0.5,0.5,band)) * input.stroke.a);

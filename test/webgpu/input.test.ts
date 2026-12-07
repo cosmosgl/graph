@@ -1650,6 +1650,62 @@ it('keeps a newer transition started during pan cancellation by a topology updat
   } finally { destroy() }
 })
 
+it('uses the replacement duration when pan cancellation restarts a stroke fade', async () => {
+  const started = vi.fn()
+  const ended = vi.fn()
+  const cancelled = vi.fn(() => {
+    graph.setPointStrokeWidths(Float32Array.of(0, 0))
+    graph.render(undefined, 500)
+  })
+  const { graph, host, destroy } = dragScene({
+    enableDrag: false,
+    pointDefaultColor: 'red',
+    pointDefaultStrokeColor: 'blue',
+    transitionEasing: TransitionEasing.Linear,
+    onTransitionStart: started,
+    onTransitionEnd: ended,
+    onZoomEnd: (_event, userDriven) => { if (userDriven) cancelled() },
+  })
+  try {
+    await graph.ready
+    const canvas = host.querySelector('canvas')!
+    const mouse = canvasMouse(canvas)
+    const strokePixel = (): number[] => {
+      const [x, y] = graph.spaceToScreenPosition([60, 100])
+      return readPixel(canvas, x - 8, y)
+    }
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      graph.setPointStrokeWidths(Float32Array.of(4, 4))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      expect(strokePixel()).toEqual([0, 0, 255, 255])
+
+      mouse('mousedown', 20, 30, 1)
+      mouse('mousemove', 30, 32, 1, window)
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.setPointStrokeWidths(Float32Array.of(0, 0))
+      graph.render(undefined, 1000)
+
+      expect(cancelled).toHaveBeenCalledOnce()
+      expect(started).toHaveBeenCalledOnce()
+      graph.renderOneFrame()
+      expect(strokePixel()).toEqual([0, 0, 255, 255])
+
+      now += 250
+      graph.renderOneFrame()
+      expect(ended).not.toHaveBeenCalled()
+
+      now += 250
+      graph.renderOneFrame()
+      expect(strokePixel()).toEqual([255, 0, 0, 255])
+      expect(started).toHaveBeenCalledOnce()
+      expect(ended.mock.calls).toEqual([[false]])
+    } finally { clock.mockRestore() }
+  } finally { destroy() }
+})
+
 it('keeps a staged position transition off the old clock when pan cancellation draws a frame', async () => {
   const ended = vi.fn()
   let positionsInRedraw: Promise<Float32Array> | undefined

@@ -5,6 +5,8 @@ struct Point {
   ring: vec4f,             // negative alpha when there is no outline
   effects: vec4f,           // opacity, greyed flag, brightness of grey mix, default-channel mask (RGBA, size)
   imageIndex: f32,         // index into the currently submitted atlas, -1 for no image
+  strokeDefaultColorWeight: f32,
+  strokeDefaultWidthWeight: f32,
 }
 struct Link {
   geometry: vec4f,         // point indices, width, pattern + 4 for arrowheads
@@ -17,8 +19,9 @@ fn imageDiameter(p: Point, imageCount: u32) -> f32 {
 
 const pointColorChannel = 1u;
 const pointSizeChannel = 2u;
-const pointStrokeChannel = 4u;
+const pointStrokeColorChannel = 4u;
 const pointOpacityChannel = 8u;
+const pointStrokeWidthChannel = 16u;
 
 fn resolvePointDefaultSize(point: Point, size: f32) -> Point {
   var p = point;
@@ -31,16 +34,31 @@ fn interpolatePoint(previous: Point, next: Point, time: f32, channels: u32) -> P
   var p = next;
   if ((channels & pointColorChannel) != 0u) { p.color = mix(previous.color,next.color,time); }
   if ((channels & pointSizeChannel) != 0u) { p.metrics.x = mix(previous.metrics.x,next.metrics.x,time); }
-  if ((channels & pointStrokeChannel) != 0u) {
+  if ((channels & pointStrokeWidthChannel) != 0u) {
     p.metrics.z = mix(previous.metrics.z,next.metrics.z,time);
-    if (min(previous.stroke.a,next.stroke.a) >= 0.0) { p.stroke = mix(previous.stroke,next.stroke,time); }
+    p.strokeDefaultWidthWeight = mix(previous.strokeDefaultWidthWeight,next.strokeDefaultWidthWeight,time);
   }
   if ((channels & pointOpacityChannel) != 0u) { p.effects.x = mix(previous.effects.x,next.effects.x,time); }
   return p;
 }
 
+struct StrokeStyle {
+  color: vec4f,
+  defaultWeight: f32,
+}
+
+fn interpolateStrokeStyle(previous: Point, next: Point, time: f32) -> StrokeStyle {
+  return StrokeStyle(mix(previous.stroke, next.stroke, time), mix(previous.strokeDefaultColorWeight, next.strokeDefaultColorWeight, time));
+}
+
 fn freezePoint(previous: Point, next: Point, time: f32, channels: u32, size: f32) -> Point {
   var p = interpolatePoint(resolvePointDefaultSize(previous, size), resolvePointDefaultSize(next, size), time, channels);
+  if ((channels & pointStrokeColorChannel) != 0u) {
+    // Preserve the live default's contribution when a new animation interrupts this one.
+    let stroke = interpolateStrokeStyle(previous, next, time);
+    p.stroke = stroke.color;
+    p.strokeDefaultColorWeight = stroke.defaultWeight;
+  }
   // A mix of a default and an explicit value is itself an explicit value. Two
   // default endpoints can still follow the configured default after this freeze.
   let previousDefaults = u32(previous.effects.w);

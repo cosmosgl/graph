@@ -9,8 +9,9 @@ export type StyleKind = 'Point' | 'Link'
 export enum PointTransitionChannel {
   Color = 1,
   Size = 2,
-  Stroke = 4,
+  StrokeColor = 4,
   Opacity = 8,
+  StrokeWidth = 16,
 }
 
 const layout: ShaderLayout = {

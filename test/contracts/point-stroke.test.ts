@@ -134,6 +134,142 @@ it('animates the first stroke in and animates it back to the fill', async () => 
   }
 })
 
+it('animates between explicit and fill-derived stroke colors without changing the fill or width', async () => {
+  const { graph, paintAt, destroy } = await createScene(true)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    const fill = [255, 0, 0, 255]
+    const blue = [0, 0, 255, 255]
+    const green = [0, 255, 0, 255]
+    graph.setConfigPartial({ pointDefaultStrokeColor: 'darken', pointStrokeContrast: 0.15 })
+    graph.setPointStrokeWidths(Float32Array.of(6))
+    graph.render(undefined, 0)
+
+    const sampleStrokeAt = async (time: number): Promise<number[]> => {
+      clock.mockReturnValue(time)
+      graph.renderOneFrame()
+      const pixel = await paintAt(2048)
+      expect(pixel(100)).toEqual(fill)
+      expect(pixel(104)).toEqual(fill)
+      const stroke = pixel(109)
+      expect(pixel(107)).toEqual(stroke)
+      return stroke
+    }
+    const derived = await sampleStrokeAt(0)
+    expect(derived[0]).toBeLessThan(fill[0]!)
+    expect(derived[3]).toBe(255)
+
+    const animateStroke = async (start: number, colors: Float32Array, from: number[], to: number[]): Promise<void> => {
+      graph.setPointStrokeColors(colors)
+      graph.render(undefined, 10000)
+      expect(await sampleStrokeAt(start)).toEqual(from)
+      const actual = await sampleStrokeAt(start + 5000)
+      const expected = from.map((value, index) => (value + to[index]!) / 2)
+      expect(Math.max(...actual.map((value, index) => Math.abs(value - expected[index]!)))).toBeLessThanOrEqual(1)
+      expect(await sampleStrokeAt(start + 10000)).toEqual(to)
+    }
+
+    await animateStroke(0, Float32Array.of(0, 0, 1, 1), derived, blue)
+    await animateStroke(10000, Float32Array.of(0, 1, 0, 1), blue, green)
+    await animateStroke(20000, Float32Array.of(NaN, NaN, NaN, NaN), green, derived)
+  } finally {
+    clock.mockRestore()
+    destroy()
+  }
+})
+
+it('uses the current default stroke width at the same transition progress', async () => {
+  const { graph, paintAt, destroy } = await createScene(true)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const ended = vi.fn()
+  try {
+    const fill = [255, 0, 0, 255]
+    const stroke = [0, 0, 255, 255]
+    graph.setConfigPartial({ pointDefaultStrokeWidth: 2, pointDefaultStrokeColor: '#0000ff', onTransitionEnd: ended })
+    graph.render(undefined, 0)
+    graph.setPointStrokeWidths(Float32Array.of(6))
+    graph.render(undefined, 10000)
+
+    clock.mockReturnValue(5000)
+    graph.renderOneFrame()
+    const before = await paintAt(2048)
+    expect(before(107)).toEqual(fill)
+    expect(before(109)).toEqual(stroke)
+
+    graph.setConfigPartial({ pointDefaultStrokeWidth: 6 })
+    graph.renderOneFrame()
+    expect((await paintAt(2048))(107)).toEqual(stroke)
+    expect(ended).not.toHaveBeenCalled()
+
+    clock.mockReturnValue(10000)
+    graph.renderOneFrame()
+    graph.setConfigPartial({ pointDefaultStrokeWidth: 2 })
+    expect((await paintAt(2048))(107)).toEqual(stroke)
+    expect(ended.mock.calls).toEqual([[false]])
+  } finally {
+    clock.mockRestore()
+    destroy()
+  }
+})
+
+it('uses the current explicit default stroke color at the same transition progress', async () => {
+  const { graph, paintAt, destroy } = await createScene(true)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const ended = vi.fn()
+  try {
+    graph.setConfigPartial({ pointDefaultStrokeWidth: 4, pointDefaultStrokeColor: '#0000ff', onTransitionEnd: ended })
+    graph.render(undefined, 0)
+    graph.setPointStrokeColors(Float32Array.of(0, 1, 0, 1))
+    graph.render(undefined, 10000)
+
+    const expectStroke = async (expected: number[]): Promise<void> => {
+      graph.renderOneFrame()
+      const actual = (await paintAt(2048))(109)
+      expect(Math.max(...actual.map((value, index) => Math.abs(value - expected[index]!)))).toBeLessThanOrEqual(1)
+    }
+
+    clock.mockReturnValue(5000)
+    await expectStroke([0, 128, 128, 255])
+    graph.setConfigPartial({ pointDefaultStrokeColor: '#ff0000' })
+    await expectStroke([128, 128, 0, 255])
+    expect(ended).not.toHaveBeenCalled()
+
+    clock.mockReturnValue(7500)
+    await expectStroke([64, 191, 0, 255])
+    clock.mockReturnValue(10000)
+    await expectStroke([0, 255, 0, 255])
+    expect(ended.mock.calls).toEqual([[false]])
+  } finally {
+    clock.mockRestore()
+    destroy()
+  }
+})
+
+it('derives the stroke from the greyed fill throughout a stroke color transition', async () => {
+  const { graph, paintAt, destroy } = await createScene(true)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    graph.setPointPositions(Float32Array.of(1000, 1000, 1060, 1000))
+    graph.setConfigPartial({ highlightedPointIndices: [1], pointGreyoutColor: '#c0c0c0', pointGreyoutOpacity: 1, pointDefaultStrokeWidth: 4 })
+    graph.render(undefined, 0)
+    const pixel = await paintAt(2048)
+    const greyedStroke = pixel(109)
+    expect(greyedStroke).not.toEqual(pixel(100))
+
+    graph.setPointStrokeColors(Float32Array.of(0, 0, 1, 1, NaN, NaN, NaN, NaN))
+    graph.render(undefined, 1000)
+    clock.mockReturnValue(500)
+    graph.renderOneFrame()
+    expect((await paintAt(2048))(109)).toEqual(greyedStroke)
+    clock.mockReturnValue(1000)
+    graph.renderOneFrame()
+    expect((await paintAt(2048))(109)).toEqual(greyedStroke)
+  } finally {
+    clock.mockRestore()
+    destroy()
+  }
+})
+
 describe.each(['spaceSize', 'enableSimulation'] as const)('stroke inputs pending before %s changes', change => {
   it('uploads the new color and width, and preserves the fill when the stroke is disabled again', async () => {
     const { graph, paintAt, destroy } = await createScene()

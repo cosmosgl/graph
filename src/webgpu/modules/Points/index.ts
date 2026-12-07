@@ -13,6 +13,7 @@ import { packPointStyles, pointStride, type PointStyleTable } from './style-tabl
 type Rgba = [number, number, number, number]
 const noColor: Rgba = [0, 0, 0, -1]
 const deriveColor: Rgba = [0, 0, 0, -2]
+const transparent: Rgba = [0, 0, 0, 0]
 export { pointStride } from './style-table'
 export type PointChannels = { colors: boolean; sizes: boolean }
 
@@ -22,19 +23,20 @@ export function shadeDirection (value: GraphConfigInterface['pointDefaultStrokeC
   return 0
 }
 
-function outlineColor (value: GraphConfigInterface['pointDefaultStrokeColor']): Rgba {
+export function outlineColor (value: GraphConfigInterface['pointDefaultStrokeColor']): Rgba {
   if (value === 'auto' || value === 'lighten' || value === 'darken') return deriveColor
   return getRgbaColor(value)
 }
 
-function copyColor (dest: Float32Array, offset: number, value: Float32Array | undefined, index: number, fallback: Rgba): void {
+function copyColor (dest: Float32Array, offset: number, value: Float32Array | undefined, index: number, fallback: Rgba): boolean {
   const start = index * 4
   if (value && Number.isFinite(value[start]) && Number.isFinite(value[start + 1]) &&
       Number.isFinite(value[start + 2]) && Number.isFinite(value[start + 3])) {
     for (let channel = 0; channel < 4; channel++) dest[offset + channel] = value[start + channel] as number
-  } else {
-    dest.set(fallback, offset)
+    return true
   }
+  dest.set(fallback, offset)
+  return false
 }
 
 // The same unhighlighted color feeds both animation endpoints. Missing input
@@ -87,7 +89,6 @@ export class Points {
       (grey < 0.5 ? grey : Math.max(g, grey)) * 0.65,
       (grey < 0.5 ? grey : Math.max(b, grey)) * 0.65, 0,
     ]
-    const stroke = outlineColor(config.pointDefaultStrokeColor)
     const ring = outlineColor(config.outlinedPointRingColor)
 
     const tryShared = preferCompact || hasOnlyDefaultPointStyles(data, config)
@@ -101,15 +102,18 @@ export class Points {
       if (defaultSize) attributes[at + 19]! += 16
       attributes[at + 5] = data.pointShapes?.[i] ?? Number(config.pointDefaultShape)
       const width = data.pointStrokeWidths?.[i]
-      attributes[at + 6] = Number.isFinite(width) ? width as number : config.pointDefaultStrokeWidth
+      const hasStrokeWidth = Number.isFinite(width)
+      attributes[at + 6] = hasStrokeWidth ? width as number : 0
       attributes[at + 7] = imageIndex >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
-      copyColor(attributes, at + 8, data.pointStrokeColors, i, stroke)
+      const hasStrokeColor = copyColor(attributes, at + 8, data.pointStrokeColors, i, transparent)
       if (outlined.has(i)) copyColor(attributes, at + 12, data.pointRingColors, i, ring)
       else attributes.set(noColor, at + 12)
       attributes[at + 16] = isGreyed ? config.pointGreyoutOpacity ?? config.pointOpacity : config.pointOpacity
       attributes[at + 17] = Number(isGreyed)
       attributes[at + 18] = grey
       attributes[at + 20] = imageIndex
+      attributes[at + 21] = Number(!hasStrokeColor)
+      attributes[at + 22] = Number(!hasStrokeWidth)
     })
     return { ...table, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), greyExitColor }
   }

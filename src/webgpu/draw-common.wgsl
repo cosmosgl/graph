@@ -27,6 +27,8 @@ struct Params {
   pointMaskOffset: u32,    // compact styles keep the highlight bitmap after the draw order
   imageCount: u32,
   pointDefaultSize: f32,
+  pointDefaultStrokeWidth: f32,
+  pointDefaultStrokeColor: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;

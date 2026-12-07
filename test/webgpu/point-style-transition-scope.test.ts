@@ -58,7 +58,7 @@ function expectColor (actual: number[], expected: number[]): void {
   expect(Math.max(...actual.map((channel, i) => Math.abs(channel - expected[i]!))), `${actual} should match ${expected}`).toBeLessThanOrEqual(1)
 }
 
-it('applies explicit stroke and link edits while the point fill interpolates', async () => {
+it('interpolates point fill and stroke while link edits snap', async () => {
   const { graph, target, destroy } = await createScopeScene()
   try {
     graph.setPointStrokeColors(Float32Array.of(1, 0, 1, 1, 1, 0, 1, 1))
@@ -79,10 +79,47 @@ it('applies explicit stroke and link edits while the point fill interpolates', a
       graph.renderOneFrame()
       await target.draw(graph)
       expectColor(target.pixel(32, 64), [128, 0, 128, 255])
-      expect(target.pixel(41, 64)).toEqual([0, 255, 0, 255])
+      expectColor(target.pixel(41, 64), [128, 128, 128, 255])
       expect(target.pixel(64, 64)).toEqual([0, 255, 255, 255])
+
+      clock.mockReturnValue(2000)
+      graph.renderOneFrame()
+      await target.draw(graph)
+      expect(target.pixel(41, 64)).toEqual([0, 255, 0, 255])
     } finally { clock.mockRestore() }
   } finally { destroy() }
+})
+
+it('resumes an interrupted stroke tween from its displayed color', async () => {
+  const ended = vi.fn()
+  const { graph, target, destroy } = await createScopeScene({
+    pointDefaultStrokeColor: 'darken', pointStrokeContrast: 0.15, onTransitionEnd: ended,
+  })
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  try {
+    const drawStroke = async (): Promise<number[]> => {
+      graph.renderOneFrame()
+      await target.draw(graph)
+      return target.pixel(41, 64)
+    }
+    const derived = await drawStroke()
+    const blue = [0, 0, 255, 255]
+    const green = [0, 255, 0, 255]
+    graph.setPointStrokeColors(Float32Array.of(...blue.map(value => value / 255), NaN, NaN, NaN, NaN))
+    graph.render(undefined, 1000)
+    clock.mockReturnValue(1500)
+    const displayed = await drawStroke()
+    expectColor(displayed, derived.map((value, i) => (value + blue[i]!) / 2))
+
+    graph.setPointStrokeColors(Float32Array.of(...green.map(value => value / 255), NaN, NaN, NaN, NaN))
+    graph.render(undefined, 1000)
+    expectColor(await drawStroke(), displayed)
+    clock.mockReturnValue(2000)
+    expectColor(await drawStroke(), displayed.map((value, i) => (value + green[i]!) / 2))
+    clock.mockReturnValue(2500)
+    expect(await drawStroke()).toEqual(green)
+    expect(ended.mock.calls).toEqual([[true], [false]])
+  } finally { clock.mockRestore(); destroy() }
 })
 
 it('keeps the replacement point styles when the interruption callback renders a link width update and a frame', async () => {

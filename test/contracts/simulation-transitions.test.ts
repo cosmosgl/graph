@@ -285,22 +285,37 @@ describe('Graph simulation and position transitions', () => {
     } finally { cleanup() }
   })
 
-  it('applies a position edit from the interrupted transition callback during a config rebuild', async () => {
-    const callbackTarget = Float32Array.of(130, 100)
+  it.each(['positions', 'stroke color', 'stroke width'] as const)('applies a callback position edit during a config rebuild with pending %s', async pending => {
+    const callbackTarget = Float32Array.of(170, 100)
     const onTransitionEnd = vi.fn((interrupted: boolean) => {
       if (interrupted) graph.setPointPositions(callbackTarget, true)
     })
-    const { graph, cleanup } = mountedGraph({ enableSimulation: false, spaceSize: 2048, onTransitionEnd })
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      spaceSize: 2048,
+      pointDefaultStrokeWidth: pending === 'stroke color' ? 2 : 0,
+      transitionEasing: TransitionEasing.Linear,
+      onTransitionEnd,
+    })
     try {
       await graph.ready
       graph.setPointPositions(Float32Array.of(90, 100), true)
       graph.render(undefined, 0)
-      graph.setPointPositions(Float32Array.of(110, 100), true)
-      graph.render(undefined, 1000)
-      graph.setPointPositions(Float32Array.of(120, 100), true)
-      graph.setConfigPartial({ spaceSize: 4096 })
-      expect(onTransitionEnd.mock.calls).toEqual([[true]])
-      expect(await graph.getPointPositionsAsync()).toEqual(callbackTarget)
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      try {
+        graph.setPointPositions(Float32Array.of(110, 100), true)
+        graph.render(undefined, 1000)
+        clock.mockReturnValue(1500)
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(100, 100))
+
+        if (pending === 'stroke color') graph.setPointStrokeColors(Float32Array.of(1, 0, 0, 1))
+        else if (pending === 'stroke width') graph.setPointStrokeWidths(Float32Array.of(4))
+        else graph.setPointPositions(Float32Array.of(120, 100), true)
+        graph.setConfigPartial({ spaceSize: 4096 })
+        expect(onTransitionEnd.mock.calls).toEqual([[true]])
+        expect(await graph.getPointPositionsAsync()).toEqual(callbackTarget)
+      } finally { clock.mockRestore() }
     } finally { cleanup() }
   })
 
