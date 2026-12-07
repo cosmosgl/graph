@@ -40,6 +40,24 @@ function canvasTouch (canvas: HTMLCanvasElement): (type: string, x: number, y: n
   }
 }
 
+function dispatchContextMenu (canvas: HTMLCanvasElement, x: number, y: number): PointerEvent {
+  const { left, top } = canvas.getBoundingClientRect()
+  const event = new PointerEvent('contextmenu', {
+    clientX: left + x,
+    clientY: top + y,
+    pointerType: 'mouse',
+    pointerId: 1,
+    isPrimary: true,
+    button: 2,
+    buttons: 2,
+    bubbles: true,
+    cancelable: true,
+    view: window,
+  })
+  canvas.dispatchEvent(event)
+  return event
+}
+
 function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<true>; destroy: () => void } {
   const host = document.createElement('div')
   host.style.cssText = 'width:200px;height:120px'
@@ -933,6 +951,130 @@ it('samples rapid clicks immediately and delivers their callbacks in event order
   }
 })
 
+it('opens the background context menu while the previous point is still hovered', async () => {
+  const callbacks = vi.fn()
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    onPointMouseOver: entered,
+    onPointMouseOut: left,
+    onContextMenu: (...args): void => { callbacks('contextmenu', ...args) },
+    onPointContextMenu: (...args): void => { callbacks('point', ...args) },
+    onBackgroundContextMenu: (event): void => { callbacks('background', event) },
+  })
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    movePointer(canvas, 140, 80)
+    await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([0])
+
+    const pending = holdNextPick()
+    try {
+      const backgroundMove = movePointer(canvas, 30, 20)
+      await pending.sampled
+      const pointer = {
+        clientX: backgroundMove.clientX,
+        clientY: backgroundMove.clientY,
+        view: window,
+        bubbles: true,
+        cancelable: true,
+        isPrimary: true,
+        pointerType: 'mouse',
+        pointerId: 1,
+        button: 2,
+      }
+      const menu = new PointerEvent('contextmenu', { ...pointer, buttons: 2 })
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 2 }))
+      canvas.dispatchEvent(menu)
+      canvas.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }))
+
+      await expect.poll(() => callbacks.mock.calls.map(([type]) => type)).toEqual(['contextmenu', 'background'])
+      expect(callbacks.mock.calls[0]?.slice(1, 3)).toEqual([undefined, undefined])
+      expect(callbacks.mock.calls[0]?.[3]).toBe(menu)
+      expect(callbacks.mock.calls[1]?.[1]).toBe(menu)
+      expect(menu.defaultPrevented).toBe(true)
+      expect(pending.pick).toHaveBeenCalledTimes(2)
+      expect(await pending.pick.mock.results[1]?.value).toBeNull()
+      expect(left).not.toHaveBeenCalled()
+    } finally { pending.restore() }
+  } finally { destroy() }
+})
+
+it('delivers two context menus in event order when the second GPU result arrives first', async () => {
+  const menu = vi.fn()
+  const { graph, host, destroy } = clickScene({ onPointContextMenu: menu })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.render(0, 0)
+    const canvas = host.querySelector('canvas')!
+    const first = dispatchContextMenu(canvas, 40, 60)
+    await pending.sampled
+    const second = dispatchContextMenu(canvas, 160, 60)
+    expect(pending.pick).toHaveBeenCalledTimes(2)
+    expect(await pending.pick.mock.results[1]?.value).toEqual({ kind: 'point', index: 1, position: [160, 100] })
+    expect(menu).not.toHaveBeenCalled()
+    pending.release()
+
+    await expect.poll(() => menu.mock.calls.map(([index, position]) => [index, position])).toEqual([[0, [40, 100]], [1, [160, 100]]])
+    expect(menu.mock.calls[0]?.[2]).toBe(first)
+    expect(menu.mock.calls[1]?.[2]).toBe(second)
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('opens the context menu at the new position after a released drag replays', async () => {
+  const menu = vi.fn()
+  const realPick = GraphRenderer.prototype.pick
+  const earlier = holdNextPick()
+  let markDragSampled!: () => void
+  const dragSampled = new Promise<void>(resolve => { markDragSampled = resolve })
+  let releaseDrag!: () => void
+  const heldDrag = new Promise<void>(resolve => { releaseDrag = resolve })
+  earlier.pick.mockImplementationOnce(async function (this: GraphRenderer, ...args) {
+    const hit = await realPick.apply(this, args)
+    markDragSampled()
+    await heldDrag
+    return hit
+  })
+  const { graph, host, destroy } = dragScene({
+    onPointClick: vi.fn(),
+    onPointContextMenu: menu,
+    onDragEnd: () => { earlier.release() },
+  })
+  try {
+    await graph.ready
+    const canvas = host.querySelector('canvas')!
+    const mouse = canvasMouse(canvas)
+    mouse('click', 60, 60)
+    await earlier.sampled
+
+    mouse('mousedown', 140, 60, 1)
+    await dragSampled
+    mouse('mousemove', 180, 80, 1, window)
+    graph.renderOneFrame()
+    mouse('mouseup', 180, 80, 0, window)
+    const event = dispatchContextMenu(canvas, 180, 80)
+    expect(earlier.pick).toHaveBeenCalledTimes(2)
+    expect(menu).not.toHaveBeenCalled()
+    releaseDrag()
+
+    await expect.poll(() => menu).toHaveBeenCalledExactlyOnceWith(1, [180, 80], event)
+    expect(menu.mock.calls[0]?.[2]).toBe(event)
+    expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 180, 80))
+  } finally {
+    releaseDrag()
+    earlier.restore()
+    destroy()
+  }
+})
+
 it('resolves the pressed point, buffers early movement, preserves grab offset and pans the background', async () => {
   const host = document.createElement('div')
   host.style.cssText = 'width:200px;height:120px;margin:20px'
@@ -1363,12 +1505,14 @@ it.each(['a fast click', 'hover alone'])('delivers a pending point hover with %s
 })
 
 it.each([
-  { subject: 'point', frames: 0, expectedPoint: [140, 100] },
-  { subject: 'point', frames: 1, expectedPoint: [150, 104], returnToStart: true },
-  { subject: 'background', frames: 0, expectedPoint: [140, 100] },
-])('replays a $subject gesture with $frames frames, then delivers a click', async ({ subject, frames, expectedPoint, returnToStart }) => {
+  { subject: 'point', frames: 0, expectedPoint: [140, 100], action: 'click' },
+  { subject: 'point', frames: 1, expectedPoint: [150, 104], returnToStart: true, action: 'click' },
+  { subject: 'background', frames: 0, expectedPoint: [140, 100], action: 'click' },
+  { subject: 'background', frames: 0, expectedPoint: [140, 100], action: 'contextmenu' },
+])('replays a $subject gesture with $frames frames, then delivers $action', async ({ subject, frames, expectedPoint, returnToStart, action }) => {
   const events: string[] = []
   const clicked = vi.fn()
+  const menu = vi.fn()
   const { graph, host, destroy } = dragScene({
     onDragStart: (): void => { events.push('drag start') },
     onDrag: (e): void => { events.push(`drag ${e.dx} ${e.dy}`) },
@@ -1377,6 +1521,7 @@ it.each([
     onZoom: (e): void => { events.push(`pan ${e.transform.x} ${e.transform.y}`) },
     onZoomEnd: (): void => { events.push('pan end') },
     onClick: clicked,
+    onContextMenu: menu,
   })
   const pick = holdNextPick()
   try {
@@ -1400,9 +1545,14 @@ it.each([
     // A new action arrives before readback at point 0's position after the gesture.
     // For a pan, this pixel is empty until the camera moves.
     const center: [number, number] = subject === 'point' ? [60, 60] : [83, 40]
-    mouse('mousedown', ...center, 1)
-    mouse('mouseup', ...center, 0, window)
-    const actionEvent = mouse('click', ...center, 0)
+    let actionEvent: MouseEvent
+    if (action === 'click') {
+      mouse('mousedown', ...center, 1)
+      mouse('mouseup', ...center, 0, window)
+      actionEvent = mouse('click', ...center, 0)
+    } else {
+      actionEvent = dispatchContextMenu(canvas, ...center)
+    }
     expect(events).toEqual([])
     pick.release()
 
@@ -1414,16 +1564,18 @@ it.each([
     expect(graph.isPointPinned(0)).toBe(true)
     expect(graph.isPointPinned(1)).toBe(false)
     expect(graph.spaceToScreenPosition([60, 100])).toEqual(center)
-    await expect.poll(() => clicked).toHaveBeenCalledOnce()
-    expect(clicked.mock.calls[0]?.slice(0, 2)).toEqual([0, [60, 100]])
-    expect(clicked.mock.calls[0]?.[2]).toBe(actionEvent)
+    const delivered = action === 'click' ? clicked : menu
+    await expect.poll(() => delivered).toHaveBeenCalledOnce()
+    expect(delivered.mock.calls[0]?.slice(0, 2)).toEqual([0, [60, 100]])
+    expect(delivered.mock.calls[0]?.[2]).toBe(actionEvent)
     if (subject === 'background') {
       // Another action before the next draw should see the same view as the queued action.
-      const afterReplay = mouse('click', ...center)
-      await expect.poll(() => clicked).toHaveBeenCalledTimes(2)
-      expect(clicked.mock.calls[1]?.slice(0, 2)).toEqual([0, [60, 100]])
-      expect(clicked.mock.calls[1]?.[2]).toBe(afterReplay)
+      const afterReplay = action === 'click' ? mouse('click', ...center) : dispatchContextMenu(canvas, ...center)
+      await expect.poll(() => delivered).toHaveBeenCalledTimes(2)
+      expect(delivered.mock.calls[1]?.slice(0, 2)).toEqual([0, [60, 100]])
+      expect(delivered.mock.calls[1]?.[2]).toBe(afterReplay)
     }
+    expect(action === 'click' ? menu : clicked).not.toHaveBeenCalled()
     expect(events).toEqual(expected)
   } finally {
     pick.restore()

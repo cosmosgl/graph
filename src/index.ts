@@ -35,7 +35,13 @@ type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
 type SelectionArea = { rect: SelectionRect } | { polygon: SelectionPolygon }
 type PointerTarget = GraphPick | 'background'
-type PendingWebGPUClick = { event: MouseEvent; revision?: number; target?: PointerTarget | 'cancelled' }
+type PointerAction = 'click' | 'contextmenu'
+type PendingWebGPUPointerAction = {
+  kind: PointerAction;
+  event: MouseEvent;
+  revision?: number;
+  target?: PointerTarget | 'cancelled';
+}
 type WebGPUHoverPointer = { clientX: number; clientY: number; offsetX: number; offsetY: number }
 type WebGPUDragSubject = Hovered & { offset: [number, number]; hoverPointer: WebGPUHoverPointer | undefined }
 type ZoomEvent = D3ZoomEvent<HTMLCanvasElement, undefined>
@@ -87,7 +93,7 @@ class GraphImplementation implements PositionTextureSource {
   private webgpuRenderer?: GraphRenderer
   private lastWebGPUCanvasView?: GraphView
   private webgpuReplayedPanView?: GraphView
-  private readonly pendingWebGPUClicks: PendingWebGPUClick[] = []
+  private readonly pendingWebGPUPointerActions: PendingWebGPUPointerAction[] = []
   private webgpuPressListeners?: AbortController
   private webgpuPressPicking?: ReturnType<typeof bindPressPicking>
   private webgpuPressSubject?: WebGPUDragSubject
@@ -118,14 +124,14 @@ class GraphImplementation implements PositionTextureSource {
   /** Set by the ResizeObserver; the next frame applies it via syncScreenSize(). */
   private _shouldSyncScreenSize = false
   private isRightClickMouse = false
-  private readonly longPress = new LongPress(event => {
+  private readonly longPress = new LongPress((event, position) => {
     if (this._isDestroyed) return
     // Points can move beneath the pointer during the hold.
     this.findHoveredItem(true)
     this.requestRender()
     this._shouldSuppressNextClick = true
-    this.fireContextMenu(event)
-  })
+    this.fireContextMenu(event, position)
+  }, event => this.engine.backend === 'webgpu' ? getCanvasPointerPosition(this.canvas, event) : undefined)
 
   /**
    * Set when long-press fires contextmenu (or a browser-dispatched contextmenu
@@ -1993,7 +1999,7 @@ class GraphImplementation implements PositionTextureSource {
     this._isDestroyed = true
     this.isReady = false
     this.startup.clear()
-    this.pendingWebGPUClicks.length = 0
+    this.pendingWebGPUPointerActions.length = 0
     this.webgpuHoverPointer = undefined
     this.latestWebGPUHover = undefined
     this.transition.abort()
@@ -3144,7 +3150,7 @@ class GraphImplementation implements PositionTextureSource {
       return
     }
     if (this.engine.backend === 'webgpu') {
-      this.pickWebGPUClick(event).catch(error => console.error(error))
+      this.pickWebGPUPointerAction('click', event).catch(error => console.error(error))
       return
     }
     this.dispatchClick(event, () => this.getHoveredTarget())
@@ -3173,46 +3179,52 @@ class GraphImplementation implements PositionTextureSource {
     return this.webgpuReplayedPanView ?? this.lastWebGPUCanvasView ?? this.getWebGPUView(this.config.pixelRatio)
   }
 
-  private async pickWebGPUClick (event: MouseEvent): Promise<void> {
+  private async pickWebGPUPointerAction (
+    kind: PointerAction, event: MouseEvent, position?: [number, number]
+  ): Promise<void> {
     const { webgpuRenderer, device, config } = this
     if (this._isDestroyed || !webgpuRenderer || !device || device.isLost) return
-    if (!(config.onClick || config.onPointClick || config.onLinkClick || config.onBackgroundClick)) return
-    const canvasPosition = getCanvasPointerPosition(this.canvas, event)
+    const hasCallback = kind === 'click'
+      ? config.onClick || config.onPointClick || config.onLinkClick || config.onBackgroundClick
+      : config.onContextMenu || config.onPointContextMenu || config.onLinkContextMenu || config.onBackgroundContextMenu
+    if (!hasCallback) return
+    const canvasPosition = position ?? getCanvasPointerPosition(this.canvas, event)
 
-    const click: PendingWebGPUClick = { event }
-    this.pendingWebGPUClicks.push(click)
+    const action: PendingWebGPUPointerAction = { kind, event }
+    this.pendingWebGPUPointerActions.push(action)
     try {
       // Replay can move the point under the pointer before a dependent pick starts.
       const sample = async (afterReplay: boolean): Promise<PointerTarget | 'cancelled'> => {
         if (this._isDestroyed || device.isLost) return 'cancelled'
-        click.revision = this.queryRevision
+        action.revision = this.queryRevision
         const pick = this.getWebGPUCanvasSample(canvasPosition, afterReplay)
         if (!pick) return 'cancelled'
         if (!pick.position) return 'background'
         const hit = await webgpuRenderer.pick(...pick.position, pick.view, this.store.isLinkHoveringEnabled, 'snapshot')
         return hit === null ? 'background' : hit ?? 'cancelled'
       }
-      click.target = (this.webgpuPressPicking ? await this.webgpuPressPicking.afterRelease(sample) : await sample(false)) ?? 'cancelled'
+      action.target = (this.webgpuPressPicking ? await this.webgpuPressPicking.afterRelease(sample) : await sample(false)) ?? 'cancelled'
     } catch (error) {
-      click.target = 'cancelled'
-      if (!this._isDestroyed && !device.isLost && (click.revision === undefined || click.revision === this.queryRevision)) console.error(error)
+      action.target = 'cancelled'
+      if (!this._isDestroyed && !device.isLost && (action.revision === undefined || action.revision === this.queryRevision)) console.error(error)
     }
-    this.deliverWebGPUClicks()
+    this.deliverWebGPUPointerActions()
   }
 
-  private deliverWebGPUClicks (): void {
-    while (this.pendingWebGPUClicks.length) {
+  private deliverWebGPUPointerActions (): void {
+    while (this.pendingWebGPUPointerActions.length) {
       if (this._isDestroyed || this.device?.isLost) {
-        this.pendingWebGPUClicks.length = 0
+        this.pendingWebGPUPointerActions.length = 0
         return
       }
-      const { target, revision, event } = this.pendingWebGPUClicks[0]!
+      const { target, revision, event, kind } = this.pendingWebGPUPointerActions[0]!
       const stale = revision !== undefined && revision !== this.queryRevision
       if (target === undefined && !stale) return
-      this.pendingWebGPUClicks.shift()
+      this.pendingWebGPUPointerActions.shift()
       if (stale || target === undefined || target === 'cancelled') continue
       try {
-        this.dispatchClick(event, () => target)
+        if (kind === 'click') this.dispatchClick(event, () => target)
+        else this.dispatchContextMenu(event, () => target)
       } catch (error) {
         console.error(error)
       }
@@ -3251,29 +3263,23 @@ class GraphImplementation implements PositionTextureSource {
    * Dispatch the contextmenu callback chain — shared between the desktop
    * `contextmenu` handler and the touch/pen long-press timer.
    */
-  private fireContextMenu (event: MouseEvent): void {
-    this.config.onContextMenu?.(
-      this.store.hoveredPoint?.index,
-      this.store.hoveredPoint?.position,
-      event
-    )
-
-    if (this.store.hoveredPoint) {
-      this.config.onPointContextMenu?.(
-        this.store.hoveredPoint.index,
-        this.store.hoveredPoint.position,
-        event
-      )
-    } else if (this.store.hoveredLinkIndex !== undefined) {
-      this.config.onLinkContextMenu?.(
-        this.store.hoveredLinkIndex,
-        event
-      )
-    } else {
-      this.config.onBackgroundContextMenu?.(
-        event
-      )
+  private fireContextMenu (event: MouseEvent, position?: [number, number]): void {
+    if (this.engine.backend === 'webgpu') {
+      this.pickWebGPUPointerAction('contextmenu', event, position).catch(error => console.error(error))
+      return
     }
+    this.dispatchContextMenu(event, () => this.getHoveredTarget())
+  }
+
+  private dispatchContextMenu (event: MouseEvent, getTarget: () => PointerTarget): void {
+    const initialTarget = getTarget()
+    const point = initialTarget !== 'background' && initialTarget.kind === 'point' ? initialTarget : undefined
+    this.config.onContextMenu?.(point?.index, point?.position, event)
+
+    const target = getTarget()
+    if (target === 'background') this.config.onBackgroundContextMenu?.(event)
+    else if (target.kind === 'point') this.config.onPointContextMenu?.(target.index, target.position, event)
+    else this.config.onLinkContextMenu?.(target.index, event)
   }
 
   /**

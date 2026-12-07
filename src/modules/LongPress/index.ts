@@ -3,6 +3,7 @@ const MOVE_THRESHOLD_PX = 10
 
 interface Press {
   event: PointerEvent;
+  position?: [number, number];
   timer?: number;
   hasOpenedMenu: boolean;
 }
@@ -11,7 +12,10 @@ interface Press {
 export class LongPress {
   private press?: Press
 
-  public constructor (private readonly onHold: (event: PointerEvent) => void) {}
+  public constructor (
+    private readonly onHold: (event: PointerEvent, position?: [number, number]) => void,
+    private readonly getPosition: (event: PointerEvent) => [number, number] | undefined
+  ) {}
 
   public pointerDown (event: PointerEvent): void {
     if (!event.isPrimary) {
@@ -23,11 +27,11 @@ export class LongPress {
     this.press = undefined
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
 
-    const press: Press = { event, hasOpenedMenu: false }
+    const press: Press = { event, position: this.getPosition(event), hasOpenedMenu: false }
     press.timer = window.setTimeout(() => {
       press.timer = undefined
       press.hasOpenedMenu = true
-      this.onHold(event)
+      this.onHold(event, press.position)
     }, HOLD_DURATION_MS)
     this.press = press
   }
@@ -38,6 +42,7 @@ export class LongPress {
     const dx = Math.abs(event.clientX - press.event.clientX)
     const dy = Math.abs(event.clientY - press.event.clientY)
     if (dx > MOVE_THRESHOLD_PX || dy > MOVE_THRESHOLD_PX) this.cancel()
+    else press.position = this.getPosition(event)
   }
 
   /** A native menu can arrive after the fallback, including after pointerup. */

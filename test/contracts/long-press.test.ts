@@ -8,7 +8,7 @@ interface LongPressFixture {
   graph: Graph<boolean>;
   canvas: HTMLCanvasElement;
   position: (point: Position) => MouseEventInit;
-  dispatchPointer: (type: 'pointerdown' | 'pointerup', point: Position, pointerId: number, isPrimary?: boolean) => void;
+  dispatchPointer: (type: 'pointerdown' | 'pointermove' | 'pointerup', point: Position, pointerId: number, isPrimary?: boolean) => PointerEvent;
 }
 
 const hold: Position = [32, 64]
@@ -43,9 +43,11 @@ async function withLongPressGraph (
       clientX: left + x, clientY: top + y, view: window, bubbles: true,
     })
     const dispatchPointer: LongPressFixture['dispatchPointer'] = (type, point, pointerId, isPrimary = true) => {
-      canvas.dispatchEvent(new PointerEvent(type, {
-        ...position(point), pointerType, pointerId, isPrimary, buttons: type === 'pointerdown' ? 1 : 0,
-      }))
+      const event = new PointerEvent(type, {
+        ...position(point), pointerType, pointerId, isPrimary, buttons: type === 'pointerup' ? 0 : 1,
+      })
+      canvas.dispatchEvent(event)
+      return event
     }
     await exercise({ graph, canvas, position, dispatchPointer })
   } finally {
@@ -115,5 +117,41 @@ it('cancels the pending long press when a second finger touches the canvas', asy
     canvas.dispatchEvent(new MouseEvent('click', position(tap)))
     await expect.poll(() => onClick.mock.calls.map(([index]) => index)).toEqual([1])
     expect(onContextMenu).not.toHaveBeenCalled()
+  })
+})
+
+it('uses the latest position during a hold that moves within the allowed distance', async () => {
+  const onPointContextMenu = vi.fn()
+  const onBackgroundContextMenu = vi.fn()
+  await withLongPressGraph('touch', {
+    enableRenderLoop: false,
+    pointDefaultSize: 12,
+    onPointContextMenu,
+    onBackgroundContextMenu,
+  }, async ({ graph, dispatchPointer }) => {
+    graph.renderOneFrame()
+    const press = dispatchPointer('pointerdown', [hold[0] + 8, hold[1]], 2)
+    dispatchPointer('pointermove', [hold[0] + 17, hold[1]], 2)
+    await expect.poll(() => onBackgroundContextMenu).toHaveBeenCalledOnce()
+    expect(onBackgroundContextMenu.mock.calls[0]?.[0]).toBe(press)
+    expect(onPointContextMenu).not.toHaveBeenCalled()
+    dispatchPointer('pointerup', [hold[0] + 17, hold[1]], 2)
+  })
+})
+
+it('uses canvas-local coordinates for a stationary hold on a rotated canvas', async () => {
+  const onPointContextMenu = vi.fn()
+  await withLongPressGraph('pen', {
+    enableRenderLoop: false,
+    pointDefaultSize: 12,
+    onPointContextMenu,
+  }, async ({ graph, canvas, dispatchPointer }) => {
+    graph.renderOneFrame()
+    canvas.style.transform = 'rotate(90deg)'
+    // The 128px square rotates around its center, so local (32, 64) appears at (64, 32).
+    const press = dispatchPointer('pointerdown', [64, 32], 2)
+    await expect.poll(() => onPointContextMenu.mock.calls.map(([index]) => index)).toEqual([0])
+    expect(onPointContextMenu.mock.calls[0]?.[2]).toBe(press)
+    dispatchPointer('pointerup', [64, 32], 2)
   })
 })
