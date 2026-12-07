@@ -1,7 +1,7 @@
 import { select } from 'd3-selection'
 import { expect, it, vi, type MockInstance } from 'vitest'
 import { page } from 'vitest/browser'
-import { Graph, type GraphConfig } from '@cosmos.gl/graph'
+import { Graph, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphRenderer } from '../../src/webgpu/renderer'
 import { createContractDevice } from '../host-target'
 
@@ -207,6 +207,44 @@ it('coalesces stationary hover reads and drops superseded hits while the graph m
     graph.destroy()
     host.remove()
   }
+})
+
+it('updates hover as a position transition carries a point past a stationary pointer', async () => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { graph, host, destroy } = dragScene({
+    transitionEasing: TransitionEasing.Linear,
+    onPointMouseOver: entered,
+    onPointMouseOut: left,
+  })
+  try {
+    await graph.ready
+    const canvas = host.querySelector('canvas')!
+    const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      graph.renderOneFrame()
+      movePointer(canvas, 90, 60)
+      expect(pick).toHaveBeenCalledOnce()
+      expect(await pick.mock.results[0]!.value).toBeNull()
+
+      graph.setPointPositions(Float32Array.of(120, 100, 140, 100), true)
+      graph.render(undefined, 1000)
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
+      now += 500
+      graph.renderOneFrame()
+      await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0, [90, 100], undefined, false, false)
+
+      now += 500
+      graph.renderOneFrame()
+      await expect.poll(() => left.mock.calls).toEqual([[undefined]])
+      expect(entered).toHaveBeenCalledOnce()
+    } finally {
+      clock.mockRestore()
+      pick.mockRestore()
+    }
+  } finally { destroy() }
 })
 
 it('reports the clicked point position from the same sample while the simulation moves', async () => {

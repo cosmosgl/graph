@@ -356,6 +356,72 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('keeps position interpolation on the GPU through link-only renders', async () => {
+    const ended = vi.fn()
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      transitionEasing: TransitionEasing.Linear,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      let time = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time)
+      const uploads = observeBufferUploads(graph)
+      const bufferPrototype: Buffer = Object.getPrototypeOf(graph.getPointPositionBuffer()!.buffer)
+      const reads = vi.spyOn(bufferPrototype, 'readAsync')
+      const styleUploads = (): number[] => [
+        uploads.bytes('cosmos-point-style'), uploads.bytes('cosmos-point-order'),
+        uploads.bytes('cosmos-link-style'), uploads.bytes('cosmos-link-widths'),
+      ]
+      const frame = (elapsed: number): void => {
+        const before = graph.getPointPositionBuffer()!
+        uploads.clear()
+        reads.mockClear()
+        time += elapsed
+        graph.renderOneFrame()
+        const after = graph.getPointPositionBuffer()!
+        expect(after.buffer).toBe(before.buffer)
+        expect(after.version).toBeGreaterThan(before.version)
+        expect(reads).not.toHaveBeenCalled()
+        expect(styleUploads()).toEqual([0, 0, 0, 0])
+      }
+      try {
+        const target = Float32Array.of(2040, 2048, 2136, 2048, NaN, NaN)
+        graph.setPointPositions(target)
+        graph.render(undefined, 1000)
+        expect(reads).not.toHaveBeenCalled()
+        expect(await graph.getPointPositionsAsync()).toEqual(positions())
+
+        frame(250)
+        expect((await graph.getPointPositionsAsync())[0]).toBe(2010)
+        uploads.clear()
+        graph.setLinkWidths(Float32Array.of(5))
+        graph.render(undefined, 0)
+        expect(styleUploads()).toEqual([0, 0, 0, Float32Array.BYTES_PER_ELEMENT])
+        expect(graph.getLinkWidthByIndex(0)).toBe(5)
+
+        frame(250)
+        expect((await graph.getPointPositionsAsync())[0]).toBe(2020)
+        uploads.clear()
+        graph.setLinks(Float32Array.of(1, 0, 0, 1))
+        graph.render(undefined, 0)
+        expect(styleUploads().slice(0, 2)).toEqual([0, 0])
+        expect(uploads.bytes('cosmos-link-style')).toBeGreaterThan(0)
+        expect(graph.getConnectedPointIndices(0)).toEqual([1, 0])
+        expect(ended).not.toHaveBeenCalled()
+
+        frame(500)
+        expect(await graph.getPointPositionsAsync()).toEqual(target)
+        expect(ended.mock.calls).toEqual([[false]])
+      } finally {
+        reads.mockRestore()
+        uploads.restore()
+        clock.mockRestore()
+      }
+    } finally { cleanup() }
+  })
+
   it('uploads point edits queued alongside a link topology change', async () => {
     const { graph, cleanup } = mountedGraph()
     try {
@@ -919,6 +985,46 @@ describe('WebGPU Graph', () => {
       host.applyData(1)
       expect(await host.getPointPositionsAsync()).toEqual(positions())
     } finally { simulation?.destroy(); host.destroy() }
+  })
+
+  it('replaces a resized transition and leaves the borrowed device usable on destroy', async () => {
+    const host = document.createElement('div')
+    host.style.cssText = 'width:320px;height:200px'
+    const canvas = document.createElement('canvas')
+    host.append(canvas)
+    const device = await luma.createDevice({
+      type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false, createCanvasContext: { canvas, autoResize: false },
+    })
+    document.body.append(host)
+    const ended = vi.fn()
+    const graph = new Graph(host, {
+      ...config, webgpu: true, enableSimulation: false, transitionEasing: TransitionEasing.Linear, onTransitionEnd: ended,
+    }, Promise.resolve(device))
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048))
+      graph.render(undefined, 0)
+      let time = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time)
+      try {
+        graph.setPointPositions(Float32Array.of(2040, 2048, 2136, 2048, 2120, 2060))
+        graph.render(undefined, 1000)
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(2000, 2048, 2096, 2048, 2120, 2060))
+        time += 500
+        graph.renderOneFrame()
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(2020, 2048, 2116, 2048, 2120, 2060))
+
+        graph.setPointPositions(Float32Array.of(1980, 2048, 2076, 2048))
+        graph.render(undefined, 1000)
+        expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(2020, 2048, 2116, 2048))
+        expect(ended.mock.calls).toEqual([[true]])
+
+        graph.destroy()
+        expect(ended.mock.calls).toEqual([[true]])
+        expect(canvas.parentElement).toBe(host)
+        await expectBorrowedDeviceUsable(device)
+      } finally { clock.mockRestore() }
+    } finally { graph.destroy(); device.destroy(); host.remove() }
   })
 
   it('keeps the frontmost sample per label cell and gathers link midpoints and tracked IDs', async () => {
