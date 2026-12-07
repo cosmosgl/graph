@@ -1,22 +1,27 @@
 import { select, type Selection } from 'd3-selection'
 import type { Hovered } from '@/graph/modules/Store'
-import { getCanvasPointerPosition } from '@/graph/canvas-pointer'
+import { clientToCanvasPosition, getCanvasPointerPosition } from '@/graph/canvas-pointer'
 
 type Node = Selection<HTMLCanvasElement, undefined, null, undefined>
 type Press = MouseEvent | TouchEvent
 type Listener = (this: HTMLCanvasElement, event: Press, datum: undefined) => void
+type GestureKind = 'drag' | 'zoom'
+type ActiveTouch = { touches: Map<number, Touch>; end: Listener }
+type PressPosition = { position: [number, number]; dragPosition: [number, number] }
 
-interface PressOptions {
+interface PressOptions<T extends Hovered> {
   signal: AbortSignal;
   canDrag: (event: Press) => boolean;
-  /** undefined means background. null means the device or dataset changed while resolving. */
-  pick: (position: [number, number]) => Promise<Hovered | undefined | null>;
-  setSubject: (point: Hovered) => void;
+  /** Capture the press now, then sample it once any preceding gesture replays. */
+  preparePick: (pointer: PressPosition) => (afterReplay: boolean) => Promise<T | undefined | null>;
+  setSubject: (point: T, event: Press) => () => void;
   requestFrame: () => void;
+  onPanReplay: () => void;
   onError: (error: unknown) => void;
 }
 
 interface Pending {
+  touch: boolean;
   moves: Array<{ event: Press; drawn: boolean }>;
   listeners: AbortController;
   end?: Press;
@@ -26,18 +31,21 @@ interface PressPicking {
   readonly isPending: boolean;
   readonly canWritePoint: boolean;
   recordFrame: () => void;
-  afterRelease: <T>(pick: () => Promise<T>) => Promise<T | null>;
-  invalidate: () => void;
+  afterRelease: <T>(pick: (afterReplay: boolean) => Promise<T>) => Promise<T | null>;
+  cancel: () => void;
 }
 
 /** D3 needs the subject on pointer-down. Collect the gesture while the GPU identifies that subject. */
-export function bindPressPicking (node: Node, options: PressOptions): PressPicking {
+export function bindPressPicking<T extends Hovered> (node: Node, dragNode: Node, options: PressOptions<T>): PressPicking {
   const canvas = node.node()!
   const win = canvas.ownerDocument.defaultView!
   const windowNode = select(win)
-  const mouseDrag: Listener | undefined = node.on('mousedown.drag')
+  const mouseDrag: Listener | undefined = dragNode.on('mousedown.drag')
   const mouseZoom: Listener | undefined = node.on('mousedown.zoom')
-  const touchDrag: Listener | undefined = node.on('touchstart.drag')
+  const touchDrag: Listener | undefined = dragNode.on('touchstart.drag')
+  const touchDragMove: Listener | undefined = dragNode.on('touchmove.drag')
+  const touchDragEnd: Listener | undefined = dragNode.on('touchend.drag')
+  const touchDragCancel: Listener | undefined = dragNode.on('touchcancel.drag')
   const touchZoom: Listener | undefined = node.on('touchstart.zoom')
   let pending: Pending | undefined
   let lastRelease: Promise<void> | undefined
@@ -45,7 +53,9 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
   let generation = 0
   let canWritePoint = true
   let clickGuard: number | undefined
+  let startingGesture = false
   let activeMouseEnd: ((this: typeof win, e: MouseEvent, datum: undefined) => void) | undefined
+  const activeTouches = new Map<GestureKind, ActiveTouch>()
 
   function clearPending (): void {
     pending?.listeners.abort()
@@ -65,19 +75,78 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
     clearPending()
   }
 
+  function touchListener (type: 'touchmove' | 'touchend' | 'touchcancel', kind: GestureKind): Listener | undefined {
+    return node.on(`${type}.${kind === 'drag' ? 'webgpuDrag' : 'zoom'}`)
+  }
+
+  function endTouchGesture (kind: GestureKind): void {
+    const gesture = activeTouches.get(kind)
+    activeTouches.delete(kind)
+    if (!gesture || touchListener('touchcancel', kind) !== gesture.end) return
+    // D3 matches the cancellation to its active gesture by touch identifier.
+    const event = new TouchEvent('touchcancel', { view: win, changedTouches: Array.from(gesture.touches.values()) })
+    gesture.end.call(canvas, event, undefined)
+  }
+
   function cancel (): void {
     invalidate()
     clearClickGuard()
-    if (!activeMouseEnd) return
-    // Only end the window gesture this canvas installed. A different canvas can take it over.
-    if (windowNode.on('mouseup.drag') === activeMouseEnd || windowNode.on('mouseup.zoom') === activeMouseEnd) {
-      activeMouseEnd.call(win, new MouseEvent('mouseup', { view: win }), undefined)
-    }
+    const mouseEnd = activeMouseEnd
+    const touchGestures = Array.from(activeTouches)
     activeMouseEnd = undefined
+    // Only end the window gesture this canvas installed. A different canvas can take it over.
+    if (mouseEnd && (windowNode.on('mouseup.drag') === mouseEnd || windowNode.on('mouseup.zoom') === mouseEnd)) {
+      mouseEnd.call(win, new MouseEvent('mouseup', { view: win }), undefined)
+    }
+    for (const [kind, gesture] of touchGestures) {
+      if (activeTouches.get(kind) === gesture) endTouchGesture(kind)
+    }
+  }
+
+  function updateTouches (event: TouchEvent, ended: boolean): void {
+    for (const [kind, gesture] of activeTouches) {
+      for (const touch of event.changedTouches) {
+        if (!gesture.touches.has(touch.identifier)) continue
+        if (ended) gesture.touches.delete(touch.identifier)
+        else gesture.touches.set(touch.identifier, touch)
+      }
+      if (!gesture.touches.size) activeTouches.delete(kind)
+    }
+  }
+
+  function startGesture (kind: GestureKind, event: Press, version: number): boolean {
+    if ('touches' in event) {
+      const start = kind === 'drag' ? touchDrag : touchZoom
+      const end = touchListener('touchcancel', kind)
+      if (!start || !end) return false
+      const touches = activeTouches.get(kind)?.touches ?? new Map<number, Touch>()
+      for (const touch of (kind === 'drag' ? event.changedTouches : event.touches)) touches.set(touch.identifier, touch)
+      // D3 installs its touch gesture before invoking application start callbacks.
+      // Record the contacts now so a callback can cancel them synchronously.
+      activeTouches.set(kind, { touches, end })
+      start.call(canvas, event, undefined)
+      return !options.signal.aborted && version === generation
+    }
+
+    const earlier = windowNode.on(`mouseup.${kind}`)
+    const start = kind === 'drag' ? mouseDrag : mouseZoom
+    start?.call(canvas, event, undefined)
+    const end = windowNode.on(`mouseup.${kind}`)
+    if (!end || end === earlier) return false
+    activeMouseEnd = end
+    // The start callback can destroy Graph or replace its layout before D3 returns.
+    if (options.signal.aborted || version !== generation) { cancel(); return false }
+    return true
   }
   options.signal.addEventListener('abort', cancel, { once: true })
   win.addEventListener('blur', cancel, { signal: options.signal })
   win.addEventListener('mouseup', () => { activeMouseEnd = undefined }, { capture: true, signal: options.signal })
+  if (touchDrag || touchZoom) {
+    const touchTracking = { capture: true, passive: true, signal: options.signal }
+    win.addEventListener('touchmove', event => updateTouches(event, false), touchTracking)
+    win.addEventListener('touchend', event => updateTouches(event, true), touchTracking)
+    win.addEventListener('touchcancel', event => updateTouches(event, true), touchTracking)
+  }
   win.addEventListener('click', event => {
     if (clickGuard === undefined || event.target !== canvas) return
     clearClickGuard()
@@ -87,23 +156,44 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
 
   function begin (event: Press): void {
     const touch = 'touches' in event
+    if (startingGesture) return
+    if (touch) {
+      if (activeMouseEnd || pending?.touch === false) {
+        // Suppress compatibility mouse events from this competing contact.
+        if (event.cancelable) event.preventDefault()
+        return
+      }
+      if (event.touches.length === 1 && (activeTouches.size || pending)) return
+    } else if (event.button !== 0 || activeMouseEnd || activeTouches.size || pending) return
+
     const drag = touch ? touchDrag : mouseDrag
-    const zoom = touch ? touchZoom : mouseZoom
+    const canPickDrag = !!drag && options.canDrag(event)
+    const isPinch = touch && event.touches.length > 1
     clearClickGuard()
     clearPending()
-    if (!drag || !options.canDrag(event) || (touch && event.touches.length !== 1)) {
-      const earlier = windowNode.on('mouseup.zoom')
-      zoom?.call(canvas, event, undefined)
-      const end = windowNode.on('mouseup.zoom')
-      if (!touch && end !== earlier) activeMouseEnd = end
+    // Pinch takes over live touch input immediately. A delayed single-contact
+    // replay must not start another gesture on top of it.
+    if (isPinch && lastRelease) invalidate()
+    const version = generation
+    if (isPinch || (!canPickDrag && !lastRelease)) {
+      startingGesture = true
+      try {
+        if (isPinch) endTouchGesture('drag')
+        if (!options.signal.aborted && version === generation) startGesture('zoom', event, version)
+      } finally {
+        startingGesture = false
+      }
       return
     }
     const location = touch ? event.touches[0] : event
     if (!location) return
-    const position = getCanvasPointerPosition(canvas, location)
+    const pointer: PressPosition = {
+      position: getCanvasPointerPosition(canvas, location),
+      dragPosition: clientToCanvasPosition(canvas, location),
+    }
+    const sample = canPickDrag ? options.preparePick(pointer) : undefined
     const touchId = 'identifier' in location ? location.identifier : undefined
-    const press: Pending = { moves: [], listeners: new AbortController() }
-    const version = generation
+    const press: Pending = { touch, moves: [], listeners: new AbortController() }
     let moved = false
     pending = press
     const listeners = { capture: true, passive: false, signal: press.listeners.signal }
@@ -136,9 +226,12 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
     }
 
     // A second press can arrive before the first drag moves the camera or point.
-    const pick = (): Promise<Hovered | undefined | null> | null =>
-      version === generation && (pending === press || press.end) ? options.pick(position) : null
-    const result = lastRelease ? lastRelease.then(pick) : pick()
+    const pick = (afterReplay: boolean): Promise<T | undefined | null> | undefined | null => {
+      if (version !== generation || (pending !== press && !press.end)) return null
+      // undefined means background. null means the press has been invalidated.
+      return sample?.(afterReplay)
+    }
+    const result = lastRelease ? lastRelease.then(() => pick(true)) : pick(false)
     const finished = Promise.resolve(result).then(async point => {
       if (point === null) {
         if (pending === press) clearPending()
@@ -154,37 +247,52 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
       }
       if (version !== generation || (pending !== press && !press.end)) return
       if (pending === press) clearPending()
-      const kind = point ? 'drag' : 'zoom'
-      if (point) options.setSubject(point)
-      const start = point ? drag : zoom
-      const earlier = windowNode.on(`mouseup.${kind}`)
-      start?.call(canvas, event, undefined)
-      const end = touch ? undefined : windowNode.on(`mouseup.${kind}`)
-      if (!touch) {
-        if (!end || end === earlier) return
-        activeMouseEnd = end
-        if (options.signal.aborted) { cancel(); return }
+      startingGesture = true
+      let clearSubject: (() => void) | undefined
+      let kind: GestureKind
+      try {
+        if (point && options.canDrag(event)) clearSubject = options.setSubject(point, event)
+        if (options.signal.aborted || version !== generation) return
+        kind = point && options.canDrag(event) ? 'drag' : 'zoom'
+        if (!startGesture(kind, event, version)) return
+      } finally {
+        startingGesture = false
+        clearSubject?.()
       }
+      const end = touch ? undefined : activeMouseEnd
+      let ended = false
       try {
         for (const move of press.moves) {
           if (version !== generation) break
           // A completed point drag only wrote positions on frames drawn while held.
           canWritePoint = !press.end || move.drawn
-          if (touch) node.on(`touchmove.${kind}`)?.call(canvas, move.event, undefined)
-          else if (end) windowNode.on(`mousemove.${kind}`)?.call(win, move.event, undefined)
+          if ('touches' in move.event) {
+            updateTouches(move.event, false)
+            touchListener('touchmove', kind)?.call(canvas, move.event, undefined)
+          } else if (end) windowNode.on(`mousemove.${kind}`)?.call(win, move.event, undefined)
         }
       } finally {
         canWritePoint = true
         if (press.end) {
-          if ('touches' in press.end) node.on(`touchend.${kind}`)?.call(canvas, press.end, undefined)
-          else if (end && windowNode.on(`mouseup.${kind}`) === end) {
+          if ('touches' in press.end) {
+            if (version === generation) {
+              updateTouches(press.end, true)
+              const touchEnd = touchListener('touchend', kind)
+              if (touchEnd) {
+                touchEnd.call(canvas, press.end, undefined)
+                ended = true
+              }
+            }
+          } else if (end && windowNode.on(`mouseup.${kind}`) === end) {
             end.call(win, press.end, undefined)
             activeMouseEnd = undefined
             // D3 armed click suppression for a release whose browser click already passed.
             windowNode.on('click.drag', null)
+            ended = true
           }
         }
       }
+      if (ended && kind === 'zoom' && press.moves.length && version === generation) options.onPanReplay()
     }).catch(error => {
       if (pending === press) clearPending()
       options.onError(error)
@@ -193,30 +301,39 @@ export function bindPressPicking (node: Node, options: PressOptions): PressPicki
     })
   }
 
-  node.on('mousedown.drag mousedown.zoom', null).on('mousedown.webgpu', begin)
-  if (touchDrag || touchZoom) node.on('touchstart.drag touchstart.zoom', null).on('touchstart.webgpu', begin)
-  options.signal.addEventListener('abort', () => { node.on('.webgpu', null) }, { once: true })
+  node.on('mousedown.zoom', null).on('mousedown.webgpu', begin)
+  if (touchDragMove && touchDragEnd && touchDragCancel) {
+    // D3 drag consumes only its active contacts. Let it see them before an
+    // unrelated D3 zoom can consume the event while a wheel or animation is active.
+    const touchDragOptions = { capture: true, passive: false }
+    node
+      .on('touchmove.webgpuDrag', touchDragMove, touchDragOptions)
+      .on('touchend.webgpuDrag', touchDragEnd, touchDragOptions)
+      .on('touchcancel.webgpuDrag', touchDragCancel, touchDragOptions)
+  }
+  if (touchDrag || touchZoom) node.on('touchstart.zoom', null).on('touchstart.webgpu', begin)
+  options.signal.addEventListener('abort', () => { node.on('.webgpu .webgpuDrag', null) }, { once: true })
   return {
-    get isPending (): boolean { return !!pending || !!lastRelease },
+    get isPending (): boolean { return startingGesture || !!pending || !!lastRelease },
     get canWritePoint (): boolean { return canWritePoint },
     recordFrame (): void {
       const move = pending?.moves.at(-1)
       if (move) move.drawn = true
     },
-    afterRelease<T> (pick: () => Promise<T>): Promise<T | null> {
+    afterRelease<T> (pick: (afterReplay: boolean) => Promise<T>): Promise<T | null> {
       const release = lastRelease
-      if (!release) return pick()
+      if (!release) return pick(false)
       return new Promise((resolve, reject) => {
         const cancel = (): void => { resolve(null) }
         cancelReleaseWaiters.add(cancel)
         release.then(() => {
-          if (cancelReleaseWaiters.delete(cancel)) resolve(pick())
+          if (cancelReleaseWaiters.delete(cancel)) resolve(pick(true))
         }).catch(error => {
           cancelReleaseWaiters.delete(cancel)
           reject(error)
         })
       })
     },
-    invalidate,
+    cancel,
   }
 }

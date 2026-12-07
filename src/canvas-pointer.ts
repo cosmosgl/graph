@@ -58,9 +58,9 @@ function objectPositionOffset (document: Document, position: string, freeWidth: 
   return [translation.e, translation.f]
 }
 
-/** Map padding-edge coordinates into the drawn view, or return null outside the visible bitmap. */
+/** Map padding-edge coordinates into the drawn view, clipping to the visible bitmap by default. */
 export function mapCanvasBitmapPosition (
-  canvas: HTMLCanvasElement, [canvasX, canvasY]: [number, number], view: { width: number; height: number }
+  canvas: HTMLCanvasElement, [canvasX, canvasY]: [number, number], view: { width: number; height: number }, clip = true
 ): [number, number] | null {
   const style = getComputedStyle(canvas)
   const paddingLeft = parseFloat(style.paddingLeft)
@@ -73,12 +73,13 @@ export function mapCanvasBitmapPosition (
   }
   const x = canvasX - paddingLeft
   const y = canvasY - paddingTop
-  if (!(x >= 0 && x < contentWidth && y >= 0 && y < contentHeight) || !canvas.width || !canvas.height) return null
+  if (!(contentWidth > 0 && contentHeight > 0) || !canvas.width || !canvas.height) return null
+  if (clip && !(x >= 0 && x < contentWidth && y >= 0 && y < contentHeight)) return null
 
   const [width, height] = fittedBitmapSize(style.objectFit, canvas.width, canvas.height, contentWidth, contentHeight)
   const [left, top] = objectPositionOffset(canvas.ownerDocument, style.objectPosition, contentWidth - width, contentHeight - height)
   const bitmapX = x - left
   const bitmapY = y - top
-  if (!(bitmapX >= 0 && bitmapX < width && bitmapY >= 0 && bitmapY < height)) return null
+  if (clip && !(bitmapX >= 0 && bitmapX < width && bitmapY >= 0 && bitmapY < height)) return null
   return [bitmapX * view.width / width, bitmapY * view.height / height]
 }

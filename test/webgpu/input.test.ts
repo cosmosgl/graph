@@ -1,7 +1,9 @@
+import { select } from 'd3-selection'
 import { expect, it, vi, type MockInstance } from 'vitest'
 import { page } from 'vitest/browser'
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphRenderer } from '../../src/webgpu/renderer'
+import { createContractDevice } from '../host-target'
 
 function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons?: number, target?: EventTarget) => MouseEvent {
   return (type, x, y, buttons = 0, target = canvas): MouseEvent => {
@@ -14,13 +16,28 @@ function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: n
   }
 }
 
-function movePointer (canvas: HTMLCanvasElement, x: number, y: number): PointerEvent {
+function canvasPointer (canvas: HTMLCanvasElement, type: string, x: number, y: number, init?: PointerEventInit): PointerEvent {
   const { left, top } = canvas.getBoundingClientRect()
-  const event = new PointerEvent('pointermove', {
-    clientX: left + x, clientY: top + y, isPrimary: true, pointerType: 'mouse', pointerId: 1, bubbles: true,
+  const event = new PointerEvent(type, {
+    clientX: left + x, clientY: top + y, isPrimary: true, pointerType: 'mouse', pointerId: 1, bubbles: true, ...init,
   })
   canvas.dispatchEvent(event)
   return event
+}
+
+function movePointer (canvas: HTMLCanvasElement, x: number, y: number): PointerEvent {
+  return canvasPointer(canvas, 'pointermove', x, y)
+}
+
+function canvasTouch (canvas: HTMLCanvasElement): (type: string, x: number, y: number, identifier?: number) => TouchEvent {
+  return (type, x, y, identifier = 1): TouchEvent => {
+    const { left, top } = canvas.getBoundingClientRect()
+    const touch = new Touch({ identifier, target: canvas, clientX: left + x, clientY: top + y })
+    const touches = type === 'touchend' || type === 'touchcancel' ? [] : [touch]
+    const event = new TouchEvent(type, { view: window, bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [touch] })
+    canvas.dispatchEvent(event)
+    return event
+  }
 }
 
 function dragScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<true>; destroy: () => void } {
@@ -956,8 +973,8 @@ it('resolves the pressed point, buffers early movement, preserves grab offset an
     onZoom.mockClear()
     const canvas = host.querySelector('canvas')!
     const mouse = canvasMouse(canvas)
-    // Prime the old hover on point 0. Press directly on point 1 with no intervening mousemove.
-    mouse('mousemove', 60, 60)
+    // Prime hover on point 0, then press directly on point 1 without moving the pointer.
+    movePointer(canvas, 60, 60)
     await expect.poll(() => onPointMouseOver.mock.calls[0]?.[0]).toBe(0)
     mouse('mousedown', 144, 57, 1)
     mouse('mousemove', 155, 50, 1, window)
@@ -1032,10 +1049,324 @@ it('resolves the pressed point, buffers early movement, preserves grab offset an
 })
 
 it.each([
+  { timing: 'during drag start', duringStart: true, pinReplacement: false },
+  { timing: 'while held', duringStart: false, pinReplacement: false },
+  { timing: 'with a newly pinned replacement', duringStart: false, pinReplacement: true },
+])('ends a point drag when the layout is replaced $timing', async ({ duringStart, pinReplacement }) => {
+  const ended = vi.fn()
+  const replacement = Float32Array.of(60, 100, 160, 80)
+  const replaceLayout = (graph: Graph<true>): void => {
+    graph.setPointPositions(replacement)
+    if (pinReplacement) graph.setPinnedPoints([0, 1])
+    graph.render(0, 0)
+  }
+  const { graph, host, destroy } = dragScene({
+    onDragStart: () => { if (duringStart) replaceLayout(graph) },
+    onDragEnd: ended,
+  })
+  try {
+    await graph.ready
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    mouse('mousedown', 140, 60, 1)
+    if (!duringStart) {
+      await expect.poll(() => graph.isPointPinned(1)).toBe(true)
+      replaceLayout(graph)
+    }
+
+    await expect.poll(() => ended).toHaveBeenCalledOnce()
+    expect(graph.isPointPinned(0)).toBe(true)
+    expect(graph.isPointPinned(1)).toBe(pinReplacement)
+
+    mouse('mousemove', 120, 75, 1, window)
+    mouse('mouseup', 120, 75, 0, window)
+    expect(await graph.getPointPositionsAsync()).toEqual(replacement)
+    expect(ended).toHaveBeenCalledOnce()
+  } finally { destroy() }
+})
+
+it('does not start a delayed point drag after dragging is disabled', async () => {
+  const started = vi.fn()
+  const moved = vi.fn()
+  const { graph, host, destroy } = dragScene({ onDragStart: started, onDrag: moved })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    mouse('mousedown', 140, 60, 1)
+    mouse('mousemove', 155, 55, 1, window)
+    await pending.sampled
+    graph.setConfigPartial({ enableDrag: false })
+    pending.release()
+
+    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 1 })
+    await new Promise(requestAnimationFrame)
+    mouse('mousemove', 160, 50, 1, window)
+    mouse('mouseup', 160, 50, 0, window)
+    expect(started).not.toHaveBeenCalled()
+    expect(moved).not.toHaveBeenCalled()
+    expect(graph.isPointPinned(1)).toBe(false)
+    expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 140, 100))
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('ends a live touch drag on layout replacement and accepts the next touch', async () => {
+  const touchSupport = vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1)
+  const started = vi.fn()
+  const moved = vi.fn()
+  const ended = vi.fn()
+  const { graph, host, destroy } = dragScene({ onDragStart: started, onDrag: moved, onDragEnd: ended })
+  try {
+    await graph.ready
+    touchSupport.mockRestore()
+    const touch = canvasTouch(host.querySelector('canvas')!)
+    touch('touchstart', 140, 60)
+    await expect.poll(() => started).toHaveBeenCalledOnce()
+    expect(graph.isPointPinned(1)).toBe(true)
+    touch('touchmove', 150, 63)
+    expect(moved).toHaveBeenCalledOnce()
+
+    const replacement = Float32Array.of(60, 100, 160, 80)
+    graph.setPointPositions(replacement)
+    graph.render(0, 0)
+    await expect.poll(() => ended).toHaveBeenCalledOnce()
+    expect(graph.isPointPinned(1)).toBe(false)
+    touch('touchmove', 120, 75)
+    touch('touchend', 120, 75)
+    expect(moved).toHaveBeenCalledOnce()
+    expect(ended).toHaveBeenCalledOnce()
+    expect(await graph.getPointPositionsAsync()).toEqual(replacement)
+
+    touch('touchstart', 160, 80, 2)
+    await expect.poll(() => started).toHaveBeenCalledTimes(2)
+    touch('touchend', 160, 80, 2)
+    expect(ended).toHaveBeenCalledTimes(2)
+    expect(graph.isPointPinned(1)).toBe(false)
+  } finally {
+    touchSupport.mockRestore()
+    destroy()
+  }
+})
+
+it.each(['wheel', 'programmatic'])('moves and ends a touch drag during %s zoom', async zoom => {
+  const touchSupport = vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1)
+  const moved = vi.fn()
+  const ended = vi.fn()
+  const zoomed = vi.fn()
+  const { graph, host, destroy } = dragScene({
+    onDrag: moved,
+    onDragEnd: ended,
+    onZoom: (_event, userDriven) => { zoomed(userDriven) },
+  })
+  try {
+    await graph.ready
+    touchSupport.mockRestore()
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    const touch = canvasTouch(canvas)
+    touch('touchstart', 140, 60)
+    await expect.poll(() => graph.isPointPinned(1)).toBe(true)
+    zoomed.mockClear()
+    if (zoom === 'wheel') {
+      const { left, top } = canvas.getBoundingClientRect()
+      canvas.dispatchEvent(new WheelEvent('wheel', {
+        view: window,
+        deltaY: -10,
+        clientX: left + 140,
+        clientY: top + 60,
+        bubbles: true,
+        cancelable: true,
+      }))
+    } else {
+      graph.setZoomLevel(1.3, 500)
+    }
+    await expect.poll(() => zoomed.mock.calls.some(([userDriven]) => userDriven === (zoom === 'wheel'))).toBe(true)
+
+    touch('touchmove', 145, 60)
+    touch('touchend', 145, 60)
+    expect(moved).toHaveBeenCalledOnce()
+    expect(ended).toHaveBeenCalledOnce()
+    expect(graph.isPointPinned(1)).toBe(false)
+  } finally {
+    touchSupport.mockRestore()
+    destroy()
+  }
+})
+
+it.each(['before mount', 'after mount'])('preserves an app touchmove.drag listener installed %s on a borrowed WebGPU canvas', async timing => {
+  const canvas = document.createElement('canvas')
+  const host = document.createElement('div')
+  host.style.cssText = 'width:200px;height:120px'
+  host.append(canvas)
+  const borrowed = await createContractDevice({ createCanvasContext: { canvas, autoResize: false } })
+  document.body.append(host)
+  const touchSupport = vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1)
+  const selection = select(canvas)
+  const appMove = vi.fn()
+  let graph: Graph<true> | undefined
+  try {
+    if (timing === 'before mount') selection.on('touchmove.drag', appMove)
+    graph = new Graph(host, { webgpu: true, enableRenderLoop: false, fitViewOnInit: false }, Promise.resolve(borrowed.device))
+    await graph.ready
+    touchSupport.mockRestore()
+    if (timing === 'after mount') selection.on('touchmove.drag', appMove)
+    const touch = canvasTouch(canvas)
+    const whileMounted = touch('touchmove', 80, 50)
+    expect(appMove.mock.calls[0]?.[0]).toBe(whileMounted)
+    graph.destroy()
+    const afterDestroy = touch('touchmove', 80, 50)
+    expect(appMove.mock.calls[1]?.[0]).toBe(afterDestroy)
+    expect(appMove).toHaveBeenCalledTimes(2)
+  } finally {
+    touchSupport.mockRestore()
+    graph?.destroy()
+    borrowed.destroy()
+    host.remove()
+  }
+})
+
+it('moves a point by the local pointer displacement under a CSS scale', async () => {
+  const moved = vi.fn()
+  const { graph, host, destroy } = dragScene({ onDrag: moved })
+  try {
+    await graph.ready
+    Object.assign(host.style, { transform: 'scale(1.5)', transformOrigin: 'left top' })
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    mouse('mousedown', 216, 85.5, 1)
+    await expect.poll(() => graph.isPointPinned(1)).toBe(true)
+    mouse('mousemove', 231, 76.5, 1, window)
+    await expect.poll(() => moved).toHaveBeenCalledOnce()
+    expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 150, 106))
+    mouse('mouseup', 231, 76.5, 0, window)
+    expect(graph.isPointPinned(1)).toBe(false)
+  } finally { destroy() }
+})
+
+it.each(['before', 'after'])('preserves the press offset if the camera moves %s GPU completion', async timing => {
+  const { graph, host, destroy } = dragScene({})
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    mouse('mousedown', 144, 57, 1)
+    await pending.sampled
+    const shiftView = (): void => {
+      graph.setViewTransform({ k: 1, x: 30, y: 0 }, [200, 120])
+      graph.renderOneFrame()
+    }
+    if (timing === 'before') shiftView()
+    pending.release()
+    await expect.poll(() => graph.isPointPinned(1)).toBe(true)
+    if (timing === 'after') shiftView()
+    mouse('mousemove', 154, 57, 1, window)
+    mouse('mouseup', 154, 57, 0, window)
+
+    const positions = await graph.getPointPositionsAsync()
+    expect(graph.spaceToScreenPosition([positions[2]!, positions[3]!])).toEqual([150, 60])
+    expect(graph.isPointPinned(1)).toBe(false)
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('updates the stationary point cursor on Space and drag config changes without repicking', async () => {
+  const { graph, host, destroy } = dragScene({ hoveredPointCursor: 'crosshair' })
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    movePointer(canvas, 140, 60)
+    await expect.poll(() => canvas.style.cursor).toBe('grab')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))
+    expect(canvas.style.cursor).toBe('crosshair')
+    document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))
+    expect(canvas.style.cursor).toBe('grab')
+    graph.setConfigPartial({ enableDrag: false })
+    expect(canvas.style.cursor).toBe('crosshair')
+    graph.setConfigPartial({ enableDrag: true })
+    expect(canvas.style.cursor).toBe('grab')
+    graph.renderOneFrame()
+    expect(pick).toHaveBeenCalledOnce()
+  } finally {
+    document.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }))
+    pick.mockRestore()
+    destroy()
+  }
+})
+
+it('cleans up a background pan when onZoomStart destroys the graph', async () => {
+  let armed = false
+  const started = vi.fn(() => { if (armed) graph.destroy() })
+  const zoomed = vi.fn()
+  const { graph, host, destroy } = dragScene({ enableDrag: false, onZoomStart: started, onZoom: zoomed })
+  try {
+    await graph.ready
+    started.mockClear()
+    zoomed.mockClear()
+    armed = true
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    mouse('mousedown', 20, 30, 1)
+    await expect.poll(() => started).toHaveBeenCalledOnce()
+    expect(select(window).on('mouseup.zoom')).toBeUndefined()
+    mouse('mousemove', 32, 38, 1, window)
+    expect(zoomed).not.toHaveBeenCalled()
+    mouse('mouseup', 32, 38, 0, window)
+  } finally {
+    destroy()
+    window.dispatchEvent(new MouseEvent('mouseup', { view: window }))
+  }
+})
+
+it.each(['a fast click', 'hover alone'])('delivers a pending point hover with %s', async action => {
+  const entered = vi.fn()
+  const clicked = vi.fn()
+  const started = vi.fn()
+  const { graph, host, destroy } = dragScene({ onPointMouseOver: entered, onPointClick: clicked, onDragStart: started })
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    const mouse = canvasMouse(canvas)
+    canvasPointer(canvas, 'pointerenter', 60, 60)
+    await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([0])
+
+    const pending = holdNextPick()
+    try {
+      const move = movePointer(canvas, 140, 60)
+      await pending.sampled
+      let click: MouseEvent | undefined
+      if (action === 'a fast click') {
+        canvasPointer(canvas, 'pointerdown', 140, 60, { buttons: 1 })
+        mouse('mousedown', 140, 60, 1)
+        canvasPointer(canvas, 'pointerup', 140, 60)
+        mouse('mouseup', 140, 60)
+        click = mouse('click', 140, 60)
+      }
+      pending.release()
+
+      expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'point', index: 1 })
+      await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([0, 1])
+      expect(entered.mock.calls[1]?.[2]).toBe(move)
+      if (click) {
+        await expect.poll(() => clicked).toHaveBeenCalledExactlyOnceWith(1, [140, 100], click)
+        expect(clicked.mock.calls[0]?.[2]).toBe(click)
+      } else expect(clicked).not.toHaveBeenCalled()
+      expect(started).not.toHaveBeenCalled()
+    } finally { pending.restore() }
+  } finally { destroy() }
+})
+
+it.each([
   { subject: 'point', frames: 0, expectedPoint: [140, 100] },
   { subject: 'point', frames: 1, expectedPoint: [150, 104], returnToStart: true },
   { subject: 'background', frames: 0, expectedPoint: [140, 100] },
-])('replays a $subject gesture with $frames frames before its pick returns', async ({ subject, frames, expectedPoint, returnToStart }) => {
+])('replays a $subject gesture with $frames frames, then delivers a click', async ({ subject, frames, expectedPoint, returnToStart }) => {
   const events: string[] = []
   const clicked = vi.fn()
   const { graph, host, destroy } = dragScene({
@@ -1050,8 +1381,11 @@ it.each([
   const pick = holdNextPick()
   try {
     await graph.ready
+    // Leave a drawn viewport in place so picking must account for the replayed pan.
+    graph.renderOneFrame()
     events.length = 0
-    const mouse = canvasMouse(host.querySelector('canvas')!)
+    const canvas = host.querySelector('canvas')!
+    const mouse = canvasMouse(canvas)
     // Grab four pixels to the right of point 1. The pan starts on empty space.
     const [x, y]: [number, number] = subject === 'point' ? [144, 57] : [20, 30]
     const [dx, dy]: [number, number] = returnToStart ? [0, 0] : [23, -20]
@@ -1063,12 +1397,12 @@ it.each([
     mouse('mouseup', x + dx, y + dy, 0, window)
     mouse('click', x + dx, y + dy, 0)
 
-    // A fresh tap arrives before readback, at point 0's position after the gesture.
+    // A new action arrives before readback at point 0's position after the gesture.
     // For a pan, this pixel is empty until the camera moves.
     const center: [number, number] = subject === 'point' ? [60, 60] : [83, 40]
     mouse('mousedown', ...center, 1)
     mouse('mouseup', ...center, 0, window)
-    mouse('click', ...center, 0)
+    const actionEvent = mouse('click', ...center, 0)
     expect(events).toEqual([])
     pick.release()
 
@@ -1080,10 +1414,114 @@ it.each([
     expect(graph.isPointPinned(0)).toBe(true)
     expect(graph.isPointPinned(1)).toBe(false)
     expect(graph.spaceToScreenPosition([60, 100])).toEqual(center)
-    await expect.poll(() => clicked.mock.calls.map(([id]) => id)).toEqual([0])
+    await expect.poll(() => clicked).toHaveBeenCalledOnce()
+    expect(clicked.mock.calls[0]?.slice(0, 2)).toEqual([0, [60, 100]])
+    expect(clicked.mock.calls[0]?.[2]).toBe(actionEvent)
+    if (subject === 'background') {
+      // Another action before the next draw should see the same view as the queued action.
+      const afterReplay = mouse('click', ...center)
+      await expect.poll(() => clicked).toHaveBeenCalledTimes(2)
+      expect(clicked.mock.calls[1]?.slice(0, 2)).toEqual([0, [60, 100]])
+      expect(clicked.mock.calls[1]?.[2]).toBe(afterReplay)
+    }
     expect(events).toEqual(expected)
   } finally {
     pick.restore()
+    destroy()
+  }
+})
+
+it.each(['outside the canvas', 'with re-entry before replay'])('clears stale hover when a delayed drag releases %s', async location => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const ended = vi.fn()
+  const { graph, host, destroy } = dragScene({ onPointMouseOver: entered, onPointMouseOut: left, onDragEnd: ended })
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    const mouse = canvasMouse(canvas)
+    canvasPointer(canvas, 'pointerenter', 140, 60)
+    await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([1])
+
+    const pending = holdNextPick()
+    try {
+      canvasPointer(canvas, 'pointerdown', 140, 60, { buttons: 1 })
+      mouse('mousedown', 140, 60, 1)
+      await pending.sampled
+      canvasPointer(canvas, 'pointerleave', 220, 60, { buttons: 1 })
+      mouse('mousemove', 220, 60, 1, window)
+      graph.renderOneFrame()
+      canvasPointer(canvas, 'pointerup', 220, 60)
+      mouse('mouseup', 220, 60, 0, window)
+      const reentered = location === 'with re-entry before replay'
+      if (reentered) {
+        canvasPointer(canvas, 'pointerenter', 60, 60)
+        movePointer(canvas, 60, 60)
+      }
+      expect(entered).toHaveBeenCalledOnce()
+      expect(left).toHaveBeenCalledOnce()
+      pending.release()
+
+      await expect.poll(() => ended).toHaveBeenCalledOnce()
+      graph.renderOneFrame()
+      if (reentered) {
+        await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([1, 0])
+        expect(canvas.style.cursor).toBe('grab')
+      } else {
+        expect(entered).toHaveBeenCalledOnce()
+        expect(canvas.style.cursor).toBe('')
+        expect(pending.pick).toHaveBeenCalledOnce()
+      }
+      expect(left).toHaveBeenCalledOnce()
+    } finally { pending.restore() }
+  } finally { destroy() }
+})
+
+it.each(['mouse', 'touch'] as const)('continues the first %s drag without moving or pinning a different point', async first => {
+  const touchSupport = vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1)
+  const started = vi.fn()
+  const moved = vi.fn()
+  const ended = vi.fn()
+  const { graph, host, destroy } = dragScene({ onDragStart: started, onDrag: moved, onDragEnd: ended })
+  try {
+    await graph.ready
+    touchSupport.mockRestore()
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    const mouse = canvasMouse(canvas)
+    const touch = canvasTouch(canvas)
+    const send = (kind: 'mouse' | 'touch', phase: 'down' | 'move' | 'up', x: number, y: number): void => {
+      const buttons = phase === 'up' ? 0 : 1
+      const pointerId = kind === 'touch' ? 10 : 1
+      const pointer = { pointerId, pointerType: kind, buttons }
+      if (phase === 'down') canvasPointer(canvas, 'pointerenter', x, y, pointer)
+      canvasPointer(canvas, `pointer${phase}`, x, y, pointer)
+      if (kind === 'touch') {
+        if (phase === 'up') canvasPointer(canvas, 'pointerleave', x, y, pointer)
+        touch(phase === 'down' ? 'touchstart' : phase === 'up' ? 'touchend' : 'touchmove', x, y, pointerId)
+      } else mouse(`mouse${phase}`, x, y, buttons, phase === 'down' ? canvas : window)
+    }
+    const other = first === 'mouse' ? 'touch' : 'mouse'
+    send(first, 'down', 140, 60)
+    await expect.poll(() => graph.isPointPinned(1)).toBe(true)
+    send(other, 'down', 60, 60)
+    // Let the other contact reach any asynchronous press handler before moving either contact.
+    await graph.getPointPositionsAsync()
+    await new Promise(requestAnimationFrame)
+    send(other, 'move', 80, 70)
+    send(first, 'move', 155, 60)
+    send(other, 'up', 80, 70)
+    send(first, 'up', 155, 60)
+
+    expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(60, 100, 155, 100))
+    expect(started).toHaveBeenCalledOnce()
+    expect(moved).toHaveBeenCalledOnce()
+    expect(ended).toHaveBeenCalledOnce()
+    expect(graph.isPointPinned(0)).toBe(true)
+    expect(graph.isPointPinned(1)).toBe(false)
+  } finally {
+    touchSupport.mockRestore()
     destroy()
   }
 })
