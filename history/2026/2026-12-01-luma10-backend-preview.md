@@ -93,5 +93,9 @@ hidden canvas keeps the clear pending until it can draw, and a replacement
 layout takes precedence over that clear. On an owned device, automatic frames
 can measure cell occupancy to tune repulsion sampling asynchronously.
 
+`render(0)` ends a running simulation when the layout becomes empty on either
+backend. An empty `render()` with omitted alpha preserves the simulation state
+so a later layout can resume it.
+
 Initial fit, pointer interaction, and mounted selection follow in the Lab
 before preview qualification.

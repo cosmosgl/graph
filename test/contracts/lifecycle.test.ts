@@ -199,6 +199,61 @@ it('advances the mounted simulation and stops drawing after it settles', async (
   }
 })
 
+it.each([
+  { name: 'ends the simulation on an empty render with zero alpha and stays stopped on refill', endOnClear: true },
+  { name: 'keeps the simulation running on an empty render with omitted alpha and resumes on refill', endOnClear: false },
+])('$name', async ({ endOnClear }) => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:120px;height:80px'
+  document.body.append(host)
+  const ticks = vi.fn()
+  const ends = vi.fn()
+  const graph = createContractGraph(host, {
+    fitViewOnInit: false,
+    rescalePositions: false,
+    simulationGravity: 0.5,
+    onSimulationTick: ticks,
+    onSimulationEnd: ends,
+  })
+  try {
+    await graph.ready
+    const draws = vi.spyOn(graph.simulation.device!, 'beginRenderPass')
+    try {
+      graph.setPointPositions(Float32Array.of(2028, 2048))
+      graph.render(1, 0)
+      await expect.poll(() => ticks.mock.calls.length).toBeGreaterThan(0)
+      expect(graph.isSimulationRunning).toBe(true)
+
+      const ticksBeforeClear = ticks.mock.calls.length
+      const drawsBeforeClear = draws.mock.calls.length
+      graph.setPointPositions(new Float32Array())
+      if (endOnClear) graph.render(0)
+      else graph.render()
+      expect(graph.isSimulationRunning).toBe(!endOnClear)
+      expect(ends).toHaveBeenCalledTimes(endOnClear ? 1 : 0)
+      await expect.poll(() => draws.mock.calls.length).toBeGreaterThan(drawsBeforeClear)
+      expect(ticks).toHaveBeenCalledTimes(ticksBeforeClear)
+
+      const refill = Float32Array.of(2068, 2048)
+      graph.setPointPositions(refill)
+      graph.render(undefined, 0)
+      const drawsAfterUpload = draws.mock.calls.length
+      await expect.poll(() => draws.mock.calls.length).toBeGreaterThan(drawsAfterUpload)
+      if (endOnClear) {
+        await expect(graph.getPointPositionsAsync()).resolves.toEqual(refill)
+        expect(ticks).toHaveBeenCalledTimes(ticksBeforeClear)
+      } else {
+        await expect.poll(() => ticks.mock.calls.length).toBeGreaterThan(ticksBeforeClear)
+      }
+      expect(graph.isSimulationRunning).toBe(!endOnClear)
+      expect(ends).toHaveBeenCalledTimes(endOnClear ? 1 : 0)
+    } finally { draws.mockRestore() }
+  } finally {
+    graph.destroy()
+    host.remove()
+  }
+})
+
 it('goes idle when the FPS monitor is hidden and resumes drawing when shown', async () => {
   const host = document.createElement('div')
   host.style.cssText = 'width:120px;height:80px'

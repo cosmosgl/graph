@@ -1094,7 +1094,7 @@ class GraphImplementation implements PositionTextureSource {
    * fallback) pauses a running simulation (see `setPointPositions`).
    *
    * @param {number} [simulationAlpha] - Optional alpha value to set.
-   *   - If 0: Sets alpha to 0, simulation stops after one frame (graph becomes static).
+   *   - If 0: Sets alpha to 0 and ends a running simulation on the next frame, or immediately for an empty layout.
    *   - If positive: Sets alpha to that value.
    *   - If undefined: Keeps current alpha value.
    * @param {number} [transitionDuration] - Duration in milliseconds for any transition started by
@@ -1109,6 +1109,9 @@ class GraphImplementation implements PositionTextureSource {
     const { engine } = this
     if (engine.backend === 'webgpu') {
       this.applyWebGPULayout(engine.simulation, simulationAlpha)
+      if (!this._isDestroyed && simulationAlpha === 0 && !this.graph.pointsNumber && this.store.isSimulationRunning) {
+        this.end()
+      }
       return
     }
     // Only the counts, for the empty check: update() resolves every channel once
@@ -1135,6 +1138,10 @@ class GraphImplementation implements PositionTextureSource {
           clearPass.end()
           this.device.submit()
         }
+      }
+      if (!this._isDestroyed && simulationAlpha === 0) {
+        this.store.alpha = 0
+        if (this.store.isSimulationRunning) this.end()
       }
       return
     }
