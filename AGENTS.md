@@ -8,6 +8,10 @@ built to render hundreds of thousands of points and links interactively. It rend
 This file orients an AI agent (or a new contributor) to the codebase. For project governance and the
 contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`, and `GOVERNANCE.md`.
 
+Follow [Performance and API responsibilities](CONTRIBUTING.md#performance-and-api-responsibilities)
+across all features, backends, and integrations. Document caller responsibilities and preserve
+supported behavior. In reviews, ask which guarantee justifies extra work and which users pay for it.
+
 ## Codebase map (`src/`)
 
 - `index.ts` — public API: the `Graph` class and its data-ingest methods (`setPointPositions`,

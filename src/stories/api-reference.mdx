@@ -76,7 +76,9 @@ graph.setConfigPartial({ backgroundColor: undefined })
 
 ### <a name="data_arrays" href="#data_arrays">#</a> Data arrays
 
-cosmos.gl keeps a reference to the arrays you pass to its `set*` methods. If you change an array later, pass it to its method again before the next `render()`. Some channels may use a mix of old and new values until then. Applied point and image size overrides keep their values from the last layout upload.
+**Call [`render()`](#render) to apply queued data changes.** For example, after `setLinks()`, call `render()` before querying the graph for the new connections. You can batch several setters into one render.
+
+cosmos.gl keeps references to the arrays you pass to its `set*` methods. If you edit an array in place, pass it to its setter again before the next `render()`. Between the edit and that render, some channels may use a mix of old and new values. Applied point and image size overrides keep their values from the last layout upload.
 
 ```javascript
 links[2] = 2;
@@ -84,6 +86,8 @@ links[3] = 0;
 graph.setLinks(links); // pass the edited array again
 graph.render();
 ```
+
+If you need to keep using the current graph while preparing an update, edit a separate array and submit it when ready.
 
 ### <a name="set_point_positions" href="#set_point_positions">#</a> graph.<b>setPointPositions</b>(<i>pointPositions</i>, [<i>dontRescale</i>])
 

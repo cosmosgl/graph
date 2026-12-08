@@ -6,6 +6,24 @@ cosmos.gl has a Code of Conduct that we expect project participants to adhere
 to. Please read [the full text](https://github.com/cosmos.gl/graph/CODE_OF_CONDUCT.md) so that you can understand
 what actions will and will not be tolerated.
 
+## Performance and API responsibilities
+
+Apply the charter’s [Performance First](CHARTER.md#section-0-guiding-principles-optional) principle
+across Cosmos, including all backends and integrations. **Keep the common case efficient by making
+application responsibilities explicit.**
+
+- Document what callers must provide, how long inputs must stay valid, and when changes take effect.
+  Where misuse is easy, show the correct sequence and explain what can go wrong in the API reference.
+- Cosmos owns correctness for supported calls, including validation the API promises, resource cleanup,
+  and the ordering of asynchronous results. Preserve existing guarantees when optimizing.
+- Before adding a defensive copy, full scan, GPU readback, or extra state, identify the guarantee it
+  protects and who pays for it. Avoid adding work for every graph solely to recover from misuse.
+  When extra work is necessary, limit it to the operations that need it and explain the tradeoff.
+
+For example, copying one million links just to guard against unexpected edits to a caller’s
+`Float32Array` costs 8 MB per copy. Document how to [update data arrays](src/stories/api-reference.mdx#data_arrays)
+and let applications that need two versions keep a separate array.
+
 ## Our Development Process
 We use Storybook to simplify the development process. You can start it by running `pnpm run storybook` in the root directory.
 
