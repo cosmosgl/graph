@@ -17,6 +17,10 @@ const transparent: Rgba = [0, 0, 0, 0]
 export { pointStride } from './style-table'
 export type PointChannels = { colors: boolean; sizes: boolean; strokeColors?: boolean; strokeWidths?: boolean; ringColors?: boolean }
 
+// Like any empty ID list, this uses one shared record. Its identity also marks
+// a record built from defaults, without borrowing explicit style arrays.
+export const defaultPointStyleIds = new Uint32Array(0)
+
 export function shadeDirection (value: GraphConfigInterface['pointDefaultStrokeColor']): number {
   if (value === 'darken') return -1
   if (value === 'lighten') return 1
@@ -83,7 +87,8 @@ export class Points {
 
   public pack (
     data: GraphData, config: GraphConfigInterface, preferCompact: boolean,
-    ordering?: { mask: PointHighlightMask; order: Uint32Array }, outlined: ReadonlySet<number> = new Set(config.outlinedPointIndices)
+    ordering?: { mask: PointHighlightMask; order: Uint32Array }, outlined: ReadonlySet<number> = new Set(config.outlinedPointIndices),
+    resolvedDefaults = false
   ): PointStyleTable & {
     mask: PointHighlightMask;
     order: Uint32Array;
@@ -92,8 +97,7 @@ export class Points {
     const pointCount = data.pointsNumber ?? 0
     const mask = ordering?.mask ?? new PointHighlightMask(pointCount, config.highlightedPointIndices)
 
-    const tryShared = preferCompact || hasOnlyDefaultPointStyles(data, config)
-    const table = packPointStyles(pointCount, storageLimit(this.device), tryShared, (i, attributes, at, dense) => {
+    const write = (i: number, attributes: Float32Array, at: number, dense: boolean): void => {
       attributes[at + 19] = writeFill(data, i, attributes, at)
       const isGreyed = dense && mask.isGreyed(i)
       const imageIndex = data.pointImageIndices?.[i] ?? -1
@@ -109,7 +113,14 @@ export class Points {
       attributes[at + 17] = Number(isGreyed)
       attributes[at + 20] = imageIndex
       attributes[at + 21] = Number(!hasStrokeColor)
-    })
+    }
+    if (pointCount && resolvedDefaults && !outlined.size) {
+      const attributes = new Float32Array(pointStride)
+      write(0, attributes, 0, false)
+      return { attributes, ids: defaultPointStyleIds, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), outlined }
+    }
+    const tryShared = preferCompact || hasOnlyDefaultPointStyles(data, config)
+    const table = packPointStyles(pointCount, storageLimit(this.device), tryShared, write)
     return { ...table, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), outlined }
   }
 

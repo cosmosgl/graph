@@ -15,7 +15,7 @@ import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity }
 import { Lines, type LabelLinkSource } from './modules/Lines'
 import { assertStorageSize, storageLimit } from './modules/Shared/compute'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
-import { hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
+import { defaultPointStyleIds, hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
 import { estimateOpaqueArea } from './modules/Points/occlusion'
 import { interruptedPointTable, readPointStyle } from './modules/Points/style-table'
 import { PointHighlightPass, PointHighlightMask } from './modules/Points/highlights'
@@ -310,8 +310,10 @@ export class GraphRenderer {
       // The displayed source of the next animation can have more exceptions than either endpoint.
       interruptedPointTable(this.styleIds.get(this.previous.points), this.styleIds.get(this.pointBuffer), this.previous.pointCount, this.pointCount, limit)
     }
-    const prepare = pointCount * pointStride * 4 > limit && !hasOnlyDefaultPointStyles(this.data, this.config)
-      ? (pointsOnly: boolean): ReturnType<Points['pack']> => this.packPointStyles(pointsOnly)
+    const defaults = hasOnlyDefaultPointStyles(this.data, this.config)
+    // Preparation runs after the model has applied the pending channels.
+    const prepare = defaults || pointCount * pointStride * 4 > limit
+      ? (pointsOnly: boolean): ReturnType<Points['pack']> => this.packPointStyles(pointsOnly, undefined, defaults)
       : undefined
     this.points.withAtlas(this.data.inputImageData, () => apply(prepare))
   }
@@ -402,7 +404,10 @@ export class GraphRenderer {
       ? this.changedOutlines(config.outlinedPointIndices)
       : undefined
     if (pointChannels.colors || pointChannels.sizes || outlinedPoints) {
-      this.update({ pointChannels: { ...pointChannels, ringColors: !!outlinedPoints }, outlinedPoints, continueTransition })
+      const refreshSharedStyle = !outlinedPoints && !this.packedStyleInvalidation.points &&
+        this.pointBuffer && this.styleIds.get(this.pointBuffer) === defaultPointStyleIds
+      const prepared = refreshSharedStyle ? this.packPointStyles(true, undefined, true) : undefined
+      this.update({ pointChannels: { ...pointChannels, ringColors: !!outlinedPoints }, outlinedPoints, continueTransition }, prepared)
     }
     const pointPriorityChanged = (previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)) &&
       this.updatePointHighlights()
@@ -640,10 +645,12 @@ export class GraphRenderer {
     return undefined
   }
 
-  private packPointStyles (pointsOnly: boolean, outlined = pointsOnly ? this.outlinedPoints : undefined): ReturnType<Points['pack']> {
+  private packPointStyles (
+    pointsOnly: boolean, outlined = pointsOnly ? this.outlinedPoints : undefined, resolvedDefaults = false
+  ): ReturnType<Points['pack']> {
     const wasCompact = !!this.pointBuffer && this.styleIds.has(this.pointBuffer)
     const ordering = pointsOnly && this.highlightMask && this.order ? { mask: this.highlightMask, order: this.order } : undefined
-    return this.points.pack(this.data, this.config, wasCompact, ordering, outlined)
+    return this.points.pack(this.data, this.config, wasCompact, ordering, outlined, resolvedDefaults)
   }
 
   private updateAllStyles (
@@ -676,7 +683,10 @@ export class GraphRenderer {
     const background = getRgbaColor(config.backgroundColor)
     const wasCompact = !!this.pointBuffer && this.styleIds.has(this.pointBuffer)
     const { attributes, ids, order, mask, outlined } = styles
-    const pointSizes = this.shouldTrackPointSizes ? captureSizes(pointCount, i => data.pointSizes?.[i] ?? NaN) : 0
+    let pointSizes: SizeValues = 0
+    if (this.shouldTrackPointSizes) {
+      pointSizes = ids?.length === 0 ? data.pointSizes?.[0] ?? NaN : captureSizes(pointCount, i => data.pointSizes?.[i] ?? NaN)
+    }
     const oldPointTarget = previous?.points === this.pointBuffer ? undefined : this.pointBuffer
     let pointBuffer: Buffer | undefined
     let orderBuffer: Buffer | undefined

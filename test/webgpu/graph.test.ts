@@ -415,6 +415,153 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('packs one default point style and keeps applied overrides during a default style refresh', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+    })
+    try {
+      await graph.ready
+      const count = 4096
+      const layout = new Float32Array(count * 2).fill(NaN)
+      layout.set(positions())
+      graph.setPointPositions(layout)
+      const color = vi.spyOn(graph.simulation.data, 'defaultRgba', 'get')
+      const uploads = observeBufferUploads(graph)
+      try {
+        const recordBytes = pointStride * Float32Array.BYTES_PER_ELEMENT
+        // The style writer reads the default for four lanes. Occlusion samples up to 64 points.
+        const expectBoundedColorReads = (): void => {
+          expect(color.mock.calls.length).toBeLessThanOrEqual(4 + 64)
+        }
+        const refreshDefaultStyle = (defaults: Pick<GraphConfig, 'pointDefaultColor' | 'pointDefaultSize'>): void => {
+          color.mockClear()
+          uploads.clear()
+          graph.setConfigPartial(defaults)
+          expectBoundedColorReads()
+          expect(uploads.bytes('cosmos-point-style')).toBeLessThanOrEqual(recordBytes)
+          expect(uploads.bytes('cosmos-point-order')).toBe(0)
+        }
+        graph.render(undefined, 0)
+        expectBoundedColorReads()
+        expect(uploads.bytes('cosmos-point-style')).toBe(recordBytes)
+        refreshDefaultStyle({ pointDefaultColor: '#0000ff' })
+
+        const read = canvasPixelReader(host)
+        const first = graph.spaceToScreenPosition([2000, 2048])
+        const second = graph.spaceToScreenPosition([2096, 2048])
+        graph.renderOneFrame()
+        expect(read(...first)).toEqual([0, 0, 255, 255])
+        expect(read(...second)).toEqual([0, 0, 255, 255])
+
+        uploads.clear()
+        graph.setLinks(Float32Array.of(1, 0))
+        graph.render(undefined, 0)
+        expect(uploads.bytes('cosmos-point-style')).toBe(0)
+        refreshDefaultStyle({ pointDefaultColor: '#ffff00' })
+        graph.renderOneFrame()
+        expect(read(...second)).toEqual([255, 255, 0, 255])
+
+        // Keep point zero on defaults and put the explicit override on a different point.
+        const colors = new Float32Array(count * 4).fill(NaN)
+        colors.set([0, 1, 0, 1], 4)
+        graph.setPointColors(colors)
+        graph.render(undefined, 0)
+        graph.renderOneFrame()
+        expect(read(...first)).toEqual([255, 255, 0, 255])
+        expect(read(...second)).toEqual([0, 255, 0, 255])
+
+        graph.setPointColors(new Float32Array(0))
+        graph.setConfigPartial({ pointDefaultColor: '#ff0000' })
+        graph.renderOneFrame()
+        expect(read(...first)).toEqual([255, 0, 0, 255])
+        expect(read(...second)).toEqual([0, 255, 0, 255])
+        graph.render(undefined, 0)
+        graph.renderOneFrame()
+        expect(read(...second)).toEqual([255, 0, 0, 255])
+        refreshDefaultStyle({ pointDefaultColor: '#0000ff' })
+        graph.renderOneFrame()
+        expect(read(...first)).toEqual([0, 0, 255, 255])
+        expect(read(...second)).toEqual([0, 0, 255, 255])
+
+        const [x, y] = first
+        const background = [0, 0, 0, 255]
+        expect(read(x + 12, y)).toEqual(background)
+        refreshDefaultStyle({ pointDefaultSize: 32 })
+        graph.renderOneFrame()
+        expect(read(x + 12, y)).toEqual([0, 0, 255, 255])
+        expect(read(x + 20, y)).toEqual(background)
+        refreshDefaultStyle({ pointDefaultColor: '#00ff00' })
+        graph.renderOneFrame()
+        expect(read(x + 12, y)).toEqual([0, 255, 0, 255])
+
+        refreshDefaultStyle({ pointDefaultSize: 48, pointDefaultColor: '#ff0000' })
+        graph.renderOneFrame()
+        expect(read(x + 20, y)).toEqual([255, 0, 0, 255])
+        expect(read(x + 28, y)).toEqual(background)
+        refreshDefaultStyle({ pointDefaultColor: '#0000ff' })
+        graph.renderOneFrame()
+        expect(read(x + 20, y)).toEqual([0, 0, 255, 255])
+      } finally { uploads.restore(); color.mockRestore() }
+    } finally { cleanup() }
+  })
+
+  it('preserves point sizes applied through the simulation during a default color refresh', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+    })
+    try {
+      await graph.ready
+      const read = canvasPixelReader(host)
+      const [firstX, firstY] = graph.spaceToScreenPosition([2000, 2048])
+      const [secondX, secondY] = graph.spaceToScreenPosition([2096, 2048])
+      graph.renderOneFrame()
+      expect(read(secondX + 12, secondY)).toEqual([0, 0, 0, 255])
+
+      graph.simulation.setPointSizes(Float32Array.of(NaN, 40, NaN))
+      graph.simulation.applyData(0)
+      graph.setConfigPartial({ pointDefaultColor: '#0000ff' })
+      graph.renderOneFrame()
+      expect(read(firstX + 12, firstY)).toEqual([0, 0, 0, 255])
+      expect(read(secondX + 12, secondY)).toEqual([0, 0, 255, 255])
+    } finally { cleanup() }
+  })
+
+  it('keeps a resubmitted color override local to its point during a default color refresh', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+    })
+    try {
+      await graph.ready
+      // All supplied colors initially fit in one shared record.
+      const colors = new Float32Array(12).fill(NaN)
+      graph.setPointColors(colors)
+      graph.render(undefined, 0)
+
+      const read = canvasPixelReader(host)
+      const first = graph.spaceToScreenPosition([2000, 2048])
+      const second = graph.spaceToScreenPosition([2096, 2048])
+      colors.set([0, 1, 0, 1])
+      graph.setPointColors(colors)
+      graph.setConfigPartial({ pointDefaultColor: '#0000ff' })
+      graph.renderOneFrame()
+      expect(read(...second)).toEqual([0, 0, 255, 255])
+
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      expect(read(...first)).toEqual([0, 255, 0, 255])
+      expect(read(...second)).toEqual([0, 0, 255, 255])
+    } finally { cleanup() }
+  })
+
   it.each([
     { table: 'dense', pointCount: 3, widthRecords: 0, colorRecords: 0 },
     { table: 'compact-to-dense', pointCount: 3, widthRecords: 3, colorRecords: 0 },
