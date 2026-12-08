@@ -4,9 +4,10 @@ and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
-Continue development and validation on `experiment/cosmos-gpu-lab`. The current `preview/luma10`
-tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for release review, rebuild
-`preview/luma10` from the then-current `main`.
+Continue development and validation on `experiment/cosmos-gpu-lab`. The earlier `preview/luma10`
+checkpoint at `a7d89845` used separate Graph implementations. The Lab now uses one public Graph.
+See the [production audit](#/production-audit?section=shared-graph-release-status) for current
+test coverage and open release checks.
 
 ## Completed checkpoints
 
@@ -15,8 +16,8 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
    [Lab port checks](#/production-audit?section=luma-10-webgl-port-checks)
 
 2. **Qualified a WebGL-only build from `main`.** This was the first checkpoint on `preview/luma10`.
-   All 284 Chromium tests passed locally. The exact Graph and Deck Layers tarballs passed standalone,
-   headless, custom texture, and Deck 10 WebGL2 checks in a clean app with one luma core.
+   The exact Graph and Deck Layers tarballs passed standalone, headless, custom texture,
+   and Deck 10 WebGL2 checks in a clean app with one luma core.
    [Checkpoint evidence](#/production-audit?section=webgl-only-preview-checkpoint)
 
 3. **Qualified the WebGPU source move in the Lab.** The engine and its browser suite moved into
@@ -29,15 +30,27 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
    the native clean-app checks for both backends and both Deck Graph ownership modes.
    [Combined preview checks](#/production-audit?section=combined-preview-qualification)
 
+5. **Integrated drawing, input and camera controls into the existing Graph.** Both backends support
+   mounted frames and host passes. WebGPU handles fitted-canvas clicks, point and link hover,
+   press and drag, panning, context menus and right-click repulsion. Startup fitting, explicit
+   fits and indexed zoom use the shared camera controls. Rectangle and lasso queries use the
+   current view.
+
+6. **Integrated live data and style updates.** Graph drives position and style transitions on both
+   backends. WebGPU supports live point highlighting, ring colors and sampled point and link labels.
+   Eligible edits update individual GPU channels. WebGPU also reuses verified default point styles
+   and skips spring accumulation for pinned and absent points.
+   [Performance scope](#performance-scope-for-the-preview)
+
 ## What remains
 
-5. **Complete the shared Graph integration in the Lab.** Verify WebGPU host-pass drawing in Deck.
-   Add WebGPU canvas drawing, pointer interaction, and mounted selection to the existing Graph.
-   Validate the Graph and Deck packages on both backends with the Lab tests and experiments.
-   Use the qualified compiler settings for the preview package checks.
+7. **Finish shared Graph parity in the Lab.** Complete live link highlighting, then bound the wait
+   for selection feedback on moving graphs. Resolve the image update failures and verify canvas
+   sizing, dense-link occlusion and borrowed-device cleanup. Run the full Graph and Deck suites
+   on both backends and clear the runtime dependency audit.
    [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
 
-6. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
+8. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
    reproducibility. Bring over the verified production code, docs and tests in three focused commits.
    Keep the experiments and rehearsal history in the Lab.
 
@@ -45,13 +58,14 @@ tip at `a7d89845` is the tested checkpoint. When the Lab work is ready for relea
    - Add opt-in WebGPU to `Graph`, including the shared code and Graph regression tests.
    - Support both devices in `CosmosGraphLayer`, with tests for layer-owned and app-owned Graphs.
 
-7. **Qualify the rebuilt release branch.** Run hosted CI and pack Graph and Deck Layers as
-   `3.7.0-luma10.0` from the release commit. Rerun the clean-app checks with those exact tarballs.
+9. **Qualify the rebuilt release branch.** Run hosted CI and pack Graph and Deck Layers as
+   `3.7.0-luma10.0` from the release commit. Rerun the clean-app checks with those exact tarballs
+   and the supported TypeScript settings.
    [Installed-package checks](#verify-the-installed-packages)
 
-8. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
-   `latest` for each package. Qualify stable WebGPU support separately.
-   [Stable release blockers](#/production-audit?section=stable-release-blockers)
+10. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
+    `latest` for each package. Qualify stable WebGPU support separately.
+    [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
 ## Package architecture
 
@@ -89,9 +103,8 @@ and readback.
 
 Review each integration change for shared state, readiness, and borrowed-device ownership. Use
 type checking to catch wiring errors while the work is in progress. Use only the normal public
-constructor and its existing options in Graph integration tests. Run the shared browser suite
-through both constructor options once the public WebGPU opt-in uses the existing `Graph` and its
-supported operations are wired.
+constructor and its existing options in Graph integration tests. Run shared browser contracts
+through both constructor options. Keep checks of GPU resources and readback in backend tests.
 
 - Keep shared feature rules in `src/modules/`. Place a feature's GLSL and WGSL implementations beside
   each other so changes to the feature can be reviewed together.
@@ -110,9 +123,25 @@ The synchronous rectangle and lasso methods remain available on WebGL.
 backend. An explicit host pixel ratio applies to that pass. The host owns clearing, ending,
 and submitting the pass. Shared browser tests cover this through the public Graph.
 
-Deck verification, canvas drawing, pointer interaction, and mounted selection are the next
-integration work. The tested `preview/luma10` checkpoint uses separate Graph implementations
-for WebGL and WebGPU.
+For mounted graphs, Graph owns pointer listeners, callback order and frame scheduling. WebGPU
+returns hits asynchronously. Graph maps input to the fitted canvas bitmap and resolves drag
+versus pan using the press result. Keep these interaction rules in the existing Graph handlers.
+
+### Performance scope for the preview
+
+Prioritize WebGPU correctness and parity for `3.7.0-luma10.0`. Use matched Lab fixtures to identify
+material costs on common paths and keep performance changes in the WebGPU backend where possible.
+Regression tests cover reuse of default point styles and skipping spring work for pinned or
+absent points. Consider reducing headless link width copies and collision size uploads separately
+if the measured savings justify the change. Both optimizations are optional for the preview.
+
+A link-only render already recreates default point arrays in Cosmos `3.6.1`. Consider reusing the
+existing link resolution and grouping operations for eligible WebGPU updates if the extraction is
+small. Keep mixed edits on the existing full update path, preserve WebGL behavior, and use the
+existing update flags for common combinations such as link color and width changes.
+
+Plan library-wide changes to data invalidation, default attribute storage, and render scheduling
+separately after the migration, with benchmarks and compatibility checks for both engines.
 
 ## Dependency compatibility
 
@@ -198,7 +227,8 @@ tracking preserved IDs across the 128 MiB boundary.
 
 ## Feature coverage
 
-[Read the production audit and the rationale for deliberate behavior differences](#/production-audit).
+The inventory below summarizes the packaged fixtures used by each study. For the current
+public constructor and its release blockers, see the [shared Graph audit](#/production-audit?section=shared-graph-release-status).
 
 [Browse benchmarks and migration studies](#/?section=migration-studies)
 
@@ -209,7 +239,7 @@ featureCoverage
 ## Parked investigations
 
 - [Ordered prefetch for hubs](#/integrated-webgpu?section=doc-findings-star-bottleneck-and-one-bounded-candidate).
-  Reopen if spring time exceeds the budget on hub-heavy graphs.
+  Reopen if spring time exceeds the budget on graphs with high-degree hubs that can move.
 - [Straight-link caps and edges](#/straight-links?section=doc-automated-cases).
   Reopen if thin links disappear, invisible links intercept clicks or outlines shift beyond one device pixel.
 - [Dashed and dotted curves](#/curved-links?section=doc-case-evidence-archived-styles).

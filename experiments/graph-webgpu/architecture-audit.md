@@ -1,10 +1,64 @@
 # How closely does WebGPU follow the original Cosmos?
 
-[WebGPU production audit](../cosmos-gpu-lab/src/docs/production-audit.md) contains the current release verdict and the reasons for deliberate behavior differences.
+## Shared Graph integration
+
+At the Lab checkpoint `16e3cb42`, WebGL and WebGPU use one public [Graph](../../src/index.ts).
+For example, when an application changes link widths and calls `render()`, Graph decides when
+the transition starts and which callbacks to deliver. WebGPU decides whether it can update just
+the widths and which GPU records it needs to preserve for interpolation.
+
+The [roadmap](../cosmos-gpu-lab/src/docs/roadmap.md#what-remains) tracks the remaining work.
+The [production audit](../cosmos-gpu-lab/src/docs/production-audit.md#shared-graph-release-status)
+records the browser results and release checks.
+
+### Who owns each operation
+
+- **Graph owns the public lifecycle.** It applies configuration, handles pointer events, controls
+  the camera, schedules frames and runs the transition clock. For a moving point, a single GPU
+  pick returns the ID and world position. Graph delivers clicks in browser-event order, drops
+  results after layout replacement and coalesces hover requests while one read is in flight.
+  [Mounted input tests](../../test/webgpu/input.test.ts)
+- **The WebGPU backend chooses the upload.** Graph passes the changed channels and transition
+  intent to [`applyWebGPUDataUpdates`](../../src/webgpu/data-updates.ts). The helper considers the
+  simulation's pending changes and the [renderer's](../../src/webgpu/renderer.ts) record of
+  configuration changes that require repacking. These decisions stay behind the existing
+  `render()` call. [Config and queued data tests](../../test/contracts/config-change-pending-data.test.ts)
+- **Feature modules own GPU work.** [Points](../../src/webgpu/modules/Points/index.ts) can reuse
+  one verified default style. [Lines](../../src/webgpu/modules/Lines/index.ts) keeps raw width and
+  color channels so shaders can apply live defaults. The [spring shader](../../src/webgpu/modules/ForceLink/force-link.wgsl)
+  skips forces that integration would discard while keeping pinned neighbors as anchors.
+  Each optimization uses information already available to that operation.
+- **The host owns its device and render pass.** [CosmosGraphLayer](../../integrations/deck-layers/src/cosmos-graph-layer.ts)
+  supplies the view and asks Graph to draw or pick into Deck's pass. It disposes a Graph it
+  created and leaves an app-supplied Graph available to its owner.
+  [Host drawing tests](../../test/contracts/host-draw.test.ts)
+
+### How updates reach drawing and labels
+
+[GraphData](../../src/modules/GraphData/index.ts) borrows link endpoint arrays. After an in-place
+edit, the caller resubmits the array and calls `render()`. Applications that need the old endpoints
+after a failed upload must retain them separately. A connection query can still see edits made
+to a borrowed array. [Data array contract](../../src/stories/api-reference.mdx#data_arrays)
+
+The applied topology has a revision independent of array identity. A failed upload can roll back
+the model, and a retry gets a fresh revision. The renderer shares link records with the sampler
+only when their revision and point count match the applied model. This keeps labels aligned with
+the drawn endpoints without copying an endpoint array for every graph.
+
+All four point and link sampling getters use the [WebGPU label sampler](../../src/webgpu/label-sampling.ts)
+on WebGPU. They return the latest completed sample and can be empty until the first read completes.
+[Shared label contracts](../../test/contracts/label-sampling.test.ts) ·
+[Topology and retry cases](../../test/webgpu/label-sampling.test.ts)
+
+## Historical candidate comparison
+
+The sections below describe the earlier separate Graph implementations and their packaged
+fixtures. Their API counts, performance measurements and proposed changes apply to those
+revisions. For the current division of responsibilities, see [Shared Graph integration](#shared-graph-integration).
 
 At the audited revision `93e23212`, changing one link width repacked every point and link. The candidate now routes width-only edits to Lines and point color and size edits to Points. Both modules keep other records on the GPU. A link-only topology edit rebuilds the adjacency and link records while retaining point paint and draw order. A simultaneous point edit or an active transition uses the full update path. [Link-width measurements](../cosmos-gpu-lab/src/experiments/production-lines/results.md#changing-only-link-widths) · [Point-style measurements](../cosmos-gpu-lab/src/experiments/production-graph-api/method.md#change-only-point-colors-and-sizes)
 
-## Where to look in each engine
+### Where to look in each engine
 
 | Area | WebGL reference | WebGPU candidate | Assessment |
 | --- | --- | --- | --- |
@@ -16,7 +70,7 @@ At the audited revision `93e23212`, changing one link width repacked every point
 | Tracking, labels and frame scheduling | A simulation owns independent point trackers. Graph delegates to one. Point and link modules sample label positions. | Graph also delegates to a simulation tracker. Each tracker requests an indexed GPU copy and keeps its own completed snapshot. One label sampler handles points and links, with separate caches. | Await `positionsAsync()` for positions from the requested tick. WebGPU's synchronous getters return the latest completed copy so a label reader can keep drawing during readback. [WebGL tracker](../../src/modules/Points/point-tracker.ts) · [WebGPU tracker](../../src/webgpu/modules/Points/point-tracker.ts) · [Label sampling](../../src/webgpu/label-sampling.ts) |
 | Deck, packages, Storybook and tests | The Deck layer owns a headless Graph or accepts one supplied by the app. Stories import the public package. | The archived Deck fixture packs the earlier shared layer and its WebGPU host adapter from a pinned Lab revision. The adapter selects the device type, position resource and picking blend parameter. Both previews load the same Graph stories. | Keep the shared layer and stories. Run library contracts against both package declarations as well as through the Lab. A working preview alone misses type errors. [Archived package staging](../../integrations/deck-layers/pack-public.mjs#L8) · [Storybook configuration](../../.storybook/main.ts) · [Archived packed consumer](fixtures/deck-consumer/main.ts) |
 
-## Differences an application can observe
+### Differences an application can observe
 
 The focused comparisons use the real WebGL and WebGPU bundles on Apple M3 in Chrome.
 
@@ -38,7 +92,7 @@ The table tracks the public contracts, their evidence and the open checks.
 | A performance story enables `showFPSMonitor` | Both graphs show the same FPS chart and CPU gauge. WebGPU uses gl-bench's CPU-only mode so opening the monitor leaves the graph's WebGPU device alone. Its tooltip identifies the unavailable GPU-time reading. A static graph keeps drawing while the monitor is visible. With the render loop disabled, only host draws advance the meter. [Shared monitor](../../src/modules/FPSMonitor/index.ts) | On M3, both packages updated two independently controlled graphs, including toggling the option, turning it off with a full config reset and destroying one graph with the other still visible. A headless graph added no widget. The Collision, Point Occlusion Culling and Hyperbolic stories displayed a live counter and chart in both previews. [Package replay](../cosmos-gpu-lab/src/experiments/production-graph-api/fps-monitor.test.ts) · [Storybook check](../../scripts/check-storybook-reads.mjs) |
 | A caller passes non-finite `simulationFriction` | Both engines resolve friction immediately before uploading integration uniforms. The same rule applies after a live config edit. [Shared fallback](../../src/config.ts#L1087) · [WebGPU writes](../../src/webgpu/simulation-kernels.ts#L180) | Verified on M3 for ordinary steps and pointer impulses. The browser regression also covers a resting point, zero friction and negative friction. |
 
-## Large graphs
+### Large graphs
 
 **Roads uses one point style for the whole map.** Storing a 96-byte record for
 each of its 1,890,815 points would take 181,518,240 bytes in one binding. The
@@ -56,7 +110,7 @@ A supplied device keeps its existing limits. Compute jobs span multiple rows
 of workgroups when necessary. Both simulation and selection recover the
 original index from the row and column. [Device creation](../../src/webgpu/simulation.ts) · [Compute dispatch](../../src/webgpu/modules/Shared/compute.ts) · [Capacity tests](../../test/webgpu/simulation-capacity.test.ts)
 
-## Contributor experience and next changes
+### Contributor experience and next changes
 
 1. **Make the public API as readable in an editor.** At the audited revision, counting public instance method declarations with attached JSDoc gave Graph **84/84** in WebGL and **4/78** in WebGPU. For GraphSimulation the counts are **42/42** and **2/32**. These counts include methods marked internal. Carry over array layouts, units and the setter-to-render timing. Describe read freshness and the borrowed buffer lifetime in WebGPU's own terms. Expand multi-operation one-liners where ordering matters, and use one import convention for shared source. [WebGL setter](../../src/index.ts#L559) · [WebGPU setter](https://github.com/cosmosgl/cosmos/blob/a6980529d61c9aa78792db33cb960082c3ad1281/src/webgpu/graph.ts#L329) · [Shared imports in Graph](https://github.com/cosmosgl/cosmos/blob/a6980529d61c9aa78792db33cb960082c3ad1281/src/webgpu/graph.ts#L6-L13) · [Shared imports in GraphSimulation](../../src/webgpu/simulation.ts#L3)
 2. **Then simplify the simulation coordinator.** Expose the ordered tick and share backend-independent rules such as the collision cutoff and initial position scaling. Keep backend-specific allocation, upload and disposal local. WebGPU constructs its common kernels even for a static scatterplot. Measure startup and first draw with simulation disabled and after enabling it before changing those lifetimes. [WebGL cutoff](../../src/modules/ForceCollision/index.ts#L31) · [WebGPU cutoff](../../src/webgpu/modules/ForceCollision/index.ts#L40) · [WebGL scaling](../../src/modules/Points/index.ts#L3736) · [WebGPU scaling](../../src/webgpu/simulation-data.ts#L5) · [Kernel creation](../../src/webgpu/simulation-kernels.ts#L29)
@@ -67,7 +121,7 @@ original index from the row and column. [Device creation](../../src/webgpu/simul
 
 **Headless cluster coordinates have the same read choices as Graph.** On WebGPU, `getClusterPositions()` returns the latest completed sample and starts a new copy if the simulation has moved. Its first result can be empty. Await `getClusterPositionsAsync()` for coordinates from the call’s simulation state. WebGL’s default getter waits for a fresh read, and even `{ nonBlocking: true }` can wait on a cold cache. Regrouping points invalidates an in-flight WebGPU sample from the previous membership. [WebGL centroids](../../src/modules/Clusters/index.ts) · [WebGPU centroids](../../src/webgpu/simulation.ts)
 
-## Verification
+### Verification
 
 The 3.6.1 shared Graph stories produced five errors when typechecked against the WebGPU entry. Three performance stories requested synchronous position arrays and Area Selection called both synchronous area queries. The same story sources now pass against both public entries. The candidate typecheck includes the shared Graph stories. A separate packed consumer verifies the Deck package. The paired Storybook check drags an actual rectangle and lasso at both pixel ratios and switches the rectangle preset between touch and center. The separate package replay checks both modes for both tools. [Storybook checks](../../scripts/check-storybook-reads.mjs) · [Points comparison](../cosmos-gpu-lab/src/experiments/production-points/results.md) · [Force comparison](../cosmos-gpu-lab/src/experiments/production-forces/results.md)
 
