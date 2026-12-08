@@ -14,6 +14,7 @@ import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '@/graph/variables'
 import { Lines, type LabelLinkSource } from './modules/Lines'
 import { assertStorageSize, storageLimit } from './modules/Shared/compute'
+import { changedHighlightWords } from './modules/Shared/highlight-mask'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
 import { defaultPointStyleIds, hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
 import { estimateOpaqueArea } from './modules/Points/occlusion'
@@ -134,7 +135,7 @@ type EncodeOptions = {
 // These settings are packed on render. Default colors and sizes refresh separately.
 const packedPointConfigKeys = ['pointDefaultShape'] as const satisfies readonly (keyof GraphConfigInterface)[]
 const packedLinkConfigKeys = [
-  'linkDefaultStyle', 'linkDefaultArrows', 'highlightedLinkIndices',
+  'linkDefaultStyle', 'linkDefaultArrows',
 ] as const satisfies readonly (keyof GraphConfigInterface)[]
 const linkPickConfigKeys = [
   'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
@@ -413,17 +414,20 @@ export class GraphRenderer {
       this.updatePointHighlights()
     // A color default change refreshes the fill immediately, including during a size transition.
     if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
+    const linkHighlightsChanged = (previous.highlightedLinkIndices !== config.highlightedLinkIndices || 'highlightedLinkIndices' in supplied) &&
+      this.lines.updateHighlights(config.highlightedLinkIndices)
+    const highlightVisibilityChanged = linkHighlightsChanged && config.renderLinks &&
+      (!config.linkBlending || Math.fround(config.linkGreyoutOpacity) <= 0)
     const linkDefaultColorChanged = previous.linkDefaultColor !== config.linkDefaultColor || Array.isArray(supplied.linkDefaultColor)
     const linkDefaultsChanged = this.lines.count > 0 && (linkDefaultColorChanged || previous.linkDefaultWidth !== config.linkDefaultWidth)
     // The draw and pick shaders resolve raw link records against the current defaults.
-    if (linkDefaultsChanged) {
-      if (linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
-      this.pickRevision++
-    }
+    if (this.lines.count && linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
+    const linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged
+    if (linkPickingChanged) this.pickRevision++
     return {
       points: pointPriorityChanged || !!pointChannels.sizes ||
         previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
-      links: linkPicking.enabled && this.lines.count > 0 && (linkDefaultsChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
+      links: linkPicking.enabled && this.lines.count > 0 && (linkPickingChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
         Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])),
     }
   }
@@ -463,7 +467,7 @@ export class GraphRenderer {
   public updatePointHighlights (): boolean {
     if (!this.pointBuffer || !this.orderBuffer || !this.highlightMask || !this.order) return false
     const mask = new PointHighlightMask(this.pointCount, this.config.highlightedPointIndices)
-    const changes = mask.changesFrom(this.highlightMask)
+    const changes = changedHighlightWords(mask, this.highlightMask)
     if (!changes.length) {
       this.highlightMask = mask
       return false

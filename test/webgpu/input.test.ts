@@ -725,13 +725,17 @@ it('coalesces delayed link hover reads through animation completion without star
   }
 })
 
-it('delivers a pending point hover when the currently hovered link turns transparent', async () => {
+it.each([
+  { change: 'the hovered link turns transparent', config: { hoveredLinkColor: 'transparent' } },
+  { change: 'highlighting hides the hovered link', config: { highlightedLinkIndices: [] } },
+])('delivers a pending point hover when $change', async ({ config }) => {
   const callbacks = vi.fn()
   const { host, graph, destroy } = clickScene({
     linkDefaultWidth: 2,
     linkDefaultArrows: false,
     linkVisibilityMinTransparency: 1,
     linkOpacity: 1,
+    linkGreyoutOpacity: 0,
     hoveredLinkColor: 'red',
     onLinkMouseOver: (index): void => { callbacks('link over', index) },
     onLinkMouseOut: (event): void => { callbacks('link out', event) },
@@ -751,7 +755,7 @@ it('delivers a pending point hover when the currently hovered link turns transpa
     try {
       const event = movePointer(canvas, 40, 60)
       await pending.sampled
-      graph.setConfigPartial({ hoveredLinkColor: 'transparent' })
+      graph.setConfigPartial(config)
       expect(callbacks).toHaveBeenCalledOnce()
       pending.release()
 
@@ -923,11 +927,52 @@ it('resamples a stationary pointer after live highlighting changes point priorit
   }
 })
 
-it('discards an in-flight link hover when the default color makes the link transparent', async () => {
+it.each([
+  { change: 'the default color turns transparent', initialConfig: {}, config: { linkDefaultColor: 'transparent' } },
+  { change: 'highlighting hides the link', initialConfig: { linkGreyoutOpacity: 0 }, config: { highlightedLinkIndices: [] } },
+  { change: 'highlighting greys out the link without blending', initialConfig: { linkBlending: false }, config: { highlightedLinkIndices: [] } },
+])('discards an in-flight link hover when $change', async ({ initialConfig, config }) => {
   const entered = vi.fn()
   const { host, graph, destroy } = clickScene({
     linkDefaultColor: 'red',
     linkDefaultWidth: 2,
+    linkVisibilityMinTransparency: 1,
+    onLinkMouseOver: entered,
+    ...initialConfig,
+  })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    movePointer(host.querySelector('canvas')!, 100, 60)
+    await pending.sampled
+
+    graph.setConfigPartial(config)
+    pending.release()
+
+    await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
+    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'link', index: 0 })
+    expect(await pending.pick.mock.results[1]?.value).toBeNull()
+    expect(entered).not.toHaveBeenCalled()
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it.each([
+  { change: 'the same effective membership is resubmitted', linkGreyoutOpacity: 0, selection: [0, 0, -1, 1] },
+  { change: 'greying out the link keeps it visible', linkGreyoutOpacity: 0.25, selection: [] },
+])('keeps an in-flight link hover without another pick when $change', async ({ linkGreyoutOpacity, selection }) => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    linkDefaultColor: 'red',
+    linkDefaultWidth: 2,
+    linkGreyoutOpacity,
+    highlightedLinkIndices: [0],
     linkVisibilityMinTransparency: 1,
     onLinkMouseOver: entered,
   })
@@ -941,14 +986,11 @@ it('discards an in-flight link hover when the default color makes the link trans
     movePointer(host.querySelector('canvas')!, 100, 60)
     await pending.sampled
 
-    graph.setConfigPartial({ linkDefaultColor: 'transparent' })
-    graph.renderOneFrame()
+    graph.setConfigPartial({ highlightedLinkIndices: selection })
     pending.release()
-
-    await expect.poll(() => pending.pick).toHaveBeenCalledTimes(2)
-    expect(await pending.pick.mock.results[0]?.value).toMatchObject({ kind: 'link', index: 0 })
-    expect(await pending.pick.mock.results[1]?.value).toBeNull()
-    expect(entered).not.toHaveBeenCalled()
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0)
+    graph.renderOneFrame()
+    expect(pending.pick).toHaveBeenCalledOnce()
   } finally {
     pending.restore()
     destroy()

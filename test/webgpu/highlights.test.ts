@@ -1,7 +1,9 @@
 import { Buffer, Texture, luma } from '@luma.gl/core'
+import { Kernel } from '@luma.gl/graph'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
-import { Graph } from '@cosmos.gl/graph'
+import { Graph, LinkStyle } from '@cosmos.gl/graph'
+import { linkStride } from '@/graph/webgpu/modules/Lines'
 
 it('updates highlight colors and pick order on resident point and link buffers', async () => {
   const errors: string[] = []
@@ -166,6 +168,102 @@ it('updates highlight colors and pick order on resident point and link buffers',
     framebuffer.destroy()
     target.destroy()
     pixels.destroy()
+    device.destroy()
+  }
+})
+
+it('patches only changed link highlight words and preserves resident link records', async () => {
+  const errors: string[] = []
+  const device = await luma.createDevice({
+    type: 'webgpu',
+    adapters: [webgpuAdapter],
+    waitForPageLoad: false,
+    onError: error => { errors.push(error.message); return true },
+  })
+  const allocations = vi.spyOn(device, 'createBuffer')
+  const dispatch = vi.spyOn(Kernel.prototype, 'dispatch')
+  const destroyKernel = vi.spyOn(Kernel.prototype, 'destroy')
+  const graph = new Graph(null, { webgpu: true, enableRenderLoop: false, rescalePositions: false }, Promise.resolve(device))
+  const linkCount = 67
+  const pattern = [LinkStyle.Solid, LinkStyle.Dashed, LinkStyle.Dotted] as const
+  const patterns = Float32Array.from({ length: linkCount }, (_, index) => pattern[index % pattern.length]!)
+  const arrows = Array.from({ length: linkCount }, (_, index) => index % 2 === 0)
+  const buffers = (): Buffer[] => allocations.mock.results.flatMap(result => result.type === 'return' ? [result.value] : [])
+  try {
+    graph.setPointPositions(Float32Array.of(24, 64, 104, 64, 68, 44))
+    graph.setLinks(Float32Array.from({ length: linkCount * 2 }, (_, index) => index % 3))
+    graph.setLinkWidths(Float32Array.from({ length: linkCount }, (_, index) => 1 + index % 5))
+    graph.setLinkColors(Float32Array.from({ length: linkCount * 4 }, (_, index) => (index % 4 + 1) / 4))
+    graph.setLinkStyles(patterns)
+    graph.setLinkArrows(arrows)
+    graph.render(undefined, 0)
+    await graph.ready
+
+    const pointStyle = buffers().find(buffer => buffer.id === 'cosmos-point-style')!
+    const linkStyle = buffers().find(buffer => buffer.id === 'cosmos-link-style')!
+    const pointWrites = vi.spyOn(pointStyle, 'write')
+    const linkWrites = vi.spyOn(linkStyle, 'write')
+    try {
+      const position = graph.getPointPositionBuffer()!
+      const topology = graph.simulation.data.linkTopologyRevision
+      async function readRecords (): Promise<Float32Array> {
+        const bytes = await linkStyle.readAsync()
+        return new Float32Array(bytes.buffer, bytes.byteOffset, linkCount * linkStride)
+      }
+      const original = await readRecords()
+      for (let index = 0; index < linkCount; index++) {
+        expect(original[index * linkStride + 3]).toBe(patterns[index]! + (arrows[index] ? 4 : 0))
+      }
+      async function refresh (ids: number[] | undefined, words: number): Promise<void> {
+        allocations.mockClear()
+        dispatch.mockClear()
+        graph.setConfigPartial({ highlightedLinkIndices: ids })
+        expect(pointWrites).not.toHaveBeenCalled()
+        expect(linkWrites).not.toHaveBeenCalled()
+        expect(graph.getPointPositionBuffer()?.buffer).toBe(position.buffer)
+        expect(graph.getPointPositionBuffer()?.version).toBe(position.version)
+        expect(graph.simulation.data.linkTopologyRevision).toBe(topology)
+        expect(dispatch).toHaveBeenCalledTimes(words ? 1 : 0)
+        const transfers = buffers()
+        expect(transfers.map(buffer => buffer.byteLength)).toEqual(words ? [words * 3 * Uint32Array.BYTES_PER_ELEMENT] : [])
+        expect(transfers.every(buffer => buffer.destroyed)).toBe(true)
+        expect(linkStyle.destroyed).toBe(false)
+
+        const expected = original.slice()
+        if (ids) {
+          for (let index = 0; index < linkCount; index++) {
+            if (!ids.includes(index)) expected[index * linkStride + 3]! += 8
+          }
+        }
+        expect(await readRecords()).toEqual(expected)
+      }
+
+      const selection = [31, 32, 63, 64, 64, linkCount, -1, 0.5]
+      await refresh(selection, 3)
+      const highlightKernel = dispatch.mock.contexts[0]
+      // Reusing a caller-owned array changes only words 0 and 2, across 32-bit boundaries.
+      selection.splice(0, selection.length, 30, 32, 63, 65)
+      await refresh(selection, 2)
+      expect(dispatch.mock.contexts[0]).toBe(highlightKernel)
+      selection.splice(0, selection.length, 65, 63, 32, 30, 63, -1)
+      await refresh(selection, 0)
+
+      const highlighted = await readRecords()
+      allocations.mockImplementationOnce(() => { throw new Error('Highlight buffer allocation failed') })
+      expect(() => graph.setConfigPartial({ highlightedLinkIndices: undefined })).toThrow('Highlight buffer allocation failed')
+      expect(await readRecords()).toEqual(highlighted)
+      await refresh(undefined, 3)
+
+      graph.destroy()
+      expect(destroyKernel.mock.contexts).toContain(highlightKernel)
+      expect(linkStyle.destroyed).toBe(true)
+      expect(errors).toEqual([])
+    } finally { pointWrites.mockRestore(); linkWrites.mockRestore() }
+  } finally {
+    graph.destroy()
+    allocations.mockRestore()
+    dispatch.mockRestore()
+    destroyKernel.mockRestore()
     device.destroy()
   }
 })

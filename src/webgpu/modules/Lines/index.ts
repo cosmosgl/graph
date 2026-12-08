@@ -4,8 +4,10 @@ import type { GraphConfigInterface } from '@/graph/config'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { updateStyleBuffer } from '../Shared/style-buffer'
 import { assertStorageSize } from '../Shared/compute'
+import { changedHighlightWords, HighlightMask } from '../Shared/highlight-mask'
 import { captureSizes, type SizeValues } from '../../size-transition'
 import records from '../../style-records.wgsl?raw'
+import updateHighlights from './highlight-links.wgsl?raw'
 import updateColors from './update-colors.wgsl?raw'
 import updateWidths from './update-widths.wgsl?raw'
 
@@ -14,7 +16,8 @@ const arrowFlag = 4
 const greyedFlag = 8
 
 type LinkRgb = [number, number, number]
-type LinkLane = 'colors' | 'widths'
+const laneSources = { colors: updateColors, widths: updateWidths, highlights: updateHighlights }
+type LinkLane = keyof typeof laneSources
 type UniformLinkRgb = { rgb: LinkRgb; inheritedChannels: number; explicitChannels: number }
 
 /** Borrowed link records and the applied topology they describe. */
@@ -31,7 +34,7 @@ function matchUniformRgb (uniform: UniformLinkRgb, defaults: readonly number[], 
 }
 
 /** Pack endpoints, raw width, stroke flags and raw RGBA. NaN channels follow live defaults. */
-function packLinks (data: GraphData, config: GraphConfigInterface): {
+function packLinks (data: GraphData, highlights?: HighlightMask): {
   edges: Float32Array;
   hasOnlySolidLinks: boolean;
   uniform?: UniformLinkRgb;
@@ -39,7 +42,6 @@ function packLinks (data: GraphData, config: GraphConfigInterface): {
   const pointCount = data.pointsNumber ?? 0
   const linkCount = data.linksNumber ?? 0
   const edges = new Float32Array(linkCount * linkStride)
-  const highlightedLinks = config.highlightedLinkIndices && new Set(config.highlightedLinkIndices)
   const defaultColor = data.linkDefaultRgba
   const uniform: UniformLinkRgb = { rgb: [0, 0, 0], inheritedChannels: 0, explicitChannels: 0 }
   let hasOnlySolidLinks = true
@@ -52,8 +54,7 @@ function packLinks (data: GraphData, config: GraphConfigInterface): {
     edges[at + 1] = Number.isInteger(target) && target >= 0 ? target : pointCount
     edges[at + 2] = data.linkWidths?.[i] ?? NaN
     const style = (data.linkStyles?.[i] ?? 0) + (data.linkArrows?.[i] ? arrowFlag : 0)
-    const greyed = highlightedLinks && !highlightedLinks.has(i)
-    edges[at + 3] = style + (greyed ? greyedFlag : 0)
+    edges[at + 3] = style + (highlights?.isGreyed(i) ? greyedFlag : 0)
     if (style !== 0) hasOnlySolidLinks = false
     sameRgb &&= hasOnlySolidLinks
     for (let ch = 0; ch < 4; ch++) {
@@ -74,6 +75,7 @@ export class Lines {
   private uniform?: UniformLinkRgb
   private appliedTopologyRevision?: number
   private appliedPointCount = 0
+  private highlightMask?: HighlightMask
   private readonly laneKernels: Partial<Record<LinkLane, Kernel>> = {}
 
   public constructor (private readonly device: Device, private readonly trackSizes: boolean) {}
@@ -108,8 +110,10 @@ export class Lines {
   }
 
   public update (data: GraphData, config: GraphConfigInterface, retainPrevious: boolean): void {
-    const { edges, hasOnlySolidLinks, uniform } = packLinks(data, config)
-    const count = edges.length / linkStride
+    const count = data.linksNumber ?? 0
+    const indices = config.highlightedLinkIndices
+    const highlights = count && indices !== undefined ? new HighlightMask(count, indices) : undefined
+    const { edges, hasOnlySolidLinks, uniform } = packLinks(data, highlights)
     const widths = this.trackSizes ? captureSizes(count, i => edges[i * linkStride + 2]!) : 0
     const old = retainPrevious ? undefined : this.buffer
     const next = updateStyleBuffer(this.device, old, edges, 'cosmos-link-style', linkStride * 4)
@@ -121,6 +125,17 @@ export class Lines {
     this.widths = widths
     this.hasOnlySolidLinks = hasOnlySolidLinks
     this.uniform = uniform
+    this.highlightMask = highlights
+  }
+
+  /** Patch the greyed flags of the resident target and report whether membership changed. */
+  public updateHighlights (indices?: readonly number[]): boolean {
+    if (!this.buffer || !this.count || (indices === undefined && !this.highlightMask)) return false
+    const next = indices === undefined ? undefined : new HighlightMask(this.count, indices)
+    const changes = changedHighlightWords(next, this.highlightMask)
+    if (changes.length) this.patchLane('highlights', changes, false)
+    this.highlightMask = next
+    return changes.length > 0
   }
 
   /** Patch only the width lane. An animation may need a GPU copy of the old target before this write. */
@@ -152,10 +167,11 @@ export class Lines {
     for (const kernel of Object.values(this.laneKernels)) kernel.destroy()
     this.buffer?.destroy()
     this.appliedTopologyRevision = undefined
+    this.highlightMask = undefined
     this.widths = 0
   }
 
-  private patchLane (lane: LinkLane, values: Float32Array, snapshot: boolean): Buffer | undefined {
+  private patchLane (lane: LinkLane, values: Float32Array | Uint32Array, snapshot: boolean): Buffer | undefined {
     if (!this.count && !snapshot) return undefined
     const target = this.buffer!
     const device = this.device
@@ -171,7 +187,7 @@ export class Lines {
       if (this.count > 0) {
         const kernel = this.laneKernels[lane] ??= new Kernel(device, {
           id: `cosmos-update-link-${lane}`,
-          source: records + (lane === 'widths' ? updateWidths : updateColors),
+          source: records + laneSources[lane],
           shaderLayout: {
             bindings: [
               { name: 'links', type: 'storage', group: 0, location: 0 },
@@ -180,7 +196,8 @@ export class Lines {
           },
         })
         input = device.createBuffer({ id: `cosmos-link-${lane}`, data: values, usage: Buffer.STORAGE })
-        const groups = Math.ceil(this.count / 64)
+        // The highlight pass uses one invocation per bit in each changed word.
+        const groups = lane === 'highlights' ? Math.ceil(values.length / 6) : Math.ceil(this.count / 64)
         const x = Math.min(groups, device.limits.maxComputeWorkgroupsPerDimension)
         const pass = encoder.beginComputePass({})
         try {
