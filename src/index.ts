@@ -31,6 +31,7 @@ import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
 import { applyWebGPUDataUpdates, type WebGPUDataChanges, type WebGPUStyleAnimation } from '@/graph/webgpu/data-updates'
+import { LabelSampling } from '@/graph/webgpu/label-sampling'
 import type { PositionTransition, PreparedPositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
 import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
@@ -119,6 +120,7 @@ class GraphImplementation implements PositionTextureSource {
   /** Invalidates position, area, and pointer reads on explicit layout edits. */
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
+  private webgpuLabelSampling?: LabelSampling
   private webgpuRenderer?: GraphRenderer
   private webgpuPositionTransition?: PositionTransition
   private preparingWebGPUPositionCycle?: object
@@ -301,7 +303,10 @@ class GraphImplementation implements PositionTextureSource {
           onDataApplied: (positionsChanged, topologyChanged, rendererPrepared): void => {
             if (!rendererPrepared) this.webgpuRenderer?.invalidatePackedPointStyles()
             this.webgpuAreaSelection?.invalidateFootprints()
-            if (positionsChanged) this.cameraRevision++
+            if (positionsChanged) {
+              this.webgpuLabelSampling?.invalidatePositions()
+              this.cameraRevision++
+            }
             if (positionsChanged || topologyChanged) {
               this.queryRevision++
               this.webgpuPressSubject = undefined
@@ -1760,11 +1765,17 @@ class GraphImplementation implements PositionTextureSource {
    * For the points that are currently visible on the screen, get a sample of point indices with their coordinates.
    * The resulting number of points will depend on the `pointSamplingDistance` configuration property,
    * and the sampled points will be evenly distributed.
+   * WebGPU always returns the latest completed sample without blocking.
    * @param options Pass `{ nonBlocking: true }` for the latest completed sample, which may
    * reflect an earlier view. Returns an empty result until the first copy completes.
    * @returns A Map object where keys are the index of the points and values are their corresponding X and Y coordinates in the [number, number] format.
    */
   public getSampledPointPositionsMap (options?: PositionsReadOptions): Map<number, [number, number]> {
+    if (this.engine.backend === 'webgpu') {
+      const result = new Map<number, [number, number]>()
+      for (const [index, [x, y]] of this.sampleWebGPULabels('points') ?? []) result.set(index, [x, y])
+      return result
+    }
     const points = this.points
     if (this._isDestroyed || !points) return new Map()
     return this.webglSimulation.withExternalDeviceState(() => points.getSampledPointPositionsMap(options?.nonBlocking))
@@ -1774,11 +1785,21 @@ class GraphImplementation implements PositionTextureSource {
    * For the points that are currently visible on the screen, get a sample of point indices and positions.
    * The resulting number of points will depend on the `pointSamplingDistance` configuration property,
    * and the sampled points will be evenly distributed.
+   * WebGPU always returns the latest completed sample without blocking.
    * @param options Pass `{ nonBlocking: true }` for the latest completed sample, which may
    * reflect an earlier view. Returns an empty result until the first copy completes.
    * @returns An object containing arrays of point indices and positions.
    */
   public getSampledPoints (options?: PositionsReadOptions): { indices: number[]; positions: number[] } {
+    if (this.engine.backend === 'webgpu') {
+      const indices: number[] = []
+      const positions: number[] = []
+      for (const [index, [x, y]] of this.sampleWebGPULabels('points') ?? []) {
+        indices.push(index)
+        positions.push(x, y)
+      }
+      return { indices, positions }
+    }
     const points = this.points
     if (this._isDestroyed || !points) return { indices: [], positions: [] }
     return this.webglSimulation.withExternalDeviceState(() => points.getSampledPoints(options?.nonBlocking))
@@ -1789,8 +1810,14 @@ class GraphImplementation implements PositionTextureSource {
    * The resulting number of links will depend on the `linkSamplingDistance` configuration property,
    * and the sampled links will be evenly distributed (one link per grid cell, based on link midpoint in screen space).
    * Each value is [x, y, angle]: position in data space; angle in radians for screen-space rotation (0 = right, positive = clockwise, e.g. for CSS rotation).
+   * WebGPU returns the latest completed sample, or an empty map until the first copy completes.
    */
   public getSampledLinkPositionsMap (): Map<number, [number, number, number]> {
+    if (this.engine.backend === 'webgpu') {
+      const result = new Map<number, [number, number, number]>()
+      for (const [index, [x, y, angle]] of this.sampleWebGPULabels('links') ?? []) result.set(index, [x, y, angle])
+      return result
+    }
     if (this._isDestroyed || !this.lines) return new Map()
     return this.lines.getSampledLinkPositionsMap()
   }
@@ -1800,8 +1827,20 @@ class GraphImplementation implements PositionTextureSource {
    * The resulting number of links will depend on the `linkSamplingDistance` configuration property,
    * and the sampled links will be evenly distributed.
    * Positions are in data space; angles are in radians for screen-space rotation (0 = right, positive = clockwise, e.g. for CSS rotation).
+   * WebGPU returns the latest completed sample, or empty arrays until the first copy completes.
    */
   public getSampledLinks (): { indices: number[]; positions: number[]; angles: number[] } {
+    if (this.engine.backend === 'webgpu') {
+      const indices: number[] = []
+      const positions: number[] = []
+      const angles: number[] = []
+      for (const [index, [x, y, angle]] of this.sampleWebGPULabels('links') ?? []) {
+        indices.push(index)
+        positions.push(x, y)
+        angles.push(angle)
+      }
+      return { indices, positions, angles }
+    }
     if (this._isDestroyed || !this.lines) return { indices: [], positions: [], angles: [] }
     return this.lines.getSampledLinks()
   }
@@ -1956,7 +1995,10 @@ class GraphImplementation implements PositionTextureSource {
       const [width, height] = screenSize
       const [previousWidth, previousHeight] = this.store.screenSize
       this.store.updateScreenSize(width, height)
-      if (width !== previousWidth || height !== previousHeight) this.points?.updateSampledPointsGrid()
+      if (width !== previousWidth || height !== previousHeight) {
+        this.points?.updateSampledPointsGrid()
+        this.lines?.updateSampledLinksGrid()
+      }
     }
     this.zoomInstance.applyHostTransform(transform, this.canvas)
     // The view moved under the points — picking buffers rasterized for the old
@@ -2107,6 +2149,8 @@ class GraphImplementation implements PositionTextureSource {
     this.lines?.destroy()
     this.webgpuPositionTransition?.destroy()
     this.webgpuPositionTransition = undefined
+    this.webgpuLabelSampling?.destroy()
+    this.webgpuLabelSampling = undefined
     this.webgpuRenderer?.destroy()
     this.webgpuRenderer = undefined
     this.webgpuAreaSelection?.destroy()
@@ -2407,6 +2451,18 @@ class GraphImplementation implements PositionTextureSource {
       hoveredLink: this.store.hostHoveredLinkIndex ?? this.store.hoveredLinkIndex,
       pointProjection: { origin: worldOrigin, transform: [transform[0], transform[4], transform[6], transform[7]] },
     }
+  }
+
+  private sampleWebGPULabels (kind: 'points' | 'links'): ReturnType<LabelSampling['samplePoints']> | undefined {
+    const { webgpuRenderer } = this
+    if (this._isDestroyed || !this.isReady || this.engine.backend !== 'webgpu' || !webgpuRenderer) return undefined
+    const positions = this.engine.simulation.getPointPositionBuffer()
+    const view = this.getWebGPUView(this.config.pixelRatio)
+    if (!positions || !view) return undefined
+    this.webgpuLabelSampling ??= new LabelSampling(positions.device)
+    return kind === 'points'
+      ? this.webgpuLabelSampling.samplePoints(positions, view, webgpuRenderer.getLabelPointOrder(positions.count), this.config)
+      : this.webgpuLabelSampling.sampleLinks(positions, view, webgpuRenderer.getLabelLinkSource(positions.count), this.config)
   }
 
   private withWebGPUTransition (view: GraphView): GraphView {

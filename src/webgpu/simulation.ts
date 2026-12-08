@@ -378,7 +378,7 @@ export class GraphSimulation {
     this.pendingUpdates = this.pendingCreates = 0
     try {
       withPendingData(this.data, () => {
-        this.data.update()
+        this.data.update({ snapshotLinks: true })
         this.uploadChannels(updates, beforeCommit)
       })
     } catch (error) {

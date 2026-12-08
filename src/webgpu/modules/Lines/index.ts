@@ -9,12 +9,15 @@ import records from '../../style-records.wgsl?raw'
 import updateColors from './update-colors.wgsl?raw'
 import updateWidths from './update-widths.wgsl?raw'
 
-const linkStride = 8
+export const linkStride = 8
 const arrowFlag = 4
 const greyedFlag = 8
 
 type LinkRgb = [number, number, number]
 type LinkLane = 'colors' | 'widths'
+
+/** Borrowed link records and the applied topology they describe. */
+export type LabelLinkSource = { buffer: Buffer; count: number; topology: Float32Array }
 
 function matchUniformRgb (rgb: LinkRgb, defaults: readonly number[], index: number, channel: number, color: number): boolean {
   const resolved = Math.fround(Number.isNaN(color) ? defaults[channel]! : color)
@@ -58,19 +61,26 @@ function packLinks (data: GraphData, config: GraphConfigInterface): {
   return { edges, hasOnlySolidLinks, uniformRgb: sameRgb ? uniformRgb : undefined }
 }
 
-/** Link records are shared by canvas, host and picking passes. */
+/** Link records are shared by canvas, host, picking and sampling passes. */
 export class Lines {
   public buffer?: Buffer
   public count = 0
   public hasOnlySolidLinks = false
   public uniformRgb?: LinkRgb
   public widths: SizeValues = 0
+  private appliedTopology?: Float32Array
+  private appliedPointCount = 0
   private readonly laneKernels: Partial<Record<LinkLane, Kernel>> = {}
 
   public constructor (private readonly device: Device, private readonly trackSizes: boolean) {}
 
   public validateCapacity (count: number): void {
     assertStorageSize(this.device, Math.max(1, count) * linkStride * Float32Array.BYTES_PER_ELEMENT, 'cosmos-link-style')
+  }
+
+  public getLabelSource (topology: Float32Array | undefined, pointCount: number): LabelLinkSource | undefined {
+    if (!topology || topology !== this.appliedTopology || pointCount !== this.appliedPointCount || !this.buffer || !this.count) return undefined
+    return { buffer: this.buffer, count: this.count, topology }
   }
 
   public update (data: GraphData, config: GraphConfigInterface, retainPrevious: boolean): void {
@@ -82,6 +92,8 @@ export class Lines {
     if (old !== next) old?.destroy()
     this.buffer = next
     this.count = count
+    this.appliedTopology = data.links
+    this.appliedPointCount = data.pointsNumber ?? 0
     this.widths = widths
     this.hasOnlySolidLinks = hasOnlySolidLinks
     this.uniformRgb = uniformRgb
@@ -115,6 +127,7 @@ export class Lines {
   public destroy (): void {
     for (const kernel of Object.values(this.laneKernels)) kernel.destroy()
     this.buffer?.destroy()
+    this.appliedTopology = undefined
     this.widths = 0
   }
 

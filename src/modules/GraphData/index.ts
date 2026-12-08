@@ -579,7 +579,7 @@ export class GraphData {
       index >= 0 && index < (this.pointsNumber ?? 0)
   }
 
-  public updateLinks (): void {
+  public updateLinks (snapshot = false): void {
     // Links must hold whole [source, target] pairs: an odd length makes
     // `linksNumber` fractional, and `new Array(linksNumber)` in `updateArrows`
     // throws from inside the deferred render, leaving the graph blank with no
@@ -589,7 +589,10 @@ export class GraphData {
       this.inputLinks = this.inputLinks.subarray(0, this.inputLinks.length - 1)
     }
 
-    this.links = this.inputLinks
+    if (!snapshot) this.links = this.inputLinks
+    // WebGPU can repack link styles independently. Retain the applied endpoints
+    // when a caller edits an input array between topology submissions.
+    else if (this._isLinkGroupingStale) this.links = this.inputLinks?.slice()
   }
 
   /**
@@ -724,7 +727,7 @@ export class GraphData {
     }
   }
 
-  public update (): void {
+  public update ({ snapshotLinks = false }: { snapshotLinks?: boolean } = {}): void {
     this.updatePoints()
     this.updatePointColor()
     this.updatePointRingColor()
@@ -736,7 +739,7 @@ export class GraphData {
     this.updatePointImageSizes()
     this.updatePointRenderOrder()
 
-    this.updateLinks()
+    this.updateLinks(snapshotLinks)
     this.updateLinkColor()
     this.updateLinkWidth()
     this.updateArrows()

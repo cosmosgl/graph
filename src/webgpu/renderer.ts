@@ -12,7 +12,7 @@ import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '@/graph/modules/Points/picking-utils'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '@/graph/variables'
-import { Lines } from './modules/Lines'
+import { Lines, type LabelLinkSource } from './modules/Lines'
 import { assertStorageSize, storageLimit } from './modules/Shared/compute'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
 import { hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
@@ -56,6 +56,15 @@ export interface GraphView {
 
 export function getWebGPUCanvasBitmapSize (width: number, height: number, pixelRatio: number): [number, number] {
   return [Math.max(1, Math.round(width * pixelRatio)), Math.max(1, Math.round(height * pixelRatio))]
+}
+
+/** Center the translation in JS before sending the projection to float32 shaders. */
+export function getOriginRelativeProjection (view: Pick<GraphView, 'x' | 'y' | 'scale' | 'pointProjection'>): {
+  origin: readonly [number, number];
+  translation: [number, number];
+} {
+  const origin = view.pointProjection?.origin ?? [0, 0]
+  return { origin, translation: [view.x + origin[0] * view.scale, view.y - origin[1] * view.scale] }
 }
 
 export type GraphPick =
@@ -425,6 +434,16 @@ export class GraphRenderer {
     return displayedSize(index, progress, this.lines.widths, source, previous?.linkCount, raw => Number.isNaN(raw) ? this.config.linkDefaultWidth : raw)
   }
 
+  /** The applied order excludes highlight priority. Null means it describes another point count. */
+  public getLabelPointOrder (pointCount: number): Uint32Array | undefined | null {
+    return pointCount === this.pointCount ? this.baseOrder : null
+  }
+
+  /** Borrow only records for the currently applied topology and point count. */
+  public getLabelLinkSource (pointCount: number): LabelLinkSource | undefined {
+    return this.lines.getLabelSource(this.data.links, pointCount)
+  }
+
   public isPointHighlighted (index: number): boolean {
     const mask = this.highlightMask
     return !!mask?.isActive && index >= 0 && index < mask.count && !mask.isGreyed(index)
@@ -696,7 +715,7 @@ export class GraphRenderer {
     this.highlightMask = mask
     this.outlinedPoints = outlined
     this.order = order
-    this.baseOrder = data.pointRenderOrder
+    if (!pointsOnly) this.baseOrder = data.pointRenderOrder
   }
 
   /** Retain or freeze the displayed styles once, before an interrupting update changes their targets. */
@@ -848,7 +867,7 @@ export class GraphRenderer {
     const picking = !!options.picking || !!linkPickPixel
     const c = this.config
     const segments = c.curvedLinks ? Math.max(1, Math.round(c.curvedLinkSegments)) : 1
-    const [originX, originY] = view.pointProjection?.origin ?? [0, 0]
+    const { origin, translation } = getOriginRelativeProjection(view)
     const [minLinkVisibilityDistance, maxLinkVisibilityDistance] = ensureVec2(
       c.linkVisibilityDistanceRange,
       defaultConfigValues.linkVisibilityDistanceRange as [number, number]
@@ -857,10 +876,8 @@ export class GraphRenderer {
     const outlinedPointRingContrast = Number.isFinite(c.outlinedPointRingContrast)
       ? clamp(c.outlinedPointRingContrast, 0, 1)
       : defaultConfigValues.outlinedPointRingContrast
-    // Center the camera translation before converting to float32. Sprites can then
-    // zoom relative to the origin and keep their fractional edges in pixel space.
     const params = new Float32Array([
-      view.x + originX * view.scale, view.y - originY * view.scale, view.scale, view.pixelRatio, ...region,
+      ...translation, view.scale, view.pixelRatio, ...region,
       c.pointSizeScale, +c.scalePointsOnZoom, options.picking?.alpha ?? 1, options.picking?.linkIndexOffset ?? 0,
       c.linkWidthScale, +c.scaleLinksOnZoom, c.linkOpacity, +c.linkBlending,
       segments, c.curvedLinkWeight, c.curvedLinkControlPointDistance, 5,
@@ -873,7 +890,7 @@ export class GraphRenderer {
       this.previous?.links ? this.previous.linkCount : 0, 64,
       shadeDirection(c.pointDefaultStrokeColor), pointStrokeContrast,
       shadeDirection(c.outlinedPointRingColor), outlinedPointRingContrast,
-      originX, originY, view.width, view.height,
+      ...origin, view.width, view.height,
       ...(view.pointProjection?.transform ?? [view.scale, view.scale, 2 * view.x / view.width - 1, 1 - 2 * view.y / view.height]),
       ...(linkPickPixel ?? [0, 0]), this.previous?.pointAnimation ?? 0, this.previous?.linkAnimation ?? 0,
       ...(this.lines.uniformRgb ?? [0, 0, 0]), view.previousPositions ? view.styleProgress ?? 1 : 1,
