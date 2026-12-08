@@ -54,6 +54,10 @@ const toPointPairs = (linksByPoint: LinksByPoint | undefined): PointPairs | unde
 }
 
 export class GraphData {
+  // A rejected apply can leave GPU records using its revision. Model rollback restores
+  // the applied revision without rewinding this counter.
+  private static nextLinkTopologyRevision = 0
+
   public inputPointPositions: Float32Array | undefined
   public inputPointColors: Float32Array | undefined
   /** Raw per-point stroke colors from `setPointStrokeColors` (RGBA, `NaN` = use the default). */
@@ -756,7 +760,7 @@ export class GraphData {
     if (topologyChanged || this._linkGroupingPointsNumber !== this.pointsNumber) {
       this._groupLinksByPoint()
       this._calculateDegrees()
-      if (topologyChanged) this._linkTopologyRevision++
+      if (topologyChanged) this._linkTopologyRevision = ++GraphData.nextLinkTopologyRevision
     }
   }
 

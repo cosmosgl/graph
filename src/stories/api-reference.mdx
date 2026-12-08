@@ -87,7 +87,7 @@ graph.setLinks(links); // pass the edited array again
 graph.render();
 ```
 
-If you need to keep using the current graph while preparing an update, edit a separate array and submit it when ready.
+After a failed upload, a query such as [`getConnectedPointIndices()`](#get_connected_point_indices) can still see in-place edits to the submitted array. To keep using the current graph while preparing an update, edit a separate array and keep the previous one until the update succeeds.
 
 ### <a name="set_point_positions" href="#set_point_positions">#</a> graph.<b>setPointPositions</b>(<i>pointPositions</i>, [<i>dontRescale</i>])
 

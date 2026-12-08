@@ -102,14 +102,15 @@ it('borrows submitted link endpoints, including the backing buffer of a truncate
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('Invalid links length: 3'))
     } finally { warn.mockRestore() }
 
-    expect(simulation.data.linkTopologyRevision).toBe(revision + 1)
+    const appliedRevision = simulation.data.linkTopologyRevision
+    expect(appliedRevision).toBeGreaterThan(revision)
     expect(simulation.data.links).toEqual(Float32Array.of(1, 2))
     expect(simulation.data.links?.buffer).toBe(odd.buffer)
     expect(simulation.data.links?.byteOffset).toBe(odd.byteOffset)
 
     graph.setLinks(new Float32Array())
     graph.render(undefined, 0)
-    expect(simulation.data.linkTopologyRevision).toBe(revision + 2)
+    expect(simulation.data.linkTopologyRevision).toBeGreaterThan(appliedRevision)
   } finally { destroy() }
 })
 
@@ -358,7 +359,7 @@ it('retains both completed samples when a replacement layout is rejected', async
     expect(graph.simulation.data.linkTopologyRevision).toBe(revision)
 
     graph.render(undefined, 0)
-    expect(graph.simulation.data.linkTopologyRevision).toBe(revision + 1)
+    expect(graph.simulation.data.linkTopologyRevision).toBeGreaterThan(revision)
     await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([80, 128])
     await expect.poll(() => graph.getSampledLinkPositionsMap().get(1)?.slice(0, 2)).toEqual([168, 160])
     expect(graph.getConnectedPointIndices(1)).toEqual([1, 2])
@@ -385,11 +386,40 @@ it('keeps the applied labels and neighbors when a reused link array fails to upl
     expect(graph.getNeighboringPointIndices(0)).toEqual([1])
 
     graph.render(undefined, 0)
-    expect(graph.simulation.data.linkTopologyRevision).toBe(revision + 1)
+    expect(graph.simulation.data.linkTopologyRevision).toBeGreaterThan(revision)
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([168, 160])
     expect(graph.getNeighboringPointIndices(0)).toEqual([])
     expect(graph.getConnectedPointIndices(0)).toEqual([1, 2])
   } finally { destroy() }
+})
+
+it('waits for compatible link records after a partial renderer upload fails', async () => {
+  const { graph, destroy } = await createScene()
+  const { reads, restore } = observeReads(graph)
+  try {
+    await expect.poll(() => graph.getSampledLinks().positions).toEqual([120, 128])
+
+    graph.setLinks(Float32Array.of(1, 2))
+    graph.setPointRenderOrder([1])
+    const prototype: Buffer = Object.getPrototypeOf(graph.getPointPositionBuffer()!.buffer)
+    const write = prototype.write
+    const failWrite = vi.spyOn(prototype, 'write').mockImplementation(function (this: Buffer, ...args) {
+      if (this.id === 'cosmos-point-order') throw new Error('Point order upload failed')
+      return write.apply(this, args)
+    })
+    try { expect(() => graph.render(undefined, 0)).toThrow('Point order upload failed') } finally { failWrite.mockRestore() }
+    expect(graph.getConnectedPointIndices(0)).toEqual([0, 1])
+
+    graph.simulation.setLinks(Float32Array.of(0, 2))
+    graph.simulation.applyData(0)
+    expect(graph.getConnectedPointIndices(0)).toEqual([0, 2])
+    expect(graph.getSampledLinks()).toEqual(emptyLinks)
+    expect(reads).toHaveLength(1)
+
+    graph.render(undefined, 0)
+    await expect.poll(() => graph.getSampledLinks().positions).toEqual([88, 160])
+    expect(reads).toHaveLength(2)
+  } finally { restore(); destroy() }
 })
 
 it('retries after a rejected label read and releases its result buffer', async () => {

@@ -23,8 +23,8 @@ export interface PointPositionBuffer {
   version: number;
 }
 
-// GraphData resolves channels by replacing references. Keep the pending input
-// references available for a corrected retry while restoring the displayed model.
+// Restore the applied model and keep pending inputs available for retry. Restoring
+// references leaves caller edits to borrowed arrays visible through those references.
 function withPendingData (data: GraphData, apply: () => void): void {
   const previous = { ...data }
   try { apply() } catch (error) {
