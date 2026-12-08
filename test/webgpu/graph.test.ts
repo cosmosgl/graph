@@ -8,6 +8,7 @@ import { GraphSimulation } from '../../src/webgpu'
 import { Lines } from '../../src/webgpu/modules/Lines'
 import { Points, pointStride } from '../../src/webgpu/modules/Points'
 import { AreaSelection } from '../../src/webgpu/modules/Points/area-selection'
+import { GraphRenderer } from '../../src/webgpu/renderer'
 import { StyleTransition } from '../../src/webgpu/style-transition'
 
 const config: GraphConfig = {
@@ -92,6 +93,35 @@ function observeBufferUploads (graph: Graph<true>): {
     restore (): void { allocations.mockRestore(); writes.mockRestore() },
   }
 }
+
+function controlAutomaticFrames (): { refresh: () => void; isScheduled: () => boolean } {
+  let scheduled: { id: number; callback: FrameRequestCallback } | undefined
+  let id = 0
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+    scheduled = { id: ++id, callback }
+    return id
+  })
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => {
+    if (scheduled?.id === id) scheduled = undefined
+  })
+  return {
+    refresh: (): void => {
+      if (!scheduled) throw new Error('Expected an automatic frame')
+      const { callback } = scheduled
+      scheduled = undefined
+      callback(performance.now())
+    },
+    isScheduled: (): boolean => !!scheduled,
+  }
+}
+
+function deferred<T> (): { promise: Promise<T>; release: (value: T) => void } {
+  let release!: (value: T) => void
+  const promise = new Promise<T>(resolve => { release = resolve })
+  return { promise, release }
+}
+
+const selectionRect: [[number, number], [number, number]] = [[0, 0], [320, 200]]
 
 describe('WebGPU Graph', () => {
   it('forces a cold step with the standalone WebGPU simulation', async () => {
@@ -189,6 +219,179 @@ describe('WebGPU Graph', () => {
       cleanup()
       vi.restoreAllMocks()
     }
+  })
+
+  it('runs the next frame if selection and tracking finish before it', async () => {
+    const onSimulationTick = vi.fn()
+    const { graph, cleanup } = mountedGraph({ onSimulationTick })
+    try {
+      await graph.ready
+      const { refresh } = controlAutomaticFrames()
+      vi.spyOn(AreaSelection.prototype, 'select').mockResolvedValue([0])
+      vi.spyOn(graph.simulation, 'getPointPositionsByIndicesAsync').mockResolvedValue(Float32Array.of(2000, 2048))
+      graph.setConfigPartial({ enableRenderLoop: true })
+      graph.unpause()
+      graph.trackPointPositionsByIndices([0])
+      expect(await Promise.all([graph.findPointsInRectAsync(selectionRect), graph.getTrackedPointPositionsMapAsync()])).toEqual([
+        [0], new Map([[0, [2000, 2048]]]),
+      ])
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledOnce()
+    } finally { cleanup(); vi.restoreAllMocks() }
+  })
+
+  it('waits for the frame fence before allowing one deferral per automatic frame with pending lasso reads', async () => {
+    const onSimulationTick = vi.fn()
+    const { graph, cleanup } = mountedGraph({ onSimulationTick })
+    const fenceGate = deferred<void>()
+    const selection = deferred<number[]>()
+    try {
+      await graph.ready
+      const { refresh } = controlAutomaticFrames()
+      const device = graph.simulation.device!
+      const createFence = device.createFence.bind(device)
+      let completed: Promise<void> | undefined
+      vi.spyOn(device, 'createFence').mockImplementation(() => {
+        const fence = createFence()
+        if (!completed) Object.defineProperty(fence, 'signaled', { value: fence.signaled.then(() => fenceGate.promise) })
+        completed = fence.signaled
+        return fence
+      })
+      vi.spyOn(AreaSelection.prototype, 'select').mockReturnValue(selection.promise)
+      const select = (): Promise<number[] | null> => graph.findPointsInPolygonAsync([[0, 0], [320, 0], [320, 200], [0, 200]])
+      graph.setConfigPartial({ enableRenderLoop: true })
+      graph.unpause()
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledOnce()
+
+      const pending = [select()]
+      refresh()
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledOnce()
+      fenceGate.release()
+      await completed
+
+      for (const ticks of [1, 2]) {
+        refresh()
+        expect(onSimulationTick).toHaveBeenCalledTimes(ticks)
+        pending.push(select())
+        refresh()
+        expect(onSimulationTick).toHaveBeenCalledTimes(ticks + 1)
+        await completed
+        pending.push(select())
+      }
+      selection.release([0])
+      expect(await Promise.all(pending)).toEqual(pending.map(() => [0]))
+    } finally { fenceGate.release(); selection.release([]); cleanup(); vi.restoreAllMocks() }
+  })
+
+  it('keeps replacement layout feedback independent of a read from the previous layout', async () => {
+    const onSimulationTick = vi.fn()
+    const { graph, cleanup } = mountedGraph({ onSimulationTick })
+    const oldRead = deferred<number[]>()
+    const newRead = deferred<number[]>()
+    try {
+      await graph.ready
+      const { refresh } = controlAutomaticFrames()
+      const fences = vi.spyOn(graph.simulation.device!, 'createFence')
+      vi.spyOn(AreaSelection.prototype, 'select').mockReturnValueOnce(oldRead.promise).mockReturnValueOnce(newRead.promise)
+      graph.setConfigPartial({ enableRenderLoop: true })
+      graph.unpause()
+      const oldSelection = graph.findPointsInRectAsync(selectionRect)
+      graph.setPointPositions(Float32Array.of(1990, 2048, 2100, 2048))
+      graph.render(1, 0)
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledOnce()
+      await fences.mock.results[0]?.value.signaled
+
+      const newSelection = graph.findPointsInRectAsync(selectionRect)
+      oldRead.release([0])
+      expect(await oldSelection).toBeNull()
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledOnce()
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledTimes(2)
+      newRead.release([1])
+      expect(await newSelection).toEqual([1])
+    } finally { oldRead.release([]); newRead.release([]); cleanup(); vi.restoreAllMocks() }
+  })
+
+  it.each([true, false])('resets the selection deferral only if the automatic empty clear submits: %s', async submitted => {
+    const onSimulationTick = vi.fn()
+    const { graph, cleanup } = mountedGraph({ onSimulationTick })
+    const read = deferred<number[]>()
+    try {
+      await graph.ready
+      const { refresh } = controlAutomaticFrames()
+      const fences = vi.spyOn(graph.simulation.device!, 'createFence')
+      vi.spyOn(AreaSelection.prototype, 'select').mockReturnValue(read.promise)
+      graph.setConfigPartial({ enableRenderLoop: true })
+      graph.unpause()
+      const beforeClear = graph.findPointsInRectAsync(selectionRect)
+      refresh()
+      expect(onSimulationTick).not.toHaveBeenCalled()
+
+      graph.setPointPositions(new Float32Array())
+      graph.setLinks(new Float32Array())
+      graph.render(0, 0)
+      if (!submitted) vi.spyOn(GraphRenderer.prototype, 'draw').mockReturnValueOnce(false)
+      refresh()
+      expect(fences).toHaveBeenCalledTimes(submitted ? 1 : 0)
+      if (submitted) await fences.mock.results[0]?.value.signaled
+
+      graph.setPointPositions(positions())
+      graph.render(1, 0)
+      graph.unpause()
+      const afterClear = graph.findPointsInRectAsync(selectionRect)
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledTimes(submitted ? 0 : 1)
+      if (submitted) {
+        refresh()
+        expect(onSimulationTick).toHaveBeenCalledOnce()
+      }
+
+      read.release([0])
+      expect(await Promise.all([beforeClear, afterClear])).toEqual([null, [0]])
+    } finally { read.release([]); cleanup(); vi.restoreAllMocks() }
+  })
+
+  it('drops a pending selection deferral when the render loop is stopped and restarted', async () => {
+    const onSimulationTick = vi.fn()
+    const { graph, cleanup } = mountedGraph({ onSimulationTick })
+    const read = deferred<number[]>()
+    try {
+      await graph.ready
+      const { refresh, isScheduled } = controlAutomaticFrames()
+      vi.spyOn(AreaSelection.prototype, 'select').mockReturnValue(read.promise)
+      graph.setConfigPartial({ enableRenderLoop: true })
+      graph.unpause()
+      const selection = graph.findPointsInRectAsync(selectionRect)
+      graph.setConfigPartial({ enableRenderLoop: false })
+      expect(isScheduled()).toBe(false)
+      graph.setConfigPartial({ enableRenderLoop: true })
+      refresh()
+      expect(onSimulationTick).toHaveBeenCalledOnce()
+      read.release([0])
+      expect(await selection).toEqual([0])
+    } finally { read.release([]); cleanup(); vi.restoreAllMocks() }
+  })
+
+  it('keeps an idle graph idle during a selection read', async () => {
+    const { graph, cleanup } = mountedGraph()
+    const read = deferred<number[]>()
+    try {
+      await graph.ready
+      const { refresh, isScheduled } = controlAutomaticFrames()
+      vi.spyOn(AreaSelection.prototype, 'select').mockReturnValue(read.promise)
+      graph.setConfigPartial({ enableRenderLoop: true })
+      refresh()
+      expect(isScheduled()).toBe(false)
+      const selection = graph.findPointsInRectAsync(selectionRect)
+      expect(isScheduled()).toBe(false)
+      read.release([0])
+      expect(await selection).toEqual([0])
+      expect(isScheduled()).toBe(false)
+    } finally { read.release([]); cleanup(); vi.restoreAllMocks() }
   })
 
   it('retains the link buffer through color-only, size-only and interrupted point edits', async () => {

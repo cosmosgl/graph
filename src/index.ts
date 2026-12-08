@@ -40,6 +40,7 @@ import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@
 type SelectionRect = [[number, number], [number, number]]
 type SelectionPolygon = [number, number][]
 type SelectionArea = { rect: SelectionRect } | { polygon: SelectionPolygon }
+type WebGPUSelectionFeedback = { revision: number; pending: number; areaRequested: boolean }
 type PointerTarget = GraphPick | 'background'
 type PointerAction = 'click' | 'contextmenu'
 type PendingWebGPUPointerAction = {
@@ -120,6 +121,8 @@ class GraphImplementation implements PositionTextureSource {
   /** Invalidates position, area, and pointer reads on explicit layout edits. */
   private queryRevision = 0
   private webgpuAreaSelection?: AreaSelection
+  private webgpuSelectionFeedback?: WebGPUSelectionFeedback
+  private hasYieldedForWebGPUSelection = false
   private webgpuLabelSampling?: LabelSampling
   private webgpuRenderer?: GraphRenderer
   private webgpuPositionTransition?: PositionTransition
@@ -1744,8 +1747,13 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return null
     const { tracker, queryRevision } = this
     if (!tracker) return new Map()
-    const positions = await tracker.positionsAsync?.()
-    return !this._isDestroyed && this.queryRevision === queryRevision && this.tracker === tracker ? positions ?? null : null
+    const feedback = this.engine.backend === 'webgpu' ? this.beginWebGPUFeedbackRead() : undefined
+    try {
+      const positions = await tracker.positionsAsync?.()
+      return !this._isDestroyed && this.queryRevision === queryRevision && this.tracker === tracker ? positions ?? null : null
+    } finally {
+      if (feedback) this.finishWebGPUFeedbackRead(feedback)
+    }
   }
 
   /**
@@ -2254,13 +2262,33 @@ class GraphImplementation implements PositionTextureSource {
     const [width, height] = this.store.screenSize
     if (!source || width <= 0 || height <= 0 || !Number.isFinite(width) || !Number.isFinite(height)) return []
     this.webgpuAreaSelection ??= new AreaSelection(source.device)
+    const feedback = this.beginWebGPUFeedbackRead(true)
     try {
       const indices = await this.webgpuAreaSelection.select(source.buffer, this.graph, this.config, this.store, area)
       return isLayoutCurrent() && !source.device.isLost ? indices : null
     } catch (error) {
       if (!isLayoutCurrent() || source.device.isLost) return null
       throw error
+    } finally {
+      if (feedback) this.finishWebGPUFeedbackRead(feedback)
     }
+  }
+
+  private beginWebGPUFeedbackRead (areaRequested = false): WebGPUSelectionFeedback | undefined {
+    if (this._isHeadless || !this.config.enableRenderLoop) return undefined
+    const revision = this.queryRevision
+    let feedback = this.webgpuSelectionFeedback
+    if (feedback?.revision !== revision) {
+      feedback = this.webgpuSelectionFeedback = { revision, pending: 0, areaRequested: false }
+    }
+    feedback.pending++
+    feedback.areaRequested ||= areaRequested
+    return feedback
+  }
+
+  private finishWebGPUFeedbackRead (feedback: WebGPUSelectionFeedback): void {
+    // Settle the record the read joined, even if frames stopped or the layout changed.
+    if (--feedback.pending === 0) feedback.areaRequested = false
   }
 
   private renderAreaQuery (area: SelectionArea): Framebuffer | undefined {
@@ -3418,12 +3446,25 @@ class GraphImplementation implements PositionTextureSource {
       if (this.hasPendingWebGPUClear) {
         this.renderFrame(now)
         if (!this.hasPendingWebGPUClear) {
+          this.hasYieldedForWebGPUSelection = false
           this.webgpuRenderer?.trackFrameCompletion()
         } else if (!this.resizeObserver) {
           this.frame()
         }
       }
       return
+    } else {
+      // After the GPU is ready, give area feedback at most one refresh before drawing.
+      const feedback = this.webgpuSelectionFeedback
+      if (feedback?.revision === this.queryRevision && feedback.areaRequested) {
+        if (!this.hasYieldedForWebGPUSelection) {
+          this.hasYieldedForWebGPUSelection = true
+          this.frame()
+          return
+        }
+        feedback.areaRequested = false
+      }
+      this.hasYieldedForWebGPUSelection = false
     }
 
     // Check if simulation should end BEFORE rendering
@@ -3652,6 +3693,8 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   private stopFrames (): void {
+    this.webgpuSelectionFeedback = undefined
+    this.hasYieldedForWebGPUSelection = false
     if (this.requestAnimationFrameId) {
       window.cancelAnimationFrame(this.requestAnimationFrameId)
       this.requestAnimationFrameId = 0 // Reset to 0
