@@ -15,14 +15,18 @@ const greyedFlag = 8
 
 type LinkRgb = [number, number, number]
 type LinkLane = 'colors' | 'widths'
+type UniformLinkRgb = { rgb: LinkRgb; inheritedChannels: number; explicitChannels: number }
 
 /** Borrowed link records and the applied topology they describe. */
 export type LabelLinkSource = { buffer: Buffer; count: number; topology: Float32Array }
 
-function matchUniformRgb (rgb: LinkRgb, defaults: readonly number[], index: number, channel: number, color: number): boolean {
-  const resolved = Math.fround(Number.isNaN(color) ? defaults[channel]! : color)
-  if (index !== 0) return rgb[channel] === resolved
-  rgb[channel] = resolved
+function matchUniformRgb (uniform: UniformLinkRgb, defaults: readonly number[], index: number, channel: number, color: number): boolean {
+  const inherited = Number.isNaN(color)
+  const resolved = Math.fround(inherited ? defaults[channel]! : color)
+  if (index === 0) uniform.rgb[channel] = resolved
+  else if (uniform.rgb[channel] !== resolved) return false
+  if (inherited) uniform.inheritedChannels |= 1 << channel
+  else uniform.explicitChannels |= 1 << channel
   return true
 }
 
@@ -30,14 +34,14 @@ function matchUniformRgb (rgb: LinkRgb, defaults: readonly number[], index: numb
 function packLinks (data: GraphData, config: GraphConfigInterface): {
   edges: Float32Array;
   hasOnlySolidLinks: boolean;
-  uniformRgb?: LinkRgb;
+  uniform?: UniformLinkRgb;
 } {
   const pointCount = data.pointsNumber ?? 0
   const linkCount = data.linksNumber ?? 0
   const edges = new Float32Array(linkCount * linkStride)
   const highlightedLinks = config.highlightedLinkIndices && new Set(config.highlightedLinkIndices)
   const defaultColor = data.linkDefaultRgba
-  const uniformRgb: LinkRgb = [0, 0, 0]
+  const uniform: UniformLinkRgb = { rgb: [0, 0, 0], inheritedChannels: 0, explicitChannels: 0 }
   let hasOnlySolidLinks = true
   let sameRgb = linkCount > 0
   for (let i = 0; i < linkCount; i++) {
@@ -55,10 +59,10 @@ function packLinks (data: GraphData, config: GraphConfigInterface): {
     for (let ch = 0; ch < 4; ch++) {
       const color = data.linkColors?.[4 * i + ch] ?? NaN
       edges[at + 4 + ch] = color
-      if (sameRgb && ch < 3) sameRgb = matchUniformRgb(uniformRgb, defaultColor, i, ch, color)
+      if (sameRgb && ch < 3) sameRgb = matchUniformRgb(uniform, defaultColor, i, ch, color)
     }
   }
-  return { edges, hasOnlySolidLinks, uniformRgb: sameRgb ? uniformRgb : undefined }
+  return { edges, hasOnlySolidLinks, uniform: sameRgb ? uniform : undefined }
 }
 
 /** Link records are shared by canvas, host, picking and sampling passes. */
@@ -66,13 +70,33 @@ export class Lines {
   public buffer?: Buffer
   public count = 0
   public hasOnlySolidLinks = false
-  public uniformRgb?: LinkRgb
   public widths: SizeValues = 0
+  private uniform?: UniformLinkRgb
   private appliedTopology?: Float32Array
   private appliedPointCount = 0
   private readonly laneKernels: Partial<Record<LinkLane, Kernel>> = {}
 
   public constructor (private readonly device: Device, private readonly trackSizes: boolean) {}
+
+  public get uniformRgb (): LinkRgb | undefined {
+    return this.uniform?.rgb
+  }
+
+  /** Keep the solid-link shortcut only while inherited and explicit channels agree. */
+  public updateDefaultColor (color: readonly number[]): void {
+    const uniform = this.uniform
+    if (!uniform?.inheritedChannels) return
+    for (let channel = 0; channel < 3; channel++) {
+      const bit = 1 << channel
+      if (!(uniform.inheritedChannels & bit)) continue
+      const next = Math.fround(color[channel]!)
+      if ((uniform.explicitChannels & bit) && uniform.rgb[channel] !== next) {
+        this.uniform = undefined
+        return
+      }
+      uniform.rgb[channel] = next
+    }
+  }
 
   public validateCapacity (count: number): void {
     assertStorageSize(this.device, Math.max(1, count) * linkStride * Float32Array.BYTES_PER_ELEMENT, 'cosmos-link-style')
@@ -84,7 +108,7 @@ export class Lines {
   }
 
   public update (data: GraphData, config: GraphConfigInterface, retainPrevious: boolean): void {
-    const { edges, hasOnlySolidLinks, uniformRgb } = packLinks(data, config)
+    const { edges, hasOnlySolidLinks, uniform } = packLinks(data, config)
     const count = edges.length / linkStride
     const widths = this.trackSizes ? captureSizes(count, i => edges[i * linkStride + 2]!) : 0
     const old = retainPrevious ? undefined : this.buffer
@@ -96,7 +120,7 @@ export class Lines {
     this.appliedPointCount = data.pointsNumber ?? 0
     this.widths = widths
     this.hasOnlySolidLinks = hasOnlySolidLinks
-    this.uniformRgb = uniformRgb
+    this.uniform = uniform
   }
 
   /** Patch only the width lane. An animation may need a GPU copy of the old target before this write. */
@@ -112,15 +136,15 @@ export class Lines {
   public updateColors (data: GraphData, snapshot: boolean): Buffer | undefined {
     const colorCount = this.count * 4
     const colors = data.linkColors?.length === colorCount ? data.linkColors : new Float32Array(colorCount).fill(NaN)
-    const uniformRgb: LinkRgb = [0, 0, 0]
+    const uniform: UniformLinkRgb = { rgb: [0, 0, 0], inheritedChannels: 0, explicitChannels: 0 }
     const defaults = data.linkDefaultRgba
     let sameRgb = this.hasOnlySolidLinks && this.count > 0
     for (let i = 0; i < this.count && sameRgb; i++) {
-      for (let ch = 0; ch < 3 && sameRgb; ch++) sameRgb = matchUniformRgb(uniformRgb, defaults, i, ch, colors[i * 4 + ch]!)
+      for (let ch = 0; ch < 3 && sameRgb; ch++) sameRgb = matchUniformRgb(uniform, defaults, i, ch, colors[i * 4 + ch]!)
     }
 
     const previous = this.patchLane('colors', colors, snapshot)
-    this.uniformRgb = sameRgb ? uniformRgb : undefined
+    this.uniform = sameRgb ? uniform : undefined
     return previous
   }
 

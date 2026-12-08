@@ -408,16 +408,17 @@ export class GraphRenderer {
       this.updatePointHighlights()
     // A color default change refreshes the fill immediately, including during a size transition.
     if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
-    const linkStylesChanged = this.lines.count > 0 && (previous.linkDefaultColor !== config.linkDefaultColor ||
-      Array.isArray(supplied.linkDefaultColor) || previous.linkDefaultWidth !== config.linkDefaultWidth)
-    if (linkStylesChanged) {
-      this.lines.update(this.data, config, false)
+    const linkDefaultColorChanged = previous.linkDefaultColor !== config.linkDefaultColor || Array.isArray(supplied.linkDefaultColor)
+    const linkDefaultsChanged = this.lines.count > 0 && (linkDefaultColorChanged || previous.linkDefaultWidth !== config.linkDefaultWidth)
+    // The draw and pick shaders resolve raw link records against the current defaults.
+    if (linkDefaultsChanged) {
+      if (linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
       this.pickRevision++
     }
     return {
       points: pointPriorityChanged || !!pointChannels.sizes ||
         previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
-      links: linkPicking.enabled && this.lines.count > 0 && (linkStylesChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
+      links: linkPicking.enabled && this.lines.count > 0 && (linkDefaultsChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
         Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])),
     }
   }

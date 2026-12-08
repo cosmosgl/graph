@@ -283,7 +283,7 @@ describe('WebGPU Graph', () => {
       rebuildLinks.mockClear()
       graph.setConfig({ pointDefaultSize: 14, pointDefaultColor: '#00ff00' })
       expect(graph.getLinkWidthByIndex(0)).not.toBe(17)
-      expect(rebuildLinks).toHaveBeenCalledOnce()
+      expect(rebuildLinks).not.toHaveBeenCalled()
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 
@@ -566,6 +566,62 @@ describe('WebGPU Graph', () => {
       graph.render(undefined, 0)
       graph.renderOneFrame()
       expect(read(x + 19, y)).toEqual([255, 0, 255, 255])
+    } finally { cleanup() }
+  })
+
+  it('draws link default changes without uploading link records', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000000',
+      linkBlending: true,
+      linkDefaultColor: '#ff0000',
+      linkDefaultWidth: 4,
+      linkDefaultArrows: false,
+      linkOpacity: 1,
+      linkVisibilityMinTransparency: 1,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2020, 2096, 2020, 2000, 2076, 2096, 2076))
+      graph.setLinks(Float32Array.of(0, 1, 2, 3))
+      graph.setLinkColors(Float32Array.of(NaN, NaN, NaN, NaN, 1, 0, 0, 1))
+      graph.setLinkWidths(Float32Array.of(NaN, 4))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+
+      const read = canvasPixelReader(host)
+      const [x, firstY] = graph.spaceToScreenPosition([2048, 2020])
+      const [, secondY] = graph.spaceToScreenPosition([2048, 2076])
+      const red = [255, 0, 0, 255]
+      const green = [0, 255, 0, 255]
+      const blue = [0, 0, 255, 255]
+      const black = [0, 0, 0, 255]
+      const expectLinks = (first: number[], firstEdge: number[]): void => {
+        expect(read(x, firstY)).toEqual(first)
+        expect(read(x, firstY + 4)).toEqual(firstEdge)
+        expect(read(x, secondY)).toEqual(red)
+        expect(read(x, secondY + 4)).toEqual(black)
+      }
+
+      expectLinks(red, black)
+      const uploads = observeBufferUploads(graph)
+      try {
+        const refresh = (defaults: GraphConfig): void => {
+          uploads.clear()
+          graph.setConfigPartial(defaults)
+          graph.renderOneFrame()
+          for (const id of ['cosmos-link-style', 'cosmos-link-widths', 'cosmos-link-colors']) {
+            expect(uploads.bytes(id), id).toBe(0)
+          }
+        }
+
+        refresh({ linkDefaultWidth: 12 })
+        expectLinks(red, red)
+        refresh({ linkDefaultColor: '#00ff00' })
+        expectLinks(green, green)
+        refresh({ linkDefaultColor: '#0000ff', linkDefaultWidth: 4 })
+        expectLinks(blue, black)
+      } finally { uploads.restore() }
     } finally { cleanup() }
   })
 

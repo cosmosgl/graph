@@ -923,7 +923,7 @@ it('resamples a stationary pointer after live highlighting changes point priorit
   }
 })
 
-it('discards an in-flight link hover when refreshing defaults changes which links are visible', async () => {
+it('discards an in-flight link hover when the default color makes the link transparent', async () => {
   const entered = vi.fn()
   const { host, graph, destroy } = clickScene({
     linkDefaultColor: 'red',
@@ -941,9 +941,7 @@ it('discards an in-flight link hover when refreshing defaults changes which link
     movePointer(host.querySelector('canvas')!, 100, 60)
     await pending.sampled
 
-    graph.setConfigPartial({ highlightedLinkIndices: [], linkGreyoutOpacity: 0 })
-    // Refreshing the default color also repacks the applied links with their new highlight settings.
-    graph.setConfigPartial({ linkDefaultColor: 'blue' })
+    graph.setConfigPartial({ linkDefaultColor: 'transparent' })
     graph.renderOneFrame()
     pending.release()
 
