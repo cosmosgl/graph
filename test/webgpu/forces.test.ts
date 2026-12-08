@@ -1,7 +1,8 @@
-import { luma } from '@luma.gl/core'
+import { Buffer, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { describe, expect, it } from 'vitest'
 import { getFinestGridSize } from '@/graph/modules/Shared/cell-slots'
+import { createSpringKernel } from '@/graph/webgpu/modules/ForceLink'
 import { defaultConfigValues, GraphSimulation, type GraphSimulationConfig } from '../../src/webgpu'
 import { createRepulsionGrid } from '../../src/webgpu/modules/ForceManyBody/repulsion-grid'
 import { createNearField } from '../../src/webgpu/modules/ForceManyBody/near-field'
@@ -112,6 +113,39 @@ describe('WebGPU simulation forces', () => {
       sim.step()
       expect(await sim.getPointPositionsAsync()).toEqual(xy)
     } finally { sim.destroy() }
+  })
+
+  it('writes zero spring force to pinned and absent destinations while keeping pinned anchors', async () => {
+    const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })
+    const scope = resourceScope()
+    try {
+      const spring = createSpringKernel(device, scope)
+      const count = 4
+      const positions = scope.own(upload(device, Float32Array.of(
+        0, 0, 1, 0, 10, 0, 0, 0,
+        20, 0, 0, 1, 30, 0, 0, 0
+      )))
+      // Each destination has one edge. The absent slot retains finite coordinates.
+      const offsets = scope.own(upload(device, Uint32Array.of(0, 1, 2, 3, 4)))
+      const records = new Uint32Array(count * 4)
+      const values = new Float32Array(records.buffer)
+      for (const [point, neighbor] of [1, 0, 3, 2].entries()) {
+        records[point * 4] = neighbor
+        values.set([0.5, 0.5, 0], point * 4 + 1) // Bias, square root of strength, distance sample.
+      }
+      const edges = scope.own(upload(device, records))
+      const sizes = scope.own(upload(device, new Float32Array(count)))
+      const params = scope.own(upload(device, Float32Array.of(1, 2, 1, 1, 1, 0, 0, 0, count, 0, 0, 0), Buffer.UNIFORM))
+      const forces = scope.own(upload(device, new Float32Array(count * 4).fill(99)))
+      const pass = device.beginComputePass()
+      try {
+        spring.dispatch(pass, { x: 1, bindings: { positions, offsets, edges, sizes, params, forces } })
+      } finally { pass.end() }
+      device.submit()
+      const bytes = await forces.readAsync()
+      const result = new Float32Array(bytes.buffer, bytes.byteOffset, count * 4)
+      expect(result).toEqual(Float32Array.of(0, 0, 0, 0, -2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    } finally { scope.destroy(); device.destroy() }
   })
 
   it('excludes absent slots from live centroids, applies per-point attraction weights and repels from a world-space cursor', async () => {

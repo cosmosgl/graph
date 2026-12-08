@@ -3,6 +3,12 @@ import { defaultConfigValues, type Graph, type GraphConfig } from '@cosmos.gl/gr
 import { createContractGraph } from '../graph-contract'
 import { createContractSimulation } from '../simulation-contract'
 
+const isolatedSpring: GraphConfig = {
+  simulationLinkSpring: 1,
+  simulationLinkDistance: 2,
+  simulationLinkDistRandomVariationRange: [1, 1],
+}
+
 async function withSimulation<T> (
   config: GraphConfig,
   check: (graph: Graph<boolean>) => Promise<T>
@@ -123,11 +129,7 @@ describe('Graph simulation forces', () => {
   })
 
   it('pulls linked points together and applies updated link weights to live positions', async () => {
-    await withSimulation({
-      simulationLinkSpring: 1,
-      simulationLinkDistance: 2,
-      simulationLinkDistRandomVariationRange: [1, 1],
-    }, async graph => {
+    await withSimulation(isolatedSpring, async graph => {
       graph.setPointPositions(Float32Array.of(1000, 1000, 1010, 1000, 1100, 1000))
       graph.setLinks(Float32Array.of(0, 1))
       graph.setLinkStrength(Float32Array.of(0))
@@ -148,6 +150,51 @@ describe('Graph simulation forces', () => {
       graph.render(1, 0)
       graph.step()
       expect(await graph.getPointPositionsAsync()).toEqual(pulled)
+    })
+  })
+
+  it.each([
+    { direction: 'outgoing', links: [0, 1] },
+    { direction: 'incoming', links: [1, 0] },
+  ])('uses a pinned point as an $direction spring anchor and releases it before the next step', async ({ links }) => {
+    await withSimulation(isolatedSpring, async graph => {
+      graph.setPointPositions(Float32Array.of(1000, 1000, 1010, 1000))
+      graph.setLinks(Float32Array.from(links))
+      graph.setLinkStrength(Float32Array.of(0.25))
+      graph.setPinnedPoints([0])
+      graph.render(1, 0)
+      await graph.ready
+
+      graph.step()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(1000, 1000, 1008, 1000))
+
+      graph.setPinnedPoints([])
+      graph.step()
+      const released = await graph.getPointPositionsAsync()
+      expect(released.every(Number.isFinite)).toBe(true)
+      expect(released[0]).toBeGreaterThan(1000)
+      expect(released[0]).toBeLessThan(released[2]!)
+    })
+  })
+
+  it('ignores springs to an absent point and resumes them when that point returns', async () => {
+    await withSimulation(isolatedSpring, async graph => {
+      const absentCenter = Float32Array.of(1000, 1000, NaN, NaN, 1020, 1000)
+      graph.setPointPositions(absentCenter)
+      graph.setLinks(Float32Array.of(0, 1, 1, 2))
+      graph.setLinkStrength(Float32Array.of(0.25, 0.25))
+      graph.render(1, 0)
+      await graph.ready
+      graph.step()
+      expect(await graph.getPointPositionsAsync()).toEqual(absentCenter)
+
+      graph.setPointPositions(Float32Array.of(1000, 1000, 1010, 1000, 1020, 1000))
+      graph.render(1, 0)
+      graph.step()
+      const restored = await graph.getPointPositionsAsync()
+      expect(restored.every(Number.isFinite)).toBe(true)
+      expect(restored[0]).toBeGreaterThan(1000)
+      expect(restored[4]).toBeLessThan(1020)
     })
   })
 

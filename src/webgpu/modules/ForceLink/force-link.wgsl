@@ -15,6 +15,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) 
   let i = gid.x + gid.y * groups.x * 64u;
   if (i >= u32(params.count)) { return; }
   let point = positions[i];
+  // Integration preserves pinned and absent points. Pinned neighbors still act as anchors.
+  if (point.z > 0.5 || point.w > 0.5) {
+    forces[i] = vec4<f32>(0.0);
+    return;
+  }
   var velocity = vec2<f32>(0.0);
   for (var e = offsets[i]; e < offsets[i + 1u]; e++) {
     let edge = edges[e];
