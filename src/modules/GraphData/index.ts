@@ -150,7 +150,8 @@ export class GraphData {
   /** Applied overrides, including NaN entries that inherit the point size. */
   private _pointImageSizeOverrides: Float32Array | undefined
 
-  private _isLinkGroupingStale = true
+  private _isLinkGroupingStale = false
+  private _linkTopologyRevision = 0
   private _linkGroupingPointsNumber: number | undefined
   private _inputPointRenderOrder: ArrayLike<number> | undefined
   private _isPointRenderOrderStale = true
@@ -181,6 +182,11 @@ export class GraphData {
 
   public get linksNumber (): number | undefined {
     return this.links && this.links.length / 2
+  }
+
+  /** Identifies applied endpoints even when the caller resubmits the same array. */
+  public get linkTopologyRevision (): number {
+    return this._linkTopologyRevision
   }
 
   /**
@@ -579,7 +585,7 @@ export class GraphData {
       index >= 0 && index < (this.pointsNumber ?? 0)
   }
 
-  public updateLinks (snapshot = false): void {
+  public updateLinks (): void {
     // Links must hold whole [source, target] pairs: an odd length makes
     // `linksNumber` fractional, and `new Array(linksNumber)` in `updateArrows`
     // throws from inside the deferred render, leaving the graph blank with no
@@ -589,10 +595,7 @@ export class GraphData {
       this.inputLinks = this.inputLinks.subarray(0, this.inputLinks.length - 1)
     }
 
-    if (!snapshot) this.links = this.inputLinks
-    // WebGPU can repack link styles independently. Retain the applied endpoints
-    // when a caller edits an input array between topology submissions.
-    else if (this._isLinkGroupingStale) this.links = this.inputLinks?.slice()
+    this.links = this.inputLinks
   }
 
   /**
@@ -727,7 +730,7 @@ export class GraphData {
     }
   }
 
-  public update ({ snapshotLinks = false }: { snapshotLinks?: boolean } = {}): void {
+  public update (): void {
     this.updatePoints()
     this.updatePointColor()
     this.updatePointRingColor()
@@ -739,7 +742,7 @@ export class GraphData {
     this.updatePointImageSizes()
     this.updatePointRenderOrder()
 
-    this.updateLinks(snapshotLinks)
+    this.updateLinks()
     this.updateLinkColor()
     this.updateLinkWidth()
     this.updateArrows()
@@ -749,9 +752,11 @@ export class GraphData {
     this.updateClusters()
     this.updateAttractors()
 
-    if (this._isLinkGroupingStale || this._linkGroupingPointsNumber !== this.pointsNumber) {
+    const topologyChanged = this._isLinkGroupingStale
+    if (topologyChanged || this._linkGroupingPointsNumber !== this.pointsNumber) {
       this._groupLinksByPoint()
       this._calculateDegrees()
+      if (topologyChanged) this._linkTopologyRevision++
     }
   }
 

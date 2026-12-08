@@ -82,6 +82,37 @@ function observeReads (graph: Graph<true>): { reads: Buffer[]; holdNext(): HeldR
   }
 }
 
+it('borrows submitted link endpoints, including the backing buffer of a truncated input', async () => {
+  const { graph, links, destroy } = await createScene()
+  const { simulation } = graph
+  try {
+    expect(simulation.data.links).toBe(links)
+    const revision = simulation.data.linkTopologyRevision
+    graph.setLinkColors(Float32Array.of(0, 1, 0, 1))
+    graph.setLinkWidths(Float32Array.of(6))
+    graph.render(undefined, 0)
+    expect(simulation.data.linkTopologyRevision).toBe(revision)
+
+    const odd = Float32Array.of(0, 1, 2, 0).subarray(1)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      simulation.setLinks(odd)
+      expect(simulation.data.linkTopologyRevision).toBe(revision)
+      simulation.applyData(0)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Invalid links length: 3'))
+    } finally { warn.mockRestore() }
+
+    expect(simulation.data.linkTopologyRevision).toBe(revision + 1)
+    expect(simulation.data.links).toEqual(Float32Array.of(1, 2))
+    expect(simulation.data.links?.buffer).toBe(odd.buffer)
+    expect(simulation.data.links?.byteOffset).toBe(odd.byteOffset)
+
+    graph.setLinks(new Float32Array())
+    graph.render(undefined, 0)
+    expect(simulation.data.linkTopologyRevision).toBe(revision + 2)
+  } finally { destroy() }
+})
+
 it('shares one sample between formats and keeps it through highlight and ring edits', async () => {
   const { graph, links, destroy } = await createScene({ pointSamplingDistance: 256 })
   const { reads, holdNext, restore } = observeReads(graph)
@@ -257,7 +288,7 @@ it('keeps the displayed point order for labels during a direct simulation update
 })
 
 it('follows directly applied positions and waits for new link records after a simulation topology change', async () => {
-  const { graph, destroy } = await createScene()
+  const { graph, links, destroy } = await createScene()
   try {
     await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([40, 128])
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([120, 128])
@@ -270,11 +301,13 @@ it('follows directly applied positions and waits for new link records after a si
     await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([80, 128])
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([140, 128])
 
-    graph.simulation.setLinks(Float32Array.of(1, 2))
+    links.set([1, 2])
+    graph.simulation.setLinks(links)
     expect(graph.getSampledLinks().positions).toEqual([140, 128])
     graph.simulation.applyData(0)
     expect(graph.getSampledLinks()).toEqual(emptyLinks)
     expect(graph.getSampledPointPositionsMap().get(0)).toEqual([80, 128])
+    graph.setLinkWidths(Float32Array.of(8))
     graph.render(undefined, 0)
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([168, 160])
   } finally { destroy() }
@@ -308,6 +341,7 @@ it('retains both completed samples when a replacement layout is rejected', async
   try {
     await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([40, 128])
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([120, 128])
+    const revision = graph.simulation.data.linkTopologyRevision
 
     graph.setPointPositions(Float32Array.of(80, 128, 200, 128, 136, 192))
     graph.setLinks(Float32Array.of(0, 1, 1, 2))
@@ -321,7 +355,41 @@ it('retains both completed samples when a replacement layout is rejected', async
     expect(graph.getSampledPointPositionsMap().get(0)).toEqual([40, 128])
     expect(graph.getSampledLinks().positions).toEqual([120, 128])
     expect(reads).toHaveLength(2)
+    expect(graph.simulation.data.linkTopologyRevision).toBe(revision)
+
+    graph.render(undefined, 0)
+    expect(graph.simulation.data.linkTopologyRevision).toBe(revision + 1)
+    await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([80, 128])
+    await expect.poll(() => graph.getSampledLinkPositionsMap().get(1)?.slice(0, 2)).toEqual([168, 160])
+    expect(graph.getConnectedPointIndices(1)).toEqual([1, 2])
   } finally { restore(); destroy() }
+})
+
+it('keeps the applied labels and neighbors when a reused link array fails to upload', async () => {
+  const { graph, links, destroy } = await createScene()
+  try {
+    await expect.poll(() => graph.getSampledLinks().positions).toEqual([120, 128])
+    const revision = graph.simulation.data.linkTopologyRevision
+    links.set([1, 2])
+    graph.setLinks(links)
+    const prototype: Buffer = Object.getPrototypeOf(graph.getPointPositionBuffer()!.buffer)
+    const write = prototype.write
+    const failWrite = vi.spyOn(prototype, 'write').mockImplementation(function (this: Buffer, ...args) {
+      if (this.id === 'cosmos-link-style') throw new Error('Link upload failed')
+      return write.apply(this, args)
+    })
+    try { expect(() => graph.render(undefined, 0)).toThrow('Link upload failed') } finally { failWrite.mockRestore() }
+
+    expect(graph.simulation.data.linkTopologyRevision).toBe(revision)
+    expect(graph.getSampledLinks().positions).toEqual([120, 128])
+    expect(graph.getNeighboringPointIndices(0)).toEqual([1])
+
+    graph.render(undefined, 0)
+    expect(graph.simulation.data.linkTopologyRevision).toBe(revision + 1)
+    await expect.poll(() => graph.getSampledLinks().positions).toEqual([168, 160])
+    expect(graph.getNeighboringPointIndices(0)).toEqual([])
+    expect(graph.getConnectedPointIndices(0)).toEqual([1, 2])
+  } finally { destroy() }
 })
 
 it('retries after a rejected label read and releases its result buffer', async () => {

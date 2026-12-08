@@ -43,7 +43,7 @@ export class LabelSampling {
   private emptyLinks?: Buffer
   private orderBuffer?: Buffer
   private pointOrder?: Uint32Array
-  private linkTopology?: Float32Array
+  private linkTopologyRevision?: number
   private isDestroyed = false
   private readonly points: Cache = { revision: 0, pending: false, cols: 0, rows: 0, entries: emptySample }
   private readonly links: Cache = { revision: 0, pending: false, cols: 0, rows: 0, entries: emptySample }
@@ -83,8 +83,8 @@ export class LabelSampling {
   }
 
   public sampleLinks (positions: PointPositionBuffer, view: SamplingView, links: LabelLinkSource | undefined, config: LinkSamplingConfig): Samples {
-    if (links?.topology !== this.linkTopology) {
-      this.linkTopology = links?.topology
+    if (links?.topologyRevision !== this.linkTopologyRevision) {
+      this.linkTopologyRevision = links?.topologyRevision
       discardSample(this.links)
     }
     if (!links) return emptySample
@@ -102,7 +102,7 @@ export class LabelSampling {
     this.orderBuffer?.destroy()
     this.select.destroy()
     this.gather.destroy()
-    this.linkTopology = undefined
+    this.linkTopologyRevision = undefined
     this.pointOrder = undefined
   }
 

@@ -18,7 +18,7 @@ type LinkLane = 'colors' | 'widths'
 type UniformLinkRgb = { rgb: LinkRgb; inheritedChannels: number; explicitChannels: number }
 
 /** Borrowed link records and the applied topology they describe. */
-export type LabelLinkSource = { buffer: Buffer; count: number; topology: Float32Array }
+export type LabelLinkSource = { buffer: Buffer; count: number; topologyRevision: number }
 
 function matchUniformRgb (uniform: UniformLinkRgb, defaults: readonly number[], index: number, channel: number, color: number): boolean {
   const inherited = Number.isNaN(color)
@@ -72,7 +72,7 @@ export class Lines {
   public hasOnlySolidLinks = false
   public widths: SizeValues = 0
   private uniform?: UniformLinkRgb
-  private appliedTopology?: Float32Array
+  private appliedTopologyRevision?: number
   private appliedPointCount = 0
   private readonly laneKernels: Partial<Record<LinkLane, Kernel>> = {}
 
@@ -102,9 +102,9 @@ export class Lines {
     assertStorageSize(this.device, Math.max(1, count) * linkStride * Float32Array.BYTES_PER_ELEMENT, 'cosmos-link-style')
   }
 
-  public getLabelSource (topology: Float32Array | undefined, pointCount: number): LabelLinkSource | undefined {
-    if (!topology || topology !== this.appliedTopology || pointCount !== this.appliedPointCount || !this.buffer || !this.count) return undefined
-    return { buffer: this.buffer, count: this.count, topology }
+  public getLabelSource (topologyRevision: number, pointCount: number): LabelLinkSource | undefined {
+    if (topologyRevision !== this.appliedTopologyRevision || pointCount !== this.appliedPointCount || !this.buffer || !this.count) return undefined
+    return { buffer: this.buffer, count: this.count, topologyRevision }
   }
 
   public update (data: GraphData, config: GraphConfigInterface, retainPrevious: boolean): void {
@@ -116,7 +116,7 @@ export class Lines {
     if (old !== next) old?.destroy()
     this.buffer = next
     this.count = count
-    this.appliedTopology = data.links
+    this.appliedTopologyRevision = data.linkTopologyRevision
     this.appliedPointCount = data.pointsNumber ?? 0
     this.widths = widths
     this.hasOnlySolidLinks = hasOnlySolidLinks
@@ -151,7 +151,7 @@ export class Lines {
   public destroy (): void {
     for (const kernel of Object.values(this.laneKernels)) kernel.destroy()
     this.buffer?.destroy()
-    this.appliedTopology = undefined
+    this.appliedTopologyRevision = undefined
     this.widths = 0
   }
 

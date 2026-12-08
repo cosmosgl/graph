@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
+import { createRenderTarget } from '../graph-render-target'
+import { createContractDevice } from '../host-target'
 
 const config: GraphConfig = {
   enableRenderLoop: false,
@@ -124,6 +126,49 @@ it('samples applied link endpoints and curved midpoints and omits links to absen
     await expect.poll(pointIds).toEqual([0, 1, 2, 3, 4])
     await expect.poll(linkSample).toEqual(curved)
   } finally { graph.destroy() }
+})
+
+it('draws, samples and indexes links after their endpoint array is reused', async () => {
+  const { device, destroy: destroyDevice } = await createContractDevice()
+  const target = createRenderTarget(device, 128)
+  const graph = createContractGraph(null, {
+    ...config, pointDefaultSize: 0, linkDefaultColor: '#00ff00', linkDefaultWidth: 6, linkVisibilityMinTransparency: 1,
+  }, Promise.resolve(device))
+  const links = Float32Array.of(0, 1)
+  const original: [number, number] = [2048, 2048]
+  const replacement: [number, number] = [2096, 2072]
+  const green = [0, 255, 0, 255]
+  const blank = [0, 0, 0, 0]
+  const midpoint = (): number[] => graph.getSampledLinks().positions
+  const pixel = (position: [number, number]): number[] => target.pixel(...graph.spaceToScreenPosition(position))
+  try {
+    await graph.ready
+    graph.setViewTransform(view, [128, 128])
+    graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2096, 2096))
+    graph.setLinks(links)
+    graph.render(undefined, 0)
+    await expect.poll(midpoint).toEqual(original)
+    await target.draw(graph)
+    expect([pixel(original), pixel(replacement)]).toEqual([green, blank])
+    expect(graph.getNeighboringPointIndices(0)).toEqual([1])
+
+    links.set([1, 2])
+    graph.setLinks(links)
+    graph.render(undefined, 0)
+    await expect.poll(midpoint).toEqual(replacement)
+    await target.draw(graph)
+    expect([pixel(original), pixel(replacement)]).toEqual([blank, green])
+    expect(graph.getNeighboringPointIndices(0)).toEqual([])
+    expect(graph.getNeighboringPointIndices(1)).toEqual([2])
+    expect(graph.getConnectedPointIndices(0)).toEqual([1, 2])
+
+    graph.setLinks(new Float32Array())
+    graph.render(undefined, 0)
+    await expect.poll(midpoint).toEqual([])
+    expect(graph.getNeighboringPointIndices(1)).toEqual([])
+    await target.draw(graph)
+    expect(pixel(replacement)).toEqual(blank)
+  } finally { graph.destroy(); target.destroy(); destroyDevice() }
 })
 
 it('samples live point positions and link midpoints during a position transition', async () => {

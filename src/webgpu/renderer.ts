@@ -442,7 +442,7 @@ export class GraphRenderer {
 
   /** Borrow only records for the currently applied topology and point count. */
   public getLabelLinkSource (pointCount: number): LabelLinkSource | undefined {
-    return this.lines.getLabelSource(this.data.links, pointCount)
+    return this.lines.getLabelSource(this.data.linkTopologyRevision, pointCount)
   }
 
   public isPointHighlighted (index: number): boolean {
