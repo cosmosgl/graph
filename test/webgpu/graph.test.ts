@@ -1904,21 +1904,26 @@ describe('WebGPU Graph', () => {
     } finally { graph.destroy(); device.destroy() }
   })
 
-  it('releases partial renderer allocations when a borrowed device has no canvas for an interactive Graph', async () => {
-    const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false, createCanvasContext: undefined })
-    const buffers = vi.spyOn(device, 'createBuffer')
-    const textures = vi.spyOn(device, 'createTexture')
-    const vertices = vi.spyOn(device, 'createVertexArray')
-    const framebuffers = vi.spyOn(device, 'createFramebuffer')
-    const allocations = [buffers, textures, vertices, framebuffers]
+  it('releases simulation resources when a mounted Graph rejects a borrowed device without a canvas', async () => {
+    const device = await luma.createDevice({
+      type: 'webgpu',
+      adapters: [webgpuAdapter],
+      waitForPageLoad: false,
+      createCanvasContext: undefined,
+      // Make the final release of each cached resource observable.
+      _destroyShaders: true,
+      _destroyPipelines: true,
+    })
+    const allocations = [vi.spyOn(device, 'createShader'), vi.spyOn(device, 'createComputePipeline')]
     const host = document.createElement('div')
     const graph = new Graph(host, { ...config, webgpu: true }, Promise.resolve(device))
     try {
       graph.setPointPositions(positions())
       graph.render()
-      await expect(graph.ready).rejects.toThrow(/requires an HTML canvas/)
+      await expect(graph.ready).rejects.toThrow(/HTMLCanvasElement/)
       expect(host.childElementCount).toBe(0)
       expect(graph.simulation.isReady).toBe(false)
+      expect(graph.isSimulationRunning).toBe(false)
       expect(graph.getPointPositionBuffer()).toBeUndefined()
       for (const created of allocations) {
         expect(created).toHaveBeenCalled()
