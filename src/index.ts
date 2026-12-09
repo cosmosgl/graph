@@ -6,7 +6,7 @@ import { D3DragEvent } from 'd3-drag'
 import { Device, Framebuffer, type RenderPass } from '@luma.gl/core'
 
 import { applyConfig, validateConfig, createDefaultConfig, resetConfigToDefaults, GraphConfigInterface, type GraphConfig } from '@/graph/config'
-import { getRgbaColor, getMaxPointSize, readPixels, extractIndicesFromPixels, sanitizeHtml, generateRandomId } from '@/graph/helper'
+import { getRgbaColor, getMaxPointSize, readPixels, sanitizeHtml, generateRandomId } from '@/graph/helper'
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
 import { GraphData } from '@/graph/modules/GraphData'
 import { Lines } from '@/graph/modules/Lines'
@@ -1571,8 +1571,7 @@ class GraphImplementation implements PositionTextureSource {
    * @returns Array of point indices matching the selection rule.
    */
   public findPointsInRect (rect: SelectionRect): number[] {
-    const target = this.renderAreaQuery({ rect })
-    return target && this.device ? extractIndicesFromPixels(readPixels(this.device, target), this.graph.pointsNumber) : []
+    return this.selectWebGLArea({ rect })
   }
 
   /**
@@ -1606,8 +1605,7 @@ class GraphImplementation implements PositionTextureSource {
    * @returns Array of point indices matching the selection rule.
    */
   public findPointsInPolygon (polygonPath: SelectionPolygon): number[] {
-    const target = this.renderAreaQuery({ polygon: polygonPath })
-    return target && this.device ? extractIndicesFromPixels(readPixels(this.device, target), this.graph.pointsNumber) : []
+    return this.selectWebGLArea({ polygon: polygonPath })
   }
 
   /**
@@ -2246,7 +2244,11 @@ class GraphImplementation implements PositionTextureSource {
     const { engine, queryRevision, device } = this
     const isLayoutCurrent = (): boolean => !this._isDestroyed && this.queryRevision === queryRevision
 
-    if (engine.backend === 'webgl') return await this.readAreaQuery(this.renderAreaQuery(area), isLayoutCurrent)
+    if (engine.backend === 'webgl') {
+      const { points } = this
+      if (!device || !points) return null
+      return await points.selectAreaAsync(area, () => isLayoutCurrent() && this.points === points)
+    }
 
     const { screenSize, transform, worldOrigin } = this.store
     let feedback: WebGPUSelectionFeedback | undefined
@@ -2282,36 +2284,9 @@ class GraphImplementation implements PositionTextureSource {
     if (--feedback.pending === 0) feedback.areaRequested = false
   }
 
-  private renderAreaQuery (area: SelectionArea): Framebuffer | undefined {
-    if (this._isDestroyed || !this.isReady || !this.device || !this.points) return undefined
-    const h = this.store.screenSize[1]
-    if ('rect' in area) {
-      const [[x0, y0], [x1, y1]] = area.rect
-      const left = Math.min(x0, x1)
-      const right = Math.max(x0, x1)
-      const top = Math.min(y0, y1)
-      const bottom = Math.max(y0, y1)
-      // Order bounds before the Y flip so both read paths pass valid bounds to GLSL clamp.
-      this.store.searchArea = [[left, h - bottom], [right, h - top]]
-      return this.points.findPointsInRect() ? this.points.searchFbo : undefined
-    }
-    if (area.polygon.length < 3) {
-      console.warn('Polygon path requires at least 3 points to form a polygon.')
-      return undefined
-    }
-    this.points.updatePolygonPath(area.polygon.map(([x, y]) => [x, h - y]))
-    return this.points.findPointsInPolygon() ? this.points.searchFbo : undefined
-  }
-
-  private async readAreaQuery (target: Framebuffer | undefined, isLayoutCurrent: () => boolean): Promise<number[] | null> {
-    const { points } = this
-    if (!target || !points) return null
-    const pointCount = this.graph.pointsNumber
-    const pointList = points.pointListVersion
-    const isCurrent = (): boolean => isLayoutCurrent() &&
-      this.points === points && this.graph.pointsNumber === pointCount && points.pointListVersion === pointList
-    const pixels = await points.readFramebufferPixelsAsync(target, isCurrent)
-    return pixels && isCurrent() ? extractIndicesFromPixels(pixels, pointCount) : null
+  private selectWebGLArea (area: SelectionArea): number[] {
+    if (this._isDestroyed || !this.isReady || !this.device) return []
+    return this.points?.selectArea(area) ?? []
   }
 
   /**
