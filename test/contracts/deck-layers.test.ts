@@ -197,6 +197,7 @@ describe('CosmosGraphLayer', () => {
       deck.setProps({ useDevicePixels: false, layers: [layer] })
       await expect.poll(() => layer.isLoaded).toBe(true)
       expect(layer.state.graph).toBe(graph)
+      expect(graph.simulation.device).toBe(device)
       expect(onGraphCreated).not.toHaveBeenCalled()
 
       const readback = new OffscreenCanvas(1, 1).getContext('2d')!
@@ -228,7 +229,7 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
-  it('selects the Graph backend from Deck’s device, picks from two layers and releases its owned graph', async () => {
+  it('selects the Graph backend from Deck’s device, draws and picks on the same device after replacing an owned graph', async () => {
     const errors: Error[] = []
     const { deck, container } = await createDeck([], undefined, undefined, errors)
     const device = (deck as unknown as { device: Device }).device
@@ -245,7 +246,7 @@ describe('CosmosGraphLayer', () => {
       links,
       getPointId: (point): string => point.id,
       getPointPosition: (point): readonly [number, number] => point.position,
-      config: HOST_STATIC,
+      config: { ...HOST_STATIC, pointDefaultColor: '#ff0000' },
       onGraphCreated: graphCreated,
       onGraphDataLoaded: ({ graph }): void => graphLoaded(graph),
       pickable: true,
@@ -268,6 +269,15 @@ describe('CosmosGraphLayer', () => {
       expect(graphLoaded).toHaveBeenCalledExactlyOnceWith(graph)
       expect(await graph.getPointPositionsAsync()).toEqual(HOST_POSITIONS)
 
+      const readback = new OffscreenCanvas(1, 1).getContext('2d')!
+      const readPixel = (x: number, y: number): number[] => {
+        deck.redraw('verify owned graph draw')
+        readback.drawImage(deck.getCanvas()!, -x, -y)
+        return Array.from(readback.getImageData(0, 0, 1, 1).data)
+      }
+      await expect.poll(() => readPixel(60, 100)).toEqual([255, 0, 0, 255])
+      await expect.poll(() => layer.getBounds()).toEqual([[960, 1000, 0], [1040, 1000, 0]])
+
       const point = await deck.pickObjectAsync({ x: 60, y: 100 })
       expect(point).toMatchObject({ layer: { id: layer.id }, elementType: 'point', index: 0 })
       expect(point?.object).toBe(points[0])
@@ -280,9 +290,27 @@ describe('CosmosGraphLayer', () => {
         index: 0,
       })
 
+      graph.setPointPosition(0, 945, 1030)
+      graph.render()
+      await expect.poll(() => layer.getBounds()).toEqual([[945, 1000, 0], [1040, 1030, 0]])
+
       deck.setProps({ layers: [] })
       await expect.poll(() => graph.isReady).toBe(false)
       expect(device.isLost).toBe(false)
+
+      const replacement = new CosmosGraphLayer({
+        id: 'replacement-graph',
+        points: { length: 1, initialPositions: Float32Array.of(1000, 1000) },
+        config: { ...HOST_STATIC, pointDefaultColor: '#00ff00' },
+        pickable: true,
+      })
+      deck.setProps({ layers: [replacement] })
+      await expect.poll(() => replacement.isLoaded).toBe(true)
+      expect(replacement.state.graph?.simulation.device).toBe(device)
+      await expect.poll(() => readPixel(100, 100)).toEqual([0, 255, 0, 255])
+      expect(await deck.pickObjectAsync({ x: 100, y: 100 })).toMatchObject({
+        layer: { id: replacement.id }, elementType: 'point', index: 0,
+      })
       expect(errors).toEqual([])
     } finally {
       deck.finalize()
