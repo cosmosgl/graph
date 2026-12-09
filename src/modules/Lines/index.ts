@@ -11,7 +11,10 @@ import fillGridWithSampledLinksVert from '@/graph/modules/Lines/fill-sampled-lin
 import type { Points } from '@/graph/modules/Points'
 import { PickingReadback } from '@/graph/modules/Points/picking-readback'
 import { resolvePickedLinkIndex } from '@/graph/modules/Points/picking-utils'
-import { defaultConfigValues, EXIT_DEFAULT_COLOR_CHANNEL, EDGE_RAMP_PX } from '@/graph/variables'
+import { pointSizeModule } from '@/graph/modules/Points/point-size-module'
+import { exitRampModule } from '@/graph/modules/Points/exit-ramp-module'
+import { LinkArrowPosition } from '@/graph/modules/GraphData'
+import { defaultConfigValues, EXIT_DEFAULT_COLOR_CHANNEL, EXIT_DEFAULT_SIZE, EDGE_RAMP_PX } from '@/graph/variables'
 import { getCurveLineGeometry } from '@/graph/modules/Lines/geometry'
 import { updateAttributeBuffer, updateAttributeBuffers } from '@/graph/modules/Shared/buffer'
 import { getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
@@ -29,6 +32,7 @@ type DrawCurveCommandAttributes = {
   arrow?: Buffer;
   linkIndices?: Buffer;
   linkStyle?: Buffer;
+  arrowPosition?: Buffer;
 }
 
 export class Lines extends CoreModule {
@@ -69,6 +73,15 @@ export class Lines extends CoreModule {
   private sourceWidthData: Float32Array | undefined
   private arrowBuffer: Buffer | undefined
   private linkStyleBuffer: Buffer | undefined
+  private arrowPositionBuffer: Buffer | undefined
+  /**
+   * Whether any link asks for its arrowhead at the target point. Only then does the draw need
+   * the per-point size texture, and only then do point sizes move the rasterized links.
+   */
+  private hasArrowsAtTarget = false
+  /** `Points.drawnSizeVersion` as of the last draw, to notice that point sizes changed. */
+  private drawnSizeVersion = -1
+  private shouldAnimatePointSizes = false
   private curveLineGeometry: number[][] | undefined
   private curveLineBuffer: Buffer | undefined
   private linkIndexBuffer: Buffer | undefined
@@ -122,6 +135,10 @@ export class Lines extends CoreModule {
       linkColorInterpolateFromEndpoints: number;
       linkBlending: number;
       pixelRatio: number;
+      pointSizeScale: number;
+      scalePointsOnZoom: number;
+      pointDefaultSize: number;
+      animatePointSizes: number;
     };
     drawLineFragmentUniforms: {
       renderMode: number;
@@ -181,6 +198,10 @@ export class Lines extends CoreModule {
       data: new Float32Array(linksNumber),
       usage: Buffer.VERTEX | Buffer.COPY_DST,
     })
+    this.arrowPositionBuffer ||= device.createBuffer({
+      data: new Float32Array(linksNumber),
+      usage: Buffer.VERTEX | Buffer.COPY_DST,
+    })
     this.linkIndexBuffer ||= device.createBuffer({
       data: new Float32Array(linksNumber),
       usage: Buffer.VERTEX | Buffer.COPY_DST,
@@ -221,6 +242,10 @@ export class Lines extends CoreModule {
           linkColorInterpolateFromEndpoints: 'f32',
           linkBlending: 'f32',
           pixelRatio: 'f32',
+          pointSizeScale: 'f32',
+          scalePointsOnZoom: 'f32',
+          pointDefaultSize: 'f32',
+          animatePointSizes: 'f32',
         },
         defaultUniforms: {
           transformationMatrix: store.transformationMatrix4x4,
@@ -254,6 +279,7 @@ export class Lines extends CoreModule {
           linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
           linkBlending: config.linkBlending ? 1 : 0,
           pixelRatio: config.pixelRatio,
+          ...this.getPointSizeUniforms(),
         },
       },
       drawLineFragmentUniforms: {
@@ -354,6 +380,7 @@ export class Lines extends CoreModule {
     if (!this.targetWidthBuffer) this.updateWidth()
     if (!this.arrowBuffer) this.updateArrow()
     if (!this.linkStyleBuffer) this.updateStyle()
+    if (!this.arrowPositionBuffer) this.updateArrowPosition()
     if (!this.curveLineGeometry) this.updateCurveLineGeometry()
     if (!this.drawLineUniformStore || !this.linkStatusTexture) return
     if (!this.data.linksNumber) return
@@ -385,6 +412,7 @@ export class Lines extends CoreModule {
     if (!this.targetWidthBuffer) this.updateWidth()
     if (!this.arrowBuffer) this.updateArrow()
     if (!this.linkStyleBuffer) this.updateStyle()
+    if (!this.arrowPositionBuffer) this.updateArrowPosition()
     if (!this.curveLineGeometry) this.updateCurveLineGeometry()
     if (!this.drawCurveCommand || !this.drawLineUniformStore || !this.linkStatusTexture) return
 
@@ -645,6 +673,19 @@ export class Lines extends CoreModule {
 
     this.linkStyleBuffer = updateAttributeBuffer(device, this.linkStyleBuffer, data.linkStyles)
     this.setDrawCurveCommandAttributes({ linkStyle: this.linkStyleBuffer })
+  }
+
+  public updateArrowPosition (): void {
+    const { device, data } = this
+    // linkArrowPositions is undefined only when there are no links; the initial buffer
+    // from initPrograms keeps the attribute bound, so there is nothing to refresh.
+    if (data.linksNumber === undefined || data.linkArrowPositions === undefined) return
+    // Where the arrowhead sits is part of the rasterized link footprint
+    this.isLinkIndexBufferStale = true
+    this.hasArrowsAtTarget = data.linkArrowPositions.includes(LinkArrowPosition.Target)
+
+    this.arrowPositionBuffer = updateAttributeBuffer(device, this.arrowPositionBuffer, data.linkArrowPositions)
+    this.setDrawCurveCommandAttributes({ arrowPosition: this.arrowPositionBuffer })
   }
 
   public releaseStatusState (): void {
@@ -926,6 +967,7 @@ export class Lines extends CoreModule {
         // absent from the index buffer, and links visible in blended mode pickable.
         linkBlending: config.linkBlending ? 1 : 0,
         pixelRatio: config.pixelRatio,
+        ...this.getPointSizeUniforms(),
       },
       drawLineFragmentUniforms: {
         renderMode: 1.0, // Index rendering for picking
@@ -940,13 +982,7 @@ export class Lines extends CoreModule {
     })
 
     // Update texture bindings dynamically
-    this.drawCurvePickingCommand.setBindings({
-      positionsTexture: points.currentPositionTexture,
-      linkStatus: this.linkStatusTexture,
-      exitTexture: points.exitTexture,
-      // Never-sampled stand-in when the gradient is off; see the visible-pass binding.
-      pointColorsTexture: points.pointColorsTexture ?? points.currentPositionTexture,
-    })
+    this.drawCurvePickingCommand.setBindings(this.getDrawBindings(points))
 
     // Update instance count
     this.drawCurvePickingCommand.setInstanceCount(this.data.linksNumber ?? 0)
@@ -1033,13 +1069,19 @@ export class Lines extends CoreModule {
     return rawSource === undefined ? width : source + (width - source) * progress
   }
 
-  public setTransitionProgress (progress: number, animateColors = false, animateWidths = false, animatePositions = false): void {
+  public setTransitionProgress (
+    progress: number, animateColors = false, animateWidths = false, animatePositions = false,
+    animatePointSizes = false
+  ): void {
     // An animating transition changes the rasterized links each frame: widths
     // and positions move the footprints, and color alpha gates pickability
-    // (the index pass discards fully transparent fragments).
-    if (progress !== this.transitionProgress && (animateColors || animateWidths || animatePositions)) {
+    // (the index pass discards fully transparent fragments). Point sizes move
+    // the arrowheads that end on the edge of their target point.
+    const movesArrows = animatePointSizes && this.hasArrowsAtTarget
+    if (progress !== this.transitionProgress && (animateColors || animateWidths || animatePositions || movesArrows)) {
       this.isLinkIndexBufferStale = true
     }
+    this.shouldAnimatePointSizes = animatePointSizes
     this.transitionProgress = progress
     this.shouldAnimateLinkColors = animateColors
     this.shouldAnimateLinkWidths = animateWidths
@@ -1128,6 +1170,10 @@ export class Lines extends CoreModule {
       this.linkStyleBuffer.destroy()
     }
     this.linkStyleBuffer = undefined
+    if (this.arrowPositionBuffer && !this.arrowPositionBuffer.destroyed) {
+      this.arrowPositionBuffer.destroy()
+    }
+    this.arrowPositionBuffer = undefined
     if (this.curveLineBuffer && !this.curveLineBuffer.destroyed) {
       this.curveLineBuffer.destroy()
     }
@@ -1163,7 +1209,7 @@ export class Lines extends CoreModule {
     return new Model(this.device, {
       vs: drawLineVert,
       fs: drawLineFrag,
-      modules: [conicParametricCurveModule, pickingColorModule],
+      modules: [conicParametricCurveModule, pickingColorModule, pointSizeModule, exitRampModule],
       topology: 'triangle-strip',
       vertexCount: this.curveLineGeometry?.length ?? 0,
       attributes: this.getDrawCurveCommandAttributes(),
@@ -1178,12 +1224,14 @@ export class Lines extends CoreModule {
         { name: 'arrow', format: 'float32', stepMode: 'instance' },
         { name: 'linkIndices', format: 'float32', stepMode: 'instance' },
         { name: 'linkStyle', format: 'float32', stepMode: 'instance' },
+        { name: 'arrowPosition', format: 'float32', stepMode: 'instance' },
       ],
       // The exit-default color channel (variables.ts) reaches the shader as a #define,
       // like in the Points draw command.
       defines: {
         USE_UNIFORM_BUFFERS: true,
         EXIT_DEFAULT_COLOR_CHANNEL: glslFloatLiteral(EXIT_DEFAULT_COLOR_CHANNEL),
+        EXIT_DEFAULT_SIZE: glslFloatLiteral(EXIT_DEFAULT_SIZE),
         EDGE_RAMP_PX: glslFloatLiteral(EDGE_RAMP_PX),
       } as unknown as Record<string, boolean>,
       bindings: {
@@ -1206,6 +1254,7 @@ export class Lines extends CoreModule {
     if (this.arrowBuffer) attributes.arrow = this.arrowBuffer
     if (this.linkIndexBuffer) attributes.linkIndices = this.linkIndexBuffer
     if (this.linkStyleBuffer) attributes.linkStyle = this.linkStyleBuffer
+    if (this.arrowPositionBuffer) attributes.arrowPosition = this.arrowPositionBuffer
     return attributes
   }
 
@@ -1298,6 +1347,7 @@ export class Lines extends CoreModule {
         linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
         linkBlending: config.linkBlending ? 1 : 0,
         pixelRatio: config.pixelRatio,
+        ...this.getPointSizeUniforms(),
       },
       drawLineFragmentUniforms: {
         renderMode: 0.0, // Normal rendering
@@ -1312,8 +1362,31 @@ export class Lines extends CoreModule {
   }
 
   /** The textures every links draw samples. */
-  private getDrawBindings (points: Points): Record<string, Texture> {
+  /**
+   * What the vertex shader needs to work out the size a point is drawn at, for the
+   * arrowheads that end on the edge of their target point.
+   */
+  private getPointSizeUniforms (): { pointSizeScale: number; scalePointsOnZoom: number; pointDefaultSize: number; animatePointSizes: number } {
+    const { config } = this
     return {
+      pointSizeScale: config.pointSizeScale,
+      scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0,
+      pointDefaultSize: config.pointDefaultSize,
+      animatePointSizes: this.shouldAnimatePointSizes ? 1 : 0,
+    }
+  }
+
+  private getDrawBindings (points: Points): Record<string, Texture> {
+    // Per-point sizes, only for arrowheads at the target point; otherwise a stand-in the
+    // shader never samples (it reads the texture only for a link with such an arrowhead).
+    const pointSizesTexture = this.hasArrowsAtTarget ? points.getDrawnSizeTexture() : undefined
+    if (this.hasArrowsAtTarget && points.drawnSizeVersion !== this.drawnSizeVersion) {
+      // Point sizes changed, and with them where those arrowheads end
+      this.drawnSizeVersion = points.drawnSizeVersion
+      this.isLinkIndexBufferStale = true
+    }
+    return {
+      pointSizesTexture: pointSizesTexture ?? points.currentPositionTexture,
       positionsTexture: points.currentPositionTexture,
       linkStatus: this.linkStatusTexture,
       exitTexture: points.exitTexture,

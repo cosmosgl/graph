@@ -63,6 +63,7 @@ export const defaultConfigValues = {
   curvedLinkWeight: 0.8,
   curvedLinkControlPointDistance: 0.5,
   linkDefaultArrows: false,
+  linkDefaultArrowPosition: 'midpoint',
   linkArrowsSizeScale: 1,
   linkVisibilityDistanceRange: [50, 150],
   linkVisibilityMinTransparency: 0.25,

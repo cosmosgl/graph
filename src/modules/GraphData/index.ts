@@ -22,6 +22,17 @@ export enum LinkStyle {
 }
 
 /**
+ * Where a link's arrowhead sits; one value per link via `setLinkArrowPositions`. The config
+ * default (`linkDefaultArrowPosition`) names the same two places as `'midpoint'` / `'target'`.
+ */
+export enum LinkArrowPosition {
+  /** The arrowhead is centred on the link's midpoint. */
+  Midpoint = 0,
+  /** The tip of the arrowhead touches the edge of the target point. */
+  Target = 1
+}
+
+/**
  * Links grouped by one of their endpoints, in link order. The links of point `p` sit at
  * `offsets[p]` up to, not including, `offsets[p + 1]` in `neighbors` and `linkIndices`.
  * A link whose source or target is not a point is left out.
@@ -77,6 +88,8 @@ export class GraphData {
   public inputLinkWidths: Float32Array | undefined
   /** Raw per-link stroke patterns from `setLinkStyles` (`LinkStyle` per link); sanitized into `linkStyles`. */
   public inputLinkStyles: Float32Array | undefined
+  /** Raw per-link arrowhead positions from `setLinkArrowPositions` (`LinkArrowPosition` per link); sanitized into `linkArrowPositions`. */
+  public inputLinkArrowPositions: Float32Array | undefined
   public inputLinkStrength: Float32Array | undefined
   public inputPointClusters: (number | undefined)[] | undefined
   public inputClusterPositions: (number | undefined)[] | undefined
@@ -120,6 +133,8 @@ export class GraphData {
   public linkStyles: Float32Array | undefined
   public linkArrowsBoolean: boolean[] | undefined
   public linkArrows: number[] | undefined
+  /** Sanitized per-link arrowhead positions (integer `LinkArrowPosition` values) that the Lines module uploads. */
+  public linkArrowPositions: Float32Array | undefined
   public linkStrength: Float32Array | undefined
 
   public pointClusters: (number | undefined)[] | undefined
@@ -628,6 +643,36 @@ export class GraphData {
     }
   }
 
+  /**
+   * Updates the link arrowhead positions based on the input data or default config value.
+   * Like link styles: the values are an integer enum the shader compares exactly, so a value
+   * that is not one of them falls back to the default instead of selecting a place by accident.
+   */
+  public updateLinkArrowPositions (): void {
+    if (this.linksNumber === undefined) {
+      this.linkArrowPositions = undefined
+      return
+    }
+
+    const defaultPosition = this._config.linkDefaultArrowPosition === 'target'
+      ? LinkArrowPosition.Target
+      : LinkArrowPosition.Midpoint
+
+    // Sets arrowhead positions to the default if the input is missing or does not match input links number.
+    if (this.inputLinkArrowPositions === undefined || this.inputLinkArrowPositions.length !== this.linksNumber) {
+      this.linkArrowPositions = new Float32Array(this.linksNumber).fill(defaultPosition)
+    } else {
+      this.linkArrowPositions = new Float32Array(this.inputLinkArrowPositions)
+      const linkArrowPositions = this.linkArrowPositions
+      for (let i = 0; i < linkArrowPositions.length; i++) {
+        const position = linkArrowPositions[i]
+        if (position !== LinkArrowPosition.Midpoint && position !== LinkArrowPosition.Target) {
+          linkArrowPositions[i] = defaultPosition
+        }
+      }
+    }
+  }
+
   public updateLinkStrength (): void {
     if (this.linksNumber === undefined) {
       this.linkStrength = undefined
@@ -701,6 +746,7 @@ export class GraphData {
     this.updateLinkColor()
     this.updateLinkWidth()
     this.updateArrows()
+    this.updateLinkArrowPositions()
     this.updateLinkStyles()
     this.updateLinkStrength()
 
