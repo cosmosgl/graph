@@ -2,7 +2,6 @@
 
 With `{ webgpu: true }`, Graph runs the force simulation, draws points and links, handles pointer
 input, fits the camera, animates data updates and samples labels. WebGL2 remains the default.
-The Lab still needs live link highlighting and fixes for the [open browser checks](#what-still-needs-to-pass).
 
 Before publishing Graph and Deck Layers `3.7.0-luma10.0` under `luma10`, pass both browser suites
 and the runtime dependency audit in CI. Verify clean installation, TypeScript support, startup
@@ -11,8 +10,7 @@ stable release. [Preview release gates](#preview-release-gates) · [Migration ro
 
 ## Shared Graph release status
 
-This checkpoint covers the committed Lab implementation through `16e3cb42`. The earlier
-[combined preview](#combined-preview-qualification) used separate Graph implementations.
+The earlier [combined preview](#combined-preview-qualification) used separate Graph implementations.
 Its package results apply to those artifacts.
 
 ### What works in the shared Graph
@@ -25,33 +23,33 @@ Its package results apply to those artifacts.
   right-click repulsion and hover during camera movement. Startup fitting, explicit fits and
   indexed zoom respect newer camera commands.
 - **Appearance and updates.** Graph drives position, point fill, size and stroke transitions and
-  link color and width transitions. Point highlighting and ring colors update live. Eligible
+  link color and width transitions. Point and link highlighting and point ring colors update live. Eligible
   edits upload only the changed channels, including point strokes and link colors. Default link
   color and width changes leave link records intact. Default-only point layouts reuse one verified style.
 - **Selection and labels.** Rectangle and lasso queries return point IDs. Tracking follows explicit
   indices. All four sampled point and link getters return the latest completed sample, which can
   be empty on the first call. Link sampling waits for records matching the applied topology.
+  WebGPU bounds frame deferral when selection and tracking reads overlap.
+- **Canvas and device lifecycle.** Tests cover manual drawing after resize, image refresh and atlas
+  replacement, and resource cleanup when a mounted Graph rejects a borrowed device without a canvas.
 
 ### What still needs to pass
 
-| Area | Open check |
-| --- | --- |
-| Live link highlighting | At this checkpoint, WebGPU packs `highlightedLinkIndices` into link records during layout updates. Changing or clearing the selection should update drawing and picking on the next draw without another `render()`. |
-| Selection during simulation | Bound the wait when area selection overlaps position tracking. An explicit frame must advance, repeated reads must allow simulation to progress, and destruction must cancel pending work. |
-| Image updates | Verify revised pixels after resubmitting the same image array. Check image coordinates and selection footprints after accepting or rejecting a replacement atlas. |
-| Canvas sizing and occlusion | The queued-call test expected a 320-pixel canvas and measured 300. Check sizing after startup and verify the drawing buffer before testing dense-link occlusion under opaque points. |
-| Borrowed devices | The missing-canvas test stops on an error-message mismatch. Check the intended error and verify that partial allocations are released while the host device remains usable. |
+Rerun the full Graph and Deck suites after the occlusion test corrections, including the SwiftShader
+configuration used in CI, and clear the runtime dependency audit.
 
 ### Recent verification
+
+At `d7d0f6f0`, the full native Chromium run had 1,114 passes, one failure, and one skip.
+At `b917bd9c`, both corrected occlusion tests passed in native Chromium and SwiftShader.
 
 The focused Chromium run for default point styles (`6ebaf8fb`) passed **244 checks**, including
 all 88 Deck checks. Six cases in `test/webgpu/graph.test.ts` failed, covering selection timing and
 destruction, canvas sizing, two image updates and borrowed-device initialization. Five selected
-SwiftShader checks passed. The dense-link occlusion case belongs to a separate run.
+SwiftShader checks passed.
 
 For the spring change (`16e3cb42`), all **64** focused Chromium force checks and **7** selected
-SwiftShader checks passed. These runs cover different subsets. A full Graph and Deck run on both
-backends is still outstanding for this checkpoint.
+SwiftShader checks passed.
 [Earlier shared Graph checks](#earlier-shared-graph-checks) · [Feature coverage](#/roadmap?section=feature-coverage)
 
 ## Scope of historical comparisons

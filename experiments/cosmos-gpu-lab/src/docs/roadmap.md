@@ -44,10 +44,9 @@ test coverage and open release checks.
 
 ## What remains
 
-7. **Finish shared Graph parity in the Lab.** Complete live link highlighting, then bound the wait
-   for selection feedback on moving graphs. Resolve the image update failures and verify canvas
-   sizing, dense-link occlusion and borrowed-device cleanup. Run the full Graph and Deck suites
-   on both backends and clear the runtime dependency audit.
+7. **Qualify the shared Graph in the Lab.** Run the full Graph and Deck suites on both backends
+   after the occlusion test corrections, including the SwiftShader configuration used in CI.
+   Clear the runtime dependency audit.
    [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
 
 8. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
