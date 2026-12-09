@@ -40,7 +40,7 @@ export const bigGraph = async (): Promise<{ div: HTMLDivElement; destroy: () => 
   status.className = 'status'
   div.appendChild(status)
 
-  let graph: Graph | undefined
+  let graph: Graph<boolean> | undefined
   let isPaused = false
   const counts = `${pointCount.toLocaleString()} points · ${linkCount.toLocaleString()} links`
   const setStatus = (): void => {
