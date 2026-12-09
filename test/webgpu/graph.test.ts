@@ -1022,6 +1022,53 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('rebuilds only link records when link colors and widths change together', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000000',
+      linkBlending: true,
+      linkDefaultArrows: false,
+      linkOpacity: 1,
+      linkVisibilityMinTransparency: 1,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2020, 2096, 2020, 2000, 2076, 2096, 2076))
+      graph.setLinks(Float32Array.of(0, 1, 2, 3))
+      graph.setLinkColors(Float32Array.of(0, 1, 0, 1, 0, 1, 0, 1))
+      graph.setLinkWidths(Float32Array.of(4, 4))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2020])
+      expect(read(x, y)).toEqual([0, 255, 0, 255])
+      expect(read(x, y + 4)).toEqual([0, 0, 0, 255])
+
+      const uploads = observeBufferUploads(graph)
+      const resolveModel = vi.spyOn(graph.simulation.data, 'update')
+      try {
+        graph.setLinkColors(Float32Array.of(1, 0, 1, 1, 0, 0, 1, 1))
+        graph.setLinkWidths(Float32Array.of(12, 8))
+        graph.render(undefined, 0)
+        graph.renderOneFrame()
+
+        expect(read(x, y + 4)).toEqual([255, 0, 255, 255])
+        expect({
+          pointStyles: uploads.bytes('cosmos-point-style'),
+          pointOrder: uploads.bytes('cosmos-point-order'),
+          linkStyles: uploads.bytes('cosmos-link-style'),
+          linkColors: uploads.bytes('cosmos-link-colors'),
+          linkWidths: uploads.bytes('cosmos-link-widths'),
+          fullUpdates: resolveModel.mock.calls.length,
+        }).toEqual({ pointStyles: 0, pointOrder: 0, linkStyles: 32 * 2, linkColors: 0, linkWidths: 0, fullUpdates: 0 })
+      } finally {
+        resolveModel.mockRestore()
+        uploads.restore()
+      }
+    } finally { cleanup() }
+  })
+
   it('keeps position interpolation on the GPU through link-only renders', async () => {
     const ended = vi.fn()
     const { graph, cleanup } = mountedGraph({
@@ -1120,7 +1167,7 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
-  it('applies queued point and simulation edits alongside a link-width setter', async () => {
+  it('applies queued point and simulation edits alongside link-style setters', async () => {
     const onLinkClick = vi.fn()
     const onBackgroundClick = vi.fn()
     const { host, graph, cleanup } = mountedGraph({ onLinkClick, onBackgroundClick })
@@ -1141,11 +1188,14 @@ describe('WebGPU Graph', () => {
 
         uploads.clear()
         graph.simulation.setPointSizes(Float32Array.of(18, 10, NaN))
+        const colors = Float32Array.of(1, 0, 1, 1)
+        graph.setLinkColors(colors)
         graph.setLinkWidths(Float32Array.of(6))
         graph.render(undefined, 0)
         expect(uploads.bytes('cosmos-point-style')).toBeGreaterThan(0)
         expect(graph.getPointRadiusByIndex(0)).toBe(18)
         expect(graph.getLinkWidthByIndex(0)).toBe(6)
+        expect(graph.getLinkColors()).toEqual(colors)
       } finally { uploads.restore() }
 
       // The composed simulation can stage topology without going through Graph.setLinks.
@@ -1172,7 +1222,7 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
-  it.each(['topology', 'width'])('refreshes point records after a config change and a link %s edit', async linkEdit => {
+  it.each(['topology', 'width', 'color and width'])('refreshes point records after a config change and a link %s edit', async linkEdit => {
     const { graph, host, cleanup } = mountedGraph({
       enableSimulation: false,
       renderLinks: false,
@@ -1189,6 +1239,7 @@ describe('WebGPU Graph', () => {
       graph.setConfigPartial({ pointDefaultShape: PointShape.None })
       if (linkEdit === 'topology') graph.setLinks(Float32Array.of(1, 0))
       else graph.setLinkWidths(Float32Array.of(8))
+      if (linkEdit === 'color and width') graph.setLinkColors(Float32Array.of(1, 0, 1, 1))
       graph.render(undefined, 0)
       graph.renderOneFrame()
       expect(read(x, y)).toEqual([0, 0, 0, 255])

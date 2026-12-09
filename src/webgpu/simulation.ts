@@ -23,6 +23,8 @@ export interface PointPositionBuffer {
   version: number;
 }
 
+export type LinkStyleUpdate = 'colors' | 'widths' | 'both'
+
 // Restore the applied model and keep pending inputs available for retry. Restoring
 // references leaves caller edits to borrowed arrays visible through those references.
 function withPendingData (data: GraphData, apply: () => void): void {
@@ -346,14 +348,16 @@ export class GraphSimulation {
     return true
   }
 
-  /** @internal Any pending simulation setter can still require a full update. */
-  public applyLinkWidthUpdate (alpha?: number, beforeCommit?: () => void): boolean {
-    return this.applyLinkStyleUpdate('widths', alpha, beforeCommit)
-  }
-
-  /** @internal Any pending simulation setter can still require a full update. */
-  public applyLinkColorUpdate (alpha?: number, beforeCommit?: () => void): boolean {
-    return this.applyLinkStyleUpdate('colors', alpha, beforeCommit)
+  /** @internal Resolve link styles together when there are no queued simulation changes. */
+  public applyLinkStyleUpdate (channel: LinkStyleUpdate, alpha?: number, beforeCommit?: () => void): boolean {
+    if (this.pendingUpdates) return false
+    withPendingData(this.data, () => {
+      if (channel !== 'widths') this.data.updateLinkColor()
+      if (channel !== 'colors') this.data.updateLinkWidth()
+      beforeCommit?.()
+    })
+    if (alpha !== undefined) this.store.alpha = alpha
+    return true
   }
 
   public applyData (alpha?: number): void {
@@ -590,17 +594,6 @@ export class GraphSimulation {
     this.programs = undefined
     this.store.isSimulationRunning = false
     this.releaseDevice()
-  }
-
-  private applyLinkStyleUpdate (channel: 'colors' | 'widths', alpha?: number, beforeCommit?: () => void): boolean {
-    if (this.pendingUpdates) return false
-    withPendingData(this.data, () => {
-      if (channel === 'colors') this.data.updateLinkColor()
-      else this.data.updateLinkWidth()
-      beforeCommit?.()
-    })
-    if (alpha !== undefined) this.store.alpha = alpha
-    return true
   }
 
   private queueUpload (channels: DataUpload): void {

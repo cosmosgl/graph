@@ -118,7 +118,7 @@ type StyleUpdate = {
   dropLinkTransition?: boolean;
   linkWidthsOnly?: boolean;
   linkColorsOnly?: boolean;
-  linkTopologyOnly?: boolean;
+  linkRecordsOnly?: boolean;
   pointChannels?: PointChannels;
   outlinedPoints?: ReadonlySet<number>;
 }
@@ -324,10 +324,10 @@ export class GraphRenderer {
     const sameCounts = this.lines.count === (this.data.linksNumber ?? 0) && this.pointCount === (this.data.pointsNumber ?? 0)
     const widthsOnly = !!options.linkWidthsOnly && !!this.lines.buffer && sameCounts
     const colorsOnly = !!options.linkColorsOnly && !!this.lines.buffer && sameCounts
-    const topologyOnly = !!options.linkTopologyOnly && !!this.pointBuffer && this.pointCount === this.data.pointsNumber
+    const linkRecordsOnly = !!options.linkRecordsOnly && !!this.pointBuffer && this.pointCount === this.data.pointsNumber
     const pointChannels = this.pointCount && this.pointBuffer && this.highlightMask && sameCounts ? options.pointChannels : undefined
     const outlined = options.outlinedPoints ?? this.outlinedPoints
-    const previous = this.capturePrevious(options, widthsOnly || colorsOnly || topologyOnly, !!pointChannels)
+    const previous = this.capturePrevious(options, widthsOnly || colorsOnly || linkRecordsOnly, !!pointChannels)
     try {
       if (pointChannels && (prepared || this.styleIds.has(this.pointBuffer!) || hasOnlyDefaultPointStyles(this.data, this.config))) {
         this.updateAllStyles(previous, true, prepared, outlined)
@@ -340,7 +340,7 @@ export class GraphRenderer {
         this.pointSizes = sizes
         this.outlinedPoints = outlined
         if (pointChannels.colors || pointChannels.sizes) this.opaquePointArea = estimateOpaqueArea(this.data)
-      } else if (topologyOnly) {
+      } else if (linkRecordsOnly) {
         this.lines.update(this.data, this.config, !!previous && previous.links === this.lines.buffer)
       } else if (widthsOnly || colorsOnly) {
         const keepSource = !!previous && previous.links === this.lines.buffer
