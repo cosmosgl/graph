@@ -106,7 +106,7 @@ export function applyWebGPUDataUpdates ({
     return position
   } catch (error) {
     position?.discard()
-    renderer.invalidatePackedPointStyles()
+    renderer.restorePackedStyleInvalidation(invalidation.defaults)
     throw error
   }
 }

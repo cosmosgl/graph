@@ -618,6 +618,42 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it.each(['default-only', 'dense'])('limits %s point shape default refreshes to the point style records', async table => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000000',
+      pointDefaultColor: '#ff0000',
+      linkDefaultColor: '#00ff00',
+    })
+    try {
+      await graph.ready
+      if (table === 'dense') {
+        graph.setPointSizes(Float32Array.of(16, 24, NaN))
+        graph.render(undefined, 0)
+      }
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const point = graph.spaceToScreenPosition([2000, 2048])
+      expect(read(...point)).toEqual([255, 0, 0, 255])
+
+      const uploads = observeBufferUploads(graph)
+      try {
+        graph.setConfigPartial({ pointDefaultShape: PointShape.None })
+        graph.renderOneFrame()
+
+        // Sample away from the link so a hidden source point leaves the background.
+        expect(read(point[0], point[1] + 4)).toEqual([0, 0, 0, 255])
+        const floatBytes = Float32Array.BYTES_PER_ELEMENT
+        const dense = table === 'dense'
+        expect(uploads.bytes('cosmos-point-style')).toBe(dense ? 0 : pointStride * floatBytes)
+        expect(uploads.bytes('cosmos-point-style-edits')).toBe(dense ? (pointStyleEditHeaderFields + 3) * floatBytes : 0)
+        for (const id of ['cosmos-point-order', 'cosmos-link-style', 'cosmos-link-colors', 'cosmos-link-widths']) {
+          expect(uploads.bytes(id), id).toBe(0)
+        }
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
   it('packs one default point style and keeps applied overrides during a default style refresh', async () => {
     const { graph, host, cleanup } = mountedGraph({
       enableSimulation: false,
@@ -975,6 +1011,74 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('rebuilds link records once for pattern and arrow defaults and retains the next width patch', async () => {
+    const { graph, cleanup } = mountedGraph({ enableSimulation: false, linkDefaultArrows: false })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2020, 2096, 2020, 2000, 2076, 2096, 2076))
+      graph.setLinks(Float32Array.of(0, 1, 2, 3))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+
+      graph.setPointShapes(Float32Array.of(PointShape.Square, NaN, NaN, NaN))
+      graph.setConfigPartial({ pointDefaultShape: PointShape.None })
+
+      const uploads = observeBufferUploads(graph)
+      const expectUploads = (records: number, widths: number): void => {
+        expect(uploads.bytes('cosmos-link-style')).toBe(records)
+        expect(uploads.bytes('cosmos-link-widths')).toBe(widths)
+        for (const id of ['cosmos-point-style', 'cosmos-point-style-edits', 'cosmos-point-order', 'cosmos-link-colors']) {
+          expect(uploads.bytes(id), id).toBe(0)
+        }
+      }
+      try {
+        graph.setLinkStyles(Float32Array.of(LinkStyle.Dotted, NaN))
+        graph.setLinkArrows([false, true])
+        graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed, linkDefaultArrows: true })
+        graph.renderOneFrame()
+        expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Dotted, LinkStyle.Dashed))
+        expect(graph.graph.linkArrows).toEqual([0, 1])
+        expectUploads(32 * 2, 0)
+
+        uploads.clear()
+        graph.setLinkWidths(Float32Array.of(4, 8))
+        graph.render(undefined, 0)
+        graph.renderOneFrame()
+        expectUploads(0, 2 * Float32Array.BYTES_PER_ELEMENT)
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
+  it('retries rejected link defaults while keeping a successful shape refresh', async () => {
+    const { graph, cleanup } = mountedGraph({ enableSimulation: false, linkDefaultStyle: LinkStyle.Solid, linkDefaultArrows: false })
+    try {
+      await graph.ready
+      const defaults = { pointDefaultShape: PointShape.None, linkDefaultStyle: LinkStyle.Dashed, linkDefaultArrows: true }
+      const update = vi.spyOn(Lines.prototype, 'update').mockImplementationOnce(() => {
+        throw new Error('Rejected link records')
+      })
+      const uploads = observeBufferUploads(graph)
+      try {
+        expect(() => graph.setConfigPartial(defaults)).toThrow('Rejected link records')
+        expect(graph.graph.pointShapes?.[0]).toBe(PointShape.None)
+        expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Solid))
+        expect(graph.graph.linkArrows).toEqual([0])
+
+        uploads.clear()
+        graph.setConfigPartial(defaults)
+        graph.renderOneFrame()
+        expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Dashed))
+        expect(graph.graph.linkArrows).toEqual([1])
+        expect(uploads.bytes('cosmos-link-style')).toBe(32)
+        expect(uploads.bytes('cosmos-point-style')).toBe(0)
+        expect(uploads.bytes('cosmos-point-style-edits')).toBe(0)
+      } finally {
+        uploads.restore()
+        update.mockRestore()
+      }
+    } finally { cleanup() }
+  })
+
   it('patches only link RGBA and refreshes uniform RGB when the colors diverge', async () => {
     const { graph, host, cleanup } = mountedGraph({
       enableSimulation: false,
@@ -1307,7 +1411,7 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
-  it('refreshes point records after a config update during the preceding layout upload', async () => {
+  it('refreshes point records immediately for a config update during a layout upload', async () => {
     const onZoomEnd = vi.fn<NonNullable<GraphConfig['onZoomEnd']>>((_event, user): void => {
       if (user) graph.setConfigPartial({ pointDefaultShape: PointShape.None })
     })
@@ -1338,12 +1442,16 @@ describe('WebGPU Graph', () => {
       graph.setLinks(Float32Array.of(1, 0))
       graph.render(undefined, 0)
       expect(onZoomEnd).toHaveBeenCalledOnce()
+      graph.renderOneFrame()
+      expect(readPoint()).toEqual([0, 0, 0, 255])
 
       const uploads = observeBufferUploads(graph)
       try {
         graph.setLinkWidths(Float32Array.of(8))
         graph.render(undefined, 0)
-        expect(uploads.bytes('cosmos-point-style')).toBeGreaterThan(0)
+        expect(uploads.bytes('cosmos-point-style')).toBe(0)
+        expect(uploads.bytes('cosmos-point-style-edits')).toBe(0)
+        expect(uploads.bytes('cosmos-link-widths')).toBe(Float32Array.BYTES_PER_ELEMENT)
         expect(graph.getLinkWidthByIndex(0)).toBe(8)
       } finally { uploads.restore() }
       graph.renderOneFrame()
