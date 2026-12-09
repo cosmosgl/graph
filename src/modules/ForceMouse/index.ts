@@ -1,12 +1,12 @@
-import { Buffer, UniformStore } from '@luma.gl/core'
+import { Buffer, UniformStore, type Device, type Framebuffer, type Texture } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
-import { CoreModule, BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
+import { BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
 
 import forceFrag from '@/graph/modules/ForceMouse/force-mouse.frag?raw'
 import updateVert from '@/graph/modules/Shared/quad.vert?raw'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 
-export class ForceMouse extends CoreModule {
+export class ForceMouse {
   private runCommand: Model | undefined
   private vertexCoordBuffer: Buffer | undefined
   private uniformStore: UniformStore<{
@@ -16,10 +16,10 @@ export class ForceMouse extends CoreModule {
     };
   }> | undefined
 
-  public initPrograms (): void {
-    const { device, points } = this
-    if (!points) return
+  public constructor (private readonly device: Device) {}
 
+  public initPrograms (): void {
+    const { device } = this
     this.vertexCoordBuffer ||= device.createBuffer({
       data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
     })
@@ -57,27 +57,21 @@ export class ForceMouse extends CoreModule {
     })
   }
 
-  public run (): void {
-    const { device, points, store } = this
-    if (!points) return
+  public run (positionsTexture: Texture | undefined, velocityFbo: Framebuffer | undefined, mousePosition: number[], repulsion: number): void {
     if (!this.runCommand || !this.uniformStore) return
-    if (!points.previousPositionTexture || points.previousPositionTexture.destroyed) return
-    if (!points.velocityFbo || points.velocityFbo.destroyed) return
+    if (!positionsTexture || positionsTexture.destroyed || !velocityFbo || velocityFbo.destroyed) return
 
     this.uniformStore.setUniforms({
       forceMouseUniforms: {
-        repulsion: this.config.simulationRepulsionFromMouse,
-        mousePos: ensureVec2(store.mousePosition, [0, 0]),
+        repulsion,
+        mousePos: ensureVec2(mousePosition, [0, 0]),
       },
     })
 
-    // Update texture bindings dynamically
-    this.runCommand.setBindings({
-      positionsTexture: points.previousPositionTexture,
-    })
+    this.runCommand.setBindings({ positionsTexture })
 
-    const pass = device.beginRenderPass({
-      framebuffer: points.velocityFbo,
+    const pass = this.device.beginRenderPass({
+      framebuffer: velocityFbo,
       clearColor: [0, 0, 0, 0],
     })
     this.runCommand.draw(pass)

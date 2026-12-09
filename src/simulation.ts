@@ -918,7 +918,7 @@ export class GraphSimulation implements PositionTextureSource {
     this.forceManyBody ||= new ForceManyBody(this._device, this.config, this.store, this.data, this.points)
     this.forceLinkIncoming ||= new ForceLink(this._device, this.config, this.store, this.data, this.points)
     this.forceLinkOutgoing ||= new ForceLink(this._device, this.config, this.store, this.data, this.points)
-    this.forceMouse ||= new ForceMouse(this._device, this.config, this.store, this.data, this.points)
+    this.forceMouse ||= new ForceMouse(this._device)
     this.forceCollision ||= new ForceCollision(this._device, this.config, this.store, this.data, this.points)
     this.forceAttractor ||= new ForceAttractor(this._device, this.config, this.store, this.data, this.points)
   }
@@ -968,10 +968,11 @@ export class GraphSimulation implements PositionTextureSource {
     const { config: { simulationGravity, simulationCenter, simulationCollision }, store: { isSimulationRunning } } = this
 
     // Pointer repulsion (runs regardless of isSimulationRunning)
-    if (options?.applyMouseRepulsion) {
-      this.points?.swapFbo()
-      this.forceMouse?.run()
-      this.points?.updatePosition()
+    if (options?.applyMouseRepulsion && this.points) {
+      const { points } = this
+      points.swapFbo()
+      this.forceMouse?.run(points.previousPositionTexture, points.velocityFbo, this.store.mousePosition, this.config.simulationRepulsionFromMouse)
+      points.updatePosition()
     }
 
     // Main simulation forces gate:

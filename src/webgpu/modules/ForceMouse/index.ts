@@ -1,9 +1,9 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
 import type { Kernel } from '@luma.gl/graph'
+import mouseSource from '@/graph/modules/ForceMouse/force-mouse.wgsl?raw'
 import { resourceScope } from '../Shared/resource-scope'
 import { kernel, upload, workgroupGrid, type WorkgroupGrid } from '../Shared/compute'
 import type { ForcePass } from '../Shared/force-pass'
-import mouseSource from './force-mouse.wgsl?raw'
 
 const read = 'read-only-storage'
 const write = 'storage'
