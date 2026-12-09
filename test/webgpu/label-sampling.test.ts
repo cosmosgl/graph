@@ -308,7 +308,7 @@ it('keeps the displayed point order for labels during a direct simulation update
   } finally { target.destroy(); destroy() }
 })
 
-it('follows directly applied positions and waits for new link records after a simulation topology change', async () => {
+it.each([1, 2])('follows directly applied positions and waits for link records when %i displayed links become one', async displayedLinks => {
   const { device, graph, links, destroy } = await createScene({
     linkBlending: false,
     linkDefaultArrows: false,
@@ -324,54 +324,64 @@ it('follows directly applied positions and waits for new link records after a si
   const { reads, restore } = observeReads(graph)
   const green = [0, 255, 0, 255]
   const black = [0, 0, 0, 255]
+  const extraPositions = displayedLinks === 2 ? [80, 40, 200, 40] : []
+  const extraPixels = displayedLinks === 2 ? [green, green] : [black, black]
+  const sampleLinkZero = (): number[] | undefined => graph.getSampledLinkPositionsMap().get(0)?.slice(0, 2)
   const readLinks = async (): Promise<number[][]> => {
     const pass = device.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 1] })
     try { graph.drawToRenderPass(pass, { points: false, pixelRatio: 1 }) } finally { pass.end() }
     const pixels = await target.read()
-    const oldMidpoint = graph.spaceToScreenPosition([140, 128])
-    const newMidpoint = graph.spaceToScreenPosition([168, 160])
-    const [wingX, shaftY] = graph.spaceToScreenPosition([130, 128])
-    const dashGap = graph.spaceToScreenPosition([100, 128])
-    // Six pixels off the centerline clears the 4 px shaft and falls inside the arrowhead.
+    const sample = (position: [number, number], yOffset = 0): number[] => {
+      const [x, y] = graph.spaceToScreenPosition(position)
+      return target.pixel(pixels, x, y + yOffset)
+    }
+    // Six pixels off each centerline clears the 4 px shaft and falls inside its arrowhead.
     return [
-      target.pixel(pixels, ...oldMidpoint), target.pixel(pixels, ...newMidpoint),
-      target.pixel(pixels, wingX, shaftY + 6), target.pixel(pixels, ...dashGap),
+      sample([140, 128]), sample([168, 160]), sample([130, 128], 6), sample([100, 128]),
+      sample([130, 40], 6), sample([100, 40]),
     ]
   }
   try {
+    if (displayedLinks === 2) {
+      graph.setPointPositions(Float32Array.of(40, 128, 200, 128, 136, 192, ...extraPositions))
+      graph.setLinks(Float32Array.of(0, 1, 3, 4))
+      // The unmatched slot starts solid with an arrow. Neither feature should be overwritten.
+      graph.setLinkArrows([false, true])
+      graph.render(undefined, 0)
+    }
     await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([40, 128])
-    await expect.poll(() => graph.getSampledLinks().positions).toEqual([120, 128])
+    await expect.poll(sampleLinkZero).toEqual([120, 128])
 
-    graph.simulation.setPointPositions(Float32Array.of(80, 128, 200, 128, 136, 192), true)
+    graph.simulation.setPointPositions(Float32Array.of(80, 128, 200, 128, 136, 192, ...extraPositions), true)
     expect(graph.getSampledPointPositionsMap().get(0)).toEqual([40, 128])
     graph.simulation.applyData(0)
     expect(graph.getSampledPoints()).toEqual(emptyPoints)
     expect(graph.getSampledLinks()).toEqual(emptyLinks)
     await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([80, 128])
-    await expect.poll(() => graph.getSampledLinks().positions).toEqual([140, 128])
+    await expect.poll(sampleLinkZero).toEqual([140, 128])
 
     links.set([1, 2])
     graph.simulation.setLinks(links)
-    expect(graph.getSampledLinks().positions).toEqual([140, 128])
+    expect(sampleLinkZero()).toEqual([140, 128])
     graph.simulation.applyData(0)
     expect(graph.getSampledLinks()).toEqual(emptyLinks)
     expect(graph.getSampledPointPositionsMap().get(0)).toEqual([80, 128])
-    expect(await readLinks()).toEqual([green, black, black, green])
+    expect(await readLinks()).toEqual([green, black, black, green, ...extraPixels])
 
     const readCount = reads.length
     graph.setConfigPartial({ linkDefaultArrows: true })
-    expect(await readLinks()).toEqual([green, black, green, green])
+    expect(await readLinks()).toEqual([green, black, green, green, ...extraPixels])
     graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed })
-    expect(await readLinks()).toEqual([green, black, green, black])
+    expect(await readLinks()).toEqual([green, black, green, black, ...extraPixels])
     graph.setConfigPartial({ linkDefaultArrows: false })
-    expect((await readLinks()).slice(2)).toEqual([black, black])
+    expect((await readLinks()).slice(2)).toEqual([black, black, ...extraPixels])
     expect(graph.getSampledLinks()).toEqual(emptyLinks)
     expect(reads).toHaveLength(readCount)
 
     graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Solid, linkDefaultArrows: true })
     graph.setLinkWidths(Float32Array.of(8))
     graph.render(undefined, 0)
-    expect(await readLinks()).toEqual([black, green, black, black])
+    expect(await readLinks()).toEqual([black, green, black, black, black, black])
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([168, 160])
   } finally { target.destroy(); restore(); destroy() }
 })
