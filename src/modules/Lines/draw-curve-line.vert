@@ -258,7 +258,9 @@ float curveParameterAtDistance(vec2 a, vec2 b, vec2 controlPoint, float w, vec2 
       vec2 fromCenter = pointLo - center;
       float pieceSq = max(dot(piece, piece), 1e-12);
       float along = dot(fromCenter, piece);
-      float discriminant = max(along * along - pieceSq * (dot(fromCenter, fromCenter) - radius * radius), 0.0);
+      vec2 toHi = pointHi - center;
+      float cross2 = fromCenter.x * toHi.y - fromCenter.y * toHi.x;
+      float discriminant = max(pieceSq * radius * radius - cross2 * cross2, 0.0);
       return mix(lo, hi, clamp((-along - sqrt(discriminant)) / pieceSq, 0.0, 1.0));
     }
     hi = lo;
