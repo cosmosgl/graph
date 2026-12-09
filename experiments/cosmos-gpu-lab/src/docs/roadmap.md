@@ -46,7 +46,7 @@ open release checks.
 7. **Qualified the shared Graph in the Lab.** At `7c126c6d`, the full Graph and Deck suites passed
    on both backends in native Chromium and in hosted SwiftShader CI. The hosted runtime
    dependency audit also passed.
-   [Lab qualification results](#/production-audit?section=lab-qualification)
+   [Lab qualification results](#/production-audit?section=earlier-lab-qualification)
 
 8. **Rehearsed the release on local `preview/luma10` from `main` at `8c9d2ca9`.** It contains the WebGL luma.gl 10
    port and texture uploads, opt-in WebGPU in Graph, and dual-device support in
@@ -56,12 +56,12 @@ open release checks.
    layer-owned Graph is destroyed. An app-owned Graph uses Deck's exact device and remains
    usable after detach.
 
-## What remains
-
-9. **Finish and qualify the migration in the Lab.** Develop, review, and verify all preview-scoped
-   migration work in `experiment/cosmos-gpu-lab`. Park `preview/luma10` at `bb8e1d35` with its history
-   draft. Record the exact Lab commit that passes migration review and the full Graph and Deck suites
-   on native Chromium and hosted SwiftShader. Review these two changes independently and in order.
+9. **Qualified the migration in the Lab.** Both full suites passed at `24654137`. The scaling and
+   label sampler changes were reviewed independently, with `preview/luma10` parked at `bb8e1d35`.
+   Develop, review, and verify all preview-scoped migration work in `experiment/cosmos-gpu-lab`.
+   Record the exact Lab commit that passes migration review and the full Graph and Deck suites on
+   native Chromium and hosted SwiftShader before carrying changes onto the release branch.
+   [Migration readiness](#/production-audit?section=lab-migration-readiness)
 
    1. **Share initial position scaling.** Move bounds, the density threshold, target size, and
       centering into the shared Points module. Each backend applies the result as it does today.
@@ -73,6 +73,8 @@ open release checks.
       sampler. Verify lazy allocation, delivery of the latest completed sample, retry after a failed
       upload, and disposal while a borrowed device remains usable. Reuse the drawn link records
       to avoid a CPU topology copy.
+
+## What remains
 
 10. **Qualify the release packages.** Resume `preview/luma10` after the Lab migration passes review
     and both full suites. Integrate the qualified changes and run native Chromium and hosted

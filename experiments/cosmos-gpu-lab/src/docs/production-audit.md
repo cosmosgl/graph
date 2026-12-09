@@ -33,7 +33,28 @@ Its package results apply to those artifacts.
 - **Canvas and device lifecycle.** Tests cover manual drawing after resize, image refresh and atlas
   replacement, and resource cleanup when a mounted Graph rejects a borrowed device without a canvas.
 
-### Lab qualification
+### Lab migration readiness
+
+The migration passed review at `246541373ce72030868c962566d73abe1cec162f`. The Lab Deck tests now
+verify the exact device, live bounds after movement, and drawing and picking with a replacement
+layer after detach. Initial position scaling and WebGPU label sampler ownership were reviewed
+independently. The saved WebGL comparison matched published 3.6.1 pixels and seeded positions
+on Apple Metal and SwiftShader.
+
+The full native Chromium `151.0.7922.34` run on Apple M3 (Metal 3) and the hosted SwiftShader run
+each had **1,125 passes, zero failures, and one skip**. Both passed 44 shared Deck cases on each
+backend. The skipped test was `restores the native production Graph and Deck host after GPU
+process loss`, which requires `VITE_LAB_NATIVE_PRODUCTION_HOST=1`.
+
+Hosted `verify` used PR merge checkout `91d41409`, whose Git tree matches the Lab SHA exactly.
+The package and Pages builds passed, and the hosted runtime audit and full local production audit
+reported zero advisories. [Hosted CI job](https://github.com/cosmosgl/graph/actions/runs/48271698165/job/148190916375)
+
+The Lab migration is ready for release integration. The release commit still needs its own CI and
+exact-tarball clean install, supported TypeScript checks, and device-loss recovery for both Deck
+ownership modes. [Preview release gates](#preview-release-gates)
+
+### Earlier Lab qualification
 
 At `7c126c6d`, the full Graph and Deck suites ran on both backends in native Chromium
 `151.0.7922.34` with hardware WebGPU on Apple M3 (Metal 3). **1,118 tests passed, zero failed,
@@ -265,7 +286,7 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
 
 - **Hosted CI.** On the rebuilt release commit, rerun the full WebGL and WebGPU suites,
   including Deck, in the CI SwiftShader configuration. Repeat the runtime dependency audit.
-  [Qualified Lab checkpoint](#lab-qualification)
+  [Qualified Lab checkpoint](#lab-migration-readiness)
 - **TypeScript support.** The tested Lab tarballs passed strict browser app checking with
   `skipLibCheck: true` on TypeScript 5.9.3, 6.0.3, and 7.0.2. Full checks passed for Graph-only apps
   on 6.0.3 and 7.0.2 with pinned declarations. Deck Layers with luma.gl `10.0.0` reported
