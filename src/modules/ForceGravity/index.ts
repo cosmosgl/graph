@@ -1,11 +1,11 @@
-import { Buffer, UniformStore, type Device, type Framebuffer, type Texture } from '@luma.gl/core'
+import { Buffer, UniformStore } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
-import { BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
+import { CoreModule, BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
 
 import forceFrag from '@/graph/modules/ForceGravity/force-gravity.frag?raw'
 import updateVert from '@/graph/modules/Shared/quad.vert?raw'
 
-export class ForceGravity {
+export class ForceGravity extends CoreModule {
   private runCommand: Model | undefined
   private vertexCoordBuffer: Buffer | undefined
   private uniformStore: UniformStore<{
@@ -16,10 +16,10 @@ export class ForceGravity {
     };
   }> | undefined
 
-  public constructor (private readonly device: Device) {}
-
   public initPrograms (): void {
-    const { device } = this
+    const { device, points, store } = this
+    if (!points || !store.pointsTextureSize) return
+
     this.vertexCoordBuffer ||= device.createBuffer({
       data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
     })
@@ -59,21 +59,28 @@ export class ForceGravity {
     })
   }
 
-  public run (
-    positionsTexture: Texture | undefined, velocityFbo: Framebuffer | undefined,
-    gravity: number, worldOrigin: [number, number], alpha: number
-  ): void {
+  public run (): void {
+    const { device, points, store } = this
+    if (!points) return
     if (!this.runCommand || !this.uniformStore) return
-    if (!positionsTexture || positionsTexture.destroyed || !velocityFbo || velocityFbo.destroyed) return
+    if (!points.previousPositionTexture || points.previousPositionTexture.destroyed) return
+    if (!points.velocityFbo || points.velocityFbo.destroyed) return
 
     this.uniformStore.setUniforms({
-      forceGravityUniforms: { gravity, worldOrigin, alpha },
+      forceGravityUniforms: {
+        gravity: this.config.simulationGravity,
+        worldOrigin: store.worldOrigin,
+        alpha: store.alpha,
+      },
     })
 
-    this.runCommand.setBindings({ positionsTexture })
+    // Update texture bindings dynamically
+    this.runCommand.setBindings({
+      positionsTexture: points.previousPositionTexture,
+    })
 
-    const pass = this.device.beginRenderPass({
-      framebuffer: velocityFbo,
+    const pass = device.beginRenderPass({
+      framebuffer: points.velocityFbo,
       clearColor: [0, 0, 0, 0],
     })
     this.runCommand.draw(pass)
