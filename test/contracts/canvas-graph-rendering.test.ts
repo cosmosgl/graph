@@ -177,7 +177,6 @@ describe('drawing and sampling a canvas graph', () => {
 
       images.length = 0
       graph.setImageData(images)
-      graph.render(0, 0)
       graph.renderOneFrame()
       expect(pixel(second + 10, y)).toEqual([0, 0, 0, 255])
       expect(graph.getPointRadiusByIndex(1)).toBe(12)

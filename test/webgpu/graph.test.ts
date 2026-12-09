@@ -1305,7 +1305,6 @@ describe('WebGPU Graph', () => {
     try {
       await graph.ready
       expect(graph.simulation.device?.info.type).toBe('webgpu')
-      expect(host.querySelector('canvas')?.width).toBe(320)
       expect(graph.isSimulationRunning).toBe(false)
       expect(await graph.getPointPositionsAsync()).toEqual(positions())
       const before = graph.getPointPositionBuffer()!
@@ -1581,94 +1580,68 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
-  it('refreshes edited image pixels when the same array is resubmitted', async () => {
-    const { host, graph, cleanup } = mountedGraph({ enableSimulation: false })
+  it.each([
+    { change: 'pixels', addImage: false },
+    { change: 'coordinates', addImage: true },
+  ])('updates atlas $change without repacking or uploading point and link records', async ({ addImage }) => {
+    const { host, graph, cleanup } = mountedGraph({
+      enableSimulation: false, backgroundColor: '#000', pointDefaultColor: '#000', linkDefaultColor: '#000',
+    })
     try {
       await graph.ready
       const image = new ImageData(Uint8ClampedArray.of(255, 0, 0, 255), 1, 1)
       const images = [image]
-      graph.setImageData(images)
-      graph.setPointImageIndices(Float32Array.of(0, -1, -1))
-      graph.setPointImageSizes(Float32Array.of(16, 0, 0))
-      graph.render(0, 0)
-
-      const pixel = canvasPixelReader(host)
-      const center = graph.spaceToScreenPosition([2000, 2048])
-      expect(pixel(...center)).toEqual([255, 0, 0, 255])
-
-      image.data.set([0, 255, 0, 255])
-      const pack = vi.spyOn(Points.prototype, 'pack')
-      const links = vi.spyOn(Lines.prototype, 'update')
-      graph.setPointShapes(Float32Array.of(PointShape.None, PointShape.Circle, PointShape.Circle))
-      graph.render(0, 0)
-      expect(pixel(...center)).toEqual([255, 0, 0, 255])
-      expect(pack).toHaveBeenCalled()
-      expect(links).toHaveBeenCalled()
-      pack.mockClear()
-      links.mockClear()
-
-      graph.setImageData(images)
-      image.data.set([0, 0, 255, 255])
-      graph.renderOneFrame()
-      expect(pixel(...center)).toEqual([0, 255, 0, 255])
-      expect(pack).not.toHaveBeenCalled()
-      expect(links).not.toHaveBeenCalled()
-      graph.render(0, 0)
-      expect(pixel(...center)).toEqual([0, 255, 0, 255])
-    } finally { vi.restoreAllMocks(); cleanup() }
-  })
-
-  it('updates image coordinates and footprints only when a replacement atlas is accepted', async () => {
-    const { host, graph, cleanup } = mountedGraph({
-      enableSimulation: false, backgroundColor: '#000', pointDefaultColor: '#000', outlinedPointIndices: [0], outlinedPointRingColor: '#f00',
-    })
-    try {
-      await graph.ready
-      const images = [new ImageData(Uint8ClampedArray.of(255, 0, 0, 255), 1, 1)]
+      const replace = vi.spyOn(Points.prototype, 'replaceAtlas')
       graph.setImageData(images)
       graph.setPointImageIndices(Float32Array.of(0, 1, -1))
       graph.setPointImageSizes(Float32Array.of(32, 32, 0))
       graph.render(0, 0)
+      graph.renderOneFrame()
+
       const pixel = canvasPixelReader(host)
-      const [first, y] = graph.spaceToScreenPosition([2000, 2048])
-      const [second] = graph.spaceToScreenPosition([2096, 2048])
-      const edge = (): Promise<number[] | null> => graph.findPointsInRectAsync([[second + 10, y], [second + 11, y + 1]])
-      const ring = pixel(first - 20, y)
-      expect(ring[0]).toBeGreaterThan(200)
-      expect(ring.slice(1)).toEqual([0, 0, 255])
-      expect(await edge()).toEqual([])
+      const first = graph.spaceToScreenPosition([2000, 2048])
+      const second = graph.spaceToScreenPosition([2096, 2048])
+      expect(pixel(...first)).toEqual([255, 0, 0, 255])
+      expect(pixel(...second)).toEqual([0, 0, 0, 255])
+
+      const points = replace.mock.contexts[0] as Points
+      const coordinates = points.atlasCoordsTexture!
+      const writeCoordinates = vi.spyOn(coordinates, 'copyImageData')
       const pack = vi.spyOn(Points.prototype, 'pack')
       const links = vi.spyOn(Lines.prototype, 'update')
-      graph.setPointRingColors(Float32Array.of(0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0))
-
-      // Adding a second image changes the first image's UVs and makes index 1 drawable.
-      images.push(new ImageData(Uint8ClampedArray.of(0, 255, 0, 255, 0, 255, 0, 255), 2, 1))
+      const uploads = observeBufferUploads(graph)
+      const appliedColors = graph.getPointColors()
+      const pendingColors = Float32Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1)
+      graph.setPointColors(pendingColors)
+      if (addImage) {
+        images.push(new ImageData(Uint8ClampedArray.of(0, 255, 0, 255, 0, 255, 0, 255), 2, 1))
+      } else {
+        image.data.set([0, 255, 0, 255])
+      }
       graph.setImageData(images)
       graph.renderOneFrame()
-      expect(pixel(first + 10, y)).toEqual([255, 0, 0, 255])
-      expect(pixel(second + 10, y)).toEqual([0, 255, 0, 255])
-      expect(pixel(first - 20, y)).toEqual(ring)
+
+      if (addImage) {
+        expect(pixel(...first)).toEqual([255, 0, 0, 255])
+        expect(pixel(...second)).toEqual([0, 255, 0, 255])
+        expect(points.atlasCoordsTexture !== coordinates || writeCoordinates.mock.calls.length > 0).toBe(true)
+      } else {
+        expect(pixel(...first)).toEqual([0, 255, 0, 255])
+        expect(pixel(...second)).toEqual([0, 0, 0, 255])
+        expect(points.atlasCoordsTexture).toBe(coordinates)
+        expect(writeCoordinates).not.toHaveBeenCalled()
+      }
+      expect(graph.getPointColors()).toEqual(appliedColors)
       expect(pack).not.toHaveBeenCalled()
       expect(links).not.toHaveBeenCalled()
-      expect(graph.getPointRadiusByIndex(1)).toBe(32)
-      expect(await edge()).toEqual([1])
+      for (const id of [
+        'cosmos-point-style', 'cosmos-point-style-edits', 'cosmos-point-order',
+        'cosmos-link-style', 'cosmos-link-colors', 'cosmos-link-widths',
+      ]) {
+        expect(uploads.bytes(id), id).toBe(0)
+      }
       graph.render(0, 0)
-      expect(pixel(first - 20, y)).toEqual([0, 0, ring[0], 255])
-
-      // Browser ImageData constructors reject zero dimensions. Simulate an unpackable input.
-      const invalid = { width: 0, height: 0, data: new Uint8ClampedArray() } as ImageData
-      graph.setImageData([invalid])
-      graph.renderOneFrame()
-      expect(pixel(second + 10, y)).toEqual([0, 255, 0, 255])
-      expect(graph.getPointRadiusByIndex(1)).toBe(32)
-      expect(await edge()).toEqual([1])
-
-      images.length = 0
-      graph.setImageData(images)
-      graph.renderOneFrame()
-      expect(pixel(second + 10, y)).toEqual([0, 0, 0, 255])
-      expect(graph.getPointRadiusByIndex(1)).toBe(12)
-      expect(await edge()).toEqual([])
+      expect(graph.getPointColors()).toEqual(pendingColors)
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 

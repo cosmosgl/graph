@@ -556,10 +556,20 @@ Sets which points are pinned (fixed) in position. Pinned points do not move due 
 
 ### <a name="render" href="#render">#</a> graph.<b>render</b>([<i>simulationAlpha</i>], [<i>transitionDuration</i>])
 
-The `render` method applies pending data changes and renders the graph. It does not start or stop the simulation — use `start()`, `stop()`, `pause()`, or `unpause()` for that. Two exceptions: the `simulationAlpha` argument sets the alpha when provided, and a position transition started with a positive `transitionDuration` (or its `config.transitionDuration` fallback) pauses a running simulation (see `setPointPositions`).
+`render()` applies pending data changes and requests a frame when the render loop is enabled. Use `start()`, `stop()`, `pause()`, or `unpause()` to control the simulation. Passing `simulationAlpha` sets the alpha. A position transition with a positive duration pauses a running simulation (see `setPointPositions`).
+
+**Manual rendering.** On a mounted graph with `enableRenderLoop: false`, call `renderOneFrame()` to draw the updated layout. `graph.ready` resolves after initialization and replay of queued calls. Read canvas pixels after `renderOneFrame()`. After a CSS resize, WebGL can use the previous bitmap dimensions until the browser delivers the resize notification.
+
+```javascript
+const graph = new Graph(container, { enableRenderLoop: false })
+graph.setPointPositions(positions)
+graph.render(0, 0)
+await graph.ready
+graph.renderOneFrame()
+```
 
 * **`simulationAlpha`** (number, optional): Optional alpha value to set.
-  - If `0`: Sets alpha to 0, simulation stops after one frame (graph becomes static).
+  - If `0`: Sets alpha to 0 and ends a running simulation on the next frame, or immediately for an empty layout.
   - If positive: Sets alpha to that value.
   - If `undefined`: Keeps current alpha value.
 * **`transitionDuration`** (Number, optional): Duration in milliseconds for any transition this render starts (from setters called before it), for this call only. `0` snaps (no animation); a positive value animates for that long; `undefined` falls back to `config.transitionDuration`. To snap without changing the alpha, call `graph.render(undefined, 0)`.

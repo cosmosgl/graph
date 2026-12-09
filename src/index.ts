@@ -1220,7 +1220,8 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Applies pending data changes and renders the graph.
+   * Applies pending data changes and requests a frame when the render loop is enabled.
+   * With `enableRenderLoop: false`, call `renderOneFrame()` to draw the updated layout on a mounted graph.
    * Does not start or stop the simulation — use start(), stop(), pause(), unpause() for that.
    * Two exceptions: the `simulationAlpha` argument sets the alpha when provided, and a position
    * transition started with a positive `transitionDuration` (or its `config.transitionDuration`
