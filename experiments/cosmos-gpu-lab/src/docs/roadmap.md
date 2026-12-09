@@ -116,19 +116,24 @@ release on borrowed devices. Typecheck, lint and build passed.
 
 ### 2. Gravity first, then mouse repulsion
 
-Use gravity to establish the pattern for the force modules. WebGL takes `CoreModule`, including
-the full `GraphData` and WebGL `Points`. The pass actually uses such inputs as the live position
-texture, velocity target, world origin and alpha. WebGPU reads the origin and alpha from `Store` and
-binds its own buffers. Narrow each call site to its live inputs, and place the gravity WGSL beside
-the gravity GLSL. Keep texture swaps, uniform writes and dispatch local. Resolve live resources at
-the time of the pass so a resized or swapped position allocation cannot go stale.
-[WebGL gravity](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/ForceGravity/index.ts) · [WebGPU gravity](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/ForceGravity/index.ts)
+**Complete in the Lab.** The simulation supplies both WebGL passes with the live position texture
+and velocity target after the swap. Each pass owns its GPU commands and uniforms. Each WGSL shader
+now sits beside its GLSL counterpart, with both shader sources preserved byte for byte.
 
-Apply the same review to **mouse repulsion**. Graph owns the held pointer, release, cancellation
-and camera conversion. Both force implementations consume the world position. Pair the force
-shaders and narrow the force inputs. Verify a stationary press on a paused graph, the first frame
-after resize and the direction of the kick on both backends.
-[Repulsion contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/right-click-repulsion.test.ts)
+**Gravity (`b58bed98`).** The simulation keeps the empty-layout initialization guard. The first
+step after growth moved the free point from `2008` to `2009` and kept the pinned point at `2008` on
+both backends. The force and standalone suites passed 108 native Chromium tests and 11 selected
+SwiftShader tests. The gravity-only WebGL layout matched published `3.6.1` exactly at ticks 0, 1, 4,
+8, and 20 on Apple M3. [Shared force contracts](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/simulation-forces.test.ts)
+
+**Mouse repulsion (`3a8fa244`).** Graph owns the held pointer, release, cancellation, and camera
+conversion. The kick runs before the ordinary simulation gate, including while paused. The shared
+suite covered stationary holds, release and cancellation, camera changes, and the first resized
+frame. The WebGPU fractional-coordinate case also passed. The runs had 125 native Chromium passes
+and 22 selected SwiftShader passes. On Apple M3, one paused WebGL kick from `[2080, 2048]` moved the
+same point from `[2088, 2048]` to `[2092, 2048]` in the Lab and published `3.6.1`. The comparison used
+a held pointer move to activate repulsion in the published build. Typecheck, lint, and build passed
+for both commits. [Shared repulsion contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/right-click-repulsion.test.ts)
 
 ### 3. Centering, springs, clusters and per-point attractors
 
