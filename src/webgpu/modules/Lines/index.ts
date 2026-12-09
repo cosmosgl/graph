@@ -144,13 +144,15 @@ export class Lines {
     return changes.length > 0
   }
 
-  /** Refresh the requested flags on the displayed links while the new topology is pending. */
+  /** Refresh flags for displayed link slots that still exist in the pending layout. */
   public updateStyleFlags (data: GraphData, patternsChanged: boolean, arrowsChanged: boolean): void {
-    const values = new Uint32Array(this.count + 1)
+    const overlap = Math.min(this.count, data.linksNumber ?? 0)
+    if (!overlap) return
+    const values = new Uint32Array(overlap + 1)
     values[0] = (patternsChanged ? patternMask : 0) | (arrowsChanged ? arrowFlag : 0)
-    // An untouched lane is known to be zero only when every old link was solid.
-    let hasOnlySolidLinks = this.hasOnlySolidLinks || (patternsChanged && arrowsChanged)
-    for (let i = 0; i < this.count; i++) {
+    // Restoring the solid-link shortcut requires replacing both lanes on every displayed link.
+    let hasOnlySolidLinks = this.hasOnlySolidLinks || (overlap === this.count && patternsChanged && arrowsChanged)
+    for (let i = 0; i < overlap; i++) {
       const pattern = patternsChanged ? data.linkStyles?.[i] ?? 0 : 0
       const arrow = arrowsChanged && data.linkArrows?.[i] ? arrowFlag : 0
       const flags = pattern | arrow
@@ -219,8 +221,9 @@ export class Lines {
           },
         })
         input = device.createBuffer({ id: `cosmos-link-${lane}`, data: values, usage: Buffer.STORAGE })
+        const count = lane === 'styleFlags' ? values.length - 1 : this.count
         // The highlight pass uses one invocation per bit in each changed word.
-        const groups = lane === 'highlights' ? Math.ceil(values.length / 6) : Math.ceil(this.count / 64)
+        const groups = lane === 'highlights' ? Math.ceil(values.length / 6) : Math.ceil(count / 64)
         const x = Math.min(groups, device.limits.maxComputeWorkgroupsPerDimension)
         const pass = encoder.beginComputePass({})
         try {

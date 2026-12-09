@@ -434,8 +434,9 @@ export class GraphRenderer {
     const linkDefaultsChanged = this.lines.count > 0 && (linkDefaultColorChanged || previous.linkDefaultWidth !== config.linkDefaultWidth)
     // The draw and pick shaders resolve raw link records against the current defaults.
     if (this.lines.count && linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
-    const pendingLinkChanges = this.pendingPackedDefaults & packedLinkDefaults
-    const linkChanges = this.lines.count === (this.data.linksNumber ?? 0) ? pendingLinkChanges : 0
+    const modelLinkCount = this.data.linksNumber ?? 0
+    const canRefreshLinks = this.lines.count === modelLinkCount || Math.min(this.lines.count, modelLinkCount) > 0
+    const linkChanges = canRefreshLinks ? this.pendingPackedDefaults & packedLinkDefaults : 0
     if (linkChanges) this.refreshLinkStyleDefaults(linkChanges, continueTransition)
     const linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged ||
       (this.lines.count > 0 && !!(linkChanges & PackedStyleDefault.LinkArrows))
@@ -708,7 +709,7 @@ export class GraphRenderer {
       if (patternsChanged) data.updateLinkStyles()
       if (arrowsChanged) data.updateArrows()
       if (this.lines.count) {
-        if (this.lines.matchesTopology(data.linkTopologyRevision, this.pointCount)) {
+        if (this.lines.count === data.linksNumber && this.lines.matchesTopology(data.linkTopologyRevision, this.pointCount)) {
           this.update({ linkRecordsOnly: true, continueTransition })
         } else {
           // Leave the displayed endpoints and their label revision in place until Graph.render().
