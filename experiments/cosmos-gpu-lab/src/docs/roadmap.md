@@ -4,10 +4,11 @@ and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
-Continue development and validation on `experiment/cosmos-gpu-lab`. The earlier `preview/luma10`
-checkpoint at `a7d89845` used separate Graph implementations. The Lab now uses one public Graph.
-See the [production audit](#/production-audit?section=shared-graph-release-status) for current
-test coverage and open release checks.
+Use `experiment/cosmos-gpu-lab` for the remaining architecture changes. The earlier combined
+checkpoint at `a7d89845` used separate Graph implementations. The rebuilt local `preview/luma10`
+uses one public Graph and one Deck layer. See the
+[production audit](#/production-audit?section=shared-graph-release-status) for Lab evidence and
+open release checks.
 
 ## Completed checkpoints
 
@@ -47,22 +48,41 @@ test coverage and open release checks.
    dependency audit also passed.
    [Lab qualification results](#/production-audit?section=lab-qualification)
 
+8. **Rehearsed the release on local `preview/luma10` from `main` at `8c9d2ca9`.** It contains the WebGL luma.gl 10
+   port and texture uploads, opt-in WebGPU in Graph, and dual-device support in
+   `CosmosGraphLayer` (`bb8e1d35`). The earlier WebGL checkpoint is preserved at `a6abc0ca`.
+   All 44 shared Deck tests passed on each backend in native Chromium and SwiftShader.
+   They cover drawing, picking, bounds after movement, and reuse of Deck's device after a
+   layer-owned Graph is destroyed. An app-owned Graph uses Deck's exact device and remains
+   usable after detach.
+
 ## What remains
 
-8. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
-   reproducibility. Bring over the verified production code, docs and tests in three focused commits.
-   Keep the experiments and rehearsal history in the Lab.
+9. **Finish and qualify the migration in the Lab.** Develop, review, and verify all preview-scoped
+   migration work in `experiment/cosmos-gpu-lab`. Park `preview/luma10` at `bb8e1d35` with its history
+   draft. Record the exact Lab commit that passes migration review and the full Graph and Deck suites
+   on native Chromium and hosted SwiftShader. Review these two changes independently and in order.
 
-   - Port WebGL to luma.gl 10, including the texture uploads.
-   - Add opt-in WebGPU to `Graph`, including the shared code and Graph regression tests.
-   - Support both devices in `CosmosGraphLayer`, with tests for layer-owned and app-owned Graphs.
+   1. **Share initial position scaling.** Move bounds, the density threshold, target size, and
+      centering into the shared Points module. Each backend applies the result as it does today.
+      Preserve sparse, dense, coincident, and absent-point behavior on both backends. A present
+      infinite coordinate bypasses scaling and lands on its documented edge. Keep the existing
+      number of passes over positions and avoid a new array copy. Rerun the WebGL parity comparison.
+   2. **Give WebGPU ownership of label sampling.** Graph supplies the view and requests point or
+      link labels. WebGPU selects compatible buffers and creates, invalidates, and releases the
+      sampler. Verify lazy allocation, delivery of the latest completed sample, retry after a failed
+      upload, and disposal while a borrowed device remains usable. Reuse the drawn link records
+      to avoid a CPU topology copy.
 
-9. **Qualify the rebuilt release branch.** Run hosted CI and pack Graph and Deck Layers as
-   `3.7.0-luma10.0` from the release commit. Rerun the clean-app checks with those exact tarballs
-   and the supported TypeScript settings.
-   [Installed-package checks](#verify-the-installed-packages)
+10. **Qualify the release packages.** Resume `preview/luma10` after the Lab migration passes review
+    and both full suites. Integrate the qualified changes and run native Chromium and hosted
+    SwiftShader CI on the release commit. Pack Graph and Deck Layers as `3.7.0-luma10.0` from that
+    same commit. Verify clean installation, TypeScript, and device-loss recovery with those exact
+    tarballs. If release qualification finds a Graph or Deck behavior bug, fix and verify it in
+    the Lab first. Packaging-only fixes belong on `preview/luma10`.
+    [Installed-package checks](#verify-the-installed-packages)
 
-10. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
+11. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
     `latest` for each package. Qualify stable WebGPU support separately.
     [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
@@ -110,6 +130,9 @@ through both constructor options. Keep checks of GPU resources and readback in b
 - Keep device setup, buffer management, and readback utilities in the corresponding backend folders.
 - Give each feature only the data and GPU operations it needs. Narrow its use of `CoreModule`,
   which currently carries WebGL's `Points` implementation, as the feature is integrated.
+
+Continue co-locating GLSL and WGSL shaders and narrowing `CoreModule` dependencies as
+feature-by-feature follow-up after the preview.
 
 On the Lab branch, `new Graph(null, { webgpu: true })` uses the existing Graph with the WebGPU
 simulation. Provide positions and links, call `render()` to apply the layout, call `step()` to
