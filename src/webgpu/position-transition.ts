@@ -1,8 +1,9 @@
 import { Buffer, type Device } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
 import source from '@/graph/modules/Points/interpolate-position.wgsl?raw'
+import type { PositionScales } from '@/graph/modules/Points/position-utils'
 import type { PointPositionBuffer } from './simulation'
-import { captureFitTargets, type PositionScales } from './simulation-data'
+import { captureFitTargets } from './simulation-data'
 import { workgroupGrid } from './modules/Shared/compute'
 
 /** Queue the copy before applyData can replace or overwrite the current allocation. */

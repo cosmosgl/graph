@@ -191,4 +191,42 @@ describe('positions are not bounded by the space', () => {
       expect(Array.from(await graph.getPointPositionsAsync())).toEqual([0, 4096, 300, 400])
     })
   })
+
+  it.each([
+    [Infinity, defaultConfigValues.spaceSize],
+    [-Infinity, 0],
+  ])('places a layout with Y=%s on the matching edge without rescaling it', async (y, edge) => {
+    const graph = createContractGraph(null, { rescalePositions: true, enableSimulation: false })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(0, 0, 1, 2))
+      graph.render(0, 0)
+      expect(graph.getScaleY()).toBeDefined()
+
+      const positions = Float32Array.of(2, y, 4, y, NaN, -y)
+      graph.setPointPositions(positions)
+      graph.render(0, 0)
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(2, edge, 4, edge, NaN, NaN))
+      expect(graph.getScaleX()).toBeUndefined()
+      expect(graph.getScaleY()).toBeUndefined()
+      expect(positions).toEqual(Float32Array.of(2, y, 4, y, NaN, -y))
+    } finally {
+      graph.destroy()
+    }
+  })
+
+  it('centers coincident points while preserving absent slots', async () => {
+    const graph = createContractGraph(null, { rescalePositions: true, enableSimulation: false })
+    try {
+      await graph.ready
+      const center = defaultConfigValues.spaceSize / 2
+      graph.setPointPositions(Float32Array.of(12, 34, NaN, Infinity, 12, 34))
+      graph.render(0, 0)
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(center, center, NaN, NaN, center, center))
+      expect(graph.getScaleX()?.(12)).toBe(center)
+      expect(graph.getScaleY()?.(34)).toBe(center)
+    } finally {
+      graph.destroy()
+    }
+  })
 })
