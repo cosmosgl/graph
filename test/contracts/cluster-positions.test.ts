@@ -43,4 +43,23 @@ describe.each(['Graph', 'standalone simulation'])('cluster positions through %s'
     apply()
     expect(await readFresh()).toEqual([])
   })
+
+  it.each(['positions alone', 'positions and membership'])('clears cached centroids after clearing %s and reads the replacement data', async cleared => {
+    target.setPointPositions(Float32Array.of(10, 20, 30, 40))
+    target.setPointClusters([0, 0])
+    target.setClusterPositions([80, 90])
+    apply()
+    expect(await readFresh()).toEqual([20, 30])
+
+    target.setPointPositions(new Float32Array(0))
+    if (cleared === 'positions and membership') target.setPointClusters([])
+    apply()
+    expect(target.getClusterPositions({ nonBlocking: true })).toEqual([])
+    expect(await readFresh()).toEqual([])
+
+    target.setPointPositions(Float32Array.of(40, 50, 60, 70))
+    if (cleared === 'positions and membership') target.setPointClusters([0, 0])
+    apply()
+    expect(await readFresh()).toEqual([50, 60])
+  })
 })

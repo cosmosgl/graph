@@ -689,9 +689,11 @@ export class GraphData {
   }
 
   public updateClusters (): void {
-    if (this.pointsNumber === undefined) {
+    // Without points there are no centroids to read or cluster textures to upload.
+    if (!this.pointsNumber) {
       this.pointClusters = undefined
       this.clusterPositions = undefined
+      this.clusterStrength = undefined
       return
     }
     if (this.inputPointClusters === undefined || this.inputPointClusters.length !== this.pointsNumber) {
