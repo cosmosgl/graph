@@ -42,12 +42,12 @@ test coverage and open release checks.
    and skips spring accumulation for pinned and absent points.
    [Performance scope](#performance-scope-for-the-preview)
 
-## What remains
+7. **Qualified the shared Graph in the Lab.** At `7c126c6d`, the full Graph and Deck suites passed
+   on both backends in native Chromium and in hosted SwiftShader CI. The hosted runtime
+   dependency audit also passed.
+   [Lab qualification results](#/production-audit?section=lab-qualification)
 
-7. **Qualify the shared Graph in the Lab.** Run the full Graph and Deck suites on both backends
-   after the occlusion test corrections, including the SwiftShader configuration used in CI.
-   Clear the runtime dependency audit.
-   [Shared Graph architecture](#shared-graph-architecture) · [Preview release gates](#/production-audit?section=preview-release-gates)
+## What remains
 
 8. **Rebuild `preview/luma10` from the then-current `main`.** Preserve the tested checkpoint for
    reproducibility. Bring over the verified production code, docs and tests in three focused commits.

@@ -33,12 +33,21 @@ Its package results apply to those artifacts.
 - **Canvas and device lifecycle.** Tests cover manual drawing after resize, image refresh and atlas
   replacement, and resource cleanup when a mounted Graph rejects a borrowed device without a canvas.
 
-### What still needs to pass
+### Lab qualification
 
-Rerun the full Graph and Deck suites after the occlusion test corrections, including the SwiftShader
-configuration used in CI, and clear the runtime dependency audit.
+At `7c126c6d`, the full Graph and Deck suites ran on both backends in native Chromium
+`151.0.7922.34` with hardware WebGPU on Apple M3 (Metal 3). **1,118 tests passed, zero failed,
+and one was skipped.** The skipped WebGL test, `restores the native production Graph and Deck
+host after GPU process loss`, requires `VITE_LAB_NATIVE_PRODUCTION_HOST=1`. Verify device
+recovery with the exact release tarballs on the rebuilt branch.
 
-### Recent verification
+Hosted `verify` passed the SwiftShader suite (1,118 passed, one skipped), the production build,
+the Pages build, and the runtime dependency audit. The hosted PR merge checkout `5a905982` had
+the same Git tree as `7c126c6d`. With DOMPurify `3.5.1`, the hosted
+`pnpm audit --prod --audit-level=high` and both local production audits reported zero advisories.
+[Hosted CI job](https://github.com/cosmosgl/graph/actions/runs/48258833919/job/148147216939)
+
+### Earlier verification
 
 At `d7d0f6f0`, the full native Chromium run had 1,114 passes, one failure, and one skip.
 At `b917bd9c`, both corrected occlusion tests passed in native Chromium and SwiftShader.
@@ -254,10 +263,9 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
 
 ### Preview release gates
 
-- **Hosted CI.** Resolve the [open browser checks](#what-still-needs-to-pass) and run the full
-  WebGL and WebGPU suites, including Deck, on the rebuilt release commit. The lockfile at
-  `16e3cb42` still selects DOMPurify 3.4.17. Address the [earlier audit findings](#earlier-shared-graph-checks)
-  and verify the runtime dependencies again in CI.
+- **Hosted CI.** On the rebuilt release commit, rerun the full WebGL and WebGPU suites,
+  including Deck, in the CI SwiftShader configuration. Repeat the runtime dependency audit.
+  [Qualified Lab checkpoint](#lab-qualification)
 - **TypeScript support.** The tested Lab tarballs passed strict browser app checking with
   `skipLibCheck: true` on TypeScript 5.9.3, 6.0.3, and 7.0.2. Full checks passed for Graph-only apps
   on 6.0.3 and 7.0.2 with pinned declarations. Deck Layers with luma.gl `10.0.0` reported
