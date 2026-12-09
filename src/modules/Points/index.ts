@@ -33,7 +33,7 @@ import updateVert from '@/graph/modules/Shared/quad.vert?raw'
 import { readPixels, isPointAbsent, getRgbaColor } from '@/graph/helper'
 import { ensureVec2, ensureVec4, glslFloatLiteral } from '@/graph/modules/Shared/uniform-utils'
 import { createAtlasDataFromImageData } from '@/graph/modules/Points/atlas-utils'
-import { buildPositionTextureData, buildSourcePositionTextureData, toFiniteCoordinate } from '@/graph/modules/Points/position-utils'
+import { buildPositionTextureData, buildSourcePositionTextureData, positionScales, toFiniteCoordinate } from '@/graph/modules/Points/position-utils'
 import { PickingReadback } from '@/graph/modules/Points/picking-readback'
 import { PointTrackerImpl, type PointTrackerHost } from '@/graph/modules/Points/point-tracker'
 import { PICKING_RESOLUTION_SCALE, PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
@@ -3797,96 +3797,17 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   private rescaleInitialNodePositions (): void {
-    if (!this.data.pointPositions) return
+    const positions = this.data.pointPositions
+    if (!positions) return
+    const { x, y } = positionScales(positions, this.store.referenceLength, this.store.worldOrigin)
+    this.scaleX = x
+    this.scaleY = y
+    if (!x || !y) return
 
-    const points = this.data.pointPositions
-    const pointsNumber = points.length / 2
-
-    // The rescale's rules, named. They are a point count and three lengths in world units,
-    // fractions of the resolved `spaceSize` (`Store.referenceLength`: the config's when it is
-    // a usable size, as every length that follows the key) — at the default 16,777 points,
-    // 4,096, 410 and 4,915 units — and they centre the result on the world origin, which the
-    // same resolution placed. The expressions are kept as they were so every layout is unchanged.
-    const spaceSize = this.store.referenceLength
-    /** A layout already wider than this is used as given. */
-    const rescaleCutoff = spaceSize
-    /** Above this many points a layout is dense: spread out rather than gathered. */
-    const densePointCount = spaceSize * spaceSize * 0.001
-    /** The side a sparse layout is gathered to. */
-    const sparseTarget = spaceSize * 0.1
-    /** The side a dense layout is spread to: 1.2 × the space, or √n once that is larger. */
-    const denseTarget = spaceSize * Math.max(1.2, Math.sqrt(pointsNumber) / spaceSize)
-    /** The layout is centred on the world origin, where gravity pulls. */
-    const [centerX, centerY] = this.store.worldOrigin
-    let minX = Infinity
-    let maxX = -Infinity
-    let minY = Infinity
-    let maxY = -Infinity
-    for (let i = 0; i < points.length; i += 2) {
-      const x = points[i] as number
-      const y = points[i + 1] as number
-      // Skip absent (NaN) points: `Math.min/max(…, NaN)` is `NaN`, which would
-      // poison the extent and rescale every point to NaN (vanishing the graph).
-      if (isPointAbsent(points, i / 2)) continue
-      minX = Math.min(minX, x)
-      maxX = Math.max(maxX, x)
-      minY = Math.min(minY, y)
-      maxY = Math.max(maxY, y)
-    }
-
-    // No finite points to rescale (all absent): no scale exists for this data —
-    // clear any previous dataset's closures so getScaleX/getScaleY don't report a
-    // stale mapping (same contract as the range > spaceSize branch below).
-    if (!Number.isFinite(minX)) {
-      this.scaleX = undefined
-      this.scaleY = undefined
-      return
-    }
-
-    const w = maxX - minX
-    const h = maxY - minY
-    const range = Math.max(w, h)
-
-    // Degenerate bounding box (a single point, or all points coincident): there
-    // is nothing to scale, and dividing by `range === 0` would produce `NaN`
-    // positions, making the points vanish. Center them in the space instead,
-    // preserving any relative offsets.
-    if (range === 0) {
-      this.scaleX = (x: number): number => x - minX + centerX
-      this.scaleY = (y: number): number => y - minY + centerY
-      for (let i = 0; i < pointsNumber; i++) {
-        if (isPointAbsent(points, i)) continue // leave absent points NaN
-        this.data.pointPositions[i * 2] = this.scaleX(points[i * 2] as number)
-        this.data.pointPositions[i * 2 + 1] = this.scaleY(points[i * 2 + 1] as number)
-      }
-      return
-    }
-
-    if (range > rescaleCutoff) {
-      this.scaleX = undefined
-      this.scaleY = undefined
-      return
-    }
-
-    const targetSide = pointsNumber > densePointCount ? denseTarget : sparseTarget
-
-    // Calculate uniform scale factor to fit data within the target side
-    const scaleFactor = targetSide / range
-    // Shift to centre the scaled data on the world origin, and pad the shorter axis so
-    // both axes are centered within the square bounding box. The centring term is
-    // parenthesised: rounding commutes with doubling, so it is the same bits as the
-    // `(2 · centre − side) / 2` it replaced, and default layouts stay bit-identical.
-    const offsetX = ((range - w) / 2) * scaleFactor + (centerX - targetSide / 2)
-    const offsetY = ((range - h) / 2) * scaleFactor + (centerY - targetSide / 2)
-
-    this.scaleX = (x: number): number => (x - minX) * scaleFactor + offsetX
-    this.scaleY = (y: number): number => (y - minY) * scaleFactor + offsetY
-
-    // Apply scaling to point positions
-    for (let i = 0; i < pointsNumber; i++) {
-      if (isPointAbsent(points, i)) continue // leave absent points NaN
-      this.data.pointPositions[i * 2] = this.scaleX(points[i * 2] as number)
-      this.data.pointPositions[i * 2 + 1] = this.scaleY(points[i * 2 + 1] as number)
+    for (let i = 0; i < positions.length / 2; i++) {
+      if (isPointAbsent(positions, i)) continue
+      positions[i * 2] = x(positions[i * 2]!)
+      positions[i * 2 + 1] = y(positions[i * 2 + 1]!)
     }
   }
 

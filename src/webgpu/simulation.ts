@@ -4,10 +4,11 @@ import { applyConfig, createDefaultConfig, validateConfig, type GraphConfigInter
 import type { PositionsReadOptions } from '@/graph/simulation'
 import { GraphData } from '@/graph/modules/GraphData'
 import { ALPHA_MIN, Store } from '@/graph/modules/Store'
+import { positionScales, type PositionScales } from '@/graph/modules/Points/position-utils'
 import type { PointChannels } from './modules/Points'
 import { PointTrackerImpl, type PointTracker } from './modules/Points/point-tracker'
 import { assertStorageSize, upload, workgroupGrid } from './modules/Shared/compute'
-import { positionScales, unpackPositions, writePosition, type PositionScales } from './simulation-data'
+import { unpackPositions, writePosition } from './simulation-data'
 import { asFloats, createPrograms, createState, type Programs, type SimulationState } from './simulation-kernels'
 import { ForceLink } from './modules/ForceLink'
 import { SimulationUpload } from './simulation-upload'
@@ -618,7 +619,7 @@ export class GraphSimulation {
         const xy = this.data.pointPositions ?? new Float32Array()
         const skipRescale = this.shouldSkipRescale
         const rescale = !skipRescale && (this.config.rescalePositions ?? !this.config.enableSimulation)
-        scales = rescale ? positionScales(xy, this.store) : {}
+        scales = rescale ? positionScales(xy, this.store.referenceLength, this.store.worldOrigin) : {}
         batch.onCommit(() => {
           // dontRescale preserves the public scale getters from the previous layout.
           // Camera fits need the transform actually used for this upload.
