@@ -1426,7 +1426,7 @@ describe('WebGPU Graph', () => {
     }, Promise.resolve(device))
     try {
       await graph.ready
-      graph.setPointPositions(Float32Array.of(2048, 2048))
+      graph.setPointPositions(Float32Array.of(2048, 2048, 2108, 2048))
       graph.render(0, 0)
       graph.renderOneFrame()
       expect(canvasPixelReader(host)(160, 100)).toEqual([255, 0, 0, 255])
@@ -1440,7 +1440,14 @@ describe('WebGPU Graph', () => {
       expect(await graph.findPointsInPolygonAsync([[176, 99], [177, 99], [177, 101], [176, 101]])).toEqual([])
       expect(footprintAllocations()).toEqual([original])
 
-      graph.setPointSizes(Float32Array.of(40))
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.render(0, 0)
+      expect(graph.getConnectedPointIndices(0)).toEqual([0, 1])
+      expect(original?.destroyed).toBe(false)
+      expect(await graph.findPointsInRectAsync(rect)).toEqual([])
+      expect(footprintAllocations()).toEqual([original])
+
+      graph.setPointSizes(Float32Array.of(40, 12))
       graph.render(0, 0)
       expect(original?.destroyed).toBe(true)
       expect(footprintAllocations()).toEqual([original])
@@ -1455,7 +1462,7 @@ describe('WebGPU Graph', () => {
         const { footprints } = bindings
         return footprints ? [{ footprints, bindings }] : []
       })
-      expect(selections.map(({ footprints }) => footprints)).toEqual([original, original, replacement])
+      expect(selections.map(({ footprints }) => footprints)).toEqual([original, original, original, replacement])
       for (const { bindings } of selections) {
         for (const name of ['path', 'mask', 'view']) {
           expect(bindings[name]).toBeInstanceOf(Buffer)

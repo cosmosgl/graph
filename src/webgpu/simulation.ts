@@ -88,7 +88,7 @@ function watchLoss (device: Device, listener: () => void): () => void {
 interface SimulationHost {
   onDeviceLost(): void;
   onPositionEdit?(index: number, record: Float32Array): void;
-  onDataApplied?(positionsChanged: boolean, topologyChanged: boolean, rendererPrepared: boolean): void;
+  onDataApplied?(positionsChanged: boolean, topologyChanged: boolean, rendererPrepared: boolean, linkTopologyOnly?: boolean): void;
 }
 
 enum DataUpload {
@@ -366,8 +366,10 @@ export class GraphSimulation {
   }
 
   /** @internal A Graph sharing this model can prepare its renderer before publishing simulation data. */
-  public applyValidatedData (alpha?: number, beforeCommit?: (scales: PositionScales, packedPositions?: Float32Array) => void): void {
-    if (this.defer(() => this.applyValidatedData(alpha, beforeCommit))) return
+  public applyValidatedData (
+    alpha?: number, beforeCommit?: (scales: PositionScales, packedPositions?: Float32Array) => void, linkTopologyOnly = false
+  ): void {
+    if (this.defer(() => this.applyValidatedData(alpha, beforeCommit, linkTopologyOnly))) return
     // Reject an unsupported replacement before GraphData resolves its parallel
     // channels. Keep the displayed model and GPU positions together on failure.
     const nextCount = Math.floor((this.data.inputPointPositions?.length ?? 0) / 2)
@@ -379,7 +381,7 @@ export class GraphSimulation {
     try {
       withPendingData(this.data, () => {
         this.data.update()
-        this.uploadChannels(updates, beforeCommit)
+        this.uploadChannels(updates, beforeCommit, linkTopologyOnly)
       })
     } catch (error) {
       this.pendingUpdates |= updates
@@ -602,7 +604,9 @@ export class GraphSimulation {
     this.pendingCreates |= channels
   }
 
-  private uploadChannels (channels: number, beforeCommit?: (scales: PositionScales, packedPositions?: Float32Array) => void): void {
+  private uploadChannels (
+    channels: number, beforeCommit?: (scales: PositionScales, packedPositions?: Float32Array) => void, linkTopologyOnly = false
+  ): void {
     let next = this.state
     const count = this.data.targetPointsNumber
     const resize = count !== (next?.count ?? 0)
@@ -667,7 +671,7 @@ export class GraphSimulation {
       this.version++
       this.invalidateCentroids()
     }
-    this.host?.onDataApplied?.(reset, topology, beforeCommit !== undefined)
+    this.host?.onDataApplied?.(reset, topology, beforeCommit !== undefined, linkTopologyOnly && !reset)
   }
 
   private invalidateCentroids (): void {

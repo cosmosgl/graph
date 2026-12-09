@@ -297,9 +297,9 @@ class GraphImplementation implements PositionTextureSource {
             this.queryRevision++
             this.cameraRevision++
           },
-          onDataApplied: (positionsChanged, topologyChanged, rendererPrepared): void => {
+          onDataApplied: (positionsChanged, topologyChanged, rendererPrepared, linkTopologyOnly): void => {
             if (!rendererPrepared) this.webgpuRenderer?.invalidatePackedPointStyles()
-            this.webgpuRenderer?.invalidateAreaFootprints()
+            if (!linkTopologyOnly) this.webgpuRenderer?.invalidateAreaFootprints()
             if (positionsChanged) {
               this.webgpuRenderer?.invalidateLabelPositions()
               this.cameraRevision++

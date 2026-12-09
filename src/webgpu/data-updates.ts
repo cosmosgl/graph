@@ -100,7 +100,7 @@ export function applyWebGPUDataUpdates ({
           position = PositionTransition.prepare(positionTransition, from, packedPositions, data.pointPositions, scales)
         }
         uploadStyles(false)
-      })
+      }, linkTopologyOnly)
     })
     if (pointSizesUpdated) renderer.invalidateAreaFootprints()
     return position
