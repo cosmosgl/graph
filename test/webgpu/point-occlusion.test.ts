@@ -36,7 +36,9 @@ it('preserves point paint and picking order when opaque cores hide overlapping p
     graph.setPointPositions(xy, true)
     graph.setPointColors(rgba)
     graph.render(0, 0)
+    graph.renderOneFrame()
     const canvas = host.querySelector('canvas')!
+    expect([canvas.width, canvas.height]).toEqual([64, 48])
     const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!
     const position = graph.spaceToScreenPosition([45, 32])
     const center = 4 * (Math.floor(position[1]) * canvas.width + Math.floor(position[0]))
@@ -60,7 +62,9 @@ it('preserves point paint and picking order when opaque cores hide overlapping p
         const pixels = frame()
         expect(states()).toEqual(enabled ? ['less', 'less'] : ['always'])
         const expectedColor = order[1] === 0 ? [255, 0, 0, 255] : [127, 128, 0, 255]
-        Array.from(pixels.subarray(center, center + 4)).forEach((value, i) => expect(Math.abs(value - expectedColor[i]!)).toBeLessThanOrEqual(1))
+        const sampledColor = pixels.subarray(center, center + 4)
+        expect(sampledColor).toHaveLength(4)
+        sampledColor.forEach((value, i) => expect(Math.abs(value - expectedColor[i]!)).toBeLessThanOrEqual(1))
         if (reference) expect(pixels.findIndex((value, i) => value !== reference![i])).toBe(-1)
         reference = pixels
 

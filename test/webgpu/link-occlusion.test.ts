@@ -48,7 +48,6 @@ it('occludes dense links only under fully opaque point pixels on an owned canvas
     const ctx = copy.getContext('2d', { willReadFrequently: true })!
     ctx.globalCompositeOperation = 'copy'
     const canvas = host.querySelector('canvas')!
-    expect([canvas.width, canvas.height]).toEqual([width, height])
 
     function checkDepthDraws (active: boolean): void {
       const kernels = draws.mock.contexts.filter((kernel): kernel is RenderKernel => kernel instanceof RenderKernel)
@@ -60,6 +59,7 @@ it('occludes dense links only under fully opaque point pixels on an owned canvas
     function capture (g: Graph<true>, active: boolean): Uint8ClampedArray {
       draws.mockClear()
       g.renderOneFrame()
+      expect([canvas.width, canvas.height]).toEqual([width, height])
       checkDepthDraws(active)
       ctx.drawImage(canvas, 0, 0)
       return ctx.getImageData(0, 0, width, height).data
