@@ -2,12 +2,12 @@ import { Buffer, type Device } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '@/graph/config'
 import { PointShape, type GraphData } from '@/graph/modules/GraphData'
+import type { SelectionArea } from '@/graph/modules/Points/selection-area'
 import type { Store } from '@/graph/modules/Store'
+import source from '@/graph/modules/Points/area-selection.wgsl?raw'
 import { workgroupGrid } from '../Shared/compute'
-import source from './area-selection.wgsl?raw'
 
-export type Pair = [number, number]
-export type Area = { rect: [Pair, Pair] } | { polygon: Pair[] }
+export type AreaSelectionView = Pick<Store, 'screenSize' | 'transform' | 'worldOrigin'>
 
 export class AreaSelection {
   private readonly kernel: Kernel
@@ -33,7 +33,7 @@ export class AreaSelection {
     this.footprints = undefined
   }
 
-  public async select (points: Buffer, data: GraphData, config: GraphConfigInterface, store: Store, area: Area): Promise<number[]> {
+  public async select (points: Buffer, data: GraphData, config: GraphConfigInterface, view: AreaSelectionView, area: SelectionArea): Promise<number[]> {
     const count = data.pointsNumber ?? 0
     if (!count) return []
     if (!this.footprints) {
@@ -45,11 +45,11 @@ export class AreaSelection {
         const square = data.pointShapes?.[i] === PointShape.Square && !data.pointDrawsImage(i)
         footprints[i] = square ? -diameter : diameter
       }
-      this.footprints = this.device.createBuffer({ data: footprints, usage: Buffer.STORAGE })
+      this.footprints = this.device.createBuffer({ id: 'cosmos-selection-footprints', data: footprints, usage: Buffer.STORAGE })
     }
     // Match WebGL's lower-left projection and evaluate the bounds at the
     // precision of the path the shader actually reads.
-    const { screenSize: [width, height], transform, worldOrigin } = store
+    const { screenSize: [width, height], transform, worldOrigin } = view
     const vertices = 'polygon' in area ? area.polygon : area.rect
     const pathData = 'polygon' in area ? new Float32Array(vertices.length * 2) : new Float32Array(2)
     let left = Infinity

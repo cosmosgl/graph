@@ -150,7 +150,10 @@ it('discards pending headless area reads after a data update or destruction on a
     graph.render(undefined, 0)
     await graph.ready
     graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
-    expect(await Promise.all([second(), all()])).toEqual([[1], [0, 1]])
+    const originalView = all()
+    graph.setViewTransform({ k: 1, x: 64, y: 0 }, [128, 128])
+    expect(await Promise.all([originalView, second()])).toEqual([[0, 1], [0]])
+    graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
 
     const beforeLayout = all()
     graph.setPointPositions(Float32Array.of(32, 64, 96, 64, 64, 96))

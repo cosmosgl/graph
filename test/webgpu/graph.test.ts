@@ -1408,6 +1408,74 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('creates area footprints on demand and releases them on a borrowed device', async () => {
+    const host = document.createElement('div')
+    host.style.cssText = 'width:320px;height:200px'
+    const canvas = document.createElement('canvas')
+    host.append(canvas)
+    const device = await luma.createDevice({
+      type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false, createCanvasContext: { canvas, autoResize: false },
+    })
+    document.body.append(host)
+    const allocations = vi.spyOn(device, 'createBuffer')
+    const dispatch = vi.spyOn(Kernel.prototype, 'dispatch')
+    const footprintAllocations = (): Buffer[] => allocations.mock.results.flatMap(result =>
+      result.type === 'return' && result.value.id === 'cosmos-selection-footprints' ? [result.value] : [])
+    const graph = new Graph(host, {
+      ...config, webgpu: true, enableSimulation: false, pointDefaultColor: '#f00', pointSelectionMode: 'touch',
+    }, Promise.resolve(device))
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2048, 2048))
+      graph.render(0, 0)
+      graph.renderOneFrame()
+      expect(canvasPixelReader(host)(160, 100)).toEqual([255, 0, 0, 255])
+      expect(footprintAllocations()).toHaveLength(0)
+
+      // The area misses a diameter of 12 and touches a diameter of 40.
+      const rect: [[number, number], [number, number]] = [[176, 99], [177, 101]]
+      expect(await graph.findPointsInRectAsync(rect)).toEqual([])
+      const [original] = footprintAllocations()
+      expect(original?.destroyed).toBe(false)
+      expect(await graph.findPointsInPolygonAsync([[176, 99], [177, 99], [177, 101], [176, 101]])).toEqual([])
+      expect(footprintAllocations()).toEqual([original])
+
+      graph.setPointSizes(Float32Array.of(40))
+      graph.render(0, 0)
+      expect(original?.destroyed).toBe(true)
+      expect(footprintAllocations()).toEqual([original])
+      expect(await graph.findPointsInRectAsync(rect)).toEqual([0])
+      const updatedFootprints = footprintAllocations()
+      expect(updatedFootprints).toHaveLength(2)
+      const [, replacement] = updatedFootprints
+      expect(replacement?.destroyed).toBe(false)
+
+      const selections = dispatch.mock.calls.flatMap(([, { bindings }]) => {
+        if (!bindings) return []
+        const { footprints } = bindings
+        return footprints ? [{ footprints, bindings }] : []
+      })
+      expect(selections.map(({ footprints }) => footprints)).toEqual([original, original, replacement])
+      for (const { bindings } of selections) {
+        for (const name of ['path', 'mask', 'view']) {
+          expect(bindings[name]).toBeInstanceOf(Buffer)
+          expect(bindings[name]).toMatchObject({ destroyed: true })
+        }
+      }
+
+      graph.destroy()
+      expect(replacement?.destroyed).toBe(true)
+      expect(canvas.parentElement).toBe(host)
+      await expectBorrowedDeviceUsable(device)
+    } finally {
+      graph.destroy()
+      dispatch.mockRestore()
+      allocations.mockRestore()
+      device.destroy()
+      host.remove()
+    }
+  })
+
   it.each([1, 2])('draws and picks a focused point at its tracked screen position at high zoom, DPR %i', async pixelRatio => {
     const origin = 1048576
     const clicks: number[] = []

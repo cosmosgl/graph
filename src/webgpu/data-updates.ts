@@ -42,7 +42,7 @@ type DataUpdateOptions = {
 /** Resolve the pending model and prepare the renderer before the simulation publishes it. */
 export function applyWebGPUDataUpdates ({
   simulation, renderer, changes, styleAnimation, animatePositions, positionTransition, alpha, isRender, onStylesPrepared,
-}: DataUpdateOptions): { position?: PreparedPositionTransition; pointSizesUpdated: boolean } {
+}: DataUpdateOptions): PreparedPositionTransition | undefined {
   const invalidation = renderer.takePackedStyleInvalidation()
   const canUpdateChannels = isRender && !invalidation.points && !changes.pointRenderOrder
   const pointChannels = {
@@ -102,7 +102,8 @@ export function applyWebGPUDataUpdates ({
         uploadStyles(false)
       })
     })
-    return { position, pointSizesUpdated }
+    if (pointSizesUpdated) renderer.invalidateAreaFootprints()
+    return position
   } catch (error) {
     position?.discard()
     renderer.invalidatePackedPointStyles()

@@ -10,6 +10,7 @@ import type { GraphDrawOptions } from '@/graph/host-rendering'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '@/graph/modules/Points/picking-utils'
+import type { SelectionArea } from '@/graph/modules/Points/selection-area'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '@/graph/variables'
 import { Lines } from './modules/Lines'
@@ -18,6 +19,7 @@ import { changedHighlightWords } from './modules/Shared/highlight-mask'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
 import { defaultPointStyleIds, hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
 import { estimateOpaqueArea } from './modules/Points/occlusion'
+import { AreaSelection, type AreaSelectionView } from './modules/Points/area-selection'
 import { interruptedPointTable, readPointStyle } from './modules/Points/style-table'
 import { PointHighlightPass, PointHighlightMask } from './modules/Points/highlights'
 import { LinkTransitionChannel, PointTransitionChannel, StyleTransition } from './style-transition'
@@ -201,6 +203,7 @@ export class GraphRenderer {
   private readonly pointSource: string
   private pointerCandidates?: PointerCandidates
   private labelSampling?: LabelSampling
+  private areaSelection?: AreaSelection
   private pointBuffer?: Buffer
   private readonly styleIds = new WeakMap<Buffer, Uint32Array>()
   private readonly lines: Lines
@@ -289,7 +292,10 @@ export class GraphRenderer {
     if (!this.points.replaceAtlas(submitted)) return false
     this.data.inputImageData = submitted
     this.invalidatePackedPointStyles()
-    if (submitted.length !== previousCount) this.opaquePointArea = estimateOpaqueArea(this.data)
+    if (submitted.length !== previousCount) {
+      this.opaquePointArea = estimateOpaqueArea(this.data)
+      this.invalidateAreaFootprints()
+    }
     this.pickRevision++
     return true
   }
@@ -389,6 +395,7 @@ export class GraphRenderer {
     previous: GraphConfigInterface, supplied: GraphConfig, pointChannels: PointChannels,
     linkPicking: { enabled: boolean; hasHoveredLink: boolean }, continueTransition = false
   ): { points: boolean; links: boolean } {
+    if (pointChannels.sizes || previous.pointDefaultShape !== this.config.pointDefaultShape) this.invalidateAreaFootprints()
     const hoverVisibilityChanged = this.updateConfigColors()
     if (hoverVisibilityChanged) this.pickRevision++
     if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) {
@@ -455,6 +462,23 @@ export class GraphRenderer {
 
   public invalidateLabelPositions (): void {
     this.labelSampling?.invalidatePositions()
+  }
+
+  /** Start the read synchronously so its buffers and view belong to this request. */
+  public selectArea (area: SelectionArea, view: AreaSelectionView, onDispatch: () => void): Promise<number[]> | undefined {
+    if (this.isDisposed || this.device.isLost) return undefined
+    const [width, height] = view.screenSize
+    if (!(width > 0 && height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) return undefined
+    const source = this.positionSource()
+    if (!source || !this.data.pointsNumber) return undefined
+
+    this.areaSelection ??= new AreaSelection(this.device)
+    onDispatch()
+    return this.areaSelection.select(source.buffer, this.data, this.config, view, area)
+  }
+
+  public invalidateAreaFootprints (): void {
+    this.areaSelection?.invalidateFootprints()
   }
 
   public isPointHighlighted (index: number): boolean {
@@ -608,6 +632,8 @@ export class GraphRenderer {
     this.pointerCandidates?.destroy()
     this.labelSampling?.destroy()
     this.labelSampling = undefined
+    this.areaSelection?.destroy()
+    this.areaSelection = undefined
     this.interpolation.destroy()
     this.releasePrevious()
     this.pickFramebuffer?.destroy()

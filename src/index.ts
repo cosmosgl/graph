@@ -13,6 +13,7 @@ import { Lines } from '@/graph/modules/Lines'
 import { LongPress } from '@/graph/modules/LongPress'
 import { Points } from '@/graph/modules/Points'
 import { numberArraysEqual } from '@/graph/modules/Points/picking-utils'
+import type { SelectionArea, SelectionPolygon, SelectionRect } from '@/graph/modules/Points/selection-area'
 import {
   Store, ALPHA_MIN, MAX_HOVER_DETECTION_DELAY, MIN_MOUSE_MOVEMENT_THRESHOLD, READBACK_WAIT_POLL_MS, READBACK_WAIT_CAP_MS, type Hovered,
 } from '@/graph/modules/Store'
@@ -29,16 +30,12 @@ import {
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
-import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
 import { applyWebGPUDataUpdates, type WebGPUDataChanges, type WebGPUStyleAnimation } from '@/graph/webgpu/data-updates'
 import type { PositionTransition, PreparedPositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
 import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
-type SelectionRect = [[number, number], [number, number]]
-type SelectionPolygon = [number, number][]
-type SelectionArea = { rect: SelectionRect } | { polygon: SelectionPolygon }
 type WebGPUSelectionFeedback = { revision: number; pending: number; areaRequested: boolean }
 type PointerTarget = GraphPick | 'background'
 type PointerAction = 'click' | 'contextmenu'
@@ -119,7 +116,6 @@ class GraphImplementation implements PositionTextureSource {
   private tracker: PointTracker | undefined
   /** Invalidates position, area, and pointer reads on explicit layout edits. */
   private queryRevision = 0
-  private webgpuAreaSelection?: AreaSelection
   private webgpuSelectionFeedback?: WebGPUSelectionFeedback
   private hasYieldedForWebGPUSelection = false
   private webgpuRenderer?: GraphRenderer
@@ -303,7 +299,7 @@ class GraphImplementation implements PositionTextureSource {
           },
           onDataApplied: (positionsChanged, topologyChanged, rendererPrepared): void => {
             if (!rendererPrepared) this.webgpuRenderer?.invalidatePackedPointStyles()
-            this.webgpuAreaSelection?.invalidateFootprints()
+            this.webgpuRenderer?.invalidateAreaFootprints()
             if (positionsChanged) {
               this.webgpuRenderer?.invalidateLabelPositions()
               this.cameraRevision++
@@ -752,12 +748,11 @@ class GraphImplementation implements PositionTextureSource {
   public setImageData (imageDataArray: ImageData[]): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setImageData(imageDataArray))) return
-    const previousImageData = this.graph.inputImageData
     if (this.engine.backend === 'webgpu') {
       if (!this.webgpuRenderer!.setImageData(imageDataArray)) return
       this.webgpuHoverRevision++
-      if (imageDataArray.length !== (previousImageData?.length ?? 0)) this.webgpuAreaSelection?.invalidateFootprints()
     } else {
+      const previousImageData = this.graph.inputImageData
       this.graph.inputImageData = imageDataArray
       // Keep selection footprints on the image list accepted by the atlas.
       if (this.points?.createAtlas() === false) this.graph.inputImageData = previousImageData
@@ -2158,8 +2153,6 @@ class GraphImplementation implements PositionTextureSource {
     this.webgpuPositionTransition = undefined
     this.webgpuRenderer?.destroy()
     this.webgpuRenderer = undefined
-    this.webgpuAreaSelection?.destroy()
-    this.webgpuAreaSelection = undefined
     this.simulation.destroy()
 
     // Only remove canvas if the simulation owned the device (the canvas was created internally)
@@ -2250,21 +2243,22 @@ class GraphImplementation implements PositionTextureSource {
   private async selectArea (area: SelectionArea): Promise<number[] | null> {
     if ('polygon' in area && area.polygon.length < 3) return []
     if (this._isDestroyed || !this.isReady || this.device?.isLost) return null
-    const { engine, queryRevision } = this
+    const { engine, queryRevision, device } = this
     const isLayoutCurrent = (): boolean => !this._isDestroyed && this.queryRevision === queryRevision
 
     if (engine.backend === 'webgl') return await this.readAreaQuery(this.renderAreaQuery(area), isLayoutCurrent)
 
-    const source = engine.simulation.getPointPositionBuffer()
-    const [width, height] = this.store.screenSize
-    if (!source || width <= 0 || height <= 0 || !Number.isFinite(width) || !Number.isFinite(height)) return []
-    this.webgpuAreaSelection ??= new AreaSelection(source.device)
-    const feedback = this.beginWebGPUFeedbackRead(true)
+    const { screenSize, transform, worldOrigin } = this.store
+    let feedback: WebGPUSelectionFeedback | undefined
     try {
-      const indices = await this.webgpuAreaSelection.select(source.buffer, this.graph, this.config, this.store, area)
-      return isLayoutCurrent() && !source.device.isLost ? indices : null
+      const pending = this.webgpuRenderer?.selectArea(area, { screenSize, transform, worldOrigin }, () => {
+        feedback = this.beginWebGPUFeedbackRead(true)
+      })
+      if (!pending) return []
+      const indices = await pending
+      return isLayoutCurrent() && !device?.isLost ? indices : null
     } catch (error) {
-      if (!isLayoutCurrent() || source.device.isLost) return null
+      if (!isLayoutCurrent() || device?.isLost) return null
       throw error
     } finally {
       if (feedback) this.finishWebGPUFeedbackRead(feedback)
@@ -2588,7 +2582,7 @@ class GraphImplementation implements PositionTextureSource {
     this.clearRenderUpdateFlags()
     let styleSource: object | undefined
     try {
-      const { position, pointSizesUpdated } = applyWebGPUDataUpdates({
+      const position = applyWebGPUDataUpdates({
         simulation,
         renderer,
         changes,
@@ -2599,7 +2593,6 @@ class GraphImplementation implements PositionTextureSource {
         positionTransition: this.webgpuPositionTransition,
         onStylesPrepared: source => { this.preparingWebGPUStyleSource = styleSource = source },
       })
-      if (pointSizesUpdated) this.webgpuAreaSelection?.invalidateFootprints()
       return { position, styleSource }
     } catch (error) {
       if (this.preparingWebGPUStyleSource === styleSource) this.preparingWebGPUStyleSource = undefined
@@ -2756,7 +2749,6 @@ class GraphImplementation implements PositionTextureSource {
       if (pointColorChanged) this.graph.invalidatePointDefaultColor()
       if (pointSizeChanged) this.graph.refreshPointImageSizes()
       if (pointShapeChanged) this.graph.updatePointShape()
-      if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
       const linkHoveringEnabled = this.store.isLinkHoveringEnabled
       const linkHoveringChanged = wasLinkHoveringEnabled !== linkHoveringEnabled
       const pickingChanges = this.webgpuRenderer?.applyConfigChanges(
