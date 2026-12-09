@@ -80,10 +80,12 @@ Keep PR #310 at that checkpoint while the Lab resolves them in this order.
   `pointDefaultShape`, `linkDefaultStyle` or `linkDefaultArrows` resolves the matching channel
   against the applied count, including a queued explicit override. Unrelated edits stay queued for
   `render()`. Cover that first draw, active transitions and existing picking rules in shared tests.
-- **Second, settle the explicitly empty cluster result.** With two points assigned
-  `[undefined, undefined]`, published and preview WebGL return `[NaN, NaN]`. A fresh WebGPU
-  read returns `[]`. Prefer the established result at the WebGPU query boundary. Verify the
-  agreed behavior through Graph and standalone simulation, including sparse IDs and stale reads.
+- **Second, verify empty cluster reads.** With two points assigned `[undefined, undefined]`,
+  a fresh WebGPU read returned `[]` in the packed `c0abd696` preview. The Lab now returns
+  `[NaN, NaN]`, matching published WebGL. Keep coverage for sparse IDs and stale reads.
+  Clearing all points now gives `[]` on both backends, whether cluster membership is kept or
+  cleared. Previously, WebGL Graph could return stale centroids and standalone `applyData()`
+  could throw while uploading a zero-width cluster texture.
 
 10. **Sign off the exact Graph and Deck runtime intended to ship.** Once the Lab fixes pass review,
     prepare a Lab qualification revision with the `c0abd696` runtime, the approved fixes and their
