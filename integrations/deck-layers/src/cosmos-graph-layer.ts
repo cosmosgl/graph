@@ -1,4 +1,4 @@
-import { COORDINATE_SYSTEM, Layer } from '@deck.gl/core'
+import { Layer } from '@deck.gl/core'
 import type {
   Accessor,
   AccessorContext,
@@ -293,7 +293,7 @@ const defaultProps: DefaultProps<CosmosGraphLayerProps> = {
   onGraphCreated: { type: 'function', value: null, optional: true },
   onGraphDataLoaded: { type: 'function', value: null, optional: true },
   // cosmos draws its space coordinates as world coordinates; `modelMatrix` places the space
-  coordinateSystem: COORDINATE_SYSTEM.CARTESIAN,
+  coordinateSystem: 'cartesian',
 }
 
 /** The slice of a deck gesture event the drag handlers need. */

@@ -10,6 +10,8 @@ Versions are released in lockstep with `@cosmos.gl/graph` — install matching v
 
 ## Install
 
+For the stable npm release, use Deck and luma.gl 9.3.
+
 ```bash
 npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.gl/core@~9.3.0 @luma.gl/engine@~9.3.0 @luma.gl/shadertools@~9.3.0 @luma.gl/webgl@~9.3.0
 ```
@@ -17,6 +19,9 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 `@cosmos.gl/graph`, `@deck.gl/core` and `@luma.gl/*` are peer dependencies: the whole
 point is that cosmos, deck and the layer share **one** luma.gl device, which requires
 one luma.gl installation. deck.gl `~9.3` pairs with luma.gl `~9.3`.
+
+See the [preview migration guide](../../migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview)
+for compatible Deck and luma.gl versions.
 
 ## CosmosGraphLayer
 

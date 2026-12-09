@@ -1,5 +1,19 @@
 # Migration Guide
 
+## Migrating a WebGL app to the luma 10 preview
+
+Install `@luma.gl/core`, `@luma.gl/engine` and `@luma.gl/shaders` at matching
+`10.0.x` versions (`~10.0.0`).
+
+If your app imports `webgl2Adapter` or `WebGLDevice` from `@luma.gl/webgl`,
+move those imports to `@luma.gl/core/webgl`. Imports from
+`@luma.gl/shadertools` move to `@luma.gl/shaders`.
+
+With `CosmosGraphLayer`, install matching Graph and Deck Layers versions and use
+`@deck.gl/core@10.0.0-alpha.3`. Deck 10 uses string coordinate-system names, such as
+`'cartesian'`. A headless Graph that borrows Deck's device shares the host's
+luma.gl installation. Check the resolved core with `npm ls @luma.gl/core`.
+
 ## Migrating `@cosmos.gl/deck-layers` 3.5.0 → 3.5.1
 
 ### `CosmosGraphLayer` Draws With cosmos.gl's Renderer

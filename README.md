@@ -23,13 +23,15 @@ This engine powers 🪐 [Cosmograph](https://cosmograph.app) — a toolset for e
 
 ### Quick Start
 
-Install the package:
+Install the stable npm release:
 
 ```bash
 npm install @cosmos.gl/graph
 ```
 
 > **Note:** [luma.gl](https://luma.gl) (`@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools`, `@luma.gl/webgl`, compatible range `~9.3.0`) is a peer dependency. npm 7+ installs it automatically; with Yarn, or pnpm configurations that skip auto-installing peers, add the four packages explicitly at `~9.3.0` — a bare install gets a newer luma.gl. Keeping luma.gl as a peer lets cosmos.gl share one luma.gl installation — and one GPU `Device` — with hosts like deck.gl.
+
+The `3.7.0-luma10.0` workspace builds use luma.gl 10. See the [preview migration guide](./migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview) when testing local Graph and Deck Layers packages from this checkout.
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { luma } from '@luma.gl/core'
-import { webgl2Adapter } from '@luma.gl/webgl'
+import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { Graph, TransitionEasing } from '@cosmos.gl/graph'
 
 describe('resolving link defaults', () => {

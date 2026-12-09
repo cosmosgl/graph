@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { Deck, MapView, OrthographicView } from '@deck.gl/core'
 import type { Device } from '@luma.gl/core'
-import { Graph, defaultConfigValues } from '@cosmos.gl/graph'
+import { Graph, GraphSimulation, defaultConfigValues } from '@cosmos.gl/graph'
 import {
   CosmosGraphLayer,
   type CosmosGraphDataLoadedInfo,
@@ -10,6 +10,8 @@ import {
   type CosmosGraphPickingInfo,
 } from '@cosmos.gl/deck-layers'
 import type { Layer, LayersList, PickingInfo } from '@deck.gl/core'
+import { LinksLayer } from '../integrations/deck-layers/src/stories/custom-deck-layers/links-layer'
+import { PointsLayer } from '../integrations/deck-layers/src/stories/custom-deck-layers/points-layer'
 
 /**
  * Runtime contract tests for @cosmos.gl/deck-layers: the layer runs a headless
@@ -139,6 +141,68 @@ const deckPixel = (deck: Deck<OrthographicView | MapView>, world: number[]): [nu
   const pixel = deck.getViewports()[0]!.project(world)
   return [pixel[0] as number, pixel[1] as number]
 }
+
+it('picks the correct point and link indices in the custom Deck layers', async () => {
+  const { deck, container, devicePromise } = createDeckDevice()
+  const simulation = new GraphSimulation(STATIC, devicePromise)
+  try {
+    const links = new Float32Array([0, 1, 0, 2])
+    simulation.setPointPositions(POSITIONS)
+    simulation.setLinks(links)
+    simulation.applyData()
+    await simulation.ready
+
+    let rendered = false
+    deck.setProps({
+      layers: [
+        new LinksLayer({
+          id: 'links',
+          positionSource: simulation,
+          data: {
+            length: links.length / 2,
+            attributes: {
+              getLinkSource: { value: links, size: 1, stride: 8 },
+              getLinkTarget: { value: links, size: 1, offset: 4, stride: 8 },
+            },
+          },
+          getLinkWidth: 6,
+          pickable: true,
+        }),
+        new PointsLayer({
+          id: 'points',
+          positionSource: simulation,
+          data: { length: POSITIONS.length / 2 },
+          getPointSize: 10,
+          pickable: true,
+        }),
+      ],
+      onAfterRender: () => { rendered = true },
+    })
+    await waitUntil(() => rendered, 'the custom layers to render')
+
+    const pickAt = (x: number, y: number): { layer: string | undefined; index: number } | null => {
+      const info = deck.pickObject({ ...worldToScreen(x, y), radius: 0 })
+      return info && { layer: info.layer?.id, index: info.index }
+    }
+    expect({
+      firstPoint: pickAt(1000, 1000),
+      secondPoint: pickAt(1050, 1000),
+      firstLink: pickAt(1025, 1000),
+      secondLink: pickAt(1000, 1015),
+      background: pickAt(1050, 1050),
+    }).toEqual({
+      firstPoint: { layer: 'points', index: 0 },
+      secondPoint: { layer: 'points', index: 1 },
+      firstLink: { layer: 'links', index: 0 },
+      secondLink: { layer: 'links', index: 1 },
+      background: null,
+    })
+  } finally {
+    simulation.destroy()
+    deck.finalize()
+    container.remove()
+  }
+})
 
 describe('CosmosGraphLayer', () => {
   it('owns a headless graph on deck\'s device: creates, loads, draws under deck\'s view, destroys it', async () => {
