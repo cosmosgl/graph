@@ -31,7 +31,6 @@ import { GraphStartupQueue } from '@/graph/graph-startup'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
 import { applyWebGPUDataUpdates, type WebGPUDataChanges, type WebGPUStyleAnimation } from '@/graph/webgpu/data-updates'
-import { LabelSampling } from '@/graph/webgpu/label-sampling'
 import type { PositionTransition, PreparedPositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
 import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
@@ -123,7 +122,6 @@ class GraphImplementation implements PositionTextureSource {
   private webgpuAreaSelection?: AreaSelection
   private webgpuSelectionFeedback?: WebGPUSelectionFeedback
   private hasYieldedForWebGPUSelection = false
-  private webgpuLabelSampling?: LabelSampling
   private webgpuRenderer?: GraphRenderer
   private webgpuPositionTransition?: PositionTransition
   private preparingWebGPUPositionCycle?: object
@@ -307,7 +305,7 @@ class GraphImplementation implements PositionTextureSource {
             if (!rendererPrepared) this.webgpuRenderer?.invalidatePackedPointStyles()
             this.webgpuAreaSelection?.invalidateFootprints()
             if (positionsChanged) {
-              this.webgpuLabelSampling?.invalidatePositions()
+              this.webgpuRenderer?.invalidateLabelPositions()
               this.cameraRevision++
             }
             if (positionsChanged || topologyChanged) {
@@ -2158,8 +2156,6 @@ class GraphImplementation implements PositionTextureSource {
     this.lines?.destroy()
     this.webgpuPositionTransition?.destroy()
     this.webgpuPositionTransition = undefined
-    this.webgpuLabelSampling?.destroy()
-    this.webgpuLabelSampling = undefined
     this.webgpuRenderer?.destroy()
     this.webgpuRenderer = undefined
     this.webgpuAreaSelection?.destroy()
@@ -2482,16 +2478,11 @@ class GraphImplementation implements PositionTextureSource {
     }
   }
 
-  private sampleWebGPULabels (kind: 'points' | 'links'): ReturnType<LabelSampling['samplePoints']> | undefined {
+  private sampleWebGPULabels (kind: 'points' | 'links'): ReturnType<GraphRenderer['sampleLabels']> {
     const { webgpuRenderer } = this
-    if (this._isDestroyed || !this.isReady || this.engine.backend !== 'webgpu' || !webgpuRenderer) return undefined
-    const positions = this.engine.simulation.getPointPositionBuffer()
+    if (this._isDestroyed || !this.isReady || !webgpuRenderer) return undefined
     const view = this.getWebGPUView(this.config.pixelRatio)
-    if (!positions || !view) return undefined
-    this.webgpuLabelSampling ??= new LabelSampling(positions.device)
-    return kind === 'points'
-      ? this.webgpuLabelSampling.samplePoints(positions, view, webgpuRenderer.getLabelPointOrder(positions.count), this.config)
-      : this.webgpuLabelSampling.sampleLinks(positions, view, webgpuRenderer.getLabelLinkSource(positions.count), this.config)
+    return view ? webgpuRenderer.sampleLabels(kind, view) : undefined
   }
 
   private withWebGPUTransition (view: GraphView): GraphView {

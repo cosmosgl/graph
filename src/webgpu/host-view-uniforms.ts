@@ -1,5 +1,15 @@
 import { Buffer } from '@luma.gl/core'
 import type { WebGPUBuffer, WebGPUDevice } from '@luma.gl/core/webgpu'
+import type { GraphView } from './renderer'
+
+/** Center the translation in JS before sending the projection to float32 shaders. */
+export function getOriginRelativeProjection (view: Pick<GraphView, 'x' | 'y' | 'scale' | 'pointProjection'>): {
+  origin: readonly [number, number];
+  translation: [number, number];
+} {
+  const origin = view.pointProjection?.origin ?? [0, 0]
+  return { origin, translation: [view.x + origin[0] * view.scale, view.y - origin[1] * view.scale] }
+}
 
 // 32 KiB on devices with 256-byte uniform offsets and the current 352-byte view.
 const slotsPerPage = 64

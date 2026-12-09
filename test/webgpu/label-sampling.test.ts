@@ -1,4 +1,5 @@
 import { Buffer, type Device } from '@luma.gl/core'
+import { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractDevice, createHostTarget } from '../host-target'
@@ -81,6 +82,25 @@ function observeReads (graph: Graph<true>): { reads: Buffer[]; holdNext(): HeldR
     },
   }
 }
+
+it('allocates label shaders on the first sample and reuses them for both kinds of labels', async () => {
+  const createShader = vi.spyOn(WebGPUDevice.prototype, 'createShader')
+  const labelShaders = (): number => createShader.mock.calls.filter(([props]) => props.source.includes('fn selectCells(')).length
+  let scene: Awaited<ReturnType<typeof createScene>> | undefined
+  try {
+    scene = await createScene()
+    const { graph } = scene
+    expect(labelShaders()).toBe(0)
+    await expect.poll(() => graph.getSampledPoints().indices.sort((a, b) => a - b)).toEqual([0, 1, 2])
+    const allocated = labelShaders()
+    expect(allocated).toBeGreaterThan(0)
+    await expect.poll(() => graph.getSampledLinks().indices).toEqual([0])
+    expect(labelShaders()).toBe(allocated)
+  } finally {
+    createShader.mockRestore()
+    scene?.destroy()
+  }
+})
 
 it('borrows submitted link endpoints, including the backing buffer of a truncated input', async () => {
   const { graph, links, destroy } = await createScene()
