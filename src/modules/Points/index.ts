@@ -355,7 +355,6 @@ export class Points extends CoreModule implements PointTrackerHost {
   private findPointsInPolygonVertexCoordBuffer: Buffer | undefined
   private drawHighlightedVertexCoordBuffer: Buffer | undefined
   private trackPointsVertexCoordBuffer: Buffer | undefined
-  private searchTexture: Texture | undefined
   private pickingTexture: Texture | undefined
   private pickingReadback: PickingReadback | undefined
   /** Cursor window issued to the async readback, in picking-buffer pixels. */
@@ -579,6 +578,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
     const { pointsTextureSize } = store
     if (!pointsTextureSize || !data.pointPositions || data.pointsNumber === undefined) {
+      this.releaseAreaSelectionTarget()
       this.releaseStatusState()
       // Nothing to upload, but losing every point changes the point list too
       if (this.pointListCount !== 0) {
@@ -676,37 +676,8 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.areClusterCentroidsUpToDate = false
     this.markPositionsChanged()
 
-    // Create searchTexture and framebuffer
-    if (!this.searchTexture || this.searchTexture.width !== pointsTextureSize || this.searchTexture.height !== pointsTextureSize) {
-      if (this.searchTexture && !this.searchTexture.destroyed) {
-        this.searchTexture.destroy()
-      }
-      if (this.searchFbo && !this.searchFbo.destroyed) {
-        this.searchFbo.destroy()
-      }
-      this.searchTexture = device.createTexture({
-        width: pointsTextureSize,
-        height: pointsTextureSize,
-        format: 'rgba32float',
-      })
-      this.searchTexture.writeData(targetState, {
-        bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
-        mipLevel: 0,
-        x: 0,
-        y: 0,
-      })
-      this.searchFbo = device.createFramebuffer({
-        width: pointsTextureSize,
-        height: pointsTextureSize,
-        colorAttachments: [this.searchTexture],
-      })
-    } else {
-      this.searchTexture.writeData(targetState, {
-        bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
-        mipLevel: 0,
-        x: 0,
-        y: 0,
-      })
+    if (this.searchFbo && (this.searchFbo.width !== pointsTextureSize || this.searchFbo.height !== pointsTextureSize)) {
+      this.releaseAreaSelectionTarget()
     }
 
     // The picking buffer is (re)created lazily in updatePickingBuffer(); new
@@ -2525,8 +2496,16 @@ export class Points extends CoreModule implements PointTrackerHost {
   /** @internal Copy the search framebuffer before yielding to any later query. */
   public async selectAreaAsync (area: SelectionArea, isLayoutCurrent: () => boolean): Promise<number[] | null> {
     const target = this.renderAreaQuery(area)
-    if (!target) return null
     const pointCount = this.data.pointsNumber
+    if (!target) {
+      // A cleared layout can retain the selection inputs. Its empty result needs no GPU read.
+      const hasFootprints = this.store.pointsTextureSize || (this.sizeTexture && !this.sizeTexture.destroyed)
+      if (pointCount === 0 && hasFootprints && this.currentPositionTexture && !this.currentPositionTexture.destroyed) {
+        await Promise.resolve()
+        if (!this.device.isLost && isLayoutCurrent()) return []
+      }
+      return null
+    }
     const pointList = this.pointListVersion
     const isCurrent = (): boolean => isLayoutCurrent() &&
       this.data.pointsNumber === pointCount && this.pointListVersion === pointList
@@ -2535,7 +2514,7 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   public findPointsInRect (): boolean {
-    if (!this.findPointsInRectCommand || !this.findPointsInRectUniformStore || !this.searchFbo || this.searchFbo.destroyed) return false
+    if (!this.data.pointsNumber || this.device.isLost || !this.findPointsInRectCommand || !this.findPointsInRectUniformStore) return false
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return false
     if (this.isSizeTextureStale) this.updateSizeTexture()
     if (!this.sizeTexture || this.sizeTexture.destroyed) return false
@@ -2565,7 +2544,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     })
 
     const renderPass = this.device.beginRenderPass({
-      framebuffer: this.searchFbo,
+      framebuffer: this.getAreaSelectionTarget(this.currentPositionTexture),
     })
     this.findPointsInRectCommand.draw(renderPass)
     renderPass.end()
@@ -2573,7 +2552,7 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   public findPointsInPolygon (): boolean {
-    if (!this.findPointsInPolygonCommand || !this.findPointsInPolygonUniformStore || !this.searchFbo || this.searchFbo.destroyed) return false
+    if (!this.data.pointsNumber || this.device.isLost || !this.findPointsInPolygonCommand || !this.findPointsInPolygonUniformStore) return false
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return false
     if (this.isSizeTextureStale) this.updateSizeTexture()
     if (!this.sizeTexture || this.sizeTexture.destroyed) return false
@@ -2606,7 +2585,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     })
 
     const renderPass = this.device.beginRenderPass({
-      framebuffer: this.searchFbo,
+      framebuffer: this.getAreaSelectionTarget(this.currentPositionTexture),
     })
     this.findPointsInPolygonCommand.draw(renderPass)
     renderPass.end()
@@ -2970,10 +2949,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.velocityFbo.destroy()
     }
     this.velocityFbo = undefined
-    if (this.searchFbo && !this.searchFbo.destroyed) {
-      this.searchFbo.destroy()
-    }
-    this.searchFbo = undefined
+    this.releaseAreaSelectionTarget()
     if (this.pickingFbo && !this.pickingFbo.destroyed) {
       this.pickingFbo.destroy()
     }
@@ -3004,10 +2980,6 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.velocityTexture.destroy()
     }
     this.velocityTexture = undefined
-    if (this.searchTexture && !this.searchTexture.destroyed) {
-      this.searchTexture.destroy()
-    }
-    this.searchTexture = undefined
     if (this.pickingTexture && !this.pickingTexture.destroyed) {
       this.pickingTexture.destroy()
     }
@@ -3396,8 +3368,29 @@ export class Points extends CoreModule implements PointTrackerHost {
       console.warn('Polygon path requires at least 3 points to form a polygon.')
       return undefined
     }
+    if (!this.data.pointsNumber || this.device.isLost) return undefined
     this.updatePolygonPath(area.polygon.map(([x, y]) => [x, h - y]))
     return this.findPointsInPolygon() ? this.searchFbo : undefined
+  }
+
+  private getAreaSelectionTarget ({ width, height }: Texture): Framebuffer {
+    const target = this.searchFbo
+    if (target && !target.destroyed && target.width === width && target.height === height) return target
+    this.releaseAreaSelectionTarget()
+    // Both selection shaders draw a full quad and write a result for every texel.
+    const framebuffer = this.device.createFramebuffer({
+      id: 'cosmos-webgl-selection',
+      width,
+      height,
+      colorAttachments: ['rgba32float'],
+    })
+    this.searchFbo = framebuffer
+    return framebuffer
+  }
+
+  private releaseAreaSelectionTarget (): void {
+    if (this.searchFbo && !this.searchFbo.destroyed) this.searchFbo.destroy()
+    this.searchFbo = undefined
   }
 
   private readSampledPoints (nonBlocking: boolean): Float32Array | undefined {
