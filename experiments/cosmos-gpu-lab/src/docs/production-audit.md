@@ -284,6 +284,16 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
 
 ### Preview release gates
 
+Local `preview/luma10` commit `7b335b04` passed **1,126 native Chromium tests**, with zero
+failures and the opt-in GPU process-loss test skipped. Fresh Graph and Deck Layers
+`3.7.0-luma10.0` tarballs from that commit installed with strict peers and one
+`@luma.gl/core@10.0.0`. The clean apps passed default startup without WebGPU, mixed
+backends, mismatched-device rejection, and picking and recovery for both Deck owners.
+WebGL context-loss recovery passed on Apple Metal. WebGPU device-loss recovery passed
+on Metal and SwiftShader, restoring all 65,536 positions along with the camera, pin,
+and picks. The installed Graph UMD matched the published 3.6.1 pixels and seeded layout.
+The supported TypeScript checks passed on 5.9.3, 6.0.3, and 7.0.2.
+
 - **Hosted CI.** On the rebuilt release commit, rerun the full WebGL and WebGPU suites,
   including Deck, in the CI SwiftShader configuration. Repeat the runtime dependency audit.
   [Qualified Lab checkpoint](#lab-migration-readiness)
