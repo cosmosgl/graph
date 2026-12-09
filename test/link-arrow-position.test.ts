@@ -174,6 +174,18 @@ describe('link arrow position', () => {
     }
   })
 
+  it('ends a curved link on the edge of the target point at a very high zoom level', async () => {
+    // Above zoom 500 a point is drawn 5 times its size: 40 px across here
+    const { linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', curvedLinks: true, pointDefaultSize: 8 })
+    try {
+      const pixels = linkPixels(10000)
+      expect(nearest(pixels)).toBeGreaterThan(19)
+      expect(nearest(pixels)).toBeLessThan(22)
+    } finally {
+      destroy()
+    }
+  })
+
   it('keeps the arch of a curved link that leaves the target circle and enters it again', async () => {
     // At zoom 0.25 the link is 25 px long and the target 60 px across, so the source lies
     // inside the target's circle; the control point distance carries the curve 44 px out
