@@ -2,7 +2,7 @@ import { Device, Framebuffer, luma, type Texture } from '@luma.gl/core'
 import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/core/webgl'
 
 import { applyConfig, validateConfig, createDefaultConfig, GraphConfigInterface, type GraphSimulationConfig } from '@/graph/config'
-import { getMaxPointSize, readPixels, isPointAbsent } from '@/graph/helper'
+import { getMaxPointSize, readPixels } from '@/graph/helper'
 import { ForceAttractor } from '@/graph/modules/ForceAttractor'
 import { ForceCenter } from '@/graph/modules/ForceCenter'
 import { ForceCollision } from '@/graph/modules/ForceCollision'
@@ -220,6 +220,8 @@ export class GraphSimulation implements PositionTextureSource {
         }
         return device
       }
+      if (device.type !== 'webgl') throw new Error('Cosmos requires a WebGL 2 device.')
+      if (device.isLost) throw new Error('Cannot initialize Cosmos on a lost WebGL 2 device.')
       this._device = device
 
       this.store.setWebGLMaxTextureSize(device.limits.maxTextureDimension2D)
@@ -328,10 +330,6 @@ export class GraphSimulation implements PositionTextureSource {
     this.applyEnableSimulationConfigChange(prevConfig)
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
       this.restartOccupancyMeasurement()
-    }
-    if (prevConfig.pointDefaultSize !== this.config.pointDefaultSize) {
-      this.data.updatePointSize()
-      this.points?.updateSize()
     }
     // The collision grid's cell size is derived from the collision radius and
     // padding; in derived-radius mode the radius comes from point sizes.
@@ -1177,7 +1175,7 @@ export class GraphSimulation implements PositionTextureSource {
     const pointsNumber = this.data.pointsNumber ?? 0
     const positions = out && out.length >= pointsNumber * 2 ? out : new Float32Array(pointsNumber * 2)
     for (let i = 0; i < pointsNumber; i += 1) {
-      if (this.data.pointPositions && isPointAbsent(this.data.pointPositions, i)) {
+      if (!this.points?.hasAppliedPoint(i)) {
         positions[i * 2] = NaN
         positions[i * 2 + 1] = NaN
         continue

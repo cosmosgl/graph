@@ -48,6 +48,7 @@
     "@jls-digital/storybook-addon-code": "^1.0.4",
     "@luma.gl/core": "catalog:",
     "@luma.gl/engine": "catalog:",
+    "@luma.gl/graph": "catalog:",
     "@luma.gl/shaders": "catalog:",
     "@storybook/addon-docs": "^8.4.5",
     "@storybook/addon-essentials": "^8.4.5",
@@ -91,6 +92,7 @@
   "peerDependencies": {
     "@luma.gl/core": "~10.0.0",
     "@luma.gl/engine": "~10.0.0",
+    "@luma.gl/graph": "~10.0.0",
     "@luma.gl/shaders": "~10.0.0"
   },
   "dependencies": {

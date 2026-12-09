@@ -8,7 +8,7 @@
 </p>
 <p align="center" style="font-size: 1.2rem;">GPU-accelerated Force Graph</p>
 
-**cosmos.gl** is a high-performance WebGL Force Graph algorithm and rendering engine. All the computations and drawing occur on the GPU in fragment and vertex shaders, avoiding expensive memory operations. It enables the real-time simulation of network graphs consisting of hundreds of thousands of points and links on modern hardware.
+**cosmos.gl** is a high-performance force-directed graph layout and rendering engine. The simulation and drawing run on the GPU, avoiding expensive memory operations. It enables the real-time simulation of network graphs consisting of hundreds of thousands of points and links on modern hardware.
 
 This engine powers 🪐 [Cosmograph](https://cosmograph.app) — a toolset for exploring complex networks and AI embeddings.
 
@@ -31,7 +31,9 @@ npm install @cosmos.gl/graph
 
 > **Note:** [luma.gl](https://luma.gl) (`@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools`, `@luma.gl/webgl`, compatible range `~9.3.0`) is a peer dependency. npm 7+ installs it automatically; with Yarn, or pnpm configurations that skip auto-installing peers, add the four packages explicitly at `~9.3.0` — a bare install gets a newer luma.gl. Keeping luma.gl as a peer lets cosmos.gl share one luma.gl installation — and one GPU `Device` — with hosts like deck.gl.
 
-The `3.7.0-luma10.0` workspace builds use luma.gl 10. See the [preview migration guide](./migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview) when testing local Graph and Deck Layers packages from this checkout.
+The `3.7.0-luma10.0` preview uses luma.gl 10 and defaults to WebGL 2.
+Use `new Graph(div, { webgpu: true })` to opt in to WebGPU, and await `graph.ready` to handle
+device setup errors. [Preview migration guide](./migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview)
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
 
