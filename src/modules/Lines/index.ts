@@ -910,6 +910,8 @@ export class Lines extends CoreModule {
    * link set.
    */
   public updateLinkIndexBuffer (): void {
+    // Before the guard: a footprint change (an image set arriving) reaches here before a draw
+    if (this.points) this.getPointSizesTexture(this.points)
     if (!this.isLinkIndexBufferStale) return
     // Self-healing: (re)creates the buffer when missing or the screen resized
     // (no-op unless hovering is enabled).
@@ -1376,17 +1378,25 @@ export class Lines extends CoreModule {
     }
   }
 
-  private getDrawBindings (points: Points): Record<string, Texture> {
-    // Per-point sizes, only for arrowheads at the target point; otherwise a stand-in the
-    // shader never samples (it reads the texture only for a link with such an arrowhead).
-    const pointSizesTexture = this.hasArrowsAtTarget ? points.getDrawnSizeTexture() : undefined
-    if (this.hasArrowsAtTarget && points.drawnSizeVersion !== this.drawnSizeVersion) {
-      // Point sizes changed, and with them where those arrowheads end
+  /**
+   * Per-point sizes, only while some link has its arrowhead at the target point. Marks the
+   * link index buffer stale when the sizes changed, and with them where those arrowheads end.
+   */
+  private getPointSizesTexture (points: Points): Texture | undefined {
+    if (!this.hasArrowsAtTarget) return undefined
+    const texture = points.getDrawnSizeTexture()
+    if (points.drawnSizeVersion !== this.drawnSizeVersion) {
       this.drawnSizeVersion = points.drawnSizeVersion
       this.isLinkIndexBufferStale = true
     }
+    return texture
+  }
+
+  private getDrawBindings (points: Points): Record<string, Texture> {
     return {
-      pointSizesTexture: pointSizesTexture ?? points.currentPositionTexture,
+      // Otherwise a stand-in the shader never samples: it reads the texture only for a link
+      // with an arrowhead at its target point.
+      pointSizesTexture: this.getPointSizesTexture(points) ?? points.currentPositionTexture,
       positionsTexture: points.currentPositionTexture,
       linkStatus: this.linkStatusTexture,
       exitTexture: points.exitTexture,

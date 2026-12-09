@@ -156,6 +156,61 @@ describe('link arrow position', () => {
     }
   })
 
+  it('ends a curved link on the edge of the target point when it is drawn with few segments', async () => {
+    for (const curvedLinkSegments of [2, 3, 4]) {
+      const { linkPixels, destroy } = await createScene({
+        linkDefaultArrowPosition: 'target',
+        curvedLinks: true,
+        curvedLinkSegments,
+        curvedLinkControlPointDistance: 1,
+      })
+      try {
+        const pixels = linkPixels()
+        expect(nearest(pixels), `${curvedLinkSegments} segments`).toBeGreaterThan(19)
+        expect(nearest(pixels), `${curvedLinkSegments} segments`).toBeLessThan(22)
+      } finally {
+        destroy()
+      }
+    }
+  })
+
+  it('keeps the arch of a curved link that leaves the target circle and enters it again', async () => {
+    // At zoom 0.25 the link is 25 px long and the target 60 px across, so the source lies
+    // inside the target's circle; the control point distance carries the curve 44 px out
+    const { linkPixels, destroy } = await createScene({
+      linkDefaultArrowPosition: 'target',
+      curvedLinks: true,
+      curvedLinkControlPointDistance: 4,
+      scalePointsOnZoom: true,
+      pointDefaultSize: 240,
+    })
+    try {
+      const pixels = linkPixels(0.25)
+      expect(pixels.some(p => p.alpha > 127 && Math.hypot(p.x, p.y) > 35)).toBe(true)
+      // The start of the link is inside the circle, under the point; nothing runs on to the centre
+      expect(nearest(pixels)).toBeGreaterThan(20)
+    } finally {
+      destroy()
+    }
+  })
+
+  it('refills the link index buffer when an image changes a target footprint before a draw', async () => {
+    const { graph, linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target' })
+    try {
+      graph.setPointImageIndices(new Float32Array([-1, 0]))
+      graph.setPointImageSizes(new Float32Array([0, 80]))
+      graph.render()
+      linkPixels()
+      const lines = (graph as unknown as { lines: unknown }).lines as { isLinkIndexBufferStale: boolean; updateLinkIndexBuffer: () => void }
+      lines.isLinkIndexBufferStale = false
+      graph.setImageData([new ImageData(4, 4)])
+      lines.updateLinkIndexBuffer()
+      expect(lines.isLinkIndexBufferStale).toBe(true)
+    } finally {
+      destroy()
+    }
+  })
+
   it('ends on the edge for unblended, dashed and dotted links too', async () => {
     const variants: GraphConfig[] = [
       { linkBlending: false },
