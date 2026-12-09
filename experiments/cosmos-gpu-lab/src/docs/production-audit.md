@@ -3,11 +3,13 @@
 With `{ webgpu: true }`, Graph runs the force simulation, draws points and links, handles pointer
 input, fits the camera, animates data updates and samples labels. WebGL2 remains the default.
 
-Before resuming PR #310, complete the feature refactors and qualify the final Lab revision.
-Then run CI on the release commit and verify its exact Graph and Deck Layers tarballs for clean
-installation, TypeScript support, startup without WebGPU and device-loss recovery. Publish
-`3.7.0-luma10.0` under `luma10` and keep `latest` on the stable release.
-[Architecture work order](#/roadmap?section=feature-audit-and-work-order) · [Preview release gates](#preview-release-gates)
+PR #310 at `c0abd696` is the recommended candidate for maintainer review. Its WebGL changes cover
+the luma 10 port and supported behavior of the shared Graph and Deck packages. Hosted CI passed on
+the candidate tree. The exact tarballs match the packages exercised for installation, TypeScript,
+startup without WebGPU and device-loss recovery. The Lab restored the preview’s WebGL selection and
+force paths and retained its two WebGPU selection improvements.
+The release target is `3.7.0-luma10.0` under `luma10`, with `latest` on the stable release.
+[WebGL changes against main](#/roadmap?section=webgl-changes-against-main) · [Preview release gates](#preview-release-gates)
 
 ## Shared Graph release status
 
@@ -51,9 +53,24 @@ Hosted `verify` used PR merge checkout `91d41409`, whose Git tree matches the La
 The package and Pages builds passed, and the hosted runtime audit and full local production audit
 reported zero advisories. [Hosted CI job](https://github.com/cosmosgl/graph/actions/runs/48271698165/job/148190916375)
 
-Use this behavioral checkpoint as the baseline for the remaining architecture changes. PR #310
-is parked at the `c0abd696` release rehearsal. Final migration sign-off follows the
-[feature audit and Lab qualification](#/roadmap?section=what-remains).
+This is the qualified Lab runtime used for the `c0abd696` release candidate. The
+[scope audit](#/roadmap?section=webgl-changes-against-main) records the source comparison and
+the later Lab changes deferred from PR #310.
+
+### Lab selection and force checks
+
+At `66f30ff1`, the Lab uses the preview’s WebGL rectangle and lasso framebuffer path, gravity
+and mouse repulsion. The WebGPU renderer still owns selection resources (`d78f9fca`) and
+retains its footprint buffer across verified link-only renders (`fc0039ad`). The shared Graph
+still handles held right presses and rejects selection results after a layout replacement.
+[Lab scope decisions](#/roadmap?section=webgl-changes-against-main)
+
+The focused suites passed **216 checks in native Chromium and 216 in the local CI SwiftShader
+configuration**, with zero failures. Each run covered 100 WebGL and 116 WebGPU checks. Overlapping
+selection queries returned the points visible to each camera. On the first gravity step after
+layout growth, the free point moved from `2008` to `2009` and the pinned point stayed at `2008`.
+A stationary right press kept repelling through automatic frames and stopped on release. The
+WebGPU resource test also verified footprint reuse and cleanup on a borrowed device.
 
 ### Earlier Lab qualification
 
@@ -295,11 +312,12 @@ on Metal and SwiftShader, restoring all 65,536 positions along with the camera, 
 and picks. The installed Graph UMD matched the published 3.6.1 pixels and seeded layout.
 The supported TypeScript checks passed on 5.9.3, 6.0.3, and 7.0.2. The history-only follow-up
 `c0abd696` repeated the native result and produced identical Graph and Deck Layers tarball digests.
-Repeat the release checks after integrating the final, architecture-reviewed Lab revision.
+Requalify the release tree and archives if the candidate changes.
 
-- **Hosted CI.** On the rebuilt release commit, rerun the full WebGL and WebGPU suites,
-  including Deck, in the CI SwiftShader configuration. Repeat the runtime dependency audit.
-  [Qualified Lab checkpoint](#lab-migration-readiness)
+- **Hosted CI.** PR #310’s `verify` job passed on merge checkout `be79e7f8` for head
+  `c0abd696` and base `8c9d2ca9`. Both the checkout and release head have Git tree
+  `cc946bc786972183f9eb6e71ba3807baa8faae81`. The runtime audit reported zero known
+  vulnerabilities. [Hosted verify](https://github.com/cosmosgl/graph/actions/runs/48280259485/job/148220627899)
 - **TypeScript support.** The tested Lab tarballs passed strict browser app checking with
   `skipLibCheck: true` on TypeScript 5.9.3, 6.0.3, and 7.0.2. Full checks passed for Graph-only apps
   on 6.0.3 and 7.0.2 with pinned declarations. Deck Layers with luma.gl `10.0.0` reported

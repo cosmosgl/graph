@@ -4,12 +4,13 @@ and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
-**Finish the migration in the Lab before preparing the preview.** Implement and review every open
-migration refactor on `experiment/cosmos-gpu-lab`. A maintainer must explicitly approve and record
-any change to that scope. Browser and package results qualify the behavior of the revision tested.
-Keep [PR #310](https://github.com/cosmosgl/graph/pull/310) at the release rehearsal until all
-migration refactors are resolved and the final Lab revision passes qualification.
-[Feature audit and work order](#feature-audit-and-work-order)
+**Ship opt-in WebGPU with the fewest changes to existing WebGL code.** For each WebGL edit,
+identify the build failure, WebGL compatibility regression or supported Graph or Deck operation
+that requires it. Show the affected call site and the check that covers it. Keep independent
+WebGL improvements separate. Shader placement and narrower `CoreModule` dependencies alone are
+reasons for follow-up work. Fix release defects in the Lab first and qualify the selected runtime
+before resuming [PR #310](https://github.com/cosmosgl/graph/pull/310).
+[WebGL changes against main](#webgl-changes-against-main)
 
 ## Completed checkpoints
 
@@ -70,15 +71,18 @@ migration refactors are resolved and the final Lab revision passes qualification
 
 ## What remains
 
-10. **Finish the feature refactors and qualify one Lab revision.** Complete the
-    [ordered audit](#feature-audit-and-work-order). Record reviewed commits, evidence for each
-    item and any maintainer-approved scope decisions. On the final Lab SHA run typecheck, lint,
-    build, the full native Chromium Graph and Deck suites and hosted SwiftShader CI.
-    Compare the published WebGL control when a shared rule or WebGL path changes. Record the
-    migration-readiness decision before resuming PR #310.
+At `c0abd696`, the [scope audit and release evidence](#webgl-changes-against-main) support moving
+PR #310 to maintainer review. Steps 10 and 11 describe the checks behind that decision and apply
+again if the selected runtime or release candidate changes.
 
-11. **Qualify the release packages.** Integrate the qualified Lab changes together onto the preview
-    branch. Run native Chromium and hosted SwiftShader CI on the release commit. Pack Graph and
+10. **Sign off the selected runtime in the Lab.** Use the [WebGL scope audit](#webgl-changes-against-main)
+    to identify the Lab revision corresponding to the release source. Check its typecheck, lint,
+    build, full native Chromium Graph and Deck suites, hosted SwiftShader CI and published WebGL
+    comparison. Reuse evidence for the revision it covers. If a release defect requires code changes,
+    fix it in the Lab, repeat qualification on that revision and record the decision.
+
+11. **Qualify the release packages.** Carry only the selected changes onto the preview branch.
+    Check native Chromium and hosted SwiftShader CI on the release commit. Pack Graph and
     Deck Layers as `3.7.0-luma10.0` from that SHA. Verify clean installation, supported TypeScript
     configurations and device-loss recovery using those exact tarballs. Fix and verify any Graph
     or Deck behavior bug in the Lab first. Packaging-only fixes belong on `preview/luma10`.
@@ -88,45 +92,96 @@ migration refactors are resolved and the final Lab revision passes qualification
     `latest` for each package. Qualify stable WebGPU support separately.
     [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
+## WebGL changes against main
+
+**Decision for PR #310.** Keep the six-commit preview at `c0abd696` as the release candidate.
+The audit compared GitHub `main` (`8c9d2ca9`, released as 3.6.1) with that preview, then
+compared the preview with Lab `72037deb`. After the four reverts, the affected WebGL modules and
+simulation call sites at `66f30ff1` match the preview. The qualified Lab checkpoint is `24654137`. Its
+Graph runtime under `src/` (excluding stories) and its production `CosmosGraphLayer` match
+the preview implementation apart from a constructor documentation correction. The package files,
+examples and suites have their own release checks. No later Lab WebGL edit supplies a missing
+runtime operation in this comparison. [Preview diff](https://github.com/cosmosgl/graph/compare/8c9d2ca9...c0abd696) ·
+[Lab qualification](#/production-audit?section=lab-migration-readiness) ·
+[Release qualification](#/production-audit?section=preview-release-gates)
+
+### Keep in the preview
+
+| Change against main | Reason to ship it |
+| --- | --- |
+| **WebGL on luma 10** (`b39f1556`). Graph, Deck, workspace dependencies, WebGL adapter and shader-module imports, texture creation and uploads, owned-device cleanup. | Both backends and Deck must share a compatible luma core. Points, lines, trackers, clusters, center, attractors, collision, springs and many-body upload through luma 10’s `writeData` API. Some textures require allocation followed by upload. The default Graph must still start without WebGPU, draw the 3.6.1 reference scene and expose its position texture. The existing WebGL force GLSL sources are unchanged. [Port diff](https://github.com/cosmosgl/graph/commit/b39f1556) |
+| **Graph startup and mounted operation** (`07bf21c4`). Keep the backend choice, device checks, ordered pre-ready operations and shared frame, camera and input handling. | A default constructor must still give a WebGL Graph with its synchronous methods. Explicit WebGPU needs async picks and fits, the existing drag and pan handlers, manual frames and cleanup on a borrowed device. Preserve the shared fixes for held right presses across resize, one menu per long press, and camera changes superseding a pending fit. WebGPU’s FPS monitor can use frame timing without acquiring a WebGL context. [Construction](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/graph-construction.test.ts) · [Repulsion](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/right-click-repulsion.test.ts) |
+| **Queries and host drawing.** Keep the WebGL framebuffer copy for async queries, applied point membership, tracking readback, and pass-specific scale in Points and Lines. | Apps can await rectangle, lasso and tracking results on either backend. Each query captures its view and rejects stale results. Deck can request a different pixel ratio for a pass. Its visible points, rings, links and picking must agree without changing the next draw. Retain the original blocking WebGL APIs. [Overlapping reads](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/host-embedding.test.ts) · [Host draw](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/host-draw.test.ts) |
+| **Shared data and transitions.** Keep the applied sizes, image fallbacks, ring colors, topology revision, and Graph’s transition ordering. | A default change between a setter and `render()` must still draw and pick the applied style. Retrying a failed endpoint upload must never sample old link records as new. A replacement tween started in a callback must keep its own source, duration and completion. These fixes touch shared code because both backends consume that state. [Size and image cases](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/host-draw.test.ts) · [Transition cases](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/simulation-transitions.test.ts) |
+| **Layout rules used by both simulations.** Keep the shared many-body settings, finite-friction fallback, seeded sampling and initial position scaling (`44a69b5a`). | WebGPU uses the same sample budgets, seeded stream and friction fallback. Sharing those rules avoids importing the WebGL force class into the compute backend. Equal, same-sign infinite Y coordinates used to produce a NaN transform on WebGL. The scaling fix preserves their documented edge placement and the published finite-layout trajectory. [Scaling fix](https://github.com/cosmosgl/graph/commit/44a69b5a) · [Force contracts](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/simulation-forces.test.ts) |
+| **Dual-device Deck** (`bb8e1d35`). Choose the backend from Deck’s device, validate an app-owned Graph, use the active position resource for bounds, and draw and pick in Deck’s pass. | Both ownership modes must work on the exact device. Dragging uses the current pointer; detaching restores the grabbed point and leaves an app-owned Graph usable. Keep the Deck 10 picking hook and its WebGL custom-layer regression so the existing texture-based example still picks the right IDs. [Layer diff](https://github.com/cosmosgl/graph/commit/bb8e1d35) · [Deck contracts](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/deck-layers.test.ts) |
+
+**Where the preview differs from 3.6.1.** The shared changes above include observable fixes. For
+example, the published mouse-force comparison used a pointer move to activate the press. The preview
+honors a stationary press and stops on release. Likewise, `start()` followed by `stop()` before
+`ready` must preserve that order, and an explicit zero-alpha clear must end a running simulation.
+Keep those tested outcomes. They explain the edits to shared Graph handlers. They provide no reason
+to change the WebGL mouse-force implementation. [Lifecycle](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/lifecycle.test.ts) ·
+[Right press](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/right-click-repulsion.test.ts)
+
+**Release support already in the PR.** Keep the renderer-owned WebGPU label sampler (`7b335b04`),
+the opt-in example, API and migration notes, release history, browser coverage and package checks.
+DOMPurify 3.5.1 clears the recorded production audit findings and is an independent dependency fix.
+These changes support the existing candidate without requiring a further WebGL refactor.
+
+### Leave out of PR #310
+
+| Lab work | Release decision |
+| --- | --- |
+| WebGL selection ownership (`be34c79d`) and lazy search target (`3c87345b`) | Reverted on the Lab branch in `66f30ff1` and `6f214ae3`, respectively. The Lab now uses the preview’s sync and async selection paths and its search framebuffer allocation policy. The lazy allocation can be proposed independently. |
+| Renderer-owned WebGPU selection (`d78f9fca`) and footprint reuse after link-only edits (`fc0039ad`) | Retained on the Lab branch. The renderer owns the selection resources and reuses footprints until an applied change affects them. The preview already implements rectangle and lasso queries. |
+| Gravity (`b58bed98`) and mouse repulsion (`3a8fa244`) | Reverted on the Lab branch in `99467af6` and `fb5393d5`, respectively. Both force implementations, their shader imports and the simulation call sites match the preview. The shared pointer handling for a paused right press still applies. |
+| Remaining architecture inventory below | Defer shader moves, blanket `CoreModule` narrowing, shared cooling/collision helpers, relocating WebGL camera reads or mounted draw calls, and tracker-interface consolidation. Preserve the existing tests as parity evidence. Lab-only demos, benchmark tooling and documentation commits stay on the Lab branch. |
+
+**Release handoff.** The native suite at `c0abd696` recorded 1,126 passes and one opt-in skip.
+Hosted `verify` passed on merge checkout `be79e7f8`, whose tree equals the candidate tree
+(`cc946bc7`). Both candidate tarballs have the same SHA-256 digests as the packages exercised in
+the clean-app and recovery checks. Proceed to maintainer review of this candidate. If the base,
+runtime or packaging changes, identify the new release SHA and verify its tree and archives before
+publishing under `luma10`. [Hosted verify](https://github.com/cosmosgl/graph/actions/runs/48280259485/job/148220627899) ·
+[Package evidence](#/production-audit?section=preview-release-gates)
+
 ## Feature audit and work order
 
-This is a source audit of the shared Graph at `24654137`. The [feature inventory](#feature-coverage)
-lists the individual visual and interaction behaviors. The items below group them by the code that
-must change together. The findings concern ownership and duplicated rules. The acceptance checks
-describe behavior to preserve during each change. Apply the smallest change at each call site.
-Complete each feature in the Lab and cite its review and relevant tests here. Keep public methods,
-supported caller responsibilities and the cost of existing hot paths intact.
+This Lab architecture inventory started at `24654137`. Sections 1 and 2 record completed Lab
+experiments. Sections 3–8 are an ordered backlog for independent refactoring. Their acceptance
+checks also identify behaviors to preserve in the preview. The [WebGL scope audit](#webgl-changes-against-main)
+records the maintainer’s release decision and supersedes the earlier requirement to finish all eight
+sections before preview. The [feature inventory](#feature-coverage) lists the individual behaviors.
 
 ### 1. Rectangle and lasso selection
 
-**Complete in the Lab.** `d78f9fca` moved WebGPU selection into `GraphRenderer` and placed its WGSL
-beside the selection GLSL. `be34c79d` moved WebGL rendering, framebuffer readback and ID decoding
-into `Points`. WebGL copies the result before yielding, so overlapping queries can use different
-views. Graph owns the public methods, layout validity and feedback scheduling.
+**Active Lab implementation.** `d78f9fca` puts the WebGPU query and its resources in
+`GraphRenderer`. `fc0039ad` preserves its footprint buffer across verified link-only renders.
+An applied point-size change invalidates it. The next query builds the replacement, and teardown
+releases it on a borrowed device.
 
-`fc0039ad` preserves WebGPU footprints across verified link-only renders. Applied size changes
-still rebuild them on demand. `3c87345b` makes WebGL allocate the search framebuffer on the first
-valid query and reuse it at matching dimensions. The selection pass fills its attachment on the GPU.
-
-At `3c87345b`, 163 focused tests passed in native Chromium and 47 selected tests passed in the CI
-SwiftShader configuration, with zero failures. The suites covered center and touch geometry,
-overlapping and invalidated reads, manual frames, feedback scheduling, and resource reuse and
-release on borrowed devices. Typecheck, lint and build passed.
+WebGL creates or resizes the search target during position updates. Graph asks Points to render the
+query and copy the framebuffer before yielding, so overlapping reads capture their own camera views.
+The shared regression for that behavior remains in the Lab. The earlier 163 native and 47 selected
+SwiftShader passes at `3c87345b` included the since-reverted WebGL lazy allocation experiment.
+[Post-revert selection and force checks](#/production-audit?section=lab-selection-and-force-checks) ·
 [Shared footprint contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/selection-footprint.test.ts) · [Feedback regressions](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/graph.test.ts)
 
 ### 2. Gravity first, then mouse repulsion
 
-**Complete in the Lab.** The simulation supplies both WebGL passes with the live position texture
-and velocity target after the swap. Each pass owns its GPU commands and uniforms. Each WGSL shader
-now sits beside its GLSL counterpart, with both shader sources preserved byte for byte.
+**Active Lab implementation.** WebGL uses the preview’s existing `CoreModule` force passes.
+Each reads the live position texture and velocity framebuffer after the simulation swaps them.
+The WebGPU gravity and mouse passes import their WGSL from their backend directories. The results
+below describe the two earlier Lab experiments.
 
-**Gravity (`b58bed98`).** The simulation keeps the empty-layout initialization guard. The first
+**Gravity experiment (`b58bed98`).** The simulation kept the empty-layout initialization guard. The first
 step after growth moved the free point from `2008` to `2009` and kept the pinned point at `2008` on
 both backends. The force and standalone suites passed 108 native Chromium tests and 11 selected
 SwiftShader tests. The gravity-only WebGL layout matched published `3.6.1` exactly at ticks 0, 1, 4,
 8, and 20 on Apple M3. [Shared force contracts](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/simulation-forces.test.ts)
 
-**Mouse repulsion (`3a8fa244`).** Graph owns the held pointer, release, cancellation, and camera
+**Mouse repulsion experiment (`3a8fa244`).** Graph owns the held pointer, release, cancellation, and camera
 conversion. The kick runs before the ordinary simulation gate, including while paused. The shared
 suite covered stationary holds, release and cancellation, camera changes, and the first resized
 frame. The WebGPU fractional-coordinate case also passed. The runs had 125 native Chromium passes
@@ -263,13 +318,13 @@ and teardown on a borrowed device before replacing the code. If the native-handl
 record why it belongs here and verify its lifetime while keeping it inside the WebGPU backend.
 [Host uniform implementation](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/host-view-uniforms.ts#L37) · [Recorded host-pass tests](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/renderer.test.ts#L86)
 
-**Close the audit.** Review the remaining `CoreModule` subclasses, shader imports and direct GPU
+**When continuing the Lab architecture backlog**, review the remaining `CoreModule` subclasses, shader imports and direct GPU
 operations in Graph against the ownership rules. Record where each paired shader lives and the
 purpose of any backend-only kernel. A single WebGPU feature can use several compute kernels for
 one WebGL operation. Preserve that distinction. Recheck older parity findings against the shared
 Graph. For each applicable finding, link the passing contract, document the supported device
-difference, or add the reproduced regression to the Lab work. Use focused contracts as each item lands,
-then complete the full Lab qualification in [What remains](#what-remains).
+difference, or add the reproduced regression to the Lab work. Use focused contracts as each item lands.
+Release qualification follows [What remains](#what-remains).
 
 ## Package architecture
 
@@ -301,24 +356,19 @@ disposes the graph or device it created. [Host ownership evidence](#/integrated-
 
 Use the existing `Graph` in `src/index.ts` as the skeleton for future refactoring. Keep its public
 methods in place and let them manage lifecycle, config, camera, interaction, and when to draw.
-Limit changes to existing Cosmos code to what each operation requires. Extract GPU work one
-operation at a time at the existing call sites. Each backend handles its own uploads, force passes,
-and readback.
+Limit changes to existing Cosmos code to what each supported operation requires. Each backend
+handles its own uploads, force passes and readback.
 
 Review each integration change for shared state, readiness, and borrowed-device ownership. Use
 type checking to catch wiring errors while the work is in progress. Use only the normal public
 constructor and its existing options in Graph integration tests. Run shared browser contracts
 through both constructor options. Keep checks of GPU resources and readback in backend tests.
 
-- Keep shared feature rules in `src/modules/`. Place a feature's GLSL and WGSL implementations beside
-  each other so changes to the feature can be reviewed together.
+- Reuse existing rules in `src/modules/` when WebGPU needs the same result.
 - Keep device setup, buffer management, and readback utilities in the corresponding backend folders.
-- Give each feature only the data and GPU operations it needs. Narrow its use of `CoreModule`,
-  which currently carries WebGL's `Points` implementation, as the feature is integrated.
-
-Co-locate paired feature shaders and narrow `CoreModule` dependencies during the
-[Lab feature refactors](#feature-audit-and-work-order). Keep backend-specific allocation,
-binding, dispatch and readback with their resource owner.
+- Keep backend-specific allocation, binding, dispatch and readback with their resource owner.
+  Review shader placement and `CoreModule` dependencies in the [Lab backlog](#feature-audit-and-work-order)
+  when that feature is being changed for an independent reason.
 
 On the Lab branch, `new Graph(null, { webgpu: true })` uses the existing Graph with the WebGPU
 simulation. Provide positions and links, call `render()` to apply the layout, call `step()` to
