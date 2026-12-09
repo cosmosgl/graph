@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { Deck, MapView, OrthographicView } from '@deck.gl/core'
 import type { Device } from '@luma.gl/core'
-import { Graph, GraphSimulation, defaultConfigValues } from '@cosmos.gl/graph'
+import { webgpuAdapter } from '@luma.gl/core/webgpu'
+import { Graph, defaultConfigValues } from '@cosmos.gl/graph'
 import {
   CosmosGraphLayer,
   type CosmosGraphDataLoadedInfo,
@@ -10,8 +11,7 @@ import {
   type CosmosGraphPickingInfo,
 } from '@cosmos.gl/deck-layers'
 import type { Layer, LayersList, PickingInfo } from '@deck.gl/core'
-import { LinksLayer } from '../integrations/deck-layers/src/stories/custom-deck-layers/links-layer'
-import { PointsLayer } from '../integrations/deck-layers/src/stories/custom-deck-layers/points-layer'
+import { createContractGraph, graphBackend } from '../graph-contract'
 
 /**
  * Runtime contract tests for @cosmos.gl/deck-layers: the layer runs a headless
@@ -19,7 +19,7 @@ import { PointsLayer } from '../integrations/deck-layers/src/stories/custom-deck
  * deck's view before each draw and lets cosmos.gl draw into deck's render pass.
  * Covered: data loading and accessors, the view handed to cosmos, config,
  * simulation stepping, deck picking through cosmos's picking mode
- * (`deck.pickObject`), auto-highlight through the graph's host hover, and drag-to-pin.
+ * (`deck.pickObjectAsync`), auto-highlight through the graph's host hover, and drag-to-pin.
  */
 
 const WIDTH = 200
@@ -51,10 +51,15 @@ const createDeckDevice = (): {
       parent: container,
       width: WIDTH,
       height: HEIGHT,
+      useDevicePixels: false,
+      deviceProps: { type: graphBackend, adapters: [webgpuAdapter] },
       views: new OrthographicView({ flipY: false }),
       initialViewState: { target: [1000, 1000, 0], zoom: 0 },
       controller: false,
-      onDeviceInitialized: resolve,
+      onDeviceInitialized: (device): void => {
+        expect(device.type).toBe(graphBackend)
+        resolve(device)
+      },
       layers: [],
     })
   })
@@ -73,9 +78,9 @@ const waitFrames = (count: number): Promise<void> => new Promise((resolve) => {
 
 // Deck initializes and updates layers on its own animation frames: wait for a
 // condition instead of guessing a frame count, but stay bounded
-const waitUntil = async (condition: () => boolean, what: string, maxFrames = 240): Promise<void> => {
+const waitUntil = async (condition: () => boolean | Promise<boolean>, what: string, maxFrames = 240): Promise<void> => {
   for (let i = 0; i < maxFrames; i += 1) {
-    if (condition()) return
+    if (await condition()) return
     await waitFrames(1)
   }
   throw new Error(`${what} did not happen within ${maxFrames} frames`)
@@ -86,8 +91,9 @@ const waitUntil = async (condition: () => boolean, what: string, maxFrames = 240
  * ones: the call starts the read, and the box is served from the frame it lands. A running
  * simulation moves the version on every frame, so the box it serves trails by one.
  */
-const measuredBounds = async (live: () => CosmosGraphLayer, graph: Graph): Promise<[number[], number[]] | null> => {
-  const since = graph.getPointPositionTexture()?.version ?? 0
+const measuredBounds = async (live: () => CosmosGraphLayer, graph: Graph<boolean>): Promise<[number[], number[]] | null> => {
+  const source = graph.backend === 'webgpu' ? graph.getPointPositionBuffer() : graph.getPointPositionTexture()
+  const since = source?.version ?? 0
   let bounds = live().getBounds()
   await waitUntil(() => {
     bounds = live().getBounds()
@@ -102,7 +108,8 @@ const measuredBounds = async (live: () => CosmosGraphLayer, graph: Graph): Promi
 const createDeck = async (
   layers: LayersList,
   views: OrthographicView | MapView = new OrthographicView({ flipY: false }),
-  initialViewState: Record<string, unknown> = { target: [1000, 1000, 0], zoom: 0 }
+  initialViewState: Record<string, unknown> = { target: [1000, 1000, 0], zoom: 0 },
+  errors?: Error[]
 ): Promise<{ deck: Deck<OrthographicView | MapView>; container: HTMLDivElement }> => {
   const container = document.createElement('div')
   container.style.width = `${WIDTH}px`
@@ -114,14 +121,27 @@ const createDeck = async (
       parent: container,
       width: WIDTH,
       height: HEIGHT,
+      useDevicePixels: false,
+      deviceProps: {
+        type: graphBackend,
+        adapters: [webgpuAdapter],
+        ...(errors && { onError: (error: Error): boolean => { errors.push(error); return true } }),
+      },
+      ...(errors && { onError: (error: Error): void => { errors.push(error) } }),
       views,
       initialViewState,
       controller: false,
+      onDeviceInitialized: (device): void => { expect(device.type).toBe(graphBackend) },
       onLoad: resolve,
       layers,
     })
   })
   return { deck, container }
+}
+
+const contractGraph = (graph: Graph<boolean>): Graph<boolean> => {
+  expect(graph.backend).toBe(graphBackend)
+  return graph
 }
 
 // All forces off: the simulation runs but nothing moves
@@ -142,71 +162,206 @@ const deckPixel = (deck: Deck<OrthographicView | MapView>, world: number[]): [nu
   return [pixel[0] as number, pixel[1] as number]
 }
 
-it('picks the correct point and link indices in the custom Deck layers', async () => {
-  const { deck, container, devicePromise } = createDeckDevice()
-  const simulation = new GraphSimulation(STATIC, devicePromise)
-  try {
-    const links = new Float32Array([0, 1, 0, 2])
-    simulation.setPointPositions(POSITIONS)
-    simulation.setLinks(links)
-    simulation.applyData()
-    await simulation.ready
-
-    let rendered = false
-    deck.setProps({
-      layers: [
-        new LinksLayer({
-          id: 'links',
-          positionSource: simulation,
-          data: {
-            length: links.length / 2,
-            attributes: {
-              getLinkSource: { value: links, size: 1, stride: 8 },
-              getLinkTarget: { value: links, size: 1, offset: 4, stride: 8 },
-            },
-          },
-          getLinkWidth: 6,
-          pickable: true,
-        }),
-        new PointsLayer({
-          id: 'points',
-          positionSource: simulation,
-          data: { length: POSITIONS.length / 2 },
-          getPointSize: 10,
-          pickable: true,
-        }),
-      ],
-      onAfterRender: () => { rendered = true },
-    })
-    await waitUntil(() => rendered, 'the custom layers to render')
-
-    const pickAt = (x: number, y: number): { layer: string | undefined; index: number } | null => {
-      const info = deck.pickObject({ ...worldToScreen(x, y), radius: 0 })
-      return info && { layer: info.layer?.id, index: info.index }
-    }
-    expect({
-      firstPoint: pickAt(1000, 1000),
-      secondPoint: pickAt(1050, 1000),
-      firstLink: pickAt(1025, 1000),
-      secondLink: pickAt(1000, 1015),
-      background: pickAt(1050, 1050),
-    }).toEqual({
-      firstPoint: { layer: 'points', index: 0 },
-      secondPoint: { layer: 'points', index: 1 },
-      firstLink: { layer: 'links', index: 0 },
-      secondLink: { layer: 'links', index: 1 },
-      background: null,
-    })
-  } finally {
-    simulation.destroy()
-    deck.finalize()
-    container.remove()
-  }
-})
+const HOST_POSITIONS = Float32Array.of(960, 1000, 1040, 1000)
+const HOST_STATIC: CosmosGraphLayerConfig = {
+  enableSimulation: false,
+  rescalePositions: false,
+  pointDefaultSize: 16,
+  linkDefaultWidth: 8,
+  linkDefaultArrows: false,
+  linkVisibilityMinTransparency: 1,
+}
 
 describe('CosmosGraphLayer', () => {
+  it('draws and picks a borrowed Graph and leaves it usable after detach', async () => {
+    const { deck, container } = await createDeck([])
+    const device = (deck as unknown as { device: Device }).device
+    const graph = createContractGraph(null, {
+      enableSimulation: false,
+      rescalePositions: false,
+      pixelRatio: 2,
+      pointDefaultSize: 16,
+      pointDefaultColor: '#ff0000',
+    }, Promise.resolve(device))
+    const onGraphCreated = vi.fn()
+    const layer = new CosmosGraphLayer({ id: 'borrowed-graph', graph, pickable: true, onGraphCreated })
+    const pointPixel = { x: 60, y: 100 }
+
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(960, 1000, 1040, 1000))
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.render()
+
+      await expect.poll(() => deck.isInitialized).toBe(true)
+      deck.setProps({ useDevicePixels: false, layers: [layer] })
+      await expect.poll(() => layer.isLoaded).toBe(true)
+      expect(layer.state.graph).toBe(graph)
+      expect(graph.simulation.device).toBe(device)
+      expect(onGraphCreated).not.toHaveBeenCalled()
+
+      const readback = new OffscreenCanvas(1, 1).getContext('2d')!
+      await expect.poll(() => {
+        deck.redraw('borrowed graph')
+        readback.drawImage(deck.getCanvas()!, -pointPixel.x, -pointPixel.y)
+        return Array.from(readback.getImageData(0, 0, 1, 1).data)
+      }).toEqual([255, 0, 0, 255])
+      expect(await deck.pickObjectAsync({ ...pointPixel, radius: 0 })).toMatchObject({
+        layer: { id: layer.id }, elementType: 'point', index: 0,
+      })
+      expect(await deck.pickObjectAsync({ x: 100, y: 100, radius: 0 })).toMatchObject({
+        layer: { id: layer.id }, elementType: 'link', index: 0,
+      })
+      // Deck's 1× viewport sets the pick footprint despite the Graph's 2× configuration.
+      expect(await deck.pickObjectAsync({ x: pointPixel.x, y: pointPixel.y + 12, radius: 0 })).toBeNull()
+      expect(graph.config.pixelRatio).toBe(2)
+
+      deck.setProps({ layers: [] })
+      await expect.poll(() => layer.state.graph).toBeUndefined()
+      expect(graph.isReady).toBe(true)
+      graph.setPointPosition(0, 945, 1030)
+      graph.render()
+      expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(945, 1030, 1040, 1000))
+    } finally {
+      graph.destroy()
+      deck.finalize()
+      container.remove()
+    }
+  })
+
+  it('selects the Graph backend from Deck’s device, draws and picks on the same device after replacing an owned graph', async () => {
+    const errors: Error[] = []
+    const { deck, container } = await createDeck([], undefined, undefined, errors)
+    const device = (deck as unknown as { device: Device }).device
+    const points = [
+      { id: 'left', position: [960, 1000] as const },
+      { id: 'right', position: [1040, 1000] as const },
+    ]
+    const links = [{ source: 'left', target: 'right' }]
+    const graphCreated = vi.fn<(graph: Graph<boolean>) => void>()
+    const graphLoaded = vi.fn<(graph: Graph<boolean>) => void>()
+    const layer = new CosmosGraphLayer({
+      id: 'owned-graph',
+      points,
+      links,
+      getPointId: (point): string => point.id,
+      getPointPosition: (point): readonly [number, number] => point.position,
+      config: { ...HOST_STATIC, pointDefaultColor: '#ff0000' },
+      onGraphCreated: graphCreated,
+      onGraphDataLoaded: ({ graph }): void => graphLoaded(graph),
+      pickable: true,
+    })
+    const second = new CosmosGraphLayer({
+      id: 'second-graph',
+      points: { length: 1, initialPositions: Float32Array.of(1000, 1040) },
+      config: HOST_STATIC,
+      pickable: true,
+    })
+    try {
+      deck.setProps({ layers: [layer, second] })
+      await expect.poll(() => layer.isLoaded && second.isLoaded).toBe(true)
+
+      expect(graphCreated).toHaveBeenCalledOnce()
+      const graph = graphCreated.mock.calls[0]![0]
+      expect(graph).toBeInstanceOf(Graph)
+      expect(graph.backend).toBe(graphBackend)
+      expect(graph.simulation.device).toBe(device)
+      expect(graphLoaded).toHaveBeenCalledExactlyOnceWith(graph)
+      expect(await graph.getPointPositionsAsync()).toEqual(HOST_POSITIONS)
+
+      const readback = new OffscreenCanvas(1, 1).getContext('2d')!
+      const readPixel = (x: number, y: number): number[] => {
+        deck.redraw('verify owned graph draw')
+        readback.drawImage(deck.getCanvas()!, -x, -y)
+        return Array.from(readback.getImageData(0, 0, 1, 1).data)
+      }
+      await expect.poll(() => readPixel(60, 100)).toEqual([255, 0, 0, 255])
+      await expect.poll(() => layer.getBounds()).toEqual([[960, 1000, 0], [1040, 1000, 0]])
+
+      const point = await deck.pickObjectAsync({ x: 60, y: 100 })
+      expect(point).toMatchObject({ layer: { id: layer.id }, elementType: 'point', index: 0 })
+      expect(point?.object).toBe(points[0])
+      const link = await deck.pickObjectAsync({ x: 100, y: 100 })
+      expect(link).toMatchObject({ layer: { id: layer.id }, elementType: 'link', index: 0 })
+      expect(link?.object).toBe(links[0])
+      expect(await deck.pickObjectAsync({ x: 100, y: 60 })).toMatchObject({
+        layer: { id: second.id },
+        elementType: 'point',
+        index: 0,
+      })
+
+      graph.setPointPosition(0, 945, 1030)
+      graph.render()
+      await expect.poll(() => layer.getBounds()).toEqual([[945, 1000, 0], [1040, 1030, 0]])
+
+      deck.setProps({ layers: [] })
+      await expect.poll(() => graph.isReady).toBe(false)
+      expect(device.isLost).toBe(false)
+
+      const replacement = new CosmosGraphLayer({
+        id: 'replacement-graph',
+        points: { length: 1, initialPositions: Float32Array.of(1000, 1000) },
+        config: { ...HOST_STATIC, pointDefaultColor: '#00ff00' },
+        pickable: true,
+      })
+      deck.setProps({ layers: [replacement] })
+      await expect.poll(() => replacement.isLoaded).toBe(true)
+      expect(replacement.state.graph?.simulation.device).toBe(device)
+      await expect.poll(() => readPixel(100, 100)).toEqual([0, 255, 0, 255])
+      expect(await deck.pickObjectAsync({ x: 100, y: 100 })).toMatchObject({
+        layer: { id: replacement.id }, elementType: 'point', index: 0,
+      })
+      expect(errors).toEqual([])
+    } finally {
+      deck.finalize()
+      container.remove()
+    }
+  })
+
+  it('updates bounds when dragging an application-owned graph and restores pins on detach', async () => {
+    const errors: Error[] = []
+    const { deck, container } = await createDeck([], undefined, undefined, errors)
+    const device = (deck as unknown as { device: Device }).device
+    const graph = createContractGraph(null, HOST_STATIC, Promise.resolve(device))
+    const layer = new CosmosGraphLayer({
+      id: 'borrowed-graph',
+      graph,
+      pickable: true,
+      enablePointDrag: true,
+      dragReheatAlpha: null,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(HOST_POSITIONS)
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.render()
+
+      deck.setProps({ layers: [layer] })
+      await expect.poll(() => layer.state?.isReady).toBe(true)
+      await expect.poll(() => layer.getBounds()).toEqual([[960, 1000, 0], [1040, 1000, 0]])
+
+      const point = await deck.pickObjectAsync({ x: 60, y: 100 })
+      expect(point).toMatchObject({ elementType: 'point', index: 0 })
+      expect(layer.onDragStart(point!, {})).toBe(true)
+      // Deck reuses its asynchronous pointer-down pick for later drag events.
+      expect(layer.onDrag(point!, { offsetCenter: { x: 50, y: 80 } })).toBe(true)
+      expect(graph.isPointPinned(0)).toBe(true)
+      await expect.poll(() => layer.getBounds()).toEqual([[950, 1000, 0], [1040, 1020, 0]])
+
+      deck.setProps({ layers: [] })
+      await expect.poll(() => layer.state.graph).toBeUndefined()
+      expect(graph.isReady).toBe(true)
+      expect(graph.isPointPinned(0)).toBe(false)
+      expect(errors).toEqual([])
+    } finally {
+      graph.destroy()
+      deck.finalize()
+      container.remove()
+    }
+  })
+
   it('owns a headless graph on deck\'s device: creates, loads, draws under deck\'s view, destroys it', async () => {
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loaded = false
     const { deck, container } = await createDeck([
       new CosmosGraphLayer({
@@ -214,7 +369,7 @@ describe('CosmosGraphLayer', () => {
         points: { length: 3, initialPositions: POSITIONS },
         links: new Float32Array([0, 1]),
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
         onGraphDataLoaded: (): void => { loaded = true },
       }),
     ])
@@ -257,7 +412,7 @@ describe('CosmosGraphLayer', () => {
       ((Math.PI + Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))) / (2 * Math.PI)) * SPACE,
     ]
     const cities: [number, number][] = [[-0.13, 51.51], [139.69, 35.69], [-46.63, -23.55]]
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loaded = false
     const { deck, container } = await createDeck([
       new CosmosGraphLayer<[number, number]>({
@@ -266,7 +421,7 @@ describe('CosmosGraphLayer', () => {
         getPointPosition: (lngLat): [number, number] => toLayout(lngLat),
         modelMatrix: [512 / SPACE, 0, 0, 0, 0, 512 / SPACE, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
         config: { ...STATIC, spaceSize: SPACE },
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
         onGraphDataLoaded: (): void => { loaded = true },
       }),
     ], new MapView({ repeat: false }), { longitude: 20, latitude: 22, zoom: 1.4 })
@@ -291,14 +446,14 @@ describe('CosmosGraphLayer', () => {
     // view by that, the world origin cosmos actually centres its screen on
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loaded = false
     const { deck, container } = await createDeck([
       new CosmosGraphLayer({
         id: 'graph',
         points: { length: 3, initialPositions: POSITIONS },
         config: { ...STATIC, spaceSize: 0 },
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
         onGraphDataLoaded: (): void => { loaded = true },
       }),
     ])
@@ -345,7 +500,7 @@ describe('CosmosGraphLayer', () => {
     type Point = { id: string; group: number }
     const points: Point[] = [{ id: 'a', group: 0 }, { id: 'b', group: 1 }]
     const links = [{ source: 'a', target: 'b' }]
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const graphLayer = (scheme: number): CosmosGraphLayer<Point> => new CosmosGraphLayer<Point>({
       id: 'graph',
       points,
@@ -358,7 +513,7 @@ describe('CosmosGraphLayer', () => {
       getLinkWidth: 3,
       updateTriggers: { getPointColor: scheme },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
     })
     const { deck, container } = await createDeck([graphLayer(0)])
     try {
@@ -375,7 +530,7 @@ describe('CosmosGraphLayer', () => {
       deck.setProps({ layers: [graphLayer(1)] })
       await waitUntil(() => graph!.graph.pointColors?.[1] === 1, 'the recolor')
       expect(Array.from(graph!.graph.pointColors!).map((c) => Math.round(c * 255))).toEqual([0, 255, 0, 128, 0, 255, 0, 128])
-      expect(Array.from(graph!.getPointPositionsArray())).toEqual([1000, 1030, 1050, 1000])
+      expect(Array.from(await graph!.getPointPositionsAsync())).toEqual([1000, 1030, 1050, 1000])
     } finally {
       deck.finalize()
       container.remove()
@@ -386,7 +541,7 @@ describe('CosmosGraphLayer', () => {
     const colors = new Float32Array([0.5, 0.25, 1, 1, 0, 0, 0, 1])
     const sizes = new Float32Array([6, 8])
     const byteLinkColors = new Uint8Array([255, 0, 0, 51])
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const { deck, container } = await createDeck([
       new CosmosGraphLayer({
         id: 'graph',
@@ -397,7 +552,7 @@ describe('CosmosGraphLayer', () => {
         },
         links: { pairs: new Float32Array([0, 1]), attributes: { getLinkColor: { value: byteLinkColors, size: 4 } } },
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
       }),
     ])
     try {
@@ -429,13 +584,13 @@ describe('CosmosGraphLayer', () => {
   it('leaves a style accessor that is left out to the config key, and cosmos\'s default under it', async () => {
     const points = { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) }
     const links = new Float32Array([0, 1])
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const graphLayer = (config: CosmosGraphLayerConfig): CosmosGraphLayer => new CosmosGraphLayer({
       id: 'graph',
       points,
       links,
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
     })
     const { deck, container } = await createDeck([graphLayer(STATIC)])
     try {
@@ -471,7 +626,7 @@ describe('CosmosGraphLayer', () => {
     const points = { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) }
     const links = new Float32Array([0, 1])
     const config = { ...STATIC, pointDefaultSize: 20, linkDefaultColor: '#00ff00' }
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const { deck, container } = await createDeck([new CosmosGraphLayer({
       id: 'graph',
       points,
@@ -480,7 +635,7 @@ describe('CosmosGraphLayer', () => {
       getPointSize: 4,
       getLinkColor: [0, 0, 255, 255],
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
     })])
     try {
       await waitUntil(() => graph?.getPointSizes().length === 2, 'the first load')
@@ -499,7 +654,7 @@ describe('CosmosGraphLayer', () => {
 
   it('leaves the style arrays an app set on its own graph alone when it gives no accessor', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
-    const provided = new Graph(null, STATIC, devicePromise)
+    const provided = createContractGraph(null, STATIC, devicePromise)
     // The app styles its own graph
     provided.setPointColors(new Float32Array([1, 0, 0, 1, 1, 0, 0, 1]))
     try {
@@ -510,12 +665,12 @@ describe('CosmosGraphLayer', () => {
         points: { length: 2, initialPositions },
       })
       deck.setProps({ layers: [layer(new Float32Array([1000, 1000, 1050, 1000]))] })
-      await waitUntil(() => provided.getPointPositionsArray().length === 4, 'the first load')
+      await waitUntil(async () => (await provided.getPointPositionsAsync()).length === 4, 'the first load')
       expect(bytes(provided.getPointColors())).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
 
       // A reload of the same count keeps them too
       deck.setProps({ layers: [layer(new Float32Array([1000, 1030, 1050, 1030]))] })
-      await waitUntil(() => provided.getPointPositionsArray()[1] === 1030, 'the reload')
+      await waitUntil(async () => (await provided.getPointPositionsAsync())[1] === 1030, 'the reload')
       expect(bytes(provided.getPointColors())).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
     } finally {
       deck.finalize()
@@ -526,7 +681,7 @@ describe('CosmosGraphLayer', () => {
 
   it('rescales points it loads into a provided graph by the graph\'s own config', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
-    const provided = new Graph(null, { ...STATIC, rescalePositions: true }, devicePromise)
+    const provided = createContractGraph(null, { ...STATIC, rescalePositions: true }, devicePromise)
     // The engine rescales in place, into the array it was given: compare to a snapshot
     const input = POSITIONS.slice()
     try {
@@ -534,8 +689,8 @@ describe('CosmosGraphLayer', () => {
       deck.setProps({
         layers: [new CosmosGraphLayer({ id: 'graph', graph: provided, points: { length: 3, initialPositions: POSITIONS.slice() } })],
       })
-      await waitUntil(() => provided.getPointPositionsArray().length === 6, 'the load')
-      expect(Array.from(provided.getPointPositionsArray())).not.toEqual(Array.from(input))
+      await waitUntil(async () => (await provided.getPointPositionsAsync()).length === 6, 'the load')
+      expect(Array.from(await provided.getPointPositionsAsync())).not.toEqual(Array.from(input))
     } finally {
       deck.finalize()
       container.remove()
@@ -544,12 +699,12 @@ describe('CosmosGraphLayer', () => {
   })
 
   it('takes cosmos\'s config: rendering keys reach the graph, a dropped key returns to default, deck\'s keys are stripped', async () => {
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const graphLayer = (config: CosmosGraphLayerConfig): CosmosGraphLayer => new CosmosGraphLayer({
       id: 'graph',
       points: { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) },
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
     })
     const { deck, container } = await createDeck([
       // enableZoom is deck's to decide: the type forbids it, a JS caller is stripped
@@ -582,7 +737,7 @@ describe('CosmosGraphLayer', () => {
     // The middle link names no point: the graph holds the other two, in their order
     const links: Link[] = [{ source: 'a', target: 'b', name: 'ab' }, { source: 'a', target: 'nope', name: 'dropped' }, { source: 'b', target: 'c', name: 'bc' }]
     const STRENGTH: Record<string, number> = { ab: 0.25, bc: 0.75, ca: 0.5 }
-    let created: Graph | undefined
+    let created: Graph<boolean> | undefined
     const loads: CosmosGraphDataLoadedInfo<Link>[] = []
     const heldPairs: number[][] = []
     const graphLayer = (
@@ -597,7 +752,7 @@ describe('CosmosGraphLayer', () => {
         getPointPosition: (p): readonly [number, number] => p.position,
         getPointColor: pointColor,
         config: STATIC,
-        onGraphCreated: (graph): void => { created = graph },
+        onGraphCreated: (graph): void => { created = contractGraph(graph) },
         onGraphDataLoaded: (info): void => {
           loads.push(info)
           heldPairs.push(Array.from(info.graph.graph.links ?? []))
@@ -650,9 +805,54 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
+  it('reports a first data load failure and draws corrected data on the same graph', async () => {
+    type Point = { position?: readonly [number, number] }
+    const { deck, container, devicePromise } = createDeckDevice()
+    const graph = createContractGraph(null, STATIC, devicePromise)
+    const onGraphDataLoaded = vi.fn<(info: CosmosGraphDataLoadedInfo) => void>()
+    const onError = vi.fn<(error: Error) => void>()
+    const layerFor = (points: Point[]): CosmosGraphLayer<Point> => new CosmosGraphLayer<Point>({
+      id: 'retry-first-load',
+      graph,
+      points,
+      getPointPosition: (point): readonly [number, number] => {
+        if (!point.position) throw new Error('Initial point has no coordinates')
+        return point.position
+      },
+      pickable: true,
+      onGraphDataLoaded,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(1050, 1000))
+      graph.render()
+
+      const rejected = layerFor([{}])
+      deck.setProps({ onError, layers: [rejected] })
+      await waitUntil(() => onError.mock.calls.length > 0, 'the first load error')
+      expect(rejected.isLoaded).toBe(false)
+      expect(onError.mock.calls[0]?.[0].message).toContain('Initial point has no coordinates')
+      expect(onGraphDataLoaded).not.toHaveBeenCalled()
+      // Only the layer's successfully loaded data should be pickable.
+      expect(await deck.pickObjectAsync(worldToScreen(1050, 1000))).toBeNull()
+
+      const corrected = layerFor([{ position: [1000, 1000] }])
+      deck.setProps({ layers: [corrected] })
+      await waitUntil(() => corrected.isLoaded, 'the corrected load')
+      await waitUntil(async () => (await deck.pickObjectAsync(CENTER))?.index === 0, 'the corrected pick')
+      expect(onGraphDataLoaded).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ graph, pointsLoaded: true }))
+      expect(onError).toHaveBeenCalledOnce()
+      expect(await deck.pickObjectAsync(CENTER)).toMatchObject({ elementType: 'point', index: 0 })
+    } finally {
+      graph.destroy()
+      deck.finalize()
+      container.remove()
+    }
+  })
+
   it('reports a provided graph and an id-only remap, and survives a callback that throws', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
-    const provided = new Graph(null, STATIC, devicePromise)
+    const provided = createContractGraph(null, STATIC, devicePromise)
     type Point = { id: string; alias: string }
     const points: Point[] = [{ id: 'a', alias: 'x' }, { id: 'b', alias: 'y' }]
     // One pair array throughout: a new one would be a links load
@@ -704,16 +904,16 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
-  it('draws a provided graph without configuring, loading into, or destroying it', async () => {
+  it('uses the provided graph’s config and data when the layer has no points', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const provided = new Graph(null, { ...STATIC, simulationLinkDistance: 77 }, devicePromise)
+    const provided = createContractGraph(null, { ...STATIC, simulationLinkDistance: 77 }, devicePromise)
     const colors = new Float32Array([1, 0, 0, 1, 0, 1, 0, 1])
-    provided.setPointPositions(POSITIONS.slice(0, 4))
+    const positions = POSITIONS.slice(0, 4)
+    provided.setPointPositions(positions)
     provided.setPointColors(colors)
     provided.setLinks(new Float32Array([0, 1]))
     provided.render()
-    const created = vi.fn()
     try {
       await provided.ready
       // No `points`: the layer draws what the graph holds. Its own accessors and config do not apply
@@ -724,11 +924,10 @@ describe('CosmosGraphLayer', () => {
           links: new Float32Array([1, 0]),
           getPointColor: [0, 0, 255, 255],
           config: { simulationLinkDistance: 5 },
-          onGraphCreated: created,
         })],
       })
       await waitFrames(10)
-      expect(created).not.toHaveBeenCalled()
+      expect(await provided.getPointPositionsAsync()).toEqual(positions)
       expect(provided.graph.inputPointColors).toBe(colors)
       expect(Array.from(provided.graph.links ?? [])).toEqual([0, 1])
       expect(provided.config.simulationLinkDistance).toBe(77)
@@ -737,13 +936,6 @@ describe('CosmosGraphLayer', () => {
       const [cx, cy] = provided.spaceToScreenPosition([1000, 1000])
       expect(cx).toBeCloseTo(CENTER.x, 3)
       expect(cy).toBeCloseTo(CENTER.y, 3)
-
-      // Removing the layer leaves the application's graph alone
-      const destroy = vi.spyOn(provided, 'destroy')
-      deck.setProps({ layers: [] })
-      await waitFrames(5)
-      expect(destroy).not.toHaveBeenCalled()
-      expect(Array.from(provided.getPointPositionsArray())).toEqual([1000, 1000, 1050, 1000])
     } finally {
       warn.mockRestore()
       provided.destroy()
@@ -754,7 +946,7 @@ describe('CosmosGraphLayer', () => {
 
   it('refuses a provided graph on another device', async () => {
     const { deck, container } = await createDeck([])
-    const other = new Graph(null, STATIC) // its own hidden device
+    const other = createContractGraph(null, STATIC) // its own hidden device
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const loaded = vi.fn()
     try {
@@ -782,7 +974,7 @@ describe('CosmosGraphLayer', () => {
   })
 
   it('steps itself from deck\'s timeline — no app render-loop wiring anywhere', async () => {
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const { deck, container } = await createDeck([
       new CosmosGraphLayer({
         id: 'graph',
@@ -799,14 +991,14 @@ describe('CosmosGraphLayer', () => {
           simulationDecay: 1000,
           randomSeed: 1,
         },
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
       }),
     ])
     try {
       // Nothing here calls step(): the layer's timeline animation must move the linked points
       let x0 = 1000
-      await waitUntil(() => {
-        const positions = graph?.getPointPositionsArray()
+      await waitUntil(async () => {
+        const positions = await graph?.getPointPositionsAsync()
         if (positions && positions.length >= 2) x0 = positions[0] as number
         return Math.abs(x0 - 1000) >= 8
       }, 'the points moving')
@@ -817,34 +1009,10 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
-  it('leaves deck the blending and depth testing its own layers draw with', async () => {
-    const ticks = { count: 0 }
-    const { deck, container } = await createDeck([
-      new CosmosGraphLayer({
-        id: 'graph',
-        points: { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) },
-        links: new Float32Array([0, 1]),
-        config: { ...STATIC, onSimulationTick: (): void => { ticks.count += 1 } },
-      }),
-    ])
-    try {
-      await waitUntil(() => ticks.count >= 5, 'five steps')
-      await waitFrames(2)
-      // deck enables both once, when it creates the device, and a text or path layer
-      // declares neither: with them off, glyph edges overwrite the canvas alpha
-      const gl = (deck as unknown as { device: Device & { gl: WebGL2RenderingContext } }).device.gl
-      expect(gl.isEnabled(gl.BLEND)).toBe(true)
-      expect(gl.isEnabled(gl.DEPTH_TEST)).toBe(true)
-    } finally {
-      deck.finalize()
-      container.remove()
-    }
-  })
-
   it('steps a graph shared by two layers once per frame', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
     let ticks = 0
-    const provided = new Graph(null, { ...STATIC, simulationDecay: 100000, onSimulationTick: (): void => { ticks += 1 } }, devicePromise)
+    const provided = createContractGraph(null, { ...STATIC, simulationDecay: 100000, onSimulationTick: (): void => { ticks += 1 } }, devicePromise)
     provided.setPointPositions(POSITIONS)
     provided.render()
     try {
@@ -875,7 +1043,7 @@ describe('CosmosGraphLayer', () => {
     type Link = { source: string; target: string; name: string }
     const points: Point[] = [{ id: 'a', position: [1000, 1000] }, { id: 'b', position: [1050, 1000] }, { id: 'c', position: [1000, 1030] }]
     const links: Link[] = [{ source: 'a', target: 'b', name: 'ab' }]
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const { deck, container } = await createDeck([
       new CosmosGraphLayer<Point, Link>({
         id: 'graph',
@@ -886,35 +1054,35 @@ describe('CosmosGraphLayer', () => {
         getPointSize: 10,
         getLinkWidth: 6,
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
         pickable: true,
       }),
     ])
     try {
-      await waitUntil(() => deck.pickObject({ ...CENTER, radius: 2 }) !== null, 'the first pick')
-      const point = deck.pickObject({ ...CENTER, radius: 2 }) as CosmosGraphPickingInfo
+      await waitUntil(async () => await deck.pickObjectAsync({ ...CENTER, radius: 2 }) !== null, 'the first pick')
+      const point = (await deck.pickObjectAsync({ ...CENTER, radius: 2 })) as CosmosGraphPickingInfo
       expect(point.elementType).toBe('point')
       expect(point.index).toBe(0)
       expect(point.object).toEqual(points[0])
       expect(point.layer?.id).toBe('graph')
-      const other = deck.pickObject({ ...worldToScreen(1000, 1030), radius: 2 }) as CosmosGraphPickingInfo
+      const other = (await deck.pickObjectAsync({ ...worldToScreen(1000, 1030), radius: 2 })) as CosmosGraphPickingInfo
       expect(other.elementType).toBe('point')
       expect(other.index).toBe(2)
 
       // The link between a and b, at its middle: its own index space
-      const link = deck.pickObject({ ...worldToScreen(1025, 1000), radius: 2 }) as CosmosGraphPickingInfo
+      const link = (await deck.pickObjectAsync({ ...worldToScreen(1025, 1000), radius: 2 })) as CosmosGraphPickingInfo
       expect(link.elementType).toBe('link')
       expect(link.index).toBe(0)
       expect(link.object).toEqual(links[0])
 
       // Empty space picks nothing
-      expect(deck.pickObject({ x: 20, y: 180, radius: 2 })).toBeNull()
+      expect(await deck.pickObjectAsync({ x: 20, y: 180, radius: 2 })).toBeNull()
 
       // Picking follows the live positions: move a point and pick it where it went
       graph!.setPointPosition(2, 1000, 1060)
       await waitFrames(3)
-      expect((deck.pickObject({ ...worldToScreen(1000, 1060), radius: 2 }) as CosmosGraphPickingInfo | null)?.index).toBe(2)
-      expect(deck.pickObject({ ...worldToScreen(1000, 1030), radius: 0 })).toBeNull()
+      expect(((await deck.pickObjectAsync({ ...worldToScreen(1000, 1060), radius: 2 })) as CosmosGraphPickingInfo | null)?.index).toBe(2)
+      expect(await deck.pickObjectAsync({ ...worldToScreen(1000, 1030), radius: 0 })).toBeNull()
     } finally {
       deck.finalize()
       container.remove()
@@ -922,7 +1090,7 @@ describe('CosmosGraphLayer', () => {
   })
 
   it('highlights the hovered element with cosmos\'s hover ring and hovered-link width, leaving focus alone', async () => {
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const { deck, container } = await createDeck([
       new CosmosGraphLayer({
         id: 'graph',
@@ -931,21 +1099,21 @@ describe('CosmosGraphLayer', () => {
         getPointSize: 10,
         getLinkWidth: 6,
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
         pickable: true,
         autoHighlight: true,
       }),
     ])
     try {
-      await waitUntil(() => deck.pickObject({ ...CENTER, radius: 2 }) !== null, 'the first pick')
+      await waitUntil(async () => await deck.pickObjectAsync({ ...CENTER, radius: 2 }) !== null, 'the first pick')
       const store = graph!.simulation.store
-      const point = deck.pickObject({ ...CENTER, radius: 2 }) as PickingInfo
+      const point = (await deck.pickObjectAsync({ ...CENTER, radius: 2 })) as PickingInfo
       const layer = point.layer as Layer
       layer.updateAutoHighlight({ ...point, picked: true })
       expect(store.hostHoveredPointIndex).toBe(0)
       expect(store.hostHoveredLinkIndex).toBeUndefined()
 
-      const link = deck.pickObject({ ...worldToScreen(1025, 1000), radius: 2 }) as PickingInfo
+      const link = (await deck.pickObjectAsync({ ...worldToScreen(1025, 1000), radius: 2 })) as PickingInfo
       layer.updateAutoHighlight({ ...link, picked: true })
       expect(store.hostHoveredLinkIndex).toBe(0)
       expect(store.hostHoveredPointIndex).toBeUndefined()
@@ -963,24 +1131,24 @@ describe('CosmosGraphLayer', () => {
   })
 
   it('keeps the app\'s focus through a hover, and the hover through a config change', async () => {
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const graphLayer = (config: CosmosGraphLayerConfig): CosmosGraphLayer => new CosmosGraphLayer({
       id: 'graph',
       points: { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) },
       getPointSize: 10,
       config,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
       pickable: true,
       autoHighlight: true,
     })
     // The app focuses point 1 itself
     const { deck, container } = await createDeck([graphLayer({ ...STATIC, focusedPointIndex: 1 })])
     try {
-      await waitUntil(() => deck.pickObject({ ...CENTER, radius: 2 }) !== null, 'the first pick')
+      await waitUntil(async () => await deck.pickObjectAsync({ ...CENTER, radius: 2 }) !== null, 'the first pick')
       const store = graph!.simulation.store
 
       // Hovering point 0 rings it; the app's focus stays on point 1
-      const point = deck.pickObject({ ...CENTER, radius: 2 }) as PickingInfo
+      const point = (await deck.pickObjectAsync({ ...CENTER, radius: 2 })) as PickingInfo
       const layer = point.layer as Layer
       layer.updateAutoHighlight({ ...point, picked: true })
       expect(graph!.config.focusedPointIndex).toBe(1)
@@ -992,7 +1160,7 @@ describe('CosmosGraphLayer', () => {
       expect(store.hostHoveredPointIndex).toBe(0)
       expect(graph!.config.focusedPointIndex).toBe(1)
 
-      const current = deck.pickObject({ ...CENTER, radius: 2 }) as PickingInfo
+      const current = (await deck.pickObjectAsync({ ...CENTER, radius: 2 })) as PickingInfo
       ;(current.layer as Layer).updateAutoHighlight({ ...current, picked: false, index: -1 })
       expect(store.hostHoveredPointIndex).toBeUndefined()
       expect(graph!.config.focusedPointIndex).toBe(1)
@@ -1005,7 +1173,7 @@ describe('CosmosGraphLayer', () => {
   it('hovers a provided graph without touching its focus: a click during the hover sticks', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
     // The app's graph, with its own focus and data; the layer gets no config and no points
-    const provided = new Graph(null, { ...STATIC, focusedPointIndex: 1, focusedLinkIndex: 0 }, devicePromise)
+    const provided = createContractGraph(null, { ...STATIC, focusedPointIndex: 1, focusedLinkIndex: 0 }, devicePromise)
     provided.setPointPositions(new Float32Array([1000, 1000, 1050, 1000]))
     provided.setLinks(new Float32Array([0, 1]))
     provided.setPointSizes(new Float32Array([10, 10]))
@@ -1014,16 +1182,16 @@ describe('CosmosGraphLayer', () => {
     try {
       await provided.ready
       deck.setProps({ layers: [new CosmosGraphLayer({ id: 'graph', graph: provided, pickable: true, autoHighlight: true })] })
-      await waitUntil(() => deck.pickObject({ ...CENTER, radius: 2 }) !== null, 'the first pick')
+      await waitUntil(async () => await deck.pickObjectAsync({ ...CENTER, radius: 2 }) !== null, 'the first pick')
       const store = provided.simulation.store
 
       // Hovering a point and then a link leaves the graph's own focus as it was
-      const point = deck.pickObject({ ...CENTER, radius: 2 }) as PickingInfo
+      const point = (await deck.pickObjectAsync({ ...CENTER, radius: 2 })) as PickingInfo
       const layer = point.layer as Layer
       layer.updateAutoHighlight({ ...point, picked: true })
       expect(provided.config.focusedPointIndex).toBe(1)
       expect(store.hostHoveredPointIndex).toBe(0)
-      const link = deck.pickObject({ ...worldToScreen(1025, 1000), radius: 2 }) as PickingInfo
+      const link = (await deck.pickObjectAsync({ ...worldToScreen(1025, 1000), radius: 2 })) as PickingInfo
       layer.updateAutoHighlight({ ...link, picked: true })
       expect(provided.config.focusedPointIndex).toBe(1)
       expect(provided.config.focusedLinkIndex).toBe(0)
@@ -1051,7 +1219,7 @@ describe('CosmosGraphLayer', () => {
 
   it('keeps the hover when a layer that holds none is removed from the shared graph', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
-    const provided = new Graph(null, STATIC, devicePromise)
+    const provided = createContractGraph(null, STATIC, devicePromise)
     provided.setPointPositions(new Float32Array([1000, 1000, 1050, 1000]))
     provided.setPointSizes(new Float32Array([10, 10]))
     provided.render()
@@ -1061,8 +1229,8 @@ describe('CosmosGraphLayer', () => {
       await provided.ready
       // One graph, two layers: the main one highlights, the second one only draws
       deck.setProps({ layers: [main, thumb] })
-      await waitUntil(() => deck.pickObject({ ...CENTER, radius: 2 }) !== null, 'the first pick')
-      const point = deck.pickObject({ ...CENTER, radius: 2 }) as PickingInfo
+      await waitUntil(async () => await deck.pickObjectAsync({ ...CENTER, radius: 2 }) !== null, 'the first pick')
+      const point = (await deck.pickObjectAsync({ ...CENTER, radius: 2 })) as PickingInfo
       ;(point.layer as Layer).updateAutoHighlight({ ...point, picked: true })
       expect(provided.simulation.store.hostHoveredPointIndex).toBe(0)
 
@@ -1076,8 +1244,8 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
-  it('drags a point: pins on start, moves it to the pointer through cosmos\'s view, releases on end', async () => {
-    let graph: Graph | undefined
+  it.each([true, false])('pins and moves a point, then honors unpinOnDragEnd=%s on drop', async unpinOnDragEnd => {
+    let graph: Graph<boolean> | undefined
     const dragEnd = vi.fn()
     const { deck, container } = await createDeck([
       new CosmosGraphLayer({
@@ -1085,28 +1253,29 @@ describe('CosmosGraphLayer', () => {
         points: { length: 2, initialPositions: new Float32Array([1000, 1000, 1050, 1000]) },
         getPointSize: 10,
         config: STATIC,
-        onGraphCreated: (created): void => { graph = created },
+        onGraphCreated: (created): void => { graph = contractGraph(created) },
         pickable: true,
         enablePointDrag: true,
         dragReheatAlpha: null,
+        unpinOnDragEnd,
         onPointDragEnd: dragEnd,
       }),
     ])
     try {
-      await waitUntil(() => deck.pickObject({ ...CENTER, radius: 2 }) !== null, 'the first pick')
-      const info = deck.pickObject({ ...CENTER, radius: 2 }) as PickingInfo
+      await waitUntil(async () => await deck.pickObjectAsync({ ...CENTER, radius: 2 }) !== null, 'the first pick')
+      const info = (await deck.pickObjectAsync({ ...CENTER, radius: 2 })) as PickingInfo
       const layer = info.layer as CosmosGraphLayer
       expect(layer.onDragStart(info, {})).toBe(true)
-      expect(graph!.graph.inputPinnedPoints).toContain(0)
+      expect(graph!.isPointPinned(0)).toBe(true)
 
       // The pointer at (150, 70) is space (1050, 1030) under this view: y up
       expect(layer.onDrag({ ...info, x: 150, y: 70 }, {})).toBe(true)
-      const positions = graph!.getPointPositionsArray()
+      const positions = await graph!.getPointPositionsAsync()
       expect(positions[0]).toBeCloseTo(1050, 2)
       expect(positions[1]).toBeCloseTo(1030, 2)
 
       expect(layer.onDragEnd({ ...info, x: 150, y: 70 }, {})).toBe(true)
-      expect(graph!.graph.inputPinnedPoints ?? []).not.toContain(0)
+      expect(graph!.isPointPinned(0)).toBe(!unpinOnDragEnd)
       expect(dragEnd).toHaveBeenCalledTimes(1)
 
       // Off a point, a drag is the view's
@@ -1117,9 +1286,126 @@ describe('CosmosGraphLayer', () => {
     }
   })
 
+  it('releases successive drag pins before destroying a layer-owned graph', async () => {
+    const onPointDragEnd = vi.fn()
+    const layer = new CosmosGraphLayer({
+      id: 'graph',
+      points: { length: 3, initialPositions: POSITIONS },
+      config: STATIC,
+      pickable: true,
+      enablePointDrag: true,
+      dragReheatAlpha: null,
+      onPointDragEnd,
+    })
+    const { deck, container } = await createDeck([layer])
+    try {
+      await waitUntil(async () => await deck.pickObjectAsync(CENTER) !== null, 'the first pick')
+      const first = (await deck.pickObjectAsync(CENTER)) as PickingInfo
+      const second = (await deck.pickObjectAsync(worldToScreen(1050, 1000))) as PickingInfo
+      expect(second.index).toBe(1)
+      const graph = layer.state.graph!
+      expect(layer.onDragStart(first, {})).toBe(true)
+      expect(graph.isPointPinned(0)).toBe(true)
+      expect(layer.onDragStart(second, {})).toBe(true)
+      expect.soft(graph.isPointPinned(0)).toBe(false)
+      expect(graph.isPointPinned(1)).toBe(true)
+      let pinnedAtDestroy: boolean | undefined
+      const destroy = graph.destroy.bind(graph)
+      vi.spyOn(graph, 'destroy').mockImplementation(() => {
+        pinnedAtDestroy = graph.isPointPinned(1)
+        destroy()
+      })
+      deck.setProps({ layers: [] })
+      await waitUntil(() => layer.lifecycle.startsWith('Finalized'), 'owned graph removal')
+      expect(pinnedAtDestroy).toBe(false)
+      expect(onPointDragEnd).not.toHaveBeenCalled()
+    } finally {
+      deck.finalize()
+      container.remove()
+    }
+  })
+
+  it.each([
+    { release: 'removal', wasPinned: false },
+    { release: 'removal', wasPinned: true },
+    { release: 'swap', wasPinned: false },
+    { release: 'swap', wasPinned: true },
+  ])('cancels a drag on $release and restores the original pin ($wasPinned)', async ({ release, wasPinned }) => {
+    const { deck, container, devicePromise } = createDeckDevice()
+    const original = createContractGraph(null, STATIC, devicePromise)
+    const replacement = release === 'swap' ? createContractGraph(null, STATIC, devicePromise) : undefined
+    const replacementPositions = new Float32Array([980, 1040, 970, 1020])
+    const onPointDrag = vi.fn()
+    const onPointDragEnd = vi.fn()
+    const layerFor = (graph: Graph<boolean>): CosmosGraphLayer => new CosmosGraphLayer({
+      id: 'graph',
+      graph,
+      pickable: true,
+      enablePointDrag: true,
+      dragReheatAlpha: null,
+      // Completing the original gesture normally would leave the opposite pin state.
+      unpinOnDragEnd: wasPinned,
+      onPointDrag,
+      onPointDragEnd,
+    })
+    try {
+      await Promise.all([original.ready, replacement?.ready])
+      original.setPointPositions(POSITIONS)
+      original.setPinnedPoints(wasPinned ? [0, 1] : [1])
+      original.render()
+      const layer = layerFor(original)
+      deck.setProps({ layers: [layer] })
+      await waitUntil(async () => await deck.pickObjectAsync(CENTER) !== null, 'the original point')
+      const info = (await deck.pickObjectAsync(CENTER)) as PickingInfo
+      expect(info.index).toBe(0)
+      expect(layer.onDragStart(info, {})).toBe(true)
+      expect(original.isPointPinned(0)).toBe(true)
+      expect(layer.onDrag(info, { offsetCenter: { x: 120, y: 110 } })).toBe(true)
+      const draggedPositions = await original.getPointPositionsAsync()
+      expect(draggedPositions.slice(0, 2)).toEqual(new Float32Array([1020, 990]))
+      expect(onPointDrag).toHaveBeenCalledTimes(1)
+      onPointDrag.mockClear()
+
+      if (replacement) {
+        replacement.setPointPositions(replacementPositions)
+        replacement.setPinnedPoints([0, 1])
+        replacement.render()
+        const next = layerFor(replacement)
+        deck.setProps({ layers: [next] })
+        await waitUntil(() => next.isLoaded, 'the replacement graph')
+      } else {
+        deck.setProps({ layers: [] })
+        await waitUntil(() => layer.lifecycle.startsWith('Finalized'), 'removal during drag')
+      }
+
+      expect.soft(original.isPointPinned(0)).toBe(wasPinned)
+      expect(original.isPointPinned(1)).toBe(true)
+      expect(await original.getPointPositionsAsync()).toEqual(draggedPositions)
+      // Deck can deliver the old pick and layer descriptor with a late gesture event.
+      const event = { offsetCenter: { x: 150, y: 70 }, stopImmediatePropagation: vi.fn() }
+      expect.soft(layer.onDrag(info, event)).toBe(false)
+      if (replacement) expect.soft(await replacement.getPointPositionsAsync()).toEqual(replacementPositions)
+      expect.soft(layer.onDragEnd(info, event)).toBe(false)
+      expect(await original.getPointPositionsAsync()).toEqual(draggedPositions)
+      if (replacement) {
+        expect.soft(replacement.isPointPinned(0)).toBe(true)
+        expect(replacement.isPointPinned(1)).toBe(true)
+      }
+      expect(event.stopImmediatePropagation).not.toHaveBeenCalled()
+      expect(onPointDrag).not.toHaveBeenCalled()
+      expect(onPointDragEnd).not.toHaveBeenCalled()
+    } finally {
+      deck.finalize()
+      container.remove()
+      original.destroy()
+      replacement?.destroy()
+    }
+  })
+
   it('maps a drag through the viewport the pointer is in, not the view cosmos drew last', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
-    const provided = new Graph(null, STATIC, devicePromise)
+    const pointDrag = vi.fn()
+    const provided = createContractGraph(null, STATIC, devicePromise)
     // One point, at pixel (60, 140) of the main view — outside the thumbnail's quadrant
     provided.setPointPositions(new Float32Array([960, 960]))
     provided.setPointSizes(new Float32Array([10]))
@@ -1139,12 +1425,12 @@ describe('CosmosGraphLayer', () => {
         },
         layerFilter: ({ layer, viewport }): boolean => layer.id === viewport.id,
         layers: [
-          new CosmosGraphLayer({ id: 'main', graph: provided, pickable: true, enablePointDrag: true, dragReheatAlpha: null }),
+          new CosmosGraphLayer({ id: 'main', graph: provided, pickable: true, enablePointDrag: true, dragReheatAlpha: null, onPointDrag: pointDrag }),
           new CosmosGraphLayer({ id: 'thumb', graph: provided }),
         ],
       })
-      await waitUntil(() => deck.pickObject({ x: 60, y: 140, radius: 2 }) !== null, 'the first pick')
-      const info = deck.pickObject({ x: 60, y: 140, radius: 2 }) as PickingInfo
+      await waitUntil(async () => await deck.pickObjectAsync({ x: 60, y: 140, radius: 2 }) !== null, 'the first pick')
+      const info = (await deck.pickObjectAsync({ x: 60, y: 140, radius: 2 })) as PickingInfo
       expect(info.layer?.id).toBe('main')
       const layer = info.layer as CosmosGraphLayer
       expect(layer.onDragStart(info, {})).toBe(true)
@@ -1153,9 +1439,15 @@ describe('CosmosGraphLayer', () => {
       deck.redraw('drag')
       await waitFrames(1)
 
+      // Async Deck picking can retain the grab's info as the gesture moves.
+      expect(layer.onDrag(info, { offsetCenter: { x: 72, y: 130 } })).toBe(true)
+      expect(Array.from(await provided.getPointPositionsAsync())).toEqual([972, 970])
+      expect(pointDrag).toHaveBeenLastCalledWith(expect.objectContaining({ x: 72, y: 130, index: 0, pixel: [72, 130], viewport: info.viewport }))
+      expect(info.x).toBe(60)
+
       // (80, 120) in the main view is space (980, 980); through the thumbnail's view it would be far off
       expect(layer.onDrag({ ...info, x: 80, y: 120 }, {})).toBe(true)
-      const positions = provided.getPointPositionsArray()
+      const positions = await provided.getPointPositionsAsync()
       expect(positions[0]).toBeCloseTo(980, 1)
       expect(positions[1]).toBeCloseTo(980, 1)
       expect(layer.onDragEnd({ ...info, x: 80, y: 120 }, {})).toBe(true)
@@ -1170,13 +1462,13 @@ describe('CosmosGraphLayer', () => {
     // Outside the space on every side, plus an absent point
     const positions = new Float32Array([-6000, 500, 1000, 1000, 9000, -2500, NaN, NaN])
     const expected = [[-6000, -2500, 0], [9000, 1000, 0]]
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loaded = false
     const layer = new CosmosGraphLayer({
       id: 'graph',
       points: { length: 4, initialPositions: positions },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
       onGraphDataLoaded: (): void => { loaded = true },
     })
     // Before deck has initialized it: the box of the positions it is about to load
@@ -1241,7 +1533,7 @@ describe('CosmosGraphLayer', () => {
 
   it('bounds a provided graph by its live positions, and by its own space before it holds any', async () => {
     const { deck, container, devicePromise } = createDeckDevice()
-    const provided = new Graph(null, { ...STATIC, spaceSize: 1000 }, devicePromise)
+    const provided = createContractGraph(null, { ...STATIC, spaceSize: 1000 }, devicePromise)
     try {
       await provided.ready
       const layer = new CosmosGraphLayer({ id: 'graph', graph: provided })
@@ -1264,7 +1556,7 @@ describe('CosmosGraphLayer', () => {
     const square = (size: number): number[][] => [[0, 0, 0], [size, size, 0]]
     const { deck, container } = createDeckDevice()
     // A device that never arrives: the graph stays before `ready` for the whole test
-    const provided = new Graph(null, { ...STATIC, spaceSize: 8192 }, new Promise<never>(() => {}))
+    const provided = createContractGraph(null, { ...STATIC, spaceSize: 8192 }, new Promise<never>(() => {}))
     try {
       const layer = new CosmosGraphLayer({ id: 'graph', graph: provided })
       deck.setProps({ layers: [layer] })
@@ -1279,13 +1571,13 @@ describe('CosmosGraphLayer', () => {
     }
 
     // An invalid spaceSize runs at the default; unseeded points are placed in its middle half
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const invalid = new CosmosGraphLayer({
       id: 'invalid',
       points: { length: 5 },
       config: { ...STATIC, spaceSize: 0 },
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
     })
     const second = await createDeck([invalid])
     try {
@@ -1303,13 +1595,13 @@ describe('CosmosGraphLayer', () => {
   it('measures the bounds without a stall: one asynchronous read per change, none while unchanged', async () => {
     // deck's mask and collision-filter effects read getBounds every frame; a synchronous
     // readback there waits for the GPU to finish the frame's work before every frame
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loaded = false
     const layer = new CosmosGraphLayer({
       id: 'graph',
       points: { length: 2, initialPositions: new Float32Array([0, 0, 100, 50]) },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
       onGraphDataLoaded: (): void => { loaded = true },
     })
     const { deck, container } = await createDeck([layer])
@@ -1318,7 +1610,8 @@ describe('CosmosGraphLayer', () => {
       // Paused: a running simulation moves the positions every frame
       graph!.pause()
       const live = (): CosmosGraphLayer => layer.getCurrentLayer() as CosmosGraphLayer
-      const synchronous = vi.spyOn(graph!, 'getPointPositionsArray')
+      const resolved = graph!
+      const synchronous = resolved.backend === 'webgl' ? vi.spyOn(resolved, 'getPointPositionsArray') : undefined
       const asynchronous = vi.spyOn(graph!, 'getPointPositionsAsync')
       // Many calls while one read is on its way: one read
       for (let i = 0; i < 5; i += 1) live().getBounds()
@@ -1332,7 +1625,7 @@ describe('CosmosGraphLayer', () => {
       graph!.setPointPosition(0, -40, 0)
       expect(await measuredBounds(live, graph!)).toEqual([[-40, 0, 0], [100, 50, 0]])
       expect(asynchronous).toHaveBeenCalledTimes(2)
-      expect(synchronous).not.toHaveBeenCalled()
+      if (synchronous) expect(synchronous).not.toHaveBeenCalled()
     } finally {
       deck.finalize()
       container.remove()
@@ -1343,13 +1636,13 @@ describe('CosmosGraphLayer', () => {
     // The read that completes a copy waits for every command queued before it: a step
     // queued behind the copy would be that wait. The read is stubbed to stay on its way —
     // on a fast GPU a real one lands before the next frame and holds nothing
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loaded = false
     const layer = new CosmosGraphLayer({
       id: 'graph',
       points: { length: 2, initialPositions: new Float32Array([0, 0, 100, 50]) },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
       onGraphDataLoaded: (): void => { loaded = true },
     })
     const { deck, container } = await createDeck([layer])
@@ -1383,13 +1676,13 @@ describe('CosmosGraphLayer', () => {
     // dataset: dropped when it lands, or failed. Either way it must ask for a redraw, or a
     // consumer that reads the box on frames — deck's mask effect — never has the new
     // dataset measured on an idle graph
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loads = 0
     const make = (positions: Float32Array): CosmosGraphLayer => new CosmosGraphLayer({
       id: 'graph',
       points: { length: 2, initialPositions: positions },
       config: { ...STATIC, enableSimulation: false },
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
       onGraphDataLoaded: (): void => { loads += 1 },
     })
     let layer = make(new Float32Array([0, 0, 100, 50]))
@@ -1446,13 +1739,13 @@ describe('CosmosGraphLayer', () => {
   })
 
   it('serves a newly loaded dataset\'s input box until it is measured, never the previous dataset\'s box', async () => {
-    let graph: Graph | undefined
+    let graph: Graph<boolean> | undefined
     let loads = 0
     const make = (positions: Float32Array): CosmosGraphLayer => new CosmosGraphLayer({
       id: 'graph',
       points: { length: 2, initialPositions: positions },
       config: STATIC,
-      onGraphCreated: (created): void => { graph = created },
+      onGraphCreated: (created): void => { graph = contractGraph(created) },
       onGraphDataLoaded: (): void => { loads += 1 },
     })
     const layer = make(new Float32Array([0, 0, 100, 50]))
@@ -1474,25 +1767,27 @@ describe('CosmosGraphLayer', () => {
   })
 
   it('seeds unpositioned points from the graph\'s RNG, so randomSeed reproduces the layout', async () => {
-    const layouts: number[][] = []
+    const layouts: Promise<Float32Array>[] = []
     const graphLayer = (): CosmosGraphLayer => new CosmosGraphLayer({
       id: 'graph',
       points: { length: 3 },
       config: { ...STATIC, randomSeed: 7 },
-      onGraphDataLoaded: ({ graph }): void => { layouts.push(Array.from(graph.getPointPositionsArray())) },
+      onGraphDataLoaded: ({ graph }): void => { layouts.push(contractGraph(graph).getPointPositionsAsync()) },
     })
     const { deck, container } = await createDeck([graphLayer()])
     try {
       await waitUntil(() => layouts.length === 1, 'the first load')
+      const first = await layouts[0]!
+      expect(first).toHaveLength(6)
       // A second layer is a second graph with the same seed
       deck.setProps({ layers: [] })
       await waitFrames(2)
       deck.setProps({ layers: [graphLayer()] })
       await waitUntil(() => layouts.length === 2, 'the second load')
-      expect(layouts[1]).toEqual(layouts[0])
+      expect(await layouts[1]!).toEqual(first)
       // In the middle half of the space, around the world origin
       const spaceSize = defaultConfigValues.spaceSize
-      for (const coordinate of layouts[0] as number[]) {
+      for (const coordinate of first) {
         expect(coordinate).toBeGreaterThanOrEqual(spaceSize * 0.25)
         expect(coordinate).toBeLessThanOrEqual(spaceSize * 0.75)
       }

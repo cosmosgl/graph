@@ -14,6 +14,12 @@ With `CosmosGraphLayer`, install matching Graph and Deck Layers versions and use
 `'cartesian'`. A headless Graph that borrows Deck's device shares the host's
 luma.gl installation. Check the resolved core with `npm ls @luma.gl/core`.
 
+The layer creates a Graph that matches Deck's device. For an app-owned Graph,
+borrow the device from `onDeviceInitialized` and set `webgpu: device.type === 'webgpu'`.
+The `onGraphCreated` and `onGraphDataLoaded` callbacks now receive Graphs of either backend.
+Use the shared async position API or narrow with `graph.backend === 'webgl'`
+before calling a WebGL-only method. Use `deck.pickObjectAsync()` for WebGPU picking.
+
 ## Switching a graph to WebGPU
 
 Construct a Graph with `{ webgpu: true }` and await `graph.ready`. Both backends support
