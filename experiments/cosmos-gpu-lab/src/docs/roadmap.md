@@ -71,9 +71,19 @@ before resuming [PR #310](https://github.com/cosmosgl/graph/pull/310).
 
 ## What remains
 
-At `c0abd696`, the [scope audit and release evidence](#webgl-changes-against-main) support moving
-PR #310 to maintainer review. Steps 10 and 11 describe the checks behind that decision and apply
-again if the selected runtime or release candidate changes.
+The packed `c0abd696` Graph has two reproducible WebGPU differences from published WebGL 3.6.1.
+Keep PR #310 at that checkpoint while the Lab resolves them in this order.
+[Chromium comparisons](#/production-audit?section=live-style-defaults-and-empty-clusters)
+
+- **First, apply live style defaults on the next draw.** After `setConfigPartial()`, a manual
+  frame must use the new `pointDefaultShape`, `linkDefaultStyle` or `linkDefaultArrows` without
+  another data render. Use the existing GraphData rules for the affected channel and refresh its
+  WebGPU records. Preserve explicit overrides, pending edits to unrelated channels, the active
+  transition, and the established selection and picking rules. Capture the first draw in shared tests.
+- **Second, settle the explicitly empty cluster result.** With two points assigned
+  `[undefined, undefined]`, published and preview WebGL return `[NaN, NaN]`. A fresh WebGPU
+  read returns `[]`. Prefer the established result at the WebGPU query boundary. Verify the
+  agreed behavior through Graph and standalone simulation, including sparse IDs and stale reads.
 
 10. **Sign off the selected runtime in the Lab.** Use the [WebGL scope audit](#webgl-changes-against-main)
     to identify the Lab revision corresponding to the release source. Check its typecheck, lint,
@@ -94,7 +104,8 @@ again if the selected runtime or release candidate changes.
 
 ## WebGL changes against main
 
-**Decision for PR #310.** Keep the six-commit preview at `c0abd696` as the release candidate.
+**Decision for PR #310.** Keep the six-commit preview at `c0abd696` as the comparison build.
+Resume release preparation after the [Lab behavior fixes](#what-remains) and qualification.
 The audit compared GitHub `main` (`8c9d2ca9`, released as 3.6.1) with that preview, then
 compared the preview with Lab `72037deb`. After the four reverts, the affected WebGL modules and
 simulation call sites at `66f30ff1` match the preview. The qualified Lab checkpoint is `24654137`. Its
@@ -141,16 +152,16 @@ These changes support the existing candidate without requiring a further WebGL r
 **Release handoff.** The native suite at `c0abd696` recorded 1,126 passes and one opt-in skip.
 Hosted `verify` passed on merge checkout `be79e7f8`, whose tree equals the candidate tree
 (`cc946bc7`). Both candidate tarballs have the same SHA-256 digests as the packages exercised in
-the clean-app and recovery checks. Proceed to maintainer review of this candidate. If the base,
-runtime or packaging changes, identify the new release SHA and verify its tree and archives before
-publishing under `luma10`. [Hosted verify](https://github.com/cosmosgl/graph/actions/runs/48280259485/job/148220627899) ·
+the clean-app and recovery checks. These results apply to the tested revision. After the Lab
+fixes, qualify the selected runtime, then repeat the release checks on the new preview SHA and
+its exact archives before publishing under `luma10`. [Hosted verify](https://github.com/cosmosgl/graph/actions/runs/48280259485/job/148220627899) ·
 [Package evidence](#/production-audit?section=preview-release-gates)
 
 ## Feature audit and work order
 
 This Lab architecture inventory started at `24654137`. Sections 1 and 2 record completed Lab
-experiments. Sections 3–8 are an ordered backlog for independent refactoring. Their acceptance
-checks also identify behaviors to preserve in the preview. The [WebGL scope audit](#webgl-changes-against-main)
+experiments. The two reproduced behaviors in [What remains](#what-remains) take release priority.
+Sections 3–8 also list independent refactors and the behaviors they must preserve. The [WebGL scope audit](#webgl-changes-against-main)
 records the maintainer’s release decision and supersedes the earlier requirement to finish all eight
 sections before preview. The [feature inventory](#feature-coverage) lists the individual behaviors.
 
@@ -196,7 +207,7 @@ for both commits. [Shared repulsion contract](https://github.com/cosmosgl/graph/
 | --- | --- | --- |
 | Center | Put the center-force shaders together. Give the WebGL center pass only the point and reduction resources it reads. Keep the WebGPU centroid reduction and temporary buffers with the compute pass. | Moving the center must preserve fixed-tick positions, pins and absent slots. |
 | Link springs | Pair `force-spring.ts` with `force-link.wgsl`. Narrow WebGL inputs to the required positions, sizes, link grouping and seeded randomness. Preserve the backend's topology packing. | Preserve seed order and the successive positions used by the incoming and outgoing passes. On both backends, pinned points stay fixed and act as spring anchors for free neighbors. Absent points remain absent and exert no spring force on their neighbors. On WebGPU, verify that each spring pass writes zero to the force slot of a pinned or absent destination. |
-| Clusters and centroid reads | Pair attraction and centroid shaders. Share CPU membership and target rules where they coincide. Keep reductions, readback, and membership-version checks in their owners. | Replacing groups invalidates an old read. Preserve sparse IDs, fixed targets, and each documented read mode. Compare the historical empty-membership finding with the shared Graph before declaring a contract. |
+| Clusters and centroid reads | Keep reductions, readback and membership-version checks in their owners. Handle the confirmed empty-membership result at the query boundary. Shader placement is separate follow-up work. | Replacing groups invalidates an old read. Preserve sparse IDs, fixed targets and each documented read mode. Verify the [explicitly empty case](#/production-audit?section=live-style-defaults-and-empty-clusters) without allocating a dummy cluster. |
 | Per-point attractors | Both packers test the same pair of finite coordinates and default a missing or non-finite strength to one. Define that rule once in the shared feature and use it inside the existing packing loops. Pair the attraction shaders. | Missing targets exert no force. Preserve zero strength, the default strength and changes applied after startup without an extra array or scan. |
 
 Land each force independently. Compare seeded positions at fixed ticks through Graph and exercise
@@ -242,8 +253,10 @@ lane-specific patches. Replay the supported patterns and curves, live highlighti
 on a manually drawn frame. Keep the documented visual differences tied to their fixtures.
 [WebGL Lines](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/Lines/index.ts) · [WebGPU link drawing](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Lines/draw-links.wgsl) · [Link highlighting contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/link-highlighting.test.ts)
 
-**Data, config and upload selection already have a working division.** Graph queues data-channel
-edits and applies them on `render()`. GraphData owns applied membership and topology revisions. WebGPU chooses
+**Data, config and upload selection.** The first [open release task](#what-remains) is to refresh
+inherited shape, stroke pattern and arrow settings in the resident WebGPU records. Changing one
+of these defaults resolves its matching channel against the applied count. Other queued data edits
+still belong to `render()`. GraphData owns applied membership and topology revisions. WebGPU chooses
 between a channel patch and a full upload. Preserve in-place resubmission, rollback and retry,
 default-only updates, link-only upload sizes and mixed-edit fallback throughout this work. Keep the
 shared scaling calculation and use the existing upload counters to detect regressions. A new
@@ -256,7 +269,8 @@ Graph already owns the clock, easing, interruptions, callbacks and frame request
 interpolation already has adjacent GLSL and WGSL. Graph still obtains the live position buffer
 to write a transition, marks its version, and coordinates
 prepared position cycles and renderer style-source identities across reentrant callbacks.
-Give WebGPU the operation that applies the current progress and publishes the position version.
+After the behavior fixes, prioritize a separate Lab refactor that gives WebGPU the operation
+that applies the current progress and publishes the position version.
 Let Graph ask whether the prepared change is still current. Keep the identity check that prevents
 an older render from overriding a change made in `onZoomEnd` or `onTransitionEnd`.
 [Graph transition write](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2498) · [Transition orchestration](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2617) · [Backend-owned buffers](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/position-transition.ts)
@@ -307,7 +321,8 @@ sets the view, and asks Graph to draw or pick in Deck's pass. Detaching destroys
 Graph. Keep these as acceptance checks for the refactors. Exercise default WebGL with WebGPU
 unavailable, explicit WebGPU startup failure, manual and headless use, exact-device validation,
 bounds after movement, detach, replacement and device loss. Review the exported declarations for
-supported Graph, simulation, tracker and borrowed-resource types before final sign-off.
+supported Graph, simulation, tracker and borrowed-resource types. Align the Lab constructor
+comment with the preview, which already documents mounted and headless WebGPU.
 [Host draw options](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/host-rendering.ts) · [Deck device ownership](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/integrations/deck-layers/src/cosmos-graph-layer.ts#L849) · [Shared Deck contracts](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/deck-layers.test.ts)
 
 **Host uniform lifetime needs an explicit review.** A host may submit a recorded pass later. WebGPU
