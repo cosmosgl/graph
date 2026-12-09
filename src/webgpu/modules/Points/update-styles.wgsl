@@ -44,8 +44,13 @@ fn main(@builtin(global_invocation_id) invocation: vec3u, @builtin(num_workgroup
     points[i].metrics.z = edits.fields[at + strokeWidthOffset];
     points[i].strokeDefaultWidthWeight = edits.fields[at + strokeWidthOffset + 1u];
   }
-  if (edits.ringFields > 0.0) {
-    let ring = at + strokeWidthOffset + strokeWidthFields;
+  let ringFields = u32(edits.ringFields);
+  let ringOffset = strokeWidthOffset + strokeWidthFields;
+  if (ringFields > 0u) {
+    let ring = at + ringOffset;
     points[i].ring = vec4f(edits.fields[ring], edits.fields[ring + 1u], edits.fields[ring + 2u], edits.fields[ring + 3u]);
   }
+  // An optional trailing field carries the resolved point shape.
+  let shapeOffset = ringOffset + ringFields;
+  if (shapeOffset < stride) { points[i].metrics.y = edits.fields[at + shapeOffset]; }
 }

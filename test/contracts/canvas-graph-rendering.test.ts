@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { PointShape, type GraphConfig } from '@cosmos.gl/graph'
+import { describe, expect, it, vi } from 'vitest'
+import { LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
 
 const config: GraphConfig = {
@@ -16,13 +16,16 @@ const config: GraphConfig = {
 }
 const positions = (): Float32Array => new Float32Array([2000, 2048, 2096, 2048, NaN, NaN])
 
-function mountedGraph (overrides?: GraphConfig): { host: HTMLDivElement; graph: ReturnType<typeof createContractGraph>; cleanup: () => void } {
+function mountedGraph (
+  overrides?: GraphConfig,
+  layout = { positions: positions(), links: Float32Array.of(0, 1) }
+): { host: HTMLDivElement; graph: ReturnType<typeof createContractGraph>; cleanup: () => void } {
   const host = document.createElement('div')
   host.style.cssText = 'width:320px;height:200px'
   document.body.append(host)
   const graph = createContractGraph(host, { ...config, ...overrides })
-  graph.setPointPositions(positions())
-  graph.setLinks(new Float32Array([0, 1]))
+  graph.setPointPositions(layout.positions)
+  graph.setLinks(layout.links)
   graph.setPinnedPoints([0])
   graph.render(1, 0)
   graph.pause()
@@ -225,6 +228,198 @@ describe('drawing and sampling a canvas graph', () => {
       graph.setConfigPartial({ linkDefaultWidth: 17 })
       graph.setConfig({ pointDefaultSize: 14, pointDefaultColor: '#00ff00' })
       expect(graph.getLinkWidthByIndex(0)).not.toBe(17)
+    } finally { cleanup() }
+  })
+
+  it('draws a changed default and queued point shape before applying a queued position', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000',
+      pointDefaultColor: '#f00',
+      pointDefaultSize: 64,
+      pointDefaultShape: PointShape.Circle,
+      pointSelectionMode: 'touch',
+    })
+    const red = [255, 0, 0, 255]
+    const black = [0, 0, 0, 255]
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x0, y] = graph.spaceToScreenPosition([2000, 2048])
+      const [x1] = graph.spaceToScreenPosition([2096, 2048])
+      const [, movedY] = graph.spaceToScreenPosition([2096, 2112])
+      // A 64 px circle has a radius of 32 px. The square reaches 25.6 px along each axis.
+      const inset = 24
+      const squareCorner = (screenY: number): number[] => read(x1 + inset, screenY + inset)
+      const expectArea = async (left: number, top: number, indices: number[]): Promise<void> => {
+        const right = left + 1
+        const bottom = top + 1
+        expect(await graph.findPointsInRectAsync([[left, top], [right, bottom]])).toEqual(indices)
+        expect(await graph.findPointsInPolygonAsync([[left, top], [right, top], [right, bottom], [left, bottom]])).toEqual(indices)
+      }
+      expect(read(x0, y)).toEqual(red)
+      expect(read(x1, y)).toEqual(red)
+      expect(squareCorner(y)).toEqual(black)
+      await expectArea(x1 + inset, y + inset, [])
+
+      graph.setPointShapes(Float32Array.of(NaN, PointShape.Square, NaN))
+      graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2112, NaN, NaN))
+      graph.setConfigPartial({ pointDefaultShape: PointShape.None })
+      graph.renderOneFrame()
+      expect(read(x0, y)).toEqual(black)
+      expect(squareCorner(y)).toEqual(red)
+      expect(squareCorner(movedY)).toEqual(black)
+      await expectArea(x1 + inset, y + inset, [1])
+      await expectArea(x0 + 20, y, [0])
+
+      graph.render(0, 0)
+      graph.renderOneFrame()
+      expect(squareCorner(y)).toEqual(black)
+      expect(squareCorner(movedY)).toEqual(red)
+
+      graph.setConfigPartial({ pointDefaultShape: undefined })
+      graph.renderOneFrame()
+      expect(read(x0, y)).toEqual(red)
+      expect(squareCorner(movedY)).toEqual(red)
+    } finally { cleanup() }
+  })
+
+  it('draws changed link patterns and a queued dotted override on the first frame', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000',
+      pointDefaultShape: PointShape.None,
+      linkBlending: false,
+      linkOpacity: 1,
+      linkVisibilityMinTransparency: 1,
+      linkDefaultColor: '#0f0',
+      linkDefaultWidth: 4,
+      linkDefaultStyle: LinkStyle.Solid,
+      linkDefaultArrows: false,
+      linkDashLength: 8,
+      linkDashGap: 8,
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      const stroke = (): number[] => Array.from({ length: 32 }, (_, i) => read(x - 16 + i, y)[1]!)
+      expect(stroke().every(green => green === 255)).toBe(true)
+
+      graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dotted })
+      graph.renderOneFrame()
+      const dotted = stroke()
+      expect(dotted).toEqual(expect.arrayContaining([0, 255]))
+
+      graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed })
+      graph.renderOneFrame()
+      const dashed = stroke()
+      expect(dashed).toEqual(expect.arrayContaining([0, 255]))
+      expect(dashed).not.toEqual(dotted)
+
+      graph.setLinkStyles(Float32Array.of(LinkStyle.Dotted))
+      graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Solid })
+      graph.renderOneFrame()
+      expect(stroke()).toEqual(dotted)
+    } finally { cleanup() }
+  })
+
+  it('draws default arrows immediately, respects explicit false, and resets an omitted default', async () => {
+    const style: GraphConfig = {
+      ...config,
+      enableSimulation: false,
+      backgroundColor: '#000',
+      pointDefaultShape: PointShape.None,
+      linkBlending: false,
+      linkOpacity: 1,
+      linkVisibilityMinTransparency: 1,
+      linkDefaultColor: '#0f0',
+      linkDefaultWidth: 8,
+      linkArrowsSizeScale: 2,
+    }
+    const { graph, host, cleanup } = mountedGraph({ ...style, linkDefaultArrows: false }, {
+      positions: Float32Array.of(2000, 2048, 2096, 2048, 2000, 2016, 2096, 2016),
+      links: Float32Array.of(0, 1, 2, 3),
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      const [, y2] = graph.spaceToScreenPosition([2048, 2016])
+      const wings = (): number[] => [read(x - 10, y + 8)[1]!, read(x - 10, y2 + 8)[1]!]
+      expect(read(x - 10, y)[1]).toBe(255)
+      expect(read(x - 10, y2)[1]).toBe(255)
+      expect(wings()).toEqual([0, 0])
+
+      graph.setConfigPartial({ linkDefaultArrows: true })
+      graph.renderOneFrame()
+      expect(wings()).toEqual([255, 255])
+
+      graph.setLinkArrows([true, false])
+      graph.setConfigPartial({ linkDefaultArrows: false })
+      graph.renderOneFrame()
+      expect(wings()).toEqual([255, 0])
+
+      graph.setConfigPartial({ linkDefaultArrows: true })
+      graph.renderOneFrame()
+      expect(wings()).toEqual([255, 0])
+
+      graph.setLinkArrows([])
+      graph.setConfig(style)
+      graph.renderOneFrame()
+      expect(wings()).toEqual([0, 0])
+      expect(read(x - 10, y)[1]).toBe(255)
+    } finally { cleanup() }
+  })
+
+  it('adds an arrow at the displayed link width without interrupting the transition', async () => {
+    const ended = vi.fn()
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000',
+      pointDefaultShape: PointShape.None,
+      linkBlending: false,
+      linkOpacity: 1,
+      linkVisibilityMinTransparency: 1,
+      linkDefaultColor: '#0f0',
+      linkDefaultWidth: 4,
+      linkDefaultArrows: false,
+      linkArrowsSizeScale: 2,
+      transitionEasing: TransitionEasing.Linear,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      let now = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+      try {
+        graph.setLinkWidths(Float32Array.of(12))
+        graph.render(undefined, 1000)
+        now += 500
+        graph.renderOneFrame()
+        expect(graph.getLinkWidthByIndex(0)).toBe(8)
+        expect(read(x - 10, y + 8)[1]).toBe(0)
+
+        graph.setConfigPartial({ linkDefaultArrows: true })
+        graph.renderOneFrame()
+        expect(read(x - 10, y + 8)[1]).toBe(255)
+        expect(read(x - 10, y + 15)[1]).toBe(0)
+        expect(graph.getLinkWidthByIndex(0)).toBe(8)
+        expect(ended).not.toHaveBeenCalled()
+
+        now += 500
+        graph.renderOneFrame()
+        expect(read(x - 10, y + 15)[1]).toBe(255)
+        expect(graph.getLinkWidthByIndex(0)).toBe(12)
+        expect(ended.mock.calls).toEqual([[false]])
+      } finally { clock.mockRestore() }
     } finally { cleanup() }
   })
 })

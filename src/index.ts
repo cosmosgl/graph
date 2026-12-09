@@ -2738,7 +2738,7 @@ class GraphImplementation implements PositionTextureSource {
     }
     if (engine.backend === 'webgpu') {
       // Record invalidation before a config change can synchronously rebuild the layout.
-      this.webgpuRenderer?.recordPackedStyleConfigChanges(prevConfig, suppliedConfig)
+      this.webgpuRenderer?.recordPackedStyleConfigChanges(prevConfig)
       engine.simulation.applyConfigChanges(prevConfig, alpha => {
         if (engine.simulation.hasPendingPositionUpdate || this.isPointColorUpdateNeeded || this.isPointSizeUpdateNeeded ||
             this.hasPendingWebGPUStrokeTransition() || this.isLinkColorUpdateNeeded || this.isLinkWidthUpdateNeeded ||
@@ -2752,20 +2752,28 @@ class GraphImplementation implements PositionTextureSource {
       // A resubmitted color tuple can have new channels under the same reference.
       const pointColorChanged = prevConfig.pointDefaultColor !== this.config.pointDefaultColor || Array.isArray(suppliedConfig.pointDefaultColor)
       const pointSizeChanged = prevConfig.pointDefaultSize !== this.config.pointDefaultSize
-      const pointShapeChanged = prevConfig.pointDefaultShape !== this.config.pointDefaultShape
       if (pointColorChanged) this.graph.invalidatePointDefaultColor()
       if (pointSizeChanged) this.graph.refreshPointImageSizes()
-      if (pointShapeChanged) this.graph.updatePointShape()
-      if (pointSizeChanged || pointShapeChanged) this.webgpuAreaSelection?.invalidateFootprints()
       const linkHoveringEnabled = this.store.isLinkHoveringEnabled
       const linkHoveringChanged = wasLinkHoveringEnabled !== linkHoveringEnabled
-      const pickingChanges = this.webgpuRenderer?.applyConfigChanges(
-        prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
-        { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined },
-        this.hasActiveWebGPUStyleTransition || this.isPreparingWebGPUStyles
-      )
-      if (pickingChanges?.points) this.webgpuHoverRevision++
-      if (pickingChanges?.links || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuLinkHoverRevision++
+      const previousPointShapes = this.graph.pointShapes
+      let refreshed: ReturnType<GraphRenderer['applyConfigChanges']> | undefined
+      try {
+        refreshed = this.webgpuRenderer?.applyConfigChanges(
+          prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
+          { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined },
+          this.hasActiveWebGPUStyleTransition || this.isPreparingWebGPUStyles
+        )
+      } finally {
+        // Link refresh can fail after the renderer has resolved the new point shapes.
+        if (pointSizeChanged || previousPointShapes !== this.graph.pointShapes) this.webgpuAreaSelection?.invalidateFootprints()
+      }
+      // These channels already consumed the matching overrides against the applied counts.
+      if (refreshed?.pointShape) this.isPointShapeUpdateNeeded = false
+      if (refreshed?.linkStyle) this.isLinkStyleUpdateNeeded = false
+      if (refreshed?.linkArrows) this.isLinkArrowUpdateNeeded = false
+      if (refreshed?.points) this.webgpuHoverRevision++
+      if (refreshed?.links || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuLinkHoverRevision++
       if (!this._isHeadless && (linkHoveringChanged || dragEligibilityChanged ||
           prevConfig.hoveredPointCursor !== this.config.hoveredPointCursor ||
           prevConfig.hoveredLinkCursor !== this.config.hoveredLinkCursor)) this.updateCanvasCursor()

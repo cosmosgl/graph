@@ -15,7 +15,7 @@ const noColor: Rgba = [0, 0, 0, -1]
 const deriveColor: Rgba = [0, 0, 0, -2]
 const transparent: Rgba = [0, 0, 0, 0]
 export { pointStride } from './style-table'
-export type PointChannels = { colors: boolean; sizes: boolean; strokeColors?: boolean; strokeWidths?: boolean; ringColors?: boolean }
+export type PointChannels = { colors: boolean; sizes: boolean; strokeColors?: boolean; strokeWidths?: boolean; ringColors?: boolean; shapes?: boolean }
 
 // Like any empty ID list, this uses one shared record. Its identity also marks
 // a record built from defaults, without borrowing explicit style arrays.
@@ -135,7 +135,8 @@ export class Points {
     const strokeWidthFields = channels.strokeWidths ? 2 : 0 // width and the default weight
     const ringOffset = colorFields + sizeFields + strokeColorFields + strokeWidthFields
     const ringFields = channels.ringColors ? 4 : 0
-    const stride = ringOffset + ringFields
+    const shapeOffset = ringOffset + ringFields
+    const stride = shapeOffset + (channels.shapes ? 1 : 0)
     const headerFields = 6
     const edits = new Float32Array(headerFields + count * stride)
     edits.set([stride, colorFields, sizeFields, strokeColorFields, strokeWidthFields, ringFields])
@@ -171,6 +172,11 @@ export class Points {
       for (let i = 0; i < count; i++) {
         writeRing(edits, headerFields + i * stride + ringOffset, data.pointRingColors, i, outlined)
       }
+    }
+    if (channels.shapes) {
+      const { pointShapes } = data
+      const defaultShape = Number(config.pointDefaultShape)
+      for (let i = 0; i < count; i++) edits[headerFields + i * stride + shapeOffset] = pointShapes?.[i] ?? defaultShape
     }
     this.styleKernel ??= new Kernel(this.device, {
       id: 'cosmos-update-point-styles',

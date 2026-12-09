@@ -125,11 +125,12 @@ type EncodeOptions = {
   position?: PositionSource;
   coverPoints?: boolean;
 }
-// These settings are packed on render. Default colors and sizes refresh separately.
-const packedPointConfigKeys = ['pointDefaultShape'] as const satisfies readonly (keyof GraphConfigInterface)[]
-const packedLinkConfigKeys = [
-  'linkDefaultStyle', 'linkDefaultArrows',
-] as const satisfies readonly (keyof GraphConfigInterface)[]
+enum PackedStyleDefault {
+  PointShape = 1,
+  LinkStyle = 2,
+  LinkArrows = 4,
+}
+const packedLinkDefaults = PackedStyleDefault.LinkStyle | PackedStyleDefault.LinkArrows
 const linkPickConfigKeys = [
   'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
   'curvedLinks', 'curvedLinkSegments', 'curvedLinkWeight', 'curvedLinkControlPointDistance',
@@ -211,7 +212,8 @@ export class GraphRenderer {
   private order?: Uint32Array
   private baseOrder?: Uint32Array
   private pointSizes: SizeValues = 0
-  private packedStyleInvalidation = { points: true, links: false }
+  private hasPackedPointStyleInvalidation = true
+  private pendingPackedDefaults = 0
   private opaquePointArea = 0
   private previous?: PreviousStyles
   private interpolation: StyleTransition
@@ -323,7 +325,8 @@ export class GraphRenderer {
     const outlined = options.outlinedPoints ?? this.outlinedPoints
     const previous = this.capturePrevious(options, widthsOnly || colorsOnly || linkRecordsOnly, !!pointChannels)
     try {
-      if (pointChannels && (prepared || this.styleIds.has(this.pointBuffer!) || hasOnlyDefaultPointStyles(this.data, this.config))) {
+      if (pointChannels && (prepared || this.styleIds.has(this.pointBuffer!) ||
+          (!pointChannels.shapes && hasOnlyDefaultPointStyles(this.data, this.config)))) {
         this.updateAllStyles(previous, true, prepared, outlined)
       } else if (pointChannels) {
         const sizes = pointChannels.sizes && this.shouldTrackPointSizes
@@ -366,43 +369,53 @@ export class GraphRenderer {
   }
 
   /** Record packed style invalidation before applying simulation config, which can rebuild synchronously. */
-  public recordPackedStyleConfigChanges (previous: GraphConfigInterface, supplied: GraphConfig): void {
-    const changed = (key: keyof GraphConfigInterface): boolean =>
-      previous[key] !== this.config[key] || Array.isArray(supplied[key])
-    this.packedStyleInvalidation.points ||= packedPointConfigKeys.some(changed)
-    this.packedStyleInvalidation.links ||= packedLinkConfigKeys.some(changed)
+  public recordPackedStyleConfigChanges (previous: GraphConfigInterface): void {
+    if (previous.pointDefaultShape !== this.config.pointDefaultShape) this.pendingPackedDefaults |= PackedStyleDefault.PointShape
+    if (previous.linkDefaultStyle !== this.config.linkDefaultStyle) this.pendingPackedDefaults |= PackedStyleDefault.LinkStyle
+    if (previous.linkDefaultArrows !== this.config.linkDefaultArrows) this.pendingPackedDefaults |= PackedStyleDefault.LinkArrows
   }
 
   public invalidatePackedPointStyles (): void {
-    this.packedStyleInvalidation.points = true
+    this.hasPackedPointStyleInvalidation = true
   }
 
   /** Take pending invalidations so updates queued by callbacks belong to the next upload. */
-  public takePackedStyleInvalidation (): { points: boolean; links: boolean } {
-    const invalidation = this.packedStyleInvalidation
-    this.packedStyleInvalidation = { points: false, links: false }
+  public takePackedStyleInvalidation (): { points: boolean; links: boolean; defaults: number } {
+    const defaults = this.pendingPackedDefaults
+    const invalidation = {
+      points: this.hasPackedPointStyleInvalidation || !!(defaults & PackedStyleDefault.PointShape),
+      links: !!(defaults & packedLinkDefaults),
+      defaults,
+    }
+    this.hasPackedPointStyleInvalidation = false
+    this.pendingPackedDefaults = 0
     return invalidation
   }
 
-  /** Refresh style defaults from applied data and report which pointer picks can change. */
+  public restorePackedStyleInvalidation (defaults: number): void {
+    this.invalidatePackedPointStyles()
+    this.pendingPackedDefaults |= defaults
+  }
+
+  /** Report refreshed channels and which pointer picks can change. */
   public applyConfigChanges (
     previous: GraphConfigInterface, supplied: GraphConfig, pointChannels: PointChannels,
     linkPicking: { enabled: boolean; hasHoveredLink: boolean }, continueTransition = false
-  ): { points: boolean; links: boolean } {
+  ): { points: boolean; links: boolean; pointShape?: boolean; linkStyle?: boolean; linkArrows?: boolean } {
     const hoverVisibilityChanged = this.updateConfigColors()
     if (hoverVisibilityChanged) this.pickRevision++
+    const pointShapeChanged = !!(this.pendingPackedDefaults & PackedStyleDefault.PointShape)
     if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) {
+      // A direct simulation apply can provide selection positions ahead of the draw records.
+      if (pointShapeChanged) this.data.updatePointShape()
       return { points: false, links: false }
     }
     const { config } = this
     const outlinedPoints = previous.outlinedPointIndices !== config.outlinedPointIndices || Array.isArray(supplied.outlinedPointIndices)
       ? this.changedOutlines(config.outlinedPointIndices)
       : undefined
-    if (pointChannels.colors || pointChannels.sizes || outlinedPoints) {
-      const refreshSharedStyle = !outlinedPoints && !this.packedStyleInvalidation.points &&
-        this.pointBuffer && this.styleIds.get(this.pointBuffer) === defaultPointStyleIds
-      const prepared = refreshSharedStyle ? this.packPointStyles(true, undefined, true) : undefined
-      this.update({ pointChannels: { ...pointChannels, ringColors: !!outlinedPoints }, outlinedPoints, continueTransition }, prepared)
+    if (pointChannels.colors || pointChannels.sizes || pointShapeChanged || outlinedPoints) {
+      this.refreshPointStyleDefaults({ ...pointChannels, shapes: pointShapeChanged, ringColors: !!outlinedPoints }, outlinedPoints, continueTransition)
     }
     const pointPriorityChanged = (previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)) &&
       this.updatePointHighlights()
@@ -416,9 +429,15 @@ export class GraphRenderer {
     const linkDefaultsChanged = this.lines.count > 0 && (linkDefaultColorChanged || previous.linkDefaultWidth !== config.linkDefaultWidth)
     // The draw and pick shaders resolve raw link records against the current defaults.
     if (this.lines.count && linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
-    const linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged
+    const linkChanges = this.pendingPackedDefaults & packedLinkDefaults
+    if (linkChanges) this.refreshLinkStyleDefaults(linkChanges, continueTransition)
+    const linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged ||
+      (this.lines.count > 0 && !!(linkChanges & PackedStyleDefault.LinkArrows))
     if (linkPickingChanged) this.pickRevision++
     return {
+      pointShape: pointShapeChanged,
+      linkStyle: !!(linkChanges & PackedStyleDefault.LinkStyle),
+      linkArrows: !!(linkChanges & PackedStyleDefault.LinkArrows),
       points: pointPriorityChanged || !!pointChannels.sizes ||
         previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
       links: linkPicking.enabled && this.lines.count > 0 && (linkPickingChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
@@ -652,6 +671,42 @@ export class GraphRenderer {
     if (next.size !== this.outlinedPoints.size) return next
     for (const index of next) if (!this.outlinedPoints.has(index)) return next
     return undefined
+  }
+
+  private refreshPointStyleDefaults (channels: PointChannels, outlined: ReadonlySet<number> | undefined, continueTransition: boolean): void {
+    const previousShapes = this.data.pointShapes
+    const shape = PackedStyleDefault.PointShape
+    if (channels.shapes) this.pendingPackedDefaults &= ~shape
+    try {
+      if (channels.shapes) this.data.updatePointShape()
+      const hasShapeOverrides = channels.shapes && this.data.inputPointShapes?.length === this.pointCount
+      const refreshSharedStyle = !outlined && !hasShapeOverrides && !this.hasPackedPointStyleInvalidation &&
+        this.pointBuffer && this.styleIds.get(this.pointBuffer) === defaultPointStyleIds
+      const prepared = refreshSharedStyle ? this.packPointStyles(true, undefined, true) : undefined
+      this.update({ pointChannels: channels, outlinedPoints: outlined, continueTransition }, prepared)
+    } catch (error) {
+      if (channels.shapes) {
+        this.data.pointShapes = previousShapes
+        this.pendingPackedDefaults |= shape
+      }
+      throw error
+    }
+  }
+
+  private refreshLinkStyleDefaults (changes: number, continueTransition: boolean): void {
+    const { data } = this
+    const { linkStyles, linkArrows } = data
+    this.pendingPackedDefaults &= ~changes
+    try {
+      if (changes & PackedStyleDefault.LinkStyle) data.updateLinkStyles()
+      if (changes & PackedStyleDefault.LinkArrows) data.updateArrows()
+      if (this.lines.count) this.update({ linkRecordsOnly: true, continueTransition })
+    } catch (error) {
+      data.linkStyles = linkStyles
+      data.linkArrows = linkArrows
+      this.pendingPackedDefaults |= changes
+      throw error
+    }
   }
 
   private packPointStyles (

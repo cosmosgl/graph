@@ -550,6 +550,54 @@ it.each(['CSS color', 'reused RGBA tuple'])('redraws a hovered link and repicks 
   } finally { destroy() }
 })
 
+it('refreshes stationary link hover when a default arrowhead appears and disappears', async () => {
+  const entered = vi.fn()
+  const left = vi.fn()
+  const { host, graph, destroy } = clickScene({
+    backgroundColor: '#000000',
+    linkDefaultColor: '#ff0000',
+    linkDefaultWidth: 8,
+    linkDefaultArrows: false,
+    linkArrowsSizeScale: 3,
+    linkVisibilityMinTransparency: 1,
+    linkOpacity: 1,
+    hoveredLinkColor: '#ff0000',
+    hoveredLinkWidthIncrease: 0,
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(40, 100, 160, 100))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    // This pixel is inside the arrowhead and outside the shaft at the midpoint.
+    const x = 92
+    const y = 69
+    expect(readPixel(canvas, x, y)).toEqual([0, 0, 0, 255])
+    movePointer(canvas, x, y)
+    expect(await pick.mock.results[0]!.value).toBeNull()
+    expect(entered).not.toHaveBeenCalled()
+
+    graph.setConfigPartial({ linkDefaultArrows: true })
+    graph.renderOneFrame()
+    expect(readPixel(canvas, x, y)).toEqual([255, 0, 0, 255])
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0)
+
+    graph.setConfigPartial({ linkDefaultArrows: undefined })
+    graph.renderOneFrame()
+    expect(readPixel(canvas, x, y)).toEqual([0, 0, 0, 255])
+    await expect.poll(() => left).toHaveBeenCalledExactlyOnceWith(undefined)
+    expect(entered).toHaveBeenCalledOnce()
+  } finally {
+    pick.mockRestore()
+    destroy()
+  }
+})
+
 it.each([[4, 16], [16, 4]])('refreshes stationary link hover when its width animates from %i to %i', async (from, to) => {
   const entered = vi.fn()
   const left = vi.fn()
