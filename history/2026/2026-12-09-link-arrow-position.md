@@ -1,7 +1,7 @@
 # Link arrowheads at the target point
 
 **Date:** 2026-12-09
-**Change:** `feat(links): make the arrowhead position selectable`
+**PR:** [#314](https://github.com/cosmosgl/graph/pull/314)
 
 ## Why
 
