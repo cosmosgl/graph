@@ -814,7 +814,7 @@ export class GraphSimulation implements PositionTextureSource {
   public initPrograms (): void {
     if (this._isDestroyed || !this.points || !this.clusters) return
     this.points.initPrograms()
-    this.forceGravity?.initPrograms()
+    if (this.store.pointsTextureSize) this.forceGravity?.initPrograms()
     this.forceManyBody?.initPrograms()
     this.forceCenter?.initPrograms()
     this.forceLinkIncoming?.initPrograms()
@@ -913,7 +913,7 @@ export class GraphSimulation implements PositionTextureSource {
   public ensureSimulationModules (): void {
     if (!this._device || !this.points) return
 
-    this.forceGravity ||= new ForceGravity(this._device, this.config, this.store, this.data, this.points)
+    this.forceGravity ||= new ForceGravity(this._device)
     this.forceCenter ||= new ForceCenter(this._device, this.config, this.store, this.data, this.points)
     this.forceManyBody ||= new ForceManyBody(this._device, this.config, this.store, this.data, this.points)
     this.forceLinkIncoming ||= new ForceLink(this._device, this.config, this.store, this.data, this.points)
@@ -999,10 +999,11 @@ export class GraphSimulation implements PositionTextureSource {
       }
       const collisionSizeTexture = simulationCollision ? this.forceCollision?.resolvedSizeTexture : undefined
 
-      if (simulationGravity) {
-        this.points?.swapFbo()
-        this.forceGravity?.run()
-        this.points?.updatePosition()
+      if (simulationGravity && this.points) {
+        const { points, store } = this
+        points.swapFbo()
+        this.forceGravity?.run(points.previousPositionTexture, points.velocityFbo, simulationGravity, store.worldOrigin, store.alpha)
+        points.updatePosition()
       }
 
       if (simulationCenter) {
