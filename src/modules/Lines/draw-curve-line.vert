@@ -153,10 +153,6 @@ flat out float vArrowTip;
 // LinkArrowPosition enum value (must match `LinkArrowPosition` in modules/GraphData). Compared
 // with exact equality: the CPU sanitizer guarantees exact integers.
 const float LINK_ARROW_POSITION_TARGET = 1.0;
-// A curved link looks for the point at a given distance from another in equal steps back from
-// the end, then by halving the step it was found in; a final linear step refines the result.
-const int CURVE_SCAN_STEPS = 8;
-const int CURVE_SEARCH_STEPS = 7;
 
 float map(float value, float min1, float max1, float min2, float max2) {
   return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
@@ -219,14 +215,15 @@ float pointRadius(ivec2 pointTexel, float exit) {
   return 0.5 * diameterPx / pixelRatio / pxPerUnit;
 }
 
-// Where the drawn link is at curve parameter t. The link is drawn as straight pieces between
-// the curve points at the parameters of getCurveLineGeometry, so between two of those it lies
-// inside the curve: the fewer the pieces, the further.
+// The curve parameter where straight piece `index` of the drawn link starts: the link is drawn
+// as straight pieces between the curve points at the parameters of getCurveLineGeometry.
 float curveKnot(float index) {
   float u = 2.0 * index / curvedLinkSegments - 1.0;
   return 0.5 * (u * abs(u) + 1.0);
 }
 
+// Where the drawn link is at curve parameter t. Between the ends of a straight piece it lies
+// inside the curve: the fewer the pieces, the further.
 vec2 drawnCurvePoint(vec2 a, vec2 b, vec2 controlPoint, float t, float w) {
   float s = 2.0 * t - 1.0;
   float u = sign(s) * sqrt(abs(s));
@@ -243,37 +240,31 @@ vec2 drawnCurvePoint(vec2 a, vec2 b, vec2 controlPoint, float t, float w) {
 // The last curve parameter in [0, tMax] where the drawn link is `radius` away from `center`,
 // for a `center` that lies on the link at tMax or after it. Searched back from tMax, because a
 // strongly curved link can leave that circle and enter it again: the part before its last
-// entry is outside. 0.0 when no step back from tMax is outside the circle.
+// entry is outside. Checked at the ends of the straight pieces: a piece with both ends inside
+// the circle is inside as a whole. 0.0 when the circle covers the link up to tMax.
 float curveParameterAtDistance(vec2 a, vec2 b, vec2 controlPoint, float w, vec2 center, float radius, float tMax) {
   float hi = tMax;
-  float dHi = length(drawnCurvePoint(a, b, controlPoint, tMax, w) - center) - radius;
-  if (dHi >= 0.0) return tMax;
-  float lo = tMax;
-  float dLo = dHi;
-  for (int i = 1; i <= CURVE_SCAN_STEPS; i++) {
-    float t = tMax * (1.0 - float(i) / float(CURVE_SCAN_STEPS));
-    float d = length(drawnCurvePoint(a, b, controlPoint, t, w) - center) - radius;
-    if (d > 0.0) {
-      lo = t;
-      dLo = d;
-      break;
+  vec2 pointHi = drawnCurvePoint(a, b, controlPoint, tMax, w);
+  if (length(pointHi - center) >= radius) return tMax;
+  float s = 2.0 * tMax - 1.0;
+  float u = sign(s) * sqrt(abs(s));
+  int last = int(clamp(floor(0.5 * (u + 1.0) * curvedLinkSegments), 0.0, curvedLinkSegments - 1.0));
+  for (int i = last; i >= 0; i--) {
+    float lo = curveKnot(float(i));
+    vec2 pointLo = conicParametricCurve(a, b, controlPoint, lo, w);
+    if (length(pointLo - center) > radius) {
+      // Where the straight piece from pointLo (outside) to pointHi (inside) crosses the circle
+      vec2 piece = pointHi - pointLo;
+      vec2 fromCenter = pointLo - center;
+      float pieceSq = max(dot(piece, piece), 1e-12);
+      float along = dot(fromCenter, piece);
+      float discriminant = max(along * along - pieceSq * (dot(fromCenter, fromCenter) - radius * radius), 0.0);
+      return mix(lo, hi, clamp((-along - sqrt(discriminant)) / pieceSq, 0.0, 1.0));
     }
-    hi = t;
-    dHi = d;
+    hi = lo;
+    pointHi = pointLo;
   }
-  if (dLo <= 0.0) return 0.0;
-  for (int i = 0; i < CURVE_SEARCH_STEPS; i++) {
-    float mid = 0.5 * (lo + hi);
-    float dMid = length(drawnCurvePoint(a, b, controlPoint, mid, w) - center) - radius;
-    if (dMid > 0.0) {
-      lo = mid;
-      dLo = dMid;
-    } else {
-      hi = mid;
-      dHi = dMid;
-    }
-  }
-  return mix(lo, hi, dLo / (dLo - dHi));
+  return 0.0;
 }
 
 void main() {
