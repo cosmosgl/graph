@@ -12,6 +12,12 @@ reasons for follow-up work. Fix release defects in the Lab first and qualify the
 before resuming [PR #310](https://github.com/cosmosgl/graph/pull/310).
 [WebGL changes against main](#webgl-changes-against-main)
 
+**Use the existing branches.** Do Lab work on `experiment/cosmos-gpu-lab`. Get explicit
+maintainer approval before creating a local or remote branch or opening a pull request,
+including a draft used only for CI. These actions require separate approval from implementing,
+committing, or qualifying a fix. If hosted CI needs a new branch or PR, ask first and continue
+with the local checks.
+
 ## Completed checkpoints
 
 1. **Ported WebGL to luma 10 on `experiment/cosmos-gpu-lab`.** The port passed the published
