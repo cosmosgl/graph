@@ -75,24 +75,26 @@ The packed `c0abd696` Graph has two reproducible WebGPU differences from publish
 Keep PR #310 at that checkpoint while the Lab resolves them in this order.
 [Chromium comparisons](#/production-audit?section=live-style-defaults-and-empty-clusters)
 
-- **First, apply live style defaults on the next draw.** After `setConfigPartial()`, a manual
-  frame must use the new `pointDefaultShape`, `linkDefaultStyle` or `linkDefaultArrows` without
-  another data render. Use the existing GraphData rules for the affected channel and refresh its
-  WebGPU records. Preserve explicit overrides, pending edits to unrelated channels, the active
-  transition, and the established selection and picking rules. Capture the first draw in shared tests.
+- **First, apply live style defaults on the next draw.** If an app queues an explicit square and
+  then changes `pointDefaultShape` to `None`, the first manual draw shows the square. Changing
+  `pointDefaultShape`, `linkDefaultStyle` or `linkDefaultArrows` resolves the matching channel
+  against the applied count, including a queued explicit override. Unrelated edits stay queued for
+  `render()`. Cover that first draw, active transitions and existing picking rules in shared tests.
 - **Second, settle the explicitly empty cluster result.** With two points assigned
   `[undefined, undefined]`, published and preview WebGL return `[NaN, NaN]`. A fresh WebGPU
   read returns `[]`. Prefer the established result at the WebGPU query boundary. Verify the
   agreed behavior through Graph and standalone simulation, including sparse IDs and stale reads.
 
-10. **Sign off the selected runtime in the Lab.** Use the [WebGL scope audit](#webgl-changes-against-main)
-    to identify the Lab revision corresponding to the release source. Check its typecheck, lint,
-    build, full native Chromium Graph and Deck suites, hosted SwiftShader CI and published WebGL
-    comparison. Reuse evidence for the revision it covers. If a release defect requires code changes,
-    fix it in the Lab, repeat qualification on that revision and record the decision.
+10. **Sign off the exact Graph and Deck runtime intended to ship.** Once the Lab fixes pass review,
+    prepare a Lab qualification revision with the `c0abd696` runtime, the approved fixes and their
+    regressions. Keep the [Lab-only selection changes](#leave-out-of-pr-310) out of that revision.
+    Record its SHA and run typecheck, lint, build, the full native Chromium Graph and Deck suites,
+    hosted SwiftShader CI and the published WebGL comparison against it.
 
-11. **Qualify the release packages.** Carry only the selected changes onto the preview branch.
-    Check native Chromium and hosted SwiftShader CI on the release commit. Pack Graph and
+11. **Qualify the release packages.** Record the final preview SHA alongside the checkpoint 10
+    SHA and compare the shipped Graph and Deck runtime sources, including shaders. If the runtime
+    differs, qualify the changed runtime in the Lab first. Check native Chromium and hosted
+    SwiftShader CI on the final preview commit. Pack Graph and
     Deck Layers as `3.7.0-luma10.0` from that SHA. Verify clean installation, supported TypeScript
     configurations and device-loss recovery using those exact tarballs. Fix and verify any Graph
     or Deck behavior bug in the Lab first. Packaging-only fixes belong on `preview/luma10`.
@@ -101,6 +103,22 @@ Keep PR #310 at that checkpoint while the Lab resolves them in this order.
 12. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
     `latest` for each package. Qualify stable WebGPU support separately.
     [Stable release blockers](#/production-audit?section=stable-release-blockers)
+
+### Storybook renderer switch
+
+Add a **Renderer** menu to the public preview Storybook. Default to **WebGL2** and remember
+the reader’s choice for the current browser tab. On a switch, reload the current story iframe
+under the same story ID. Use the selected renderer for each backend-neutral story opened in
+that tab. Graph stories use the existing constructor option. Deck stories use Deck’s device.
+
+Verify the switch in the built Storybook with three focused checks.
+
+- **Graph.** Open Link Style Playground on WebGL2, switch to WebGPU, and verify the same story
+  draws on WebGPU. Open Link Hovering in the same tab and verify it also draws on WebGPU.
+- **Deck.** Open one dual-device Deck example on each renderer and verify the graph draws on
+  Deck’s selected device both times.
+- **Fallback.** With WebGPU unavailable, select it and verify the story shows the startup
+  failure reason. Switch back to WebGL2 and verify the same story draws.
 
 ## WebGL changes against main
 
@@ -123,7 +141,7 @@ runtime operation in this comparison. [Preview diff](https://github.com/cosmosgl
 | **WebGL on luma 10** (`b39f1556`). Graph, Deck, workspace dependencies, WebGL adapter and shader-module imports, texture creation and uploads, owned-device cleanup. | Both backends and Deck must share a compatible luma core. Points, lines, trackers, clusters, center, attractors, collision, springs and many-body upload through luma 10’s `writeData` API. Some textures require allocation followed by upload. The default Graph must still start without WebGPU, draw the 3.6.1 reference scene and expose its position texture. The existing WebGL force GLSL sources are unchanged. [Port diff](https://github.com/cosmosgl/graph/commit/b39f1556) |
 | **Graph startup and mounted operation** (`07bf21c4`). Keep the backend choice, device checks, ordered pre-ready operations and shared frame, camera and input handling. | A default constructor must still give a WebGL Graph with its synchronous methods. Explicit WebGPU needs async picks and fits, the existing drag and pan handlers, manual frames and cleanup on a borrowed device. Preserve the shared fixes for held right presses across resize, one menu per long press, and camera changes superseding a pending fit. WebGPU’s FPS monitor can use frame timing without acquiring a WebGL context. [Construction](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/graph-construction.test.ts) · [Repulsion](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/right-click-repulsion.test.ts) |
 | **Queries and host drawing.** Keep the WebGL framebuffer copy for async queries, applied point membership, tracking readback, and pass-specific scale in Points and Lines. | Apps can await rectangle, lasso and tracking results on either backend. Each query captures its view and rejects stale results. Deck can request a different pixel ratio for a pass. Its visible points, rings, links and picking must agree without changing the next draw. Retain the original blocking WebGL APIs. [Overlapping reads](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/host-embedding.test.ts) · [Host draw](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/host-draw.test.ts) |
-| **Shared data and transitions.** Keep the applied sizes, image fallbacks, ring colors, topology revision, and Graph’s transition ordering. | A default change between a setter and `render()` must still draw and pick the applied style. Retrying a failed endpoint upload must never sample old link records as new. A replacement tween started in a callback must keep its own source, duration and completion. These fixes touch shared code because both backends consume that state. [Size and image cases](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/host-draw.test.ts) · [Transition cases](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/simulation-transitions.test.ts) |
+| **Shared data and transitions.** Keep the applied sizes, image fallbacks, ring colors, topology revision, and Graph’s transition ordering. | Unrelated setters stay queued when a style default changes. For point shape, link pattern and link arrows, the first draw uses the newly resolved channel, including a queued explicit override. Retrying a failed endpoint upload must never sample old link records as new. A replacement tween started in a callback must keep its own source, duration and completion. [First-draw comparison](#/production-audit?section=live-style-defaults-and-empty-clusters) · [Size and image cases](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/host-draw.test.ts) · [Transition cases](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/simulation-transitions.test.ts) |
 | **Layout rules used by both simulations.** Keep the shared many-body settings, finite-friction fallback, seeded sampling and initial position scaling (`44a69b5a`). | WebGPU uses the same sample budgets, seeded stream and friction fallback. Sharing those rules avoids importing the WebGL force class into the compute backend. Equal, same-sign infinite Y coordinates used to produce a NaN transform on WebGL. The scaling fix preserves their documented edge placement and the published finite-layout trajectory. [Scaling fix](https://github.com/cosmosgl/graph/commit/44a69b5a) · [Force contracts](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/simulation-forces.test.ts) |
 | **Dual-device Deck** (`bb8e1d35`). Choose the backend from Deck’s device, validate an app-owned Graph, use the active position resource for bounds, and draw and pick in Deck’s pass. | Both ownership modes must work on the exact device. Dragging uses the current pointer; detaching restores the grabbed point and leaves an app-owned Graph usable. Keep the Deck 10 picking hook and its WebGL custom-layer regression so the existing texture-based example still picks the right IDs. [Layer diff](https://github.com/cosmosgl/graph/commit/bb8e1d35) · [Deck contracts](https://github.com/cosmosgl/graph/blob/c0abd696/test/contracts/deck-layers.test.ts) |
 
