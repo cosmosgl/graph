@@ -3,12 +3,12 @@
 With `{ webgpu: true }`, Graph runs the force simulation, draws points and links, handles pointer
 input, fits the camera, animates data updates and samples labels. WebGL2 remains the default.
 
-PR #310 at `c0abd696` is the recommended candidate for maintainer review. Its WebGL changes cover
-the luma 10 port and supported behavior of the shared Graph and Deck packages. Hosted CI passed on
-the candidate tree. The exact tarballs match the packages exercised for installation, TypeScript,
-startup without WebGPU and device-loss recovery. The Lab restored the preview’s WebGL selection and
-force paths and retained its two WebGPU selection improvements.
-The release target is `3.7.0-luma10.0` under `luma10`, with `latest` on the stable release.
+Before publishing `3.7.0-luma10.0` under `luma10`, WebGPU must draw three live style defaults
+on the first frame after a config change. The explicitly empty cluster result also needs a
+contract decision and a shared regression. Both findings reproduce in the packed Graph from
+`c0abd696`. Resolve them in the Lab, then qualify the revised PR #310 tree and its exact
+tarballs. The earlier hosted CI, installation and recovery results apply to `c0abd696`.
+[Live style defaults and empty clusters](#live-style-defaults-and-empty-clusters) ·
 [WebGL changes against main](#/roadmap?section=webgl-changes-against-main) · [Preview release gates](#preview-release-gates)
 
 ## Shared Graph release status
@@ -71,6 +71,39 @@ selection queries returned the points visible to each camera. On the first gravi
 layout growth, the free point moved from `2008` to `2009` and the pinned point stayed at `2008`.
 A stationary right press kept repelling through automatic frames and stopped on release. The
 WebGPU resource test also verified footprint reuse and cleanup on a borrowed device.
+
+### Live style defaults and empty clusters
+
+In local Chromium, a mounted 320 × 200 Graph with the render loop and simulation disabled drew
+two points on a black canvas. The link probes drew one link between the points. Each probe drew
+a baseline frame, changed one default through `setConfigPartial()`, then drew with
+`renderOneFrame()`. A final `render(undefined, 0)` and manual frame showed when the data upload
+reached the screen. Each count compares that draw with the immediately preceding one.
+
+| Config edit | Published 3.6.1 WebGL, first draw | Preview WebGL, first draw | Preview WebGPU, first draw | Preview WebGPU, after data render |
+| --- | ---: | ---: | ---: | ---: |
+| Default point shape, circle to none | 248 pixels | 248 pixels | 0 pixels | 248 pixels |
+| Default link style, solid to dashed | 256 pixels | 256 pixels | 0 pixels | 256 pixels |
+| Default link arrows, off to on | 170 pixels | 170 pixels | 0 pixels | 170 pixels |
+
+The packed `c0abd696` Graph and the Lab build at `8309c847` showed the same timing. The existing
+WebGPU tests call `render()` before reading pixels. Add first-draw assertions through the shared
+constructor and keep the existing checks for the next data upload. A separate published WebGL
+control queued an explicit square, dotted link, or arrow value of `false` before changing its
+matching default. Each first draw used the queued override. Preserve this channel-specific behavior
+and leave unrelated setters queued. [Existing WebGPU upload tests](https://github.com/cosmosgl/graph/blob/c0abd696/test/webgpu/graph.test.ts#L1225)
+
+**Explicitly empty clusters.** With simulation enabled, two points, applied cluster membership
+`[undefined, undefined]` and one step, the published and preview WebGL getters returned
+`[NaN, NaN]`. The packed WebGPU simulation returned `[]` even after awaiting
+`getClusterPositionsAsync()`. Prefer matching the established result at the WebGPU query
+boundary. Check Graph and standalone simulation and distinguish this case from unconfigured
+clusters, sparse IDs and invalidated reads. Empty membership needs no GPU reduction.
+[Lab work order](#/roadmap?section=what-remains)
+
+**Zero-width stroke recheck.** Updating stroke colors and setting both widths to zero with a
+500 ms transition produced zero `onTransitionStart` calls in published WebGL and both packed
+preview backends. The historical callback discrepancy did not reproduce in this case.
 
 ### Earlier Lab qualification
 
@@ -312,7 +345,9 @@ on Metal and SwiftShader, restoring all 65,536 positions along with the camera, 
 and picks. The installed Graph UMD matched the published 3.6.1 pixels and seeded layout.
 The supported TypeScript checks passed on 5.9.3, 6.0.3, and 7.0.2. The history-only follow-up
 `c0abd696` repeated the native result and produced identical Graph and Deck Layers tarball digests.
-Requalify the release tree and archives if the candidate changes.
+The [live config and cluster comparisons](#live-style-defaults-and-empty-clusters) reopened Lab
+behavior work. Repeat native and hosted verification and the installed-package checks on the
+release revision that carries the reviewed fixes.
 
 - **Hosted CI.** PR #310’s `verify` job passed on merge checkout `be79e7f8` for head
   `c0abd696` and base `8c9d2ca9`. Both the checkout and release head have Git tree
@@ -355,9 +390,6 @@ shared constructor as each operation is integrated.
   point-count increase can leave mismatched ring colors in use. With a transparent greyed-out point
   body, WebGPU can keep an explicit ring undimmed and derive an automatic ring from the greyed fill.
   The corresponding WebGL regressions preserve its staged upload, fallback, and dimming behavior.
-- **Zero-width stroke transitions.** With every stroke width zero, WebGL treats a stroke update as
-  visually inert and emits no transition start. WebGPU can emit `onTransitionStart` for the same
-  update. Both backends animate a change to positive stroke widths.
 - **Host drawing without a depth attachment.** A WebGL host pass can paint overlapping opaque points
   in reverse order when `pointOcclusionCulling` is enabled. WebGPU only uses its depth optimization
   in passes it owns. The shared host test checks paint and pick order with culling disabled.
@@ -376,10 +408,6 @@ shared constructor as each operation is integrated.
   stability. Repeat the intended workload on the declared adapters, including the slower and lower-limit
   targets. [Performance report](#/performance) · [Cooling
   replay](#/integrated-webgpu?section=doc-composed-interaction)
-- **Empty cluster membership has a different centroid shape.** The paired check with two points and
-  `setPointClusters([undefined, undefined])` returned `[NaN, NaN]` on WebGL and `[]` on WebGPU. Both
-  retained holes for an existing sparse cluster ID. Decide the expected empty result and check both the
-  Graph and headless snapshots.
 - **Attribution text lost its background contrast.** The paired dark-background case displayed white
   text on WebGL and inherited black on WebGPU. Check attribution on light, dark and translucent
   backgrounds.
