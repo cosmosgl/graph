@@ -153,9 +153,10 @@ flat out float vArrowTip;
 // LinkArrowPosition enum value (must match `LinkArrowPosition` in modules/GraphData). Compared
 // with exact equality: the CPU sanitizer guarantees exact integers.
 const float LINK_ARROW_POSITION_TARGET = 1.0;
-// Halvings of the curve parameter when a curved link looks for the point at a given distance
-// from another; a final linear step between the last two bounds refines the result.
-const int CURVE_SEARCH_STEPS = 10;
+// A curved link looks for the point at a given distance from another in equal steps back from
+// the end, then by halving the step it was found in; a final linear step refines the result.
+const int CURVE_SCAN_STEPS = 8;
+const int CURVE_SEARCH_STEPS = 7;
 
 float map(float value, float min1, float max1, float min2, float max2) {
   return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
@@ -218,20 +219,52 @@ float pointRadius(ivec2 pointTexel, float exit) {
   return 0.5 * diameterPx / pixelRatio / pxPerUnit;
 }
 
-// The curve parameter in [0, tMax] where the link is `radius` away from `center`, for a
-// `center` that lies on the link at tMax or after it: the distance to it shrinks towards tMax,
-// so the crossing is bracketed and halving the bracket finds it. 0.0 when even the start of the
-// link is nearer than that.
+// Where the drawn link is at curve parameter t. The link is drawn as straight pieces between
+// the curve points at the parameters of getCurveLineGeometry, so between two of those it lies
+// inside the curve: the fewer the pieces, the further.
+float curveKnot(float index) {
+  float u = 2.0 * index / curvedLinkSegments - 1.0;
+  return 0.5 * (u * abs(u) + 1.0);
+}
+
+vec2 drawnCurvePoint(vec2 a, vec2 b, vec2 controlPoint, float t, float w) {
+  float s = 2.0 * t - 1.0;
+  float u = sign(s) * sqrt(abs(s));
+  float index = clamp(floor(0.5 * (u + 1.0) * curvedLinkSegments), 0.0, curvedLinkSegments - 1.0);
+  float t0 = curveKnot(index);
+  float t1 = curveKnot(index + 1.0);
+  return mix(
+    conicParametricCurve(a, b, controlPoint, t0, w),
+    conicParametricCurve(a, b, controlPoint, t1, w),
+    (t - t0) / (t1 - t0)
+  );
+}
+
+// The last curve parameter in [0, tMax] where the drawn link is `radius` away from `center`,
+// for a `center` that lies on the link at tMax or after it. Searched back from tMax, because a
+// strongly curved link can leave that circle and enter it again: the part before its last
+// entry is outside. 0.0 when no step back from tMax is outside the circle.
 float curveParameterAtDistance(vec2 a, vec2 b, vec2 controlPoint, float w, vec2 center, float radius, float tMax) {
-  float lo = 0.0;
   float hi = tMax;
-  float dLo = length(a - center) - radius;
-  float dHi = length(conicParametricCurve(a, b, controlPoint, tMax, w) - center) - radius;
-  if (dLo <= 0.0) return 0.0;
+  float dHi = length(drawnCurvePoint(a, b, controlPoint, tMax, w) - center) - radius;
   if (dHi >= 0.0) return tMax;
+  float lo = tMax;
+  float dLo = dHi;
+  for (int i = 1; i <= CURVE_SCAN_STEPS; i++) {
+    float t = tMax * (1.0 - float(i) / float(CURVE_SCAN_STEPS));
+    float d = length(drawnCurvePoint(a, b, controlPoint, t, w) - center) - radius;
+    if (d > 0.0) {
+      lo = t;
+      dLo = d;
+      break;
+    }
+    hi = t;
+    dHi = d;
+  }
+  if (dLo <= 0.0) return 0.0;
   for (int i = 0; i < CURVE_SEARCH_STEPS; i++) {
     float mid = 0.5 * (lo + hi);
-    float dMid = length(conicParametricCurve(a, b, controlPoint, mid, w) - center) - radius;
+    float dMid = length(drawnCurvePoint(a, b, controlPoint, mid, w) - center) - radius;
     if (dMid > 0.0) {
       lo = mid;
       dLo = dMid;
@@ -360,7 +393,7 @@ void main() {
     float targetRadius = pointRadius(pointTexelB, exitB);
     if (curvedLinkSegments > 1.0) {
       vArrowTip = curveParameterAtDistance(a, b, controlPoint, curvedWeight, b, targetRadius, 1.0);
-      vec2 tip = conicParametricCurve(a, b, controlPoint, vArrowTip, curvedWeight);
+      vec2 tip = drawnCurvePoint(a, b, controlPoint, vArrowTip, curvedWeight);
       float arrowBase = curveParameterAtDistance(a, b, controlPoint, curvedWeight, tip, arrowLength * linkDist, vArrowTip);
       arrowLength = vArrowTip - arrowBase;
     } else {
