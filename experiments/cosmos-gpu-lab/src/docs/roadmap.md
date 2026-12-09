@@ -99,17 +99,19 @@ supported caller responsibilities and the cost of existing hot paths intact.
 
 ### 1. Rectangle and lasso selection
 
-**Start here.** Graph currently takes the live WebGPU position buffer, creates `AreaSelection`,
-invalidates its footprint cache from several update paths, and destroys it. Give the renderer a
-selection operation alongside label sampling. It should obtain current positions, build footprints
-on demand, invalidate them after applied changes, and release the query. Graph should supply the
-area and view, manage feedback scheduling, and discard results after layout replacement or
-destruction. Move the WebGL framebuffer read behind the existing Points operation while preserving
-its immediate and async APIs. [Graph selection](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2251) · [WebGPU query and footprint cache](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Points/area-selection.ts)
+**Complete in the Lab.** `d78f9fca` moved WebGPU selection into `GraphRenderer` and placed its WGSL
+beside the selection GLSL. `be34c79d` moved WebGL rendering, framebuffer readback and ID decoding
+into `Points`. WebGL copies the result before yielding, so overlapping queries can use different
+views. Graph owns the public methods, layout validity and feedback scheduling.
 
-**Check** rectangle and polygon IDs in center and touch modes, including squares and images, changed
-sizes, invalidated reads and a moving graph with a tracking read pending. A graph that never selects
-an area should allocate no selection buffers. Preserve manual-frame and borrowed-device behavior.
+`fc0039ad` preserves WebGPU footprints across verified link-only renders. Applied size changes
+still rebuild them on demand. `3c87345b` makes WebGL allocate the search framebuffer on the first
+valid query and reuse it at matching dimensions. The selection pass fills its attachment on the GPU.
+
+At `3c87345b`, 163 focused tests passed in native Chromium and 47 selected tests passed in the CI
+SwiftShader configuration, with zero failures. The suites covered center and touch geometry,
+overlapping and invalidated reads, manual frames, feedback scheduling, and resource reuse and
+release on borrowed devices. Typecheck, lint and build passed.
 [Shared footprint contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/selection-footprint.test.ts) · [Feedback regressions](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/graph.test.ts)
 
 ### 2. Gravity first, then mouse repulsion
