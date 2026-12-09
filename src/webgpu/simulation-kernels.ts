@@ -106,6 +106,7 @@ export function createState (device: Device, packed: Float32Array, store: Store,
     let maxSize = 0
     let attractors: ForceAttractor | undefined
     let clusters: Clusters | undefined
+    let hasClusterMembership = false
     let pointer: ForceMouse | undefined
     let collision: ForceCollision | undefined
     let current: 0 | 1 = 0
@@ -170,14 +171,19 @@ export function createState (device: Device, packed: Float32Array, store: Store,
         }
       },
       stageClusters (data, batch): void {
-        batch.replace(clusters, Clusters.create(device, data), next => { clusters = next })
+        const hasMembership = data.pointClusters !== undefined
+        batch.replace(clusters, Clusters.create(device, data), next => {
+          clusters = next
+          hasClusterMembership = hasMembership
+        })
       },
       stageAttractors (data, batch): void {
         batch.replace(attractors, ForceAttractor.create(device, data), next => { attractors = next })
       },
       async readClusters (): Promise<number[]> {
         const source = clusters
-        if (!source) return []
+        // WebGL reports one empty centroid when membership is applied but no point has a cluster ID.
+        if (!source) return hasClusterMembership ? [NaN, NaN] : []
         run(pass => source.reducePositions(pass, positions[current]))
         const sums = asFloats(await source.aggregates.readAsync())
         if (clusters !== source) return []
