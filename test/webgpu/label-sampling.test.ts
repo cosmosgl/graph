@@ -1,7 +1,7 @@
 import { Buffer, type Device } from '@luma.gl/core'
 import { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
-import { Graph, type GraphConfig } from '@cosmos.gl/graph'
+import { Graph, LinkStyle, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractDevice, createHostTarget } from '../host-target'
 
 const viewport: [number, number] = [256, 256]
@@ -309,7 +309,35 @@ it('keeps the displayed point order for labels during a direct simulation update
 })
 
 it('follows directly applied positions and waits for new link records after a simulation topology change', async () => {
-  const { graph, links, destroy } = await createScene()
+  const { device, graph, links, destroy } = await createScene({
+    linkBlending: false,
+    linkDefaultArrows: false,
+    linkArrowsSizeScale: 3,
+    linkDashLength: 4,
+    linkDashGap: 8,
+    linkDefaultColor: '#00ff00',
+    linkDefaultWidth: 4,
+    linkOpacity: 1,
+    linkVisibilityMinTransparency: 1,
+  })
+  const target = createHostTarget(device, ...viewport)
+  const { reads, restore } = observeReads(graph)
+  const green = [0, 255, 0, 255]
+  const black = [0, 0, 0, 255]
+  const readLinks = async (): Promise<number[][]> => {
+    const pass = device.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 1] })
+    try { graph.drawToRenderPass(pass, { points: false, pixelRatio: 1 }) } finally { pass.end() }
+    const pixels = await target.read()
+    const oldMidpoint = graph.spaceToScreenPosition([140, 128])
+    const newMidpoint = graph.spaceToScreenPosition([168, 160])
+    const [wingX, shaftY] = graph.spaceToScreenPosition([130, 128])
+    const dashGap = graph.spaceToScreenPosition([100, 128])
+    // Six pixels off the centerline clears the 4 px shaft and falls inside the arrowhead.
+    return [
+      target.pixel(pixels, ...oldMidpoint), target.pixel(pixels, ...newMidpoint),
+      target.pixel(pixels, wingX, shaftY + 6), target.pixel(pixels, ...dashGap),
+    ]
+  }
   try {
     await expect.poll(() => graph.getSampledPointPositionsMap().get(0)).toEqual([40, 128])
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([120, 128])
@@ -328,10 +356,24 @@ it('follows directly applied positions and waits for new link records after a si
     graph.simulation.applyData(0)
     expect(graph.getSampledLinks()).toEqual(emptyLinks)
     expect(graph.getSampledPointPositionsMap().get(0)).toEqual([80, 128])
+    expect(await readLinks()).toEqual([green, black, black, green])
+
+    const readCount = reads.length
+    graph.setConfigPartial({ linkDefaultArrows: true })
+    expect(await readLinks()).toEqual([green, black, green, green])
+    graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed })
+    expect(await readLinks()).toEqual([green, black, green, black])
+    graph.setConfigPartial({ linkDefaultArrows: false })
+    expect((await readLinks()).slice(2)).toEqual([black, black])
+    expect(graph.getSampledLinks()).toEqual(emptyLinks)
+    expect(reads).toHaveLength(readCount)
+
+    graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Solid, linkDefaultArrows: true })
     graph.setLinkWidths(Float32Array.of(8))
     graph.render(undefined, 0)
+    expect(await readLinks()).toEqual([black, green, black, black])
     await expect.poll(() => graph.getSampledLinks().positions).toEqual([168, 160])
-  } finally { destroy() }
+  } finally { target.destroy(); restore(); destroy() }
 })
 
 it('waits for compatible link records when direct simulation growth can expose an invalid endpoint', async () => {

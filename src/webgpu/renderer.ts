@@ -317,11 +317,12 @@ export class GraphRenderer {
 
   /** Upload changed channels after the data model has resolved the pending setters. */
   public update (options: StyleUpdate = {}, prepared?: ReturnType<Points['pack']>): void {
-    const sameCounts = this.lines.count === (this.data.linksNumber ?? 0) && this.pointCount === (this.data.pointsNumber ?? 0)
+    const samePointCount = this.pointCount === (this.data.pointsNumber ?? 0)
+    const sameCounts = samePointCount && this.lines.count === (this.data.linksNumber ?? 0)
     const widthsOnly = !!options.linkWidthsOnly && !!this.lines.buffer && sameCounts
     const colorsOnly = !!options.linkColorsOnly && !!this.lines.buffer && sameCounts
     const linkRecordsOnly = !!options.linkRecordsOnly && !!this.pointBuffer && this.pointCount === this.data.pointsNumber
-    const pointChannels = this.pointCount && this.pointBuffer && this.highlightMask && sameCounts ? options.pointChannels : undefined
+    const pointChannels = this.pointCount && this.pointBuffer && this.highlightMask && samePointCount ? options.pointChannels : undefined
     const outlined = options.outlinedPoints ?? this.outlinedPoints
     const previous = this.capturePrevious(options, widthsOnly || colorsOnly || linkRecordsOnly, !!pointChannels)
     try {
@@ -400,12 +401,13 @@ export class GraphRenderer {
   /** Report refreshed channels and which pointer picks can change. */
   public applyConfigChanges (
     previous: GraphConfigInterface, supplied: GraphConfig, pointChannels: PointChannels,
-    linkPicking: { enabled: boolean; hasHoveredLink: boolean }, continueTransition = false
-  ): { points: boolean; links: boolean; pointShape?: boolean; linkStyle?: boolean; linkArrows?: boolean } {
+    linkPicking: { enabled: boolean; hasHoveredLink: boolean },
+    withPointShapeRefresh: (refresh: () => void) => void, continueTransition = false
+  ): { points: boolean; links: boolean; linkStyle?: boolean; linkArrows?: boolean } {
     const hoverVisibilityChanged = this.updateConfigColors()
     if (hoverVisibilityChanged) this.pickRevision++
     const pointShapeChanged = !!(this.pendingPackedDefaults & PackedStyleDefault.PointShape)
-    if (!this.pointCount || this.pointCount !== this.data.pointsNumber || this.lines.count !== (this.data.linksNumber ?? 0)) {
+    if (!this.pointCount || this.pointCount !== this.data.pointsNumber) {
       // A direct simulation apply can provide selection positions ahead of the draw records.
       if (pointShapeChanged) this.data.updatePointShape()
       return { points: false, links: false }
@@ -415,7 +417,10 @@ export class GraphRenderer {
       ? this.changedOutlines(config.outlinedPointIndices)
       : undefined
     if (pointChannels.colors || pointChannels.sizes || pointShapeChanged || outlinedPoints) {
-      this.refreshPointStyleDefaults({ ...pointChannels, shapes: pointShapeChanged, ringColors: !!outlinedPoints }, outlinedPoints, continueTransition)
+      const channels = { ...pointChannels, shapes: pointShapeChanged, ringColors: !!outlinedPoints }
+      const refresh = (): void => this.refreshPointStyleDefaults(channels, outlinedPoints, continueTransition)
+      if (pointShapeChanged) withPointShapeRefresh(refresh)
+      else refresh()
     }
     const pointPriorityChanged = (previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)) &&
       this.updatePointHighlights()
@@ -429,13 +434,13 @@ export class GraphRenderer {
     const linkDefaultsChanged = this.lines.count > 0 && (linkDefaultColorChanged || previous.linkDefaultWidth !== config.linkDefaultWidth)
     // The draw and pick shaders resolve raw link records against the current defaults.
     if (this.lines.count && linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
-    const linkChanges = this.pendingPackedDefaults & packedLinkDefaults
+    const pendingLinkChanges = this.pendingPackedDefaults & packedLinkDefaults
+    const linkChanges = this.lines.count === (this.data.linksNumber ?? 0) ? pendingLinkChanges : 0
     if (linkChanges) this.refreshLinkStyleDefaults(linkChanges, continueTransition)
     const linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged ||
       (this.lines.count > 0 && !!(linkChanges & PackedStyleDefault.LinkArrows))
     if (linkPickingChanged) this.pickRevision++
     return {
-      pointShape: pointShapeChanged,
       linkStyle: !!(linkChanges & PackedStyleDefault.LinkStyle),
       linkArrows: !!(linkChanges & PackedStyleDefault.LinkArrows),
       points: pointPriorityChanged || !!pointChannels.sizes ||
@@ -696,11 +701,20 @@ export class GraphRenderer {
   private refreshLinkStyleDefaults (changes: number, continueTransition: boolean): void {
     const { data } = this
     const { linkStyles, linkArrows } = data
+    const patternsChanged = !!(changes & PackedStyleDefault.LinkStyle)
+    const arrowsChanged = !!(changes & PackedStyleDefault.LinkArrows)
     this.pendingPackedDefaults &= ~changes
     try {
-      if (changes & PackedStyleDefault.LinkStyle) data.updateLinkStyles()
-      if (changes & PackedStyleDefault.LinkArrows) data.updateArrows()
-      if (this.lines.count) this.update({ linkRecordsOnly: true, continueTransition })
+      if (patternsChanged) data.updateLinkStyles()
+      if (arrowsChanged) data.updateArrows()
+      if (this.lines.count) {
+        if (this.lines.matchesTopology(data.linkTopologyRevision, this.pointCount)) {
+          this.update({ linkRecordsOnly: true, continueTransition })
+        } else {
+          // Leave the displayed endpoints and their label revision in place until Graph.render().
+          this.lines.updateStyleFlags(data, patternsChanged, arrowsChanged)
+        }
+      }
     } catch (error) {
       data.linkStyles = linkStyles
       data.linkArrows = linkArrows
