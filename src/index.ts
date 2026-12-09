@@ -2752,10 +2752,17 @@ class GraphImplementation implements PositionTextureSource {
       const refreshed = this.webgpuRenderer?.applyConfigChanges(
         prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
         { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined },
+        refresh => {
+          // Consume the shape override here so a later link failure cannot leave it queued.
+          const hadQueuedShape = this.isPointShapeUpdateNeeded
+          this.isPointShapeUpdateNeeded = false
+          try { refresh() } catch (error) {
+            this.isPointShapeUpdateNeeded ||= hadQueuedShape
+            throw error
+          }
+        },
         this.hasActiveWebGPUStyleTransition || this.isPreparingWebGPUStyles
       )
-      // These channels already consumed the matching overrides against the applied counts.
-      if (refreshed?.pointShape) this.isPointShapeUpdateNeeded = false
       if (refreshed?.linkStyle) this.isLinkStyleUpdateNeeded = false
       if (refreshed?.linkArrows) this.isLinkArrowUpdateNeeded = false
       if (refreshed?.points) this.webgpuHoverRevision++

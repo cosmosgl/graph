@@ -1049,6 +1049,34 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('refreshes point shapes on the first draw when only the applied link count changes', async () => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000',
+      pointDefaultColor: '#f00',
+    })
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const center = graph.spaceToScreenPosition([2000, 2048])
+      expect(read(...center)).toEqual([255, 0, 0, 255])
+
+      const uploadLinks = vi.spyOn(Lines.prototype, 'update')
+      try {
+        graph.simulation.setLinks(Float32Array.of(0, 1, 1, 0))
+        graph.simulation.applyData(0)
+        expect(graph.graph.linksNumber).toBe(2)
+
+        graph.setConfigPartial({ pointDefaultShape: PointShape.None })
+        graph.renderOneFrame()
+        expect(read(...center)).toEqual([0, 0, 0, 255])
+        expect(uploadLinks).not.toHaveBeenCalled()
+      } finally { uploadLinks.mockRestore() }
+    } finally { cleanup() }
+  })
+
   it('retries rejected link defaults while keeping a successful shape refresh', async () => {
     const { graph, cleanup } = mountedGraph({ enableSimulation: false, linkDefaultStyle: LinkStyle.Solid, linkDefaultArrows: false })
     try {
@@ -1057,10 +1085,12 @@ describe('WebGPU Graph', () => {
       const update = vi.spyOn(Lines.prototype, 'update').mockImplementationOnce(() => {
         throw new Error('Rejected link records')
       })
+      const resolveLayout = vi.spyOn(graph.graph, 'update')
       const uploads = observeBufferUploads(graph)
       try {
+        graph.setPointShapes(Float32Array.of(PointShape.Square, NaN, NaN))
         expect(() => graph.setConfigPartial(defaults)).toThrow('Rejected link records')
-        expect(graph.graph.pointShapes?.[0]).toBe(PointShape.None)
+        expect(graph.graph.pointShapes).toEqual(Float32Array.of(PointShape.Square, PointShape.None, PointShape.None))
         expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Solid))
         expect(graph.graph.linkArrows).toEqual([0])
 
@@ -1072,8 +1102,21 @@ describe('WebGPU Graph', () => {
         expect(uploads.bytes('cosmos-link-style')).toBe(32)
         expect(uploads.bytes('cosmos-point-style')).toBe(0)
         expect(uploads.bytes('cosmos-point-style-edits')).toBe(0)
+
+        uploads.clear()
+        resolveLayout.mockClear()
+        graph.setLinkWidths(Float32Array.of(8))
+        graph.render(undefined, 0)
+        graph.renderOneFrame()
+        expect(graph.getLinkWidthByIndex(0)).toBe(8)
+        expect(resolveLayout).not.toHaveBeenCalled()
+        expect(uploads.bytes('cosmos-link-widths')).toBe(Float32Array.BYTES_PER_ELEMENT)
+        for (const id of ['cosmos-link-style', 'cosmos-point-style', 'cosmos-point-style-edits', 'cosmos-point-order']) {
+          expect(uploads.bytes(id), id).toBe(0)
+        }
       } finally {
         uploads.restore()
+        resolveLayout.mockRestore()
         update.mockRestore()
       }
     } finally { cleanup() }

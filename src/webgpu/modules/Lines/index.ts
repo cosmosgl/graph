@@ -9,14 +9,16 @@ import { captureSizes, type SizeValues } from '../../size-transition'
 import records from '../../style-records.wgsl?raw'
 import updateHighlights from './highlight-links.wgsl?raw'
 import updateColors from './update-colors.wgsl?raw'
+import updateStyleFlags from './update-style-flags.wgsl?raw'
 import updateWidths from './update-widths.wgsl?raw'
 
 export const linkStride = 8
+const patternMask = 3
 const arrowFlag = 4
 const greyedFlag = 8
 
 type LinkRgb = [number, number, number]
-const laneSources = { colors: updateColors, widths: updateWidths, highlights: updateHighlights }
+const laneSources = { colors: updateColors, widths: updateWidths, highlights: updateHighlights, styleFlags: updateStyleFlags }
 type LinkLane = keyof typeof laneSources
 type UniformLinkRgb = { rgb: LinkRgb; inheritedChannels: number; explicitChannels: number }
 
@@ -104,8 +106,12 @@ export class Lines {
     assertStorageSize(this.device, Math.max(1, count) * linkStride * Float32Array.BYTES_PER_ELEMENT, 'cosmos-link-style')
   }
 
+  public matchesTopology (topologyRevision: number, pointCount: number): boolean {
+    return topologyRevision === this.appliedTopologyRevision && pointCount === this.appliedPointCount
+  }
+
   public getLabelSource (topologyRevision: number, pointCount: number): LabelLinkSource | undefined {
-    if (topologyRevision !== this.appliedTopologyRevision || pointCount !== this.appliedPointCount || !this.buffer || !this.count) return undefined
+    if (!this.matchesTopology(topologyRevision, pointCount) || !this.buffer || !this.count) return undefined
     return { buffer: this.buffer, count: this.count, topologyRevision }
   }
 
@@ -136,6 +142,23 @@ export class Lines {
     if (changes.length) this.patchLane('highlights', changes, false)
     this.highlightMask = next
     return changes.length > 0
+  }
+
+  /** Refresh the requested flags on the displayed links while the new topology is pending. */
+  public updateStyleFlags (data: GraphData, patternsChanged: boolean, arrowsChanged: boolean): void {
+    const values = new Uint32Array(this.count + 1)
+    values[0] = (patternsChanged ? patternMask : 0) | (arrowsChanged ? arrowFlag : 0)
+    // An untouched lane is known to be zero only when every old link was solid.
+    let hasOnlySolidLinks = this.hasOnlySolidLinks || (patternsChanged && arrowsChanged)
+    for (let i = 0; i < this.count; i++) {
+      const pattern = patternsChanged ? data.linkStyles?.[i] ?? 0 : 0
+      const arrow = arrowsChanged && data.linkArrows?.[i] ? arrowFlag : 0
+      const flags = pattern | arrow
+      values[i + 1] = flags
+      hasOnlySolidLinks &&= flags === 0
+    }
+    this.patchLane('styleFlags', values, false)
+    this.hasOnlySolidLinks = hasOnlySolidLinks
   }
 
   /** Patch only the width lane. An animation may need a GPU copy of the old target before this write. */
