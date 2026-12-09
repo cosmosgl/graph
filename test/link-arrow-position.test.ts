@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { luma } from '@luma.gl/core'
+import { luma, type Device, type Framebuffer } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/webgl'
 
 import { Graph, LinkArrowPosition, LinkStyle, type GraphConfig } from '@cosmos.gl/graph'
@@ -194,18 +194,49 @@ describe('link arrow position', () => {
     }
   })
 
+  it('keeps the arch of a curved link whose corner between two segments leaves the target circle', async () => {
+    // At zoom 0.31 the link is 31 px long and the target 63.2 px across: the circle covers both
+    // ends of the link, and only the corner of its three segments reaches out of it, 1 px at most
+    const { linkPixels, destroy } = await createScene({
+      linkDefaultArrowPosition: 'target',
+      curvedLinks: true,
+      curvedLinkSegments: 3,
+      curvedLinkControlPointDistance: 2,
+      scalePointsOnZoom: true,
+      pointDefaultSize: 204,
+    })
+    try {
+      const pixels = linkPixels(0.31)
+      expect(pixels.some(p => p.alpha > 127 && Math.hypot(p.x, p.y) > 32.5)).toBe(true)
+    } finally {
+      destroy()
+    }
+  })
+
   it('refills the link index buffer when an image changes a target footprint before a draw', async () => {
-    const { graph, linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target' })
+    // A link handler turns link picking on
+    const { graph, linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', onLinkMouseOver: (): void => {} })
     try {
       graph.setPointImageIndices(new Float32Array([-1, 0]))
       graph.setPointImageSizes(new Float32Array([0, 80]))
       graph.render()
       linkPixels()
-      const lines = (graph as unknown as { lines: unknown }).lines as { isLinkIndexBufferStale: boolean; updateLinkIndexBuffer: () => void }
-      lines.isLinkIndexBufferStale = false
+      const { lines, device } = graph as unknown as {
+        lines: { linkIndexFbo: Framebuffer; updateLinkIndexBuffer: () => void };
+        device: Device;
+      }
+      /** Whether the link can be picked 30 px before the target centre: between the point's edge (20 px) and the image's (40 px). */
+      const isPickedBeforeTarget = (): boolean => {
+        lines.updateLinkIndexBuffer()
+        const { width, height } = lines.linkIndexFbo
+        const picked = device.readPixelsToArrayWebGL(lines.linkIndexFbo, {
+          sourceX: width / 2 - 30, sourceY: height / 2, sourceWidth: 1, sourceHeight: 1,
+        })
+        return picked.some(value => value !== 0)
+      }
+      expect(isPickedBeforeTarget()).toBe(true)
       graph.setImageData([new ImageData(4, 4)])
-      lines.updateLinkIndexBuffer()
-      expect(lines.isLinkIndexBufferStale).toBe(true)
+      expect(isPickedBeforeTarget()).toBe(false)
     } finally {
       destroy()
     }

@@ -32,8 +32,8 @@ the link ends there. The link vertex shader works out the radius by the point dr
 rule (the shared `pointSize` and `exitRamp` shader modules): per-point size, `pointSizeScale`,
 `scalePointsOnZoom`, the hardware cap, a size transition and the enter/exit fade. The tip
 therefore stays on the edge at every zoom level and while sizes animate. On a curved link
-the tip is where the curve crosses the circle, found by a short bisection in the vertex
-shader; a straight link uses the closed form. The index pass and the host picking pass
+the tip is where the straight pieces the curve is drawn with last enter the circle, so it
+touches the edge at every `curvedLinkSegments`; a straight link uses the closed form. The index pass and the host picking pass
 draw the same geometry.
 
 ## Tradeoffs
@@ -46,8 +46,8 @@ draw the same geometry.
   drawn inside it, so the tip can stand slightly off a square's side or a star's notch.
   A point with an image uses the larger of the point and the image. The outline ring of
   `outlinedPointIndices` is drawn outside the circle and can cover the tip.
-- A curved arrowhead costs about twenty curve evaluations per vertex, paid only by links
-  with an arrowhead at their target.
+- A curved arrowhead costs a few curve evaluations per vertex, at most two per segment,
+  paid only by links with an arrowhead at their target.
 
 ## Example
 
