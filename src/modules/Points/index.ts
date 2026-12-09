@@ -30,7 +30,7 @@ import { createTextureWithData, getBytesPerRow } from '@/graph/modules/Shared/te
 import trackPositionsFrag from '@/graph/modules/Points/track-positions.frag?raw'
 import dragPointFrag from '@/graph/modules/Points/drag-point.frag?raw'
 import updateVert from '@/graph/modules/Shared/quad.vert?raw'
-import { extractIndicesFromPixels, readPixels, isPointAbsent, getRgbaColor } from '@/graph/helper'
+import { readPixels, isPointAbsent, getRgbaColor } from '@/graph/helper'
 import { ensureVec2, ensureVec4, glslFloatLiteral } from '@/graph/modules/Shared/uniform-utils'
 import { createAtlasDataFromImageData } from '@/graph/modules/Points/atlas-utils'
 import { buildPositionTextureData, buildSourcePositionTextureData, positionScales, toFiniteCoordinate } from '@/graph/modules/Points/position-utils'
@@ -38,7 +38,6 @@ import { PickingReadback } from '@/graph/modules/Points/picking-readback'
 import { PointTrackerImpl, type PointTrackerHost } from '@/graph/modules/Points/point-tracker'
 import { PICKING_RESOLUTION_SCALE, PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '@/graph/modules/Points/picking-utils'
-import type { SelectionArea } from '@/graph/modules/Points/selection-area'
 import { Transition, TransitionProperty } from '@/graph/modules/Transition'
 
 const BLEND_PARAMETERS = {
@@ -2516,24 +2515,6 @@ export class Points extends CoreModule implements PointTrackerHost {
     } finally { stagingBuffer.destroy() }
   }
 
-  /** @internal Read a WebGL area query synchronously. */
-  public selectArea (area: SelectionArea): number[] {
-    const target = this.renderAreaQuery(area)
-    return target ? extractIndicesFromPixels(readPixels(this.device, target), this.data.pointsNumber) : []
-  }
-
-  /** @internal Copy the search framebuffer before yielding to any later query. */
-  public async selectAreaAsync (area: SelectionArea, isLayoutCurrent: () => boolean): Promise<number[] | null> {
-    const target = this.renderAreaQuery(area)
-    if (!target) return null
-    const pointCount = this.data.pointsNumber
-    const pointList = this.pointListVersion
-    const isCurrent = (): boolean => isLayoutCurrent() &&
-      this.data.pointsNumber === pointCount && this.pointListVersion === pointList
-    const pixels = await this.readFramebufferPixelsAsync(target, isCurrent)
-    return pixels && isCurrent() ? extractIndicesFromPixels(pixels, pointCount) : null
-  }
-
   public findPointsInRect (): boolean {
     if (!this.findPointsInRectCommand || !this.findPointsInRectUniformStore || !this.searchFbo || this.searchFbo.destroyed) return false
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return false
@@ -3378,26 +3359,6 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.currentPositionFbo = tempFbo
     this.areClusterCentroidsUpToDate = false
     this.positionVersion++
-  }
-
-  private renderAreaQuery (area: SelectionArea): Framebuffer | undefined {
-    const h = this.store.screenSize[1]
-    if ('rect' in area) {
-      const [[x0, y0], [x1, y1]] = area.rect
-      const left = Math.min(x0, x1)
-      const right = Math.max(x0, x1)
-      const top = Math.min(y0, y1)
-      const bottom = Math.max(y0, y1)
-      // Order bounds before the Y flip so both read paths pass valid bounds to GLSL clamp.
-      this.store.searchArea = [[left, h - bottom], [right, h - top]]
-      return this.findPointsInRect() ? this.searchFbo : undefined
-    }
-    if (area.polygon.length < 3) {
-      console.warn('Polygon path requires at least 3 points to form a polygon.')
-      return undefined
-    }
-    this.updatePolygonPath(area.polygon.map(([x, y]) => [x, h - y]))
-    return this.findPointsInPolygon() ? this.searchFbo : undefined
   }
 
   private readSampledPoints (nonBlocking: boolean): Float32Array | undefined {
