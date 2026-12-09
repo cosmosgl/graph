@@ -77,7 +77,10 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
   }
 }, 120000)
 
-it('picks the original foreground IDs from a compact list, including scattered, coincident and moving candidates', async () => {
+it.each([
+  { path: 'direct', count: 257 },
+  { path: 'compact', count: 65537 },
+])('picks the original foreground IDs for scattered, coincident and moving candidates ($path, $count slots)', async ({ path, count }) => {
   const errors: string[] = []
   const device = await luma.createDevice({
     type: 'webgpu',
@@ -87,10 +90,10 @@ it('picks the original foreground IDs from a compact list, including scattered, 
   })
   const config = createDefaultConfig()
   Object.assign(config, { curvedLinks: false, linkDefaultArrows: false, pointDefaultSize: 12, linkDefaultWidth: 6 })
-  // Exercise a partial final workgroup, all 32 mask bits and multiple prefix-scan chunks.
-  const count = 65537
+  // Compact picking becomes eligible at 65,536 slots with a supported camera
+  // and link configuration. One extra slot starts a 513th workgroup on its own.
   const last = count - 1
-  const order = [last, 65505, 127, 32, 31]
+  const order = [last, last - 31, 127, 32, 31]
   const positions = new Float32Array(count * 4)
   const xy = new Float32Array(count * 2)
   function place (id: number, x: number, y: number): void {
@@ -129,23 +132,24 @@ it('picks the original foreground IDs from a compact list, including scattered, 
   const indirect = vi.spyOn(RenderKernel.prototype, 'drawIndirect')
   const view: GraphView = { width: 256, height: 128, x: 0, y: 128, scale: 1, pixelRatio: 2 }
   const projected: GraphView = { ...view, pointProjection: { origin: [0, 0], transform: [1, 1, -1, -1] } }
-  // Both equivalent cameras go through the real rasterizer; the unprojected
-  // external host view keeps its direct draw as an independent reference.
-  async function check (x: number, y: number, expected: GraphPick | null): Promise<void> {
-    expect(await renderer.pick(x, 128 - y, view)).toEqual(expected)
-    expect(await renderer.pick(x, 128 - y, projected)).toEqual(expected)
+  // The small host scene supplies the direct raster reference for every probe.
+  // Only the high-ID link and the dense draw order need it at full size too.
+  const camera = path === 'compact' ? projected : view
+  async function check (x: number, y: number, expected: GraphPick | null, pickView = camera): Promise<void> {
+    expect(await renderer.pick(x, 128 - y, pickView)).toEqual(expected)
   }
   try {
     renderer.update()
     await check(42, 70, { kind: 'point', index: 31, position: [42, 70] })
     await check(110, 22, { kind: 'link', index: last })
+    if (path === 'compact') await check(110, 22, { kind: 'link', index: last }, view)
     await check(234, 40, { kind: 'point', index: 2, position: [190, 40] })
     await check(105, 85, null)
     await check(77, 22, { kind: 'link', index: last })
     // Pointer sprites include unpainted shapes and transparent image texels.
     await check(116, 118, { kind: 'point', index: 5, position: [104, 118] })
     await check(255, 113, { kind: 'point', index: 6, position: [253, 112] })
-    expect(indirect).toHaveBeenCalledTimes(14)
+    expect(indirect).toHaveBeenCalledTimes(path === 'compact' ? 14 : 0)
 
     // At 20 CSS pixels the pick window reaches the image but clears the 12 px shape.
     renderer.setImageData([])
@@ -157,13 +161,15 @@ it('picks the original foreground IDs from a compact list, including scattered, 
     live.write(Float32Array.of(86, 85, 0, 0), 31 * 16)
     await check(42, 70, { kind: 'point', index: 32, position: [42, 70] })
     await check(86, 85, { kind: 'point', index: 31, position: [86, 85] })
-    // Every live instance is now a candidate. A later custom-order entry still wins.
+    // Pile all points onto one pixel. A later custom-order entry still wins.
     for (let i = 0; i < count; i++) place(i, 58, 68)
     live.write(positions)
-    await check(58, 68, { kind: 'point', index: 31, position: [58, 68] })
+    const foreground: GraphPick = { kind: 'point', index: 31, position: [58, 68] }
+    await check(58, 68, foreground)
+    if (path === 'compact') await check(58, 68, foreground, view)
     indirect.mockClear()
     config.curvedLinks = true
-    await check(58, 68, { kind: 'point', index: 31, position: [58, 68] })
+    await check(58, 68, foreground)
     expect(indirect).not.toHaveBeenCalled()
     expect(errors).toEqual([])
   } finally {

@@ -521,14 +521,20 @@ const placeClusters = (cluster: Float64Array, centres: readonly (readonly [numbe
   return positions
 }
 
-/** Pairs of points in `positions[from..to)` closer than `distance`. */
-const countPairsCloserThan = (positions: Float32Array, from: number, to: number, distance: number): number => {
+/** In x order, once the gap reaches the distance, every later point is too far away. */
+const countPairsCloserThan = (positions: Float32Array, distance: number): number => {
+  const points = Array.from({ length: positions.length / 2 }, (_, i) => (
+    [positions[2 * i]!, positions[2 * i + 1]!] as const
+  )).sort((a, b) => a[0] - b[0])
   let pairs = 0
-  for (let i = from; i < to; i += 1) {
-    for (let j = i + 1; j < to; j += 1) {
-      const dx = (positions[i * 2] as number) - (positions[j * 2] as number)
-      const dy = (positions[i * 2 + 1] as number) - (positions[j * 2 + 1] as number)
-      if (Math.hypot(dx, dy) < distance) pairs += 1
+  for (let i = 0; i < points.length; i += 1) {
+    const [x, y] = points[i]!
+    for (let j = i + 1; j < points.length; j += 1) {
+      const [nextX, nextY] = points[j]!
+      const dx = nextX - x
+      if (dx >= distance) break
+      const dy = nextY - y
+      if (Math.abs(dy) < distance && Math.hypot(dx, dy) < distance) pairs += 1
     }
   }
   return pairs
@@ -580,9 +586,9 @@ describe('the collision hash counts cells from the world origin', () => {
     // points, and the cluster never spreads.
     const side = 778 // the density of 100 points over 120 units
     const start = placeClusters(createCluster(COUNT, side), [[2048, 2048]])
-    const before = countPairsCloserThan(start, 0, COUNT, 0.9 * 60)
+    const before = countPairsCloserThan(start, 0.9 * 60)
     const result = await runCollision(start, 100, { simulationCollisionRadius: 30 })
-    const after = countPairsCloserThan(result, 0, COUNT, 0.9 * 60)
+    const after = countPairsCloserThan(result, 0.9 * 60)
     // Measured on SwiftShader: 21,502 of 126,028 overlapping pairs left after
     // 100 steps, the cluster 2,351 units wide from 778.
     expect(after).toBeLessThan(before / 4)
