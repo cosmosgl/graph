@@ -317,11 +317,6 @@ export class GraphSimulation {
     }
   }
 
-  /** @internal Preserve the existing fill and size call signature. */
-  public applyPointStyleUpdate (colors: boolean, sizes: boolean, alpha?: number, beforeCommit?: () => void): boolean {
-    return this.applyPointStyleChannels({ colors, sizes }, alpha, beforeCommit)
-  }
-
   /** @internal Apply point paint and footprints without walking link data. A direct simulation setter can still require a full update. */
   public applyPointStyleChannels (
     { colors, sizes, strokeColors, strokeWidths, ringColors }: PointChannels, alpha?: number, beforeCommit?: () => void
