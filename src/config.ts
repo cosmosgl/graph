@@ -464,6 +464,18 @@ export interface GraphConfigInterface {
   linkDefaultArrows: boolean;
 
   /**
+   * Where the arrowhead of a link sits, for every link that has an arrow (`linkDefaultArrows`,
+   * `setLinkArrows`) and no position of its own from `setLinkArrowPositions`.
+   * `'midpoint'` centres the arrowhead on the link's midpoint.
+   * `'target'` puts the tip of the arrowhead on the edge of the target point's circle, and the
+   * link ends there: the tip follows the point's size at every zoom level, so the point never
+   * covers it. The circle is the one a point of that size fills, whatever the point's shape;
+   * for a point that draws an image it is the larger of the point and the image.
+   * Default value: `'midpoint'`
+   */
+  linkDefaultArrowPosition: 'midpoint' | 'target';
+
+  /**
    * Scale factor for the link arrows size.
    * Default value: `1`
    */

@@ -11,11 +11,13 @@ in float targetWidth;
 in float arrow;
 in float linkIndices;
 in float linkStyle;
+in float arrowPosition;
 
 uniform highp sampler2D positionsTexture;
 uniform highp sampler2D linkStatus;
 uniform highp sampler2D exitTexture;
 uniform highp sampler2D pointColorsTexture;
+uniform highp sampler2D pointSizesTexture;
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform drawLineUniforms {
@@ -50,6 +52,10 @@ layout(std140) uniform drawLineUniforms {
   float linkColorInterpolateFromEndpoints;
   float linkBlending;
   float pixelRatio;
+  float pointSizeScale;
+  float scalePointsOnZoom;
+  float pointDefaultSize;
+  float animatePointSizes;
 } drawLine;
 
 #define transformationMatrix drawLine.transformationMatrix
@@ -83,6 +89,10 @@ layout(std140) uniform drawLineUniforms {
 #define linkColorInterpolateFromEndpoints drawLine.linkColorInterpolateFromEndpoints
 #define linkBlending drawLine.linkBlending
 #define pixelRatio drawLine.pixelRatio
+#define pointSizeScale drawLine.pointSizeScale
+#define scalePointsOnZoom drawLine.scalePointsOnZoom
+#define pointDefaultSize drawLine.pointDefaultSize
+#define animatePointSizes drawLine.animatePointSizes
 #else
 uniform mat3 transformationMatrix;
 uniform float widthScale;
@@ -116,6 +126,10 @@ uniform float linkDefaultWidth;
 uniform float linkColorInterpolateFromEndpoints;
 uniform float linkBlending;
 uniform float pixelRatio;
+uniform float pointSizeScale;
+uniform float scalePointsOnZoom;
+uniform float pointDefaultSize;
+uniform float animatePointSizes;
 #endif
 
 out vec4 rgbaColor;
@@ -131,6 +145,14 @@ flat out float vLinkDashSpan;
 flat out float vLinkDashWidth;
 flat out vec4 vEndpointColorA;
 flat out vec4 vEndpointColorB;
+// 1.0 when the arrowhead ends on the edge of the target point, 0.0 when it sits on the midpoint.
+flat out float vArrowAtTarget;
+// Where the tip of such an arrowhead is, as the curve parameter (pos.x). The link ends there.
+flat out float vArrowTip;
+
+// LinkArrowPosition enum value (must match `LinkArrowPosition` in modules/GraphData). Compared
+// with exact equality: the CPU sanitizer guarantees exact integers.
+const float LINK_ARROW_POSITION_TARGET = 1.0;
 
 float map(float value, float min1, float max1, float min2, float max2) {
   return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
@@ -139,8 +161,8 @@ float map(float value, float min1, float max1, float min2, float max2) {
 // Resolves NaN color channels the way the point draw shader does: NaN means "use the
 // default" — the config default, blended toward the exit default as the endpoint fades
 // out. Mirrors resolveColor in draw-points.vert.
-vec4 resolveColor(vec4 color, float exitRamp) {
-  vec4 defaultColor = mix(pointDefaultColor, vec4(EXIT_DEFAULT_COLOR_CHANNEL), exitRamp);
+vec4 resolveColor(vec4 color, float exit) {
+  vec4 defaultColor = mix(pointDefaultColor, vec4(EXIT_DEFAULT_COLOR_CHANNEL), exit);
   return mix(color, defaultColor, isnan(color));
 }
 
@@ -173,6 +195,78 @@ float calculateArrowWidth(float arrowWidth) {
     arrowWidth *= min(5.0, max(1.0, transformationMatrix[0][0] * 0.01));
     return arrowWidth;
   }
+}
+
+// The radius, in world units, of the circle the draw shader gives a point: the same size
+// rule as draw-points.vert (source and target size mixed along a size transition, NaN resolved
+// along the exit ramp, the shared zoom and hardware-cap rule, the one-pixel floor), with the
+// image size where the point draws an image and that is larger.
+float pointRadius(ivec2 pointTexel, float exit) {
+  // R = source size, G = target size, B = image size (0 without an image)
+  vec4 sizes = texelFetch(pointSizesTexture, pointTexel, 0);
+  float size = transitionedSize(sizes.r, sizes.g, animatePointSizes, transitionProgress, exit, pointDefaultSize);
+  float pxPerUnit = transformationMatrix[0][0];
+  float shapePx = pointSizePx(size * pointSizeScale, pixelRatio, pxPerUnit, scalePointsOnZoom, maxPointSize);
+  float imagePx = pointSizePx(sizes.b * pointSizeScale, pixelRatio, pxPerUnit, scalePointsOnZoom, maxPointSize);
+  // A size of 0 draws nothing; anything else is never smaller than a pixel.
+  if (max(shapePx, imagePx) <= 0.0) return 0.0;
+  float diameterPx = min(max(max(shapePx, 1.0), imagePx), maxPointSize * pixelRatio);
+  // Device px → CSS px → world, the same chain as the edge ramp below.
+  return 0.5 * diameterPx / pixelRatio / pxPerUnit;
+}
+
+// The curve parameter where straight piece `index` of the drawn link starts: the link is drawn
+// as straight pieces between the curve points at the parameters of getCurveLineGeometry.
+float curveKnot(float index) {
+  float u = 2.0 * index / curvedLinkSegments - 1.0;
+  return 0.5 * (u * abs(u) + 1.0);
+}
+
+// Where the drawn link is at curve parameter t. Between the ends of a straight piece it lies
+// inside the curve: the fewer the pieces, the further.
+vec2 drawnCurvePoint(vec2 a, vec2 b, vec2 controlPoint, float t, float w) {
+  float s = 2.0 * t - 1.0;
+  float u = sign(s) * sqrt(abs(s));
+  float index = clamp(floor(0.5 * (u + 1.0) * curvedLinkSegments), 0.0, curvedLinkSegments - 1.0);
+  float t0 = curveKnot(index);
+  float t1 = curveKnot(index + 1.0);
+  return mix(
+    conicParametricCurve(a, b, controlPoint, t0, w),
+    conicParametricCurve(a, b, controlPoint, t1, w),
+    (t - t0) / (t1 - t0)
+  );
+}
+
+// The last curve parameter in [0, tMax] where the drawn link is `radius` away from `center`,
+// for a `center` that lies on the link at tMax or after it. Searched back from tMax, because a
+// strongly curved link can leave that circle and enter it again: the part before its last
+// entry is outside. Checked at the ends of the straight pieces: a piece with both ends inside
+// the circle is inside as a whole. 0.0 when the circle covers the link up to tMax.
+float curveParameterAtDistance(vec2 a, vec2 b, vec2 controlPoint, float w, vec2 center, float radius, float tMax) {
+  float hi = tMax;
+  vec2 pointHi = drawnCurvePoint(a, b, controlPoint, tMax, w);
+  if (length(pointHi - center) >= radius) return tMax;
+  float s = 2.0 * tMax - 1.0;
+  float u = sign(s) * sqrt(abs(s));
+  int last = int(clamp(floor(0.5 * (u + 1.0) * curvedLinkSegments), 0.0, curvedLinkSegments - 1.0));
+  for (int i = last; i >= 0; i--) {
+    float lo = curveKnot(float(i));
+    vec2 pointLo = conicParametricCurve(a, b, controlPoint, lo, w);
+    if (length(pointLo - center) > radius) {
+      // Where the straight piece from pointLo (outside) to pointHi (inside) crosses the circle
+      vec2 piece = pointHi - pointLo;
+      vec2 fromCenter = pointLo - center;
+      float pieceSq = max(dot(piece, piece), 1e-12);
+      float along = dot(fromCenter, piece);
+      vec2 toHi = pointHi - center;
+      float cross2 = fromCenter.x * toHi.y - fromCenter.y * toHi.x;
+      float discriminant = max(pieceSq * radius * radius - cross2 * cross2, 0.0);
+      return mix(lo, hi, clamp((-along - sqrt(discriminant)) / pieceSq, 0.0, 1.0));
+    }
+    hi = lo;
+    pointHi = pointLo;
+  }
+  return 0.0;
 }
 
 void main() {
@@ -283,6 +377,24 @@ void main() {
   // 0.866 is approximately sqrt(3)/2 - related to equilateral triangle geometry
   // Cap the length to avoid overly long arrows on short links
   arrowLength = min(0.3, (0.866 * arrowWidthPx * 2.0) / linkDist);
+
+  // The tip, and the base one arrow length before it, as curve parameters.
+  vArrowAtTarget = 0.0;
+  vArrowTip = 1.0;
+  if (arrow > 0.5 && arrowPosition == LINK_ARROW_POSITION_TARGET) {
+    vArrowAtTarget = 1.0;
+    float targetRadius = pointRadius(pointTexelB, exitB);
+    if (curvedLinkSegments > 1.0) {
+      vArrowTip = curveParameterAtDistance(a, b, controlPoint, curvedWeight, b, targetRadius, 1.0);
+      vec2 tip = drawnCurvePoint(a, b, controlPoint, vArrowTip, curvedWeight);
+      float arrowBase = curveParameterAtDistance(a, b, controlPoint, curvedWeight, tip, arrowLength * linkDist, vArrowTip);
+      arrowLength = vArrowTip - arrowBase;
+    } else {
+      // A straight link: the curve parameter is the fraction of the link's length.
+      vArrowTip = clamp(1.0 - targetRadius / linkDist, 0.0, 1.0);
+      arrowLength = min(arrowLength, vArrowTip);
+    }
+  }
 
   useArrow = arrow;
   if (useArrow > 0.5) {

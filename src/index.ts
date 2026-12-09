@@ -149,6 +149,7 @@ export class Graph implements PositionTextureSource {
   private isLinkColorUpdateNeeded = false
   private isLinkWidthUpdateNeeded = false
   private isLinkArrowUpdateNeeded = false
+  private isLinkArrowPositionUpdateNeeded = false
   private isLinkStyleUpdateNeeded = false
   private isPointImageSizesUpdateNeeded = false
 
@@ -672,6 +673,7 @@ export class Graph implements PositionTextureSource {
     this.isLinkColorUpdateNeeded = true
     this.isLinkWidthUpdateNeeded = true
     this.isLinkArrowUpdateNeeded = true
+    this.isLinkArrowPositionUpdateNeeded = true
     this.isLinkStyleUpdateNeeded = true
   }
 
@@ -781,6 +783,35 @@ export class Graph implements PositionTextureSource {
     if (this.ensureDevice(() => this.setLinkArrows(linkArrows))) return
     this.graph.linkArrowsBoolean = linkArrows
     this.isLinkArrowUpdateNeeded = true
+  }
+
+  /**
+   * Sets where the arrowhead sits on each graph link. Only links that have an arrow
+   * (`setLinkArrows`, `linkDefaultArrows`) draw one.
+   *
+   * @param {Float32Array} linkArrowPositions - A Float32Array representing the arrowhead position of each link
+   * in the format [position1, position2, ..., positionn], where `n` is the index of the link.
+   * Each value is a `LinkArrowPosition` enum value: `0` = Midpoint, `1` = Target.
+   * Example: `new Float32Array([LinkArrowPosition.Midpoint, LinkArrowPosition.Target])` sets the first link's arrowhead on its midpoint and the second's at its target.
+   * Invalid values fall back to the `linkDefaultArrowPosition` config value.
+   */
+  public setLinkArrowPositions (linkArrowPositions: Float32Array): void {
+    if (this._isDestroyed) return
+    if (this.ensureDevice(() => this.setLinkArrowPositions(linkArrowPositions))) return
+    this.graph.inputLinkArrowPositions = linkArrowPositions
+    this.isLinkArrowPositionUpdateNeeded = true
+  }
+
+  /**
+   * Gets the current arrowhead positions of the graph links.
+   *
+   * @returns {Float32Array} A Float32Array representing the arrowhead position of each link in the format
+   * [position1, position2, ..., positionn], where `n` is the index of the link, as `LinkArrowPosition`
+   * values. Returns an empty Float32Array if there are no links.
+   */
+  public getLinkArrowPositions (): Float32Array {
+    if (this._isDestroyed) return new Float32Array()
+    return this.graph.linkArrowPositions ?? new Float32Array()
   }
 
   /**
@@ -1949,6 +1980,7 @@ export class Graph implements PositionTextureSource {
     if (this.isLinkColorUpdateNeeded) this.lines.updateColor()
     if (this.isLinkWidthUpdateNeeded) this.lines.updateWidth()
     if (this.isLinkArrowUpdateNeeded) this.lines.updateArrow()
+    if (this.isLinkArrowPositionUpdateNeeded) this.lines.updateArrowPosition()
     if (this.isLinkStyleUpdateNeeded) this.lines.updateStyle()
 
     this.isPointRingColorUpdateNeeded = false
@@ -1962,6 +1994,7 @@ export class Graph implements PositionTextureSource {
     this.isLinkColorUpdateNeeded = false
     this.isLinkWidthUpdateNeeded = false
     this.isLinkArrowUpdateNeeded = false
+    this.isLinkArrowPositionUpdateNeeded = false
     this.isLinkStyleUpdateNeeded = false
 
     // create() presents what it uploads — callers don't need a separate frame kick
@@ -2052,6 +2085,10 @@ export class Graph implements PositionTextureSource {
     if (prevConfig.linkDefaultArrows !== this.config.linkDefaultArrows) {
       this.graph.updateArrows()
       this.lines?.updateArrow()
+    }
+    if (prevConfig.linkDefaultArrowPosition !== this.config.linkDefaultArrowPosition) {
+      this.graph.updateLinkArrowPositions()
+      this.lines?.updateArrowPosition()
     }
     if (prevConfig.linkDefaultStyle !== this.config.linkDefaultStyle) {
       this.graph.updateLinkStyles()
@@ -2665,7 +2702,10 @@ export class Graph implements PositionTextureSource {
       this.transition.progress, shouldAnimatePointColors, shouldAnimatePointSizes, shouldInterpolatePositions,
       shouldAnimateStrokeColors, shouldAnimateStrokeWidths
     )
-    this.lines?.setTransitionProgress(this.transition.progress, shouldAnimateLinkColors, shouldAnimateLinkWidths, shouldInterpolatePositions)
+    this.lines?.setTransitionProgress(
+      this.transition.progress, shouldAnimateLinkColors, shouldAnimateLinkWidths, shouldInterpolatePositions,
+      shouldAnimatePointSizes
+    )
 
     if (!this.dragInstance.isActive) {
       // Collect the result of a previously issued async pick (if the GPU is done)
@@ -3124,7 +3164,7 @@ export { GraphSimulation } from './simulation'
 export type { PointPositionTexture, PositionTextureSource } from './simulation'
 export type { PositionsReadOptions } from './simulation'
 export type { PointTracker } from './modules/Points/point-tracker'
-export { PointShape, LinkStyle } from './modules/GraphData'
+export { PointShape, LinkStyle, LinkArrowPosition } from './modules/GraphData'
 export type { LinksByPoint } from './modules/GraphData'
 export { TransitionEasing } from './modules/Transition'
 

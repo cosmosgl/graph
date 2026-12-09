@@ -433,6 +433,38 @@ graph.render();
 
 In this example, the `linkArrows` array contains three boolean values. The first value `true` sets an arrow on the first link, the second value `false` leaves the second link without an arrow, and the third value `true` sets an arrow on the third link.
 
+### <a name="set_link_arrow_positions" href="#set_link_arrow_positions">#</a> graph.<b>setLinkArrowPositions</b>(<i>linkArrowPositions</i>)
+
+This method sets where the arrowhead sits on each graph link. Only links that have an arrow (`setLinkArrows`, or the `linkDefaultArrows` config value) draw one, so a graph can mix undirected links, links with the arrowhead on their midpoint and links with the arrowhead at their target point.
+
+* **`linkArrowPositions`** (Float32Array): A Float32Array representing the arrowhead position of each link in the format `[position1, position2, ..., positionN]`, where each `position` value corresponds to the link at the same index in the graph's data. Each value should be one of the available `LinkArrowPosition` constants:
+
+| Position Value | Position Name | Where the arrowhead sits |
+|----------------|---------------|--------------------------|
+| 0 | Midpoint | Centred on the link's midpoint |
+| 1 | Target | Its tip on the edge of the target point's circle; the link ends there |
+
+Invalid values will default to the `linkDefaultArrowPosition` config value (`'midpoint'` by default). With `Target`, the tip follows the size the target point is drawn at (per-point sizes, `pointSizeScale`, `scalePointsOnZoom`, a size transition). The circle is the one a point of that size fills, whatever the point's shape; for a point with an image it is the larger of the point and the image.
+
+**Example:**
+```javascript
+import { Graph, LinkArrowPosition } from '@cosmos.gl/graph'
+
+graph.setLinkArrows([true, true, false]);
+graph.setLinkArrowPositions(new Float32Array([
+  LinkArrowPosition.Midpoint, // Arrowhead on the midpoint of the first link
+  LinkArrowPosition.Target,   // Arrowhead at the target point of the second link
+  LinkArrowPosition.Target    // No effect: the third link has no arrow
+]));
+graph.render();
+```
+
+### <a name="get_link_arrow_positions" href="#get_link_arrow_positions">#</a> graph.<b>getLinkArrowPositions</b>()
+
+This method retrieves the current arrowhead positions of the graph links: the values set using `setLinkArrowPositions`, with the `linkDefaultArrowPosition` config value where none was given.
+
+**Returns:** A Float32Array representing the arrowhead position of each link in the format `[position1, position2, ..., positionN]`, as `LinkArrowPosition` values. Returns an empty Float32Array if there are no links.
+
 ### <a name="set_link_styles" href="#set_link_styles">#</a> graph.<b>setLinkStyles</b>(<i>linkStyles</i>)
 
 This method sets the styles (stroke patterns) for the graph links.
