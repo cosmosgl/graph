@@ -15,6 +15,8 @@ flat in float vLinkDashSpan;
 flat in float vLinkDashWidth;
 flat in vec4 vEndpointColorA;
 flat in vec4 vEndpointColorB;
+flat in float vArrowAtTarget;
+flat in float vArrowTip;
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform drawLineFragmentUniforms {
@@ -77,7 +79,8 @@ void main() {
 
   // Arrowhead extent along the link (pos.x space) — used by the arrow rendering
   // and by the dash mask, which leaves the arrowhead solid.
-  float end_arrow = 0.5 + arrowLength / 2.0;
+  // Centred on the midpoint, or ending at vArrowTip.
+  float end_arrow = vArrowAtTarget > 0.5 ? vArrowTip : 0.5 + arrowLength / 2.0;
   float start_arrow = end_arrow - arrowLength;
 
   // Gradient links: interpolate RGB from the source point color to the target point color
@@ -99,10 +102,15 @@ void main() {
       // Arrowhead taper, from headBase at its base to the centreline at its tip; ramp centred on it.
       float taper = headBase * (1.0 - map(pos.x, start_arrow, end_arrow, 0.0, 1.0));
       arrowCoverage = 1.0 - smoothstep(taper - smoothing / 2.0, taper + smoothing / 2.0, abs(pos.y));
-      if (linkCoverage != arrowCoverage) {
+      if (vArrowAtTarget > 0.5) {
+        // The link ends at the tip, so the body must not run on through the taper.
+        linkCoverage = arrowCoverage;
+      } else if (linkCoverage != arrowCoverage) {
         linkCoverage = max(linkCoverage, arrowCoverage);
       }
     }
+    // Nothing past the tip: the rest of the way to the point's centre is under the point.
+    if (vArrowAtTarget > 0.5 && pos.x >= end_arrow) linkCoverage = 0.0;
     coverage = linkCoverage;
   } else coverage = smoothstep(0.5, 0.5 - smoothing, abs(pos.y));
 

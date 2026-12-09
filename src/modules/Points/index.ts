@@ -264,6 +264,8 @@ export class Points extends CoreModule implements PointTrackerHost {
    * shader resolves them at read time, mirroring the point draw shader.
    */
   public pointColorsTexture: Texture | undefined
+  /** Counts rebuilds of `drawnSizeTexture`: how a reader learns that point sizes changed. */
+  public drawnSizeVersion = 0
   /**
    * Start of a position transition — the "from" positions blended by
    * `interpolatePosition()`. Populated by `updatePositions()` when an animated
@@ -372,6 +374,15 @@ export class Points extends CoreModule implements PointTrackerHost {
    */
   private sizeTexture: Texture | undefined
   private isSizeTextureStale = true
+  /**
+   * What decides the size a point is drawn at, per point: R = source size, G = target size
+   * (both raw, `NaN` = use the default), B = image size (`0` when the point draws no image).
+   * The link shader resolves them by the draw-points.vert rule to end an arrowhead at its target
+   * point. Built on demand by `getDrawnSizeTexture`, so a graph without such arrowheads never
+   * allocates it.
+   */
+  private drawnSizeTexture: Texture | undefined
+  private isDrawnSizeTextureStale = true
   private polygonPathTexture: Texture | undefined
   private polygonPathLength = 0
   private polygonBounds0: [number, number] = [0, 0]
@@ -2517,6 +2528,45 @@ export class Points extends CoreModule implements PointTrackerHost {
     }
   }
 
+  /** `drawnSizeTexture`, rebuilt when a footprint changed since the last call. */
+  public getDrawnSizeTexture (): Texture | undefined {
+    if (!this.isDrawnSizeTextureStale && this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) {
+      return this.drawnSizeTexture
+    }
+    const { device, store: { pointsTextureSize }, data } = this
+    if (!pointsTextureSize || data.pointsNumber === undefined || !data.pointSizes) return undefined
+
+    const sizes = new Float32Array(pointsTextureSize * pointsTextureSize * 4)
+    const targetSizes = data.pointSizes
+    // The source buffer's CPU copy; it matches the point count once updateSize has run.
+    const sourceSizes = this.sourceSizeData?.length === targetSizes.length ? this.sourceSizeData : targetSizes
+    for (let i = 0; i < data.pointsNumber; i++) {
+      sizes[i * 4] = sourceSizes[i] as number
+      sizes[i * 4 + 1] = targetSizes[i] as number
+      sizes[i * 4 + 2] = data.pointDrawsImage(i) ? data.pointImageSizes?.[i] ?? 0 : 0
+    }
+
+    if (!this.drawnSizeTexture || this.drawnSizeTexture.destroyed ||
+      this.drawnSizeTexture.width !== pointsTextureSize || this.drawnSizeTexture.height !== pointsTextureSize) {
+      if (this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) this.drawnSizeTexture.destroy()
+      this.drawnSizeTexture = device.createTexture({
+        width: pointsTextureSize,
+        height: pointsTextureSize,
+        format: 'rgba32float',
+      })
+    }
+    this.drawnSizeTexture.copyImageData({
+      data: sizes,
+      bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
+      mipLevel: 0,
+      x: 0,
+      y: 0,
+    })
+    this.isDrawnSizeTextureStale = false
+    this.drawnSizeVersion++
+    return this.drawnSizeTexture
+  }
+
   public findPointsInRect (): boolean {
     if (!this.findPointsInRectCommand || !this.findPointsInRectUniformStore || !this.searchFbo || this.searchFbo.destroyed) return false
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return false
@@ -3010,6 +3060,11 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.sizeTexture.destroy()
     }
     this.sizeTexture = undefined
+    if (this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) {
+      this.drawnSizeTexture.destroy()
+    }
+    this.drawnSizeTexture = undefined
+    this.isDrawnSizeTextureStale = true
     this.isSizeTextureStale = true
     if (this.polygonPathTexture && !this.polygonPathTexture.destroyed) {
       this.polygonPathTexture.destroy()
@@ -3425,6 +3480,7 @@ export class Points extends CoreModule implements PointTrackerHost {
   private markFootprintsStale (): void {
     this.isPickingBufferStale = true
     this.isSizeTextureStale = true
+    this.isDrawnSizeTextureStale = true
   }
 
   /**

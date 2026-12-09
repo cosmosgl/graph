@@ -11,11 +11,13 @@ in float targetWidth;
 in float arrow;
 in float linkIndices;
 in float linkStyle;
+in float arrowPosition;
 
 uniform highp sampler2D positionsTexture;
 uniform highp sampler2D linkStatus;
 uniform highp sampler2D exitTexture;
 uniform highp sampler2D pointColorsTexture;
+uniform highp sampler2D pointSizesTexture;
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform drawLineUniforms {
@@ -50,6 +52,10 @@ layout(std140) uniform drawLineUniforms {
   float linkColorInterpolateFromEndpoints;
   float linkBlending;
   float pixelRatio;
+  float pointSizeScale;
+  float scalePointsOnZoom;
+  float pointDefaultSize;
+  float animatePointSizes;
 } drawLine;
 
 #define transformationMatrix drawLine.transformationMatrix
@@ -83,6 +89,10 @@ layout(std140) uniform drawLineUniforms {
 #define linkColorInterpolateFromEndpoints drawLine.linkColorInterpolateFromEndpoints
 #define linkBlending drawLine.linkBlending
 #define pixelRatio drawLine.pixelRatio
+#define pointSizeScale drawLine.pointSizeScale
+#define scalePointsOnZoom drawLine.scalePointsOnZoom
+#define pointDefaultSize drawLine.pointDefaultSize
+#define animatePointSizes drawLine.animatePointSizes
 #else
 uniform mat3 transformationMatrix;
 uniform float widthScale;
@@ -116,6 +126,10 @@ uniform float linkDefaultWidth;
 uniform float linkColorInterpolateFromEndpoints;
 uniform float linkBlending;
 uniform float pixelRatio;
+uniform float pointSizeScale;
+uniform float scalePointsOnZoom;
+uniform float pointDefaultSize;
+uniform float animatePointSizes;
 #endif
 
 out vec4 rgbaColor;
@@ -131,6 +145,17 @@ flat out float vLinkDashSpan;
 flat out float vLinkDashWidth;
 flat out vec4 vEndpointColorA;
 flat out vec4 vEndpointColorB;
+// 1.0 when the arrowhead ends on the edge of the target point, 0.0 when it sits on the midpoint.
+flat out float vArrowAtTarget;
+// Where the tip of such an arrowhead is, as the curve parameter (pos.x). The link ends there.
+flat out float vArrowTip;
+
+// LinkArrowPosition enum value (must match `LinkArrowPosition` in modules/GraphData). Compared
+// with exact equality: the CPU sanitizer guarantees exact integers.
+const float LINK_ARROW_POSITION_TARGET = 1.0;
+// Halvings of the curve parameter when a curved link looks for the point at a given distance
+// from another; a final linear step between the last two bounds refines the result.
+const int CURVE_SEARCH_STEPS = 10;
 
 float map(float value, float min1, float max1, float min2, float max2) {
   return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
@@ -139,8 +164,8 @@ float map(float value, float min1, float max1, float min2, float max2) {
 // Resolves NaN color channels the way the point draw shader does: NaN means "use the
 // default" — the config default, blended toward the exit default as the endpoint fades
 // out. Mirrors resolveColor in draw-points.vert.
-vec4 resolveColor(vec4 color, float exitRamp) {
-  vec4 defaultColor = mix(pointDefaultColor, vec4(EXIT_DEFAULT_COLOR_CHANNEL), exitRamp);
+vec4 resolveColor(vec4 color, float exit) {
+  vec4 defaultColor = mix(pointDefaultColor, vec4(EXIT_DEFAULT_COLOR_CHANNEL), exit);
   return mix(color, defaultColor, isnan(color));
 }
 
@@ -173,6 +198,49 @@ float calculateArrowWidth(float arrowWidth) {
     arrowWidth *= min(5.0, max(1.0, transformationMatrix[0][0] * 0.01));
     return arrowWidth;
   }
+}
+
+// The radius, in world units, of the circle the draw shader gives a point: the same size
+// rule as draw-points.vert (source and target size mixed along a size transition, NaN resolved
+// along the exit ramp, the shared zoom and hardware-cap rule, the one-pixel floor), with the
+// image size where the point draws an image and that is larger.
+float pointRadius(ivec2 pointTexel, float exit) {
+  // R = source size, G = target size, B = image size (0 without an image)
+  vec4 sizes = texelFetch(pointSizesTexture, pointTexel, 0);
+  float size = transitionedSize(sizes.r, sizes.g, animatePointSizes, transitionProgress, exit, pointDefaultSize);
+  float pxPerUnit = transformationMatrix[0][0];
+  float shapePx = pointSizePx(size * pointSizeScale, pixelRatio, pxPerUnit, scalePointsOnZoom, maxPointSize);
+  float imagePx = pointSizePx(sizes.b * pointSizeScale, pixelRatio, pxPerUnit, scalePointsOnZoom, maxPointSize);
+  // A size of 0 draws nothing; anything else is never smaller than a pixel.
+  if (max(shapePx, imagePx) <= 0.0) return 0.0;
+  float diameterPx = min(max(max(shapePx, 1.0), imagePx), maxPointSize * pixelRatio);
+  // Device px → CSS px → world, the same chain as the edge ramp below.
+  return 0.5 * diameterPx / pixelRatio / pxPerUnit;
+}
+
+// The curve parameter in [0, tMax] where the link is `radius` away from `center`, for a
+// `center` that lies on the link at tMax or after it: the distance to it shrinks towards tMax,
+// so the crossing is bracketed and halving the bracket finds it. 0.0 when even the start of the
+// link is nearer than that.
+float curveParameterAtDistance(vec2 a, vec2 b, vec2 controlPoint, float w, vec2 center, float radius, float tMax) {
+  float lo = 0.0;
+  float hi = tMax;
+  float dLo = length(a - center) - radius;
+  float dHi = length(conicParametricCurve(a, b, controlPoint, tMax, w) - center) - radius;
+  if (dLo <= 0.0) return 0.0;
+  if (dHi >= 0.0) return tMax;
+  for (int i = 0; i < CURVE_SEARCH_STEPS; i++) {
+    float mid = 0.5 * (lo + hi);
+    float dMid = length(conicParametricCurve(a, b, controlPoint, mid, w) - center) - radius;
+    if (dMid > 0.0) {
+      lo = mid;
+      dLo = dMid;
+    } else {
+      hi = mid;
+      dHi = dMid;
+    }
+  }
+  return mix(lo, hi, dLo / (dLo - dHi));
 }
 
 void main() {
@@ -283,6 +351,24 @@ void main() {
   // 0.866 is approximately sqrt(3)/2 - related to equilateral triangle geometry
   // Cap the length to avoid overly long arrows on short links
   arrowLength = min(0.3, (0.866 * arrowWidthPx * 2.0) / linkDist);
+
+  // The tip, and the base one arrow length before it, as curve parameters.
+  vArrowAtTarget = 0.0;
+  vArrowTip = 1.0;
+  if (arrow > 0.5 && arrowPosition == LINK_ARROW_POSITION_TARGET) {
+    vArrowAtTarget = 1.0;
+    float targetRadius = pointRadius(pointTexelB, exitB);
+    if (curvedLinkSegments > 1.0) {
+      vArrowTip = curveParameterAtDistance(a, b, controlPoint, curvedWeight, b, targetRadius, 1.0);
+      vec2 tip = conicParametricCurve(a, b, controlPoint, vArrowTip, curvedWeight);
+      float arrowBase = curveParameterAtDistance(a, b, controlPoint, curvedWeight, tip, arrowLength * linkDist, vArrowTip);
+      arrowLength = vArrowTip - arrowBase;
+    } else {
+      // A straight link: the curve parameter is the fraction of the link's length.
+      vArrowTip = clamp(1.0 - targetRadius / linkDist, 0.0, 1.0);
+      arrowLength = min(arrowLength, vArrowTip);
+    }
+  }
 
   useArrow = arrow;
   if (useArrow > 0.5) {
