@@ -49,7 +49,7 @@ async function createScene (config = createDefaultConfig(), count = 3): Promise<
     data: packed,
     usage: Buffer.STORAGE | Buffer.COPY_DST,
   })
-  const renderer = new GraphRenderer(device, data, config, () => ({ buffer: positions, pointCount: count }))
+  const renderer = new GraphRenderer(device, data, config, () => ({ device, buffer: positions, count, pointCount: count, version: 0 }))
   const texture = device.createTexture({ width: 192, height: 128, format: 'rgba8unorm', usage: Texture.RENDER | Texture.COPY_SRC })
   const framebuffer = device.createFramebuffer({ width: 192, height: 128, colorAttachments: [texture] })
   const pixel = device.createBuffer({ byteLength: 256, usage: Buffer.COPY_DST | Buffer.COPY_SRC })

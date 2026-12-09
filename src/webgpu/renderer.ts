@@ -12,7 +12,7 @@ import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '@/graph/modules/Points/picking-utils'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '@/graph/variables'
-import { Lines, type LabelLinkSource } from './modules/Lines'
+import { Lines } from './modules/Lines'
 import { assertStorageSize, storageLimit } from './modules/Shared/compute'
 import { changedHighlightWords } from './modules/Shared/highlight-mask'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
@@ -22,8 +22,10 @@ import { interruptedPointTable, readPointStyle } from './modules/Points/style-ta
 import { PointHighlightPass, PointHighlightMask } from './modules/Points/highlights'
 import { LinkTransitionChannel, PointTransitionChannel, StyleTransition } from './style-transition'
 import { captureSizes, displayedSize, sizeAt, type SizeValues } from './size-transition'
-import { HostViewUniforms } from './host-view-uniforms'
+import { getOriginRelativeProjection, HostViewUniforms } from './host-view-uniforms'
+import { LabelSampling } from './label-sampling'
 import { PointerCandidates } from './pointer-candidates'
+import type { PointPositionBuffer } from './simulation'
 import records from './style-records.wgsl?raw'
 import common from './draw-common.wgsl?raw'
 import applePointCoordinates from './modules/Points/apple-point-coordinates.wgsl?raw'
@@ -57,15 +59,6 @@ export interface GraphView {
 
 export function getWebGPUCanvasBitmapSize (width: number, height: number, pixelRatio: number): [number, number] {
   return [Math.max(1, Math.round(width * pixelRatio)), Math.max(1, Math.round(height * pixelRatio))]
-}
-
-/** Center the translation in JS before sending the projection to float32 shaders. */
-export function getOriginRelativeProjection (view: Pick<GraphView, 'x' | 'y' | 'scale' | 'pointProjection'>): {
-  origin: readonly [number, number];
-  translation: [number, number];
-} {
-  const origin = view.pointProjection?.origin ?? [0, 0]
-  return { origin, translation: [view.x + origin[0] * view.scale, view.y - origin[1] * view.scale] }
 }
 
 export type GraphPick =
@@ -207,6 +200,7 @@ export class GraphRenderer {
   private readonly linkSource: string
   private readonly pointSource: string
   private pointerCandidates?: PointerCandidates
+  private labelSampling?: LabelSampling
   private pointBuffer?: Buffer
   private readonly styleIds = new WeakMap<Buffer, Uint32Array>()
   private readonly lines: Lines
@@ -240,7 +234,7 @@ export class GraphRenderer {
     private device: Device,
     private data: GraphData,
     private config: GraphConfigInterface,
-    private positionSource: () => PositionSource | undefined,
+    private positionSource: () => PointPositionBuffer | undefined,
     private readonly options: { ownsCanvas?: boolean; trackPointSizes?: boolean; trackSizes?: boolean } = {}
   ) {
     this.points = new Points(device)
@@ -444,14 +438,23 @@ export class GraphRenderer {
     return displayedSize(index, progress, this.lines.widths, source, previous?.linkCount, raw => Number.isNaN(raw) ? this.config.linkDefaultWidth : raw)
   }
 
-  /** The applied order excludes highlight priority. Null means it describes another point count. */
-  public getLabelPointOrder (pointCount: number): Uint32Array | undefined | null {
-    return pointCount === this.pointCount ? this.baseOrder : null
+  public sampleLabels (kind: 'points' | 'links', view: GraphView): ReturnType<LabelSampling['samplePoints']> | undefined {
+    if (this.isDisposed || this.device.isLost) return undefined
+    const positions = this.positionSource()
+    if (!positions) return undefined
+
+    this.labelSampling ??= new LabelSampling(this.device)
+    if (kind === 'points') {
+      // The applied order excludes highlight priority; null means it describes another point count.
+      const order = positions.count === this.pointCount ? this.baseOrder : null
+      return this.labelSampling.samplePoints(positions, view, order, this.config)
+    }
+    const links = this.lines.getLabelSource(this.data.linkTopologyRevision, positions.count)
+    return this.labelSampling.sampleLinks(positions, view, links, this.config)
   }
 
-  /** Borrow only records for the currently applied topology and point count. */
-  public getLabelLinkSource (pointCount: number): LabelLinkSource | undefined {
-    return this.lines.getLabelSource(this.data.linkTopologyRevision, pointCount)
+  public invalidateLabelPositions (): void {
+    this.labelSampling?.invalidatePositions()
   }
 
   public isPointHighlighted (index: number): boolean {
@@ -603,6 +606,8 @@ export class GraphRenderer {
     this.kernels.forEach(kernel => kernel.destroy())
     this.kernels.clear()
     this.pointerCandidates?.destroy()
+    this.labelSampling?.destroy()
+    this.labelSampling = undefined
     this.interpolation.destroy()
     this.releasePrevious()
     this.pickFramebuffer?.destroy()

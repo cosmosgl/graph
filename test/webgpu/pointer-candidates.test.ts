@@ -128,7 +128,7 @@ it.each([
   positions[4 * 4 + 3] = 1 // An absent point centered directly on the visible link.
   data.update()
   const live = device.createBuffer({ data: positions, usage: Buffer.STORAGE | Buffer.COPY_DST })
-  const renderer = new GraphRenderer(device, data, config, () => ({ buffer: live, pointCount: count }))
+  const renderer = new GraphRenderer(device, data, config, () => ({ device, buffer: live, count, pointCount: count, version: 0 }))
   const indirect = vi.spyOn(RenderKernel.prototype, 'drawIndirect')
   const view: GraphView = { width: 256, height: 128, x: 0, y: 128, scale: 1, pixelRatio: 2 }
   const projected: GraphView = { ...view, pointProjection: { origin: [0, 0], transform: [1, 1, -1, -1] } }
