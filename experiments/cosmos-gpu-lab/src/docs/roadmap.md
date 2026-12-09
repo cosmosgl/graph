@@ -4,11 +4,12 @@ and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
-Use `experiment/cosmos-gpu-lab` for the remaining architecture changes. The earlier combined
-checkpoint at `a7d89845` used separate Graph implementations. The rebuilt local `preview/luma10`
-uses one public Graph and one Deck layer. See the
-[production audit](#/production-audit?section=shared-graph-release-status) for Lab evidence and
-open release checks.
+**Finish the migration in the Lab before preparing the preview.** Implement and review every open
+migration refactor on `experiment/cosmos-gpu-lab`. A maintainer must explicitly approve and record
+any change to that scope. Browser and package results qualify the behavior of the revision tested.
+Keep [PR #310](https://github.com/cosmosgl/graph/pull/310) at the release rehearsal until all
+migration refactors are resolved and the final Lab revision passes qualification.
+[Feature audit and work order](#feature-audit-and-work-order)
 
 ## Completed checkpoints
 
@@ -56,37 +57,212 @@ open release checks.
    layer-owned Graph is destroyed. An app-owned Graph uses Deck's exact device and remains
    usable after detach.
 
-9. **Qualified the migration in the Lab.** Both full suites passed at `24654137`. The scaling and
+9. **Qualified the behavior of the shared Graph and Deck in the Lab.** Both full suites passed at `24654137`. The scaling and
    label sampler changes were reviewed independently, with `preview/luma10` parked at `bb8e1d35`.
-   Develop, review, and verify all preview-scoped migration work in `experiment/cosmos-gpu-lab`.
-   Record the exact Lab commit that passes migration review and the full Graph and Deck suites on
-   native Chromium and hosted SwiftShader before carrying changes onto the release branch.
-   [Migration readiness](#/production-audit?section=lab-migration-readiness)
+   The rehearsal at `c0abd696` passed 1,126 native tests with one opt-in skip. Both repacked
+   archives matched the previously exercised release tarballs. Retain these revisions for comparison.
+   [Lab evidence](#/production-audit?section=lab-migration-readiness) · [Package evidence](#/production-audit?section=preview-release-gates)
 
-   1. **Share initial position scaling.** Move bounds, the density threshold, target size, and
-      centering into the shared Points module. Each backend applies the result as it does today.
-      Preserve sparse, dense, coincident, and absent-point behavior on both backends. A present
-      infinite coordinate bypasses scaling and lands on its documented edge. Keep the existing
-      number of passes over positions and avoid a new array copy. Rerun the WebGL parity comparison.
-   2. **Give WebGPU ownership of label sampling.** Graph supplies the view and requests point or
-      link labels. WebGPU selects compatible buffers and creates, invalidates, and releases the
-      sampler. Verify lazy allocation, delivery of the latest completed sample, retry after a failed
-      upload, and disposal while a borrowed device remains usable. Reuse the drawn link records
-      to avoid a CPU topology copy.
+   1. Initial scaling now uses a shared bounds scan, density threshold and centering calculation.
+      Present infinite coordinates bypass scaling and land on their documented edges.
+   2. The WebGPU renderer now owns the label sampler. Point and link reads use compatible live
+      records, preserve the latest completed sample and reuse link topology without a CPU copy.
 
 ## What remains
 
-10. **Qualify the release packages.** Resume `preview/luma10` after the Lab migration passes review
-    and both full suites. Integrate the qualified changes and run native Chromium and hosted
-    SwiftShader CI on the release commit. Pack Graph and Deck Layers as `3.7.0-luma10.0` from that
-    same commit. Verify clean installation, TypeScript, and device-loss recovery with those exact
-    tarballs. If release qualification finds a Graph or Deck behavior bug, fix and verify it in
-    the Lab first. Packaging-only fixes belong on `preview/luma10`.
+10. **Finish the feature refactors and qualify one Lab revision.** Complete the
+    [ordered audit](#feature-audit-and-work-order). Record reviewed commits, evidence for each
+    item and any maintainer-approved scope decisions. On the final Lab SHA run typecheck, lint,
+    build, the full native Chromium Graph and Deck suites and hosted SwiftShader CI.
+    Compare the published WebGL control when a shared rule or WebGL path changes. Record the
+    migration-readiness decision before resuming PR #310.
+
+11. **Qualify the release packages.** Integrate the qualified Lab changes together onto the preview
+    branch. Run native Chromium and hosted SwiftShader CI on the release commit. Pack Graph and
+    Deck Layers as `3.7.0-luma10.0` from that SHA. Verify clean installation, supported TypeScript
+    configurations and device-loss recovery using those exact tarballs. Fix and verify any Graph
+    or Deck behavior bug in the Lab first. Packaging-only fixes belong on `preview/luma10`.
     [Installed-package checks](#verify-the-installed-packages)
 
-11. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
+12. **Publish the verified tarballs.** Publish both with `--tag luma10` and verify `luma10` and
     `latest` for each package. Qualify stable WebGPU support separately.
     [Stable release blockers](#/production-audit?section=stable-release-blockers)
+
+## Feature audit and work order
+
+This is a source audit of the shared Graph at `24654137`. The [feature inventory](#feature-coverage)
+lists the individual visual and interaction behaviors. The items below group them by the code that
+must change together. The findings concern ownership and duplicated rules. The acceptance checks
+describe behavior to preserve during each change. Apply the smallest change at each call site.
+Complete each feature in the Lab and cite its review and relevant tests here. Keep public methods,
+supported caller responsibilities and the cost of existing hot paths intact.
+
+### 1. Rectangle and lasso selection
+
+**Start here.** Graph currently takes the live WebGPU position buffer, creates `AreaSelection`,
+invalidates its footprint cache from several update paths, and destroys it. Give the renderer a
+selection operation alongside label sampling. It should obtain current positions, build footprints
+on demand, invalidate them after applied changes, and release the query. Graph should supply the
+area and view, manage feedback scheduling, and discard results after layout replacement or
+destruction. Move the WebGL framebuffer read behind the existing Points operation while preserving
+its immediate and async APIs. [Graph selection](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2251) · [WebGPU query and footprint cache](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Points/area-selection.ts)
+
+**Check** rectangle and polygon IDs in center and touch modes, including squares and images, changed
+sizes, invalidated reads and a moving graph with a tracking read pending. A graph that never selects
+an area should allocate no selection buffers. Preserve manual-frame and borrowed-device behavior.
+[Shared footprint contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/selection-footprint.test.ts) · [Feedback regressions](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/graph.test.ts)
+
+### 2. Gravity first, then mouse repulsion
+
+Use gravity to establish the pattern for the force modules. WebGL takes `CoreModule`, including
+the full `GraphData` and WebGL `Points`. The pass actually uses such inputs as the live position
+texture, velocity target, world origin and alpha. WebGPU reads the origin and alpha from `Store` and
+binds its own buffers. Narrow each call site to its live inputs, and place the gravity WGSL beside
+the gravity GLSL. Keep texture swaps, uniform writes and dispatch local. Resolve live resources at
+the time of the pass so a resized or swapped position allocation cannot go stale.
+[WebGL gravity](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/ForceGravity/index.ts) · [WebGPU gravity](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/ForceGravity/index.ts)
+
+Apply the same review to **mouse repulsion**. Graph owns the held pointer, release, cancellation
+and camera conversion. Both force implementations consume the world position. Pair the force
+shaders and narrow the force inputs. Verify a stationary press on a paused graph, the first frame
+after resize and the direction of the kick on both backends.
+[Repulsion contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/right-click-repulsion.test.ts)
+
+### 3. Centering, springs, clusters and per-point attractors
+
+| Feature | Refactor | Acceptance |
+| --- | --- | --- |
+| Center | Put the center-force shaders together. Give the WebGL center pass only the point and reduction resources it reads. Keep the WebGPU centroid reduction and temporary buffers with the compute pass. | Moving the center must preserve fixed-tick positions, pins and absent slots. |
+| Link springs | Pair `force-spring.ts` with `force-link.wgsl`. Narrow WebGL inputs to the required positions, sizes, link grouping and seeded randomness. Preserve the backend's topology packing. | Incoming and outgoing passes see the correct successive positions. Preserve seed order, zero force for a pinned or absent destination, and attraction toward a pinned neighbor. |
+| Clusters and centroid reads | Pair attraction and centroid shaders. Share CPU membership and target rules where they coincide. Keep reductions, readback, and membership-version checks in their owners. | Replacing groups invalidates an old read. Preserve sparse IDs, fixed targets, and each documented read mode. Compare the historical empty-membership finding with the shared Graph before declaring a contract. |
+| Per-point attractors | Both packers test the same pair of finite coordinates and default a missing or non-finite strength to one. Define that rule once in the shared feature and use it inside the existing packing loops. Pair the attraction shaders. | Missing targets exert no force. Preserve zero strength, the default strength and changes applied after startup without an extra array or scan. |
+
+Land each force independently. Compare seeded positions at fixed ticks through Graph and exercise
+the standalone simulation entry points. [WebGL spring](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/ForceLink/force-spring.ts) · [WebGPU spring](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/ForceLink/index.ts) · [WebGL attractor](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/ForceAttractor/index.ts) · [WebGPU attractor](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/ForceAttractor/index.ts) · [Shared force contracts](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/simulation-forces.test.ts)
+
+### 4. Many-body repulsion, collision and the simulation tick
+
+**Many-body.** The implementations already share sample-count and quality settings. Co-locate the
+corresponding direct, near-field, grid and occupancy shader sources by operation. Narrow the WebGL
+module's inputs while retaining its texture pyramid and WebGPU's own grid, slots and dispatch.
+Compare direct and approximate paths, a dense hub and adaptive occupancy. Preserve when each
+backend schedules its measurements. [Shared settings](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/ForceManyBody/settings.ts) · [WebGPU repulsion](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/ForceManyBody/index.ts)
+
+**Collision.** The WebGL collision module declares a 4,096-point cutoff and WebGPU repeats the
+literal when choosing its hashed path. Both tick implementations also normalize collision iteration
+counts. Give each rule one owner in the collision feature. Pair the contact and spatial-grid
+shaders by purpose. Keep WebGL depth peeling and WebGPU grid construction separate. Exercise the
+cutoff and the first count above it, rotated slots, large radii, pins, and multiple iterations.
+[WebGL cutoff](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/ForceCollision/index.ts#L31) · [WebGPU cutoff](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/ForceCollision/index.ts#L40)
+
+**Integration, cooling and lifecycle.** Both tick implementations update alpha, enforce a mouse-held
+floor and calculate progress. Share that CPU calculation, preserve each backend's version update and
+callback order, and pair the position-integration shaders. Review start, pause, stop, manual step,
+pin changes and pre-ready calls against the same public contract. Retain backend-specific force
+execution, ping-pong storage and friction handling for collision. Recheck the eight-force sequence,
+standalone cooling and callback counts with a fixed seed.
+[WebGL tick](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/simulation.ts#L1048) · [WebGPU tick](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/simulation.ts#L556) · [Compute pass ordering](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/simulation-kernels.ts#L200)
+
+### 5. Point and link drawing, styles and data updates
+
+**Points.** Bring point drawing, shape footprints, rings and highlight shader sources beside their
+WebGL counterparts. Narrow the WebGL Points dependencies to the state it consumes. Keep the shared
+atlas preparation and applied point order. Keep point sprites and WebGPU quads, compact style
+records, coverage and depth optimizations in their respective implementations. Exercise circles
+and other shapes, tiny-point antialiasing, images, fill and opacity, stroke defaults, derived ring
+colors, greyout, ordering and occlusion. Draw and pick must agree at the same view and pixel ratio.
+[WebGL point drawing](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/Points/draw-points.vert) · [WebGPU point drawing](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Points/draw-points.wgsl) · [Point ordering contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/point-render-order.test.ts)
+
+**Links.** Pair the rendering shaders for straight and curved geometry, endpoint gradients, widths,
+arrowheads, patterns, opacity, blending, distance visibility and hover/focus. Narrow the WebGL
+Lines access to point resources and the channels it reads. Preserve the WebGPU line record and
+lane-specific patches. Replay the supported patterns and curves, live highlighting, and dense links
+on a manually drawn frame. Keep the documented visual differences tied to their fixtures.
+[WebGL Lines](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/Lines/index.ts) · [WebGPU link drawing](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Lines/draw-links.wgsl) · [Link highlighting contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/link-highlighting.test.ts)
+
+**Data, config and upload selection already have a working division.** Graph queues data-channel
+edits and applies them on `render()`. GraphData owns applied membership and topology revisions. WebGPU chooses
+between a channel patch and a full upload. Preserve in-place resubmission, rollback and retry,
+default-only updates, link-only upload sizes and mixed-edit fallback throughout this work. Keep the
+shared scaling calculation and use the existing upload counters to detect regressions. A new
+library-wide invalidation model or an extra topology copy would change the cost of ordinary edits.
+[Upload selector](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/data-updates.ts#L43) · [WebGPU data-update regressions](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/graph.test.ts)
+
+### 6. Position and style transitions
+
+Graph already owns the clock, easing, interruptions, callbacks and frame requests. Position
+interpolation already has adjacent GLSL and WGSL. Graph still obtains the live position buffer
+to write a transition, marks its version, and coordinates
+prepared position cycles and renderer style-source identities across reentrant callbacks.
+Give WebGPU the operation that applies the current progress and publishes the position version.
+Let Graph ask whether the prepared change is still current. Keep the identity check that prevents
+an older render from overriding a change made in `onZoomEnd` or `onTransitionEnd`.
+[Graph transition write](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2498) · [Transition orchestration](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2617) · [Backend-owned buffers](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/position-transition.ts)
+
+Check a mid-animation replacement, zero-duration snap, exit and re-entry, and simultaneous position,
+fill, size, stroke and link edits. Drawing, picking, camera fitting and the link-width getter must
+see the expected phase. Preserve independence of the style channels and cleanup after failed
+preparation. [Shared transition tests](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/simulation-transitions.test.ts) · [Style replacement tests](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/point-style-transition-scope.test.ts)
+
+### 7. Picking, gestures, camera and mounted frames
+
+**Point and link picking.** The renderer already uses shared pick-window and nearest-point rules.
+Group matching picking shaders under the feature. Keep WebGPU candidate compaction, GPU submission
+and readback in WebGPU. The delayed-press helper currently attaches D3 listeners and chooses whether
+to replay a drag or pan. Put input replay beside the existing Graph interaction handlers and inject
+the asynchronous hit operation. Preserve one hover read in flight, ordered clicks, context menus,
+touch cancellation, and correct point and link IDs with overlapping points or a partial workgroup.
+[Press replay](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/press-picking.ts#L44) · [Picking regressions](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/pointer-candidates.test.ts) · [Mounted interactions](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/input.test.ts)
+
+**Camera.** Keep startup fit, reanchoring, fit cancellation and zoom animation in Graph and Zoom.
+WebGPU already delegates bounds and indexed position reads to the simulation. The WebGL indexed
+zoom still reads a position framebuffer in Graph. Move that read behind the WebGL Points operation
+with its existing timing. Preserve the applied index set and transition targets. Verify hidden
+startup, superseding wheel or pan input and the first interaction after resize without a redraw.
+[Indexed zoom](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L1332) · [Camera gestures](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/camera-gestures.test.ts)
+
+**Mounted rendering.** Graph currently opens and submits the WebGL frame and the empty-layout clear.
+Move the GPU recording behind small WebGL operations at those call sites. Keep Graph responsible
+for when to step, draw, gather, deliver callbacks or idle. Preserve the order of drag writes and
+tracker reads. Check CSS resize, manual drawing, image updates, clearing the last point and
+render-loop-disabled input. Host-provided passes must remain open for the host.
+[Empty-layout clear](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L1266) · [Frame submission](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L3653) · [Host draw contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/host-draw.test.ts)
+
+### 8. Tracking, labels, startup and Deck ownership
+
+**Tracking and sampled labels.** Both point trackers declare a public tracker interface. Share the
+common members and keep the existing TypeScript distinction for `positionsAsync`, optional on the
+WebGL tracker and required on WebGPU. Document read freshness for each backend. Keep WebGL framebuffer gathering
+and WebGPU indexed copies with their owners. Place the paired tracking and label sampling shaders
+with the features that consume them, retaining one shared source for WGSL used by multiple consumers.
+Renderer ownership of label sampling is complete. Recheck missing and duplicate indices, cold reads,
+membership replacement during a read, failed uploads, borrowed devices and disposal. Preserve live
+link-record reuse. [WebGL tracker](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/Points/point-tracker.ts) · [WebGPU tracker](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Points/point-tracker.ts) · [Label recovery tests](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/label-sampling.test.ts)
+
+**Construction, public API and Deck.** Existing ownership is correct at the inspected call sites.
+Both backends share a public Graph and config. The layer chooses the backend from Deck's device,
+sets the view, and asks Graph to draw or pick in Deck's pass. Detaching destroys only a layer-owned
+Graph. Keep these as acceptance checks for the refactors. Exercise default WebGL with WebGPU
+unavailable, explicit WebGPU startup failure, manual and headless use, exact-device validation,
+bounds after movement, detach, replacement and device loss. Review the exported declarations for
+supported Graph, simulation, tracker and borrowed-resource types before final sign-off.
+[Host draw options](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/host-rendering.ts) · [Deck device ownership](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/integrations/deck-layers/src/cosmos-graph-layer.ts#L849) · [Shared Deck contracts](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/deck-layers.test.ts)
+
+**Host uniform lifetime needs an explicit review.** A host may submit a recorded pass later. WebGPU
+currently creates a native buffer through `device.handle` and wraps it with luma so previously
+recorded commands can still use a full uniform page after its wrapper is released. Check whether the
+supported luma API can express that lifetime. Preserve deferred submission and verify page rollover
+and teardown on a borrowed device before replacing the code. If the native-handle path is necessary,
+record why it belongs here and verify its lifetime while keeping it inside the WebGPU backend.
+[Host uniform implementation](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/host-view-uniforms.ts#L37) · [Recorded host-pass tests](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/renderer.test.ts#L86)
+
+**Close the audit.** Review the remaining `CoreModule` subclasses, shader imports and direct GPU
+operations in Graph against the ownership rules. Record where each paired shader lives and the
+purpose of any backend-only kernel. A single WebGPU feature can use several compute kernels for
+one WebGL operation. Preserve that distinction. Recheck older parity findings against the shared
+Graph. For each applicable finding, link the passing contract, document the supported device
+difference, or add the reproduced regression to the Lab work. Use focused contracts as each item lands,
+then complete the full Lab qualification in [What remains](#what-remains).
 
 ## Package architecture
 
@@ -133,8 +309,9 @@ through both constructor options. Keep checks of GPU resources and readback in b
 - Give each feature only the data and GPU operations it needs. Narrow its use of `CoreModule`,
   which currently carries WebGL's `Points` implementation, as the feature is integrated.
 
-Continue co-locating GLSL and WGSL shaders and narrowing `CoreModule` dependencies as
-feature-by-feature follow-up after the preview.
+Co-locate paired feature shaders and narrow `CoreModule` dependencies during the
+[Lab feature refactors](#feature-audit-and-work-order). Keep backend-specific allocation,
+binding, dispatch and readback with their resource owner.
 
 On the Lab branch, `new Graph(null, { webgpu: true })` uses the existing Graph with the WebGPU
 simulation. Provide positions and links, call `render()` to apply the layout, call `step()` to

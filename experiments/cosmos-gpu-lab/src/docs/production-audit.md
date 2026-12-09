@@ -3,10 +3,11 @@
 With `{ webgpu: true }`, Graph runs the force simulation, draws points and links, handles pointer
 input, fits the camera, animates data updates and samples labels. WebGL2 remains the default.
 
-Before publishing Graph and Deck Layers `3.7.0-luma10.0` under `luma10`, pass both browser suites
-and the runtime dependency audit in CI. Verify clean installation, TypeScript support, startup
-without WebGPU and device-loss recovery with the exact release tarballs. Keep `latest` on the
-stable release. [Preview release gates](#preview-release-gates) · [Migration roadmap](#/roadmap)
+Before resuming PR #310, complete the feature refactors and qualify the final Lab revision.
+Then run CI on the release commit and verify its exact Graph and Deck Layers tarballs for clean
+installation, TypeScript support, startup without WebGPU and device-loss recovery. Publish
+`3.7.0-luma10.0` under `luma10` and keep `latest` on the stable release.
+[Architecture work order](#/roadmap?section=feature-audit-and-work-order) · [Preview release gates](#preview-release-gates)
 
 ## Shared Graph release status
 
@@ -35,7 +36,7 @@ Its package results apply to those artifacts.
 
 ### Lab migration readiness
 
-The migration passed review at `246541373ce72030868c962566d73abe1cec162f`. The Lab Deck tests now
+The shared Graph and Deck behavior passed review at `246541373ce72030868c962566d73abe1cec162f`. The Lab Deck tests
 verify the exact device, live bounds after movement, and drawing and picking with a replacement
 layer after detach. Initial position scaling and WebGPU label sampler ownership were reviewed
 independently. The saved WebGL comparison matched published 3.6.1 pixels and seeded positions
@@ -50,9 +51,9 @@ Hosted `verify` used PR merge checkout `91d41409`, whose Git tree matches the La
 The package and Pages builds passed, and the hosted runtime audit and full local production audit
 reported zero advisories. [Hosted CI job](https://github.com/cosmosgl/graph/actions/runs/48271698165/job/148190916375)
 
-The Lab migration is ready for release integration. The release commit still needs its own CI and
-exact-tarball clean install, supported TypeScript checks, and device-loss recovery for both Deck
-ownership modes. [Preview release gates](#preview-release-gates)
+Use this behavioral checkpoint as the baseline for the remaining architecture changes. PR #310
+is parked at the `c0abd696` release rehearsal. Final migration sign-off follows the
+[feature audit and Lab qualification](#/roadmap?section=what-remains).
 
 ### Earlier Lab qualification
 
@@ -284,7 +285,7 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
 
 ### Preview release gates
 
-Local `preview/luma10` commit `7b335b04` passed **1,126 native Chromium tests**, with zero
+Release rehearsal commit `7b335b04` passed **1,126 native Chromium tests**, with zero
 failures and the opt-in GPU process-loss test skipped. Fresh Graph and Deck Layers
 `3.7.0-luma10.0` tarballs from that commit installed with strict peers and one
 `@luma.gl/core@10.0.0`. The clean apps passed default startup without WebGPU, mixed
@@ -292,7 +293,9 @@ backends, mismatched-device rejection, and picking and recovery for both Deck ow
 WebGL context-loss recovery passed on Apple Metal. WebGPU device-loss recovery passed
 on Metal and SwiftShader, restoring all 65,536 positions along with the camera, pin,
 and picks. The installed Graph UMD matched the published 3.6.1 pixels and seeded layout.
-The supported TypeScript checks passed on 5.9.3, 6.0.3, and 7.0.2.
+The supported TypeScript checks passed on 5.9.3, 6.0.3, and 7.0.2. The history-only follow-up
+`c0abd696` repeated the native result and produced identical Graph and Deck Layers tarball digests.
+Repeat the release checks after integrating the final, architecture-reviewed Lab revision.
 
 - **Hosted CI.** On the rebuilt release commit, rerun the full WebGL and WebGPU suites,
   including Deck, in the CI SwiftShader configuration. Repeat the runtime dependency audit.
