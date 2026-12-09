@@ -3,11 +3,11 @@ import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { describe, expect, it } from 'vitest'
 import { getFinestGridSize } from '@/graph/modules/Shared/cell-slots'
 import { createSpringKernel } from '@/graph/webgpu/modules/ForceLink'
-import { defaultConfigValues, GraphSimulation, type GraphSimulationConfig } from '../../src/webgpu'
-import { createRepulsionGrid } from '../../src/webgpu/modules/ForceManyBody/repulsion-grid'
-import { createNearField } from '../../src/webgpu/modules/ForceManyBody/near-field'
-import { upload } from '../../src/webgpu/modules/Shared/compute'
-import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
+import { defaultConfigValues, GraphSimulation, type GraphSimulationConfig } from '@/graph/webgpu'
+import { createRepulsionGrid } from '@/graph/webgpu/modules/ForceManyBody/repulsion-grid'
+import { createNearField } from '@/graph/webgpu/modules/ForceManyBody/near-field'
+import { upload } from '@/graph/webgpu/modules/Shared/compute'
+import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
 
 const isolated: GraphSimulationConfig = {
   simulationGravity: 0,

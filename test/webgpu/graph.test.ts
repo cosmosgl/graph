@@ -4,12 +4,12 @@ import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Kernel } from '@luma.gl/graph'
 import { describe, expect, it, vi } from 'vitest'
 import { Graph, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
-import { GraphSimulation } from '../../src/webgpu'
-import { Lines } from '../../src/webgpu/modules/Lines'
-import { Points, pointStride } from '../../src/webgpu/modules/Points'
-import { AreaSelection } from '../../src/webgpu/modules/Points/area-selection'
-import { GraphRenderer } from '../../src/webgpu/renderer'
-import { StyleTransition } from '../../src/webgpu/style-transition'
+import { GraphSimulation } from '@/graph/webgpu'
+import { Lines } from '@/graph/webgpu/modules/Lines'
+import { Points, pointStride } from '@/graph/webgpu/modules/Points'
+import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
+import { GraphRenderer } from '@/graph/webgpu/renderer'
+import { StyleTransition } from '@/graph/webgpu/style-transition'
 
 const config: GraphConfig = {
   enableRenderLoop: false,

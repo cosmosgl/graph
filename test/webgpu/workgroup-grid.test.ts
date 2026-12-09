@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { workgroupGrid } from '../../src/webgpu/modules/Shared/compute'
+import { workgroupGrid } from '@/graph/webgpu/modules/Shared/compute'
 
 it('preserves single-row jobs and balances larger jobs within the two-dimensional limit', () => {
   expect(workgroupGrid(0, 4)).toEqual({ x: 0, y: 1 })

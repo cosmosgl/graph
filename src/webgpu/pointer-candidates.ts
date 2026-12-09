@@ -2,9 +2,9 @@ import { Buffer, type Device, type BindingDeclaration } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
 import type { GraphConfigInterface } from '@/graph/config'
 import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
+import { readPointStyle } from '@/graph/webgpu/modules/Points/style-table'
 import type { GraphView } from './renderer'
 import records from './style-records.wgsl?raw'
-import { readPointStyle } from './modules/Points/style-table'
 import scan from './pointer-candidates.wgsl?raw'
 
 const bindings: BindingDeclaration[] = [

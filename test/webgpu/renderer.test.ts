@@ -3,7 +3,7 @@ import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { createDefaultConfig } from '@/graph/config'
 import { GraphData, PointShape } from '@/graph/modules/GraphData'
-import { GraphRenderer, type GraphView } from '../../src/webgpu/renderer'
+import { GraphRenderer, type GraphView } from '@/graph/webgpu/renderer'
 
 interface Scene {
   data: GraphData;

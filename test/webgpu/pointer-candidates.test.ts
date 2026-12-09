@@ -5,8 +5,8 @@ import { expect, it, vi } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
 import { createDefaultConfig } from '@/graph/config'
 import { GraphData, PointShape } from '@/graph/modules/GraphData'
-import { PointerCandidates } from '../../src/webgpu/pointer-candidates'
-import { GraphRenderer, type GraphPick, type GraphView } from '../../src/webgpu/renderer'
+import { PointerCandidates } from '@/graph/webgpu/pointer-candidates'
+import { GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
 
 it.each([5, 65536])('picks the visible part of a point at each viewport edge with %i slots', async count => {
   const host = document.createElement('div')

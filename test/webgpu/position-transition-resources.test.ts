@@ -1,7 +1,7 @@
 import type { Buffer } from '@luma.gl/core'
 import { Graph, TransitionEasing } from '@cosmos.gl/graph'
 import { expect, it, vi } from 'vitest'
-import { GraphRenderer } from '../../src/webgpu/renderer'
+import { GraphRenderer } from '@/graph/webgpu/renderer'
 
 it.each(['target allocation', 'renderer preparation'])('releases staged positions when %s fails and can retry', async failure => {
   const host = document.createElement('div')

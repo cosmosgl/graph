@@ -1,6 +1,6 @@
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 import { expect, it, vi, type MockInstance } from 'vitest'
-import { GraphRenderer } from '../../src/webgpu/renderer'
+import { GraphRenderer } from '@/graph/webgpu/renderer'
 import { waitForFrames } from '../canvas-frames'
 
 type ZoomCallback = NonNullable<GraphConfig['onZoom']>

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { interruptedPointTable, packPointStyles, pointStride } from '../../src/webgpu/modules/Points/style-table'
+import { interruptedPointTable, packPointStyles, pointStride } from '@/graph/webgpu/modules/Points/style-table'
 
 const bytes = pointStride * 4
 const count = 101

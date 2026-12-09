@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
 import type { Device } from '@luma.gl/core'
-import { GraphSimulation } from '../../src/webgpu'
+import { GraphSimulation } from '@/graph/webgpu'
 import { observeCanvasFrames, waitForFrames } from '../canvas-frames'
 import { createContractDevice } from '../host-target'
 

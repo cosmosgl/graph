@@ -1,7 +1,7 @@
 import { Buffer, Texture, type CommandBuffer } from '@luma.gl/core'
 import { expect, it } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
-import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
+import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
 
 it('preserves each explicit encoder’s color, camera and pick ID in either submission order', async () => {
   const width = 128

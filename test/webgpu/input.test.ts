@@ -2,7 +2,7 @@ import { select } from 'd3-selection'
 import { expect, it, vi, type MockInstance } from 'vitest'
 import { page } from 'vitest/browser'
 import { Graph, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
-import { GraphRenderer } from '../../src/webgpu/renderer'
+import { GraphRenderer } from '@/graph/webgpu/renderer'
 import { createContractDevice } from '../host-target'
 
 function canvasMouse (canvas: HTMLCanvasElement): (type: string, x: number, y: number, buttons?: number, target?: EventTarget) => MouseEvent {

@@ -1,9 +1,9 @@
 import { luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it } from 'vitest'
-import { createRepulsionGrid } from '../../src/webgpu/modules/ForceManyBody/repulsion-grid'
-import { upload } from '../../src/webgpu/modules/Shared/compute'
-import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
+import { createRepulsionGrid } from '@/graph/webgpu/modules/ForceManyBody/repulsion-grid'
+import { upload } from '@/graph/webgpu/modules/Shared/compute'
+import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
 
 it('refines the correct far cells for each quality and leaves adjacent finest cells to near-field repulsion', async () => {
   const scope = resourceScope()

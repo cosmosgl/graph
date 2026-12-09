@@ -1,7 +1,7 @@
 import { Buffer, type Device, type ShaderLayout } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
-import records from '../../style-records.wgsl?raw'
-import { HighlightMask } from '../Shared/highlight-mask'
+import records from '@/graph/webgpu/style-records.wgsl?raw'
+import { HighlightMask } from '@/graph/webgpu/modules/Shared/highlight-mask'
 import patch from './highlight-points.wgsl?raw'
 
 export class PointHighlightMask extends HighlightMask {

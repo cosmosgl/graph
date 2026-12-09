@@ -5,7 +5,7 @@ import { PointShape, type GraphData } from '@/graph/modules/GraphData'
 import type { SelectionArea } from '@/graph/modules/Points/selection-area'
 import type { Store } from '@/graph/modules/Store'
 import source from '@/graph/modules/Points/area-selection.wgsl?raw'
-import { workgroupGrid } from '../Shared/compute'
+import { workgroupGrid } from '@/graph/webgpu/modules/Shared/compute'
 
 export type AreaSelectionView = Pick<Store, 'screenSize' | 'transform' | 'worldOrigin'>
 

@@ -1,6 +1,6 @@
-import { PositionTransition, type PreparedPositionTransition } from '@/graph/webgpu/position-transition'
-import type { AnimatedLinkChannels, AnimatedPointChannels, GraphRenderer } from '@/graph/webgpu/renderer'
-import type { GraphSimulation, LinkStyleUpdate } from '@/graph/webgpu/simulation'
+import { PositionTransition, type PreparedPositionTransition } from './position-transition'
+import type { AnimatedLinkChannels, AnimatedPointChannels, GraphRenderer } from './renderer'
+import type { GraphSimulation, LinkStyleUpdate } from './simulation'
 
 export type WebGPUDataChanges = {
   pointColors: boolean;

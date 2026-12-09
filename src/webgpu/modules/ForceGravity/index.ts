@@ -1,8 +1,8 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
 import type { Kernel } from '@luma.gl/graph'
 import type { Store } from '@/graph/modules/Store'
-import { kernel, upload, type WorkgroupGrid } from '../Shared/compute'
-import type { resourceScope } from '../Shared/resource-scope'
+import { kernel, upload, type WorkgroupGrid } from '@/graph/webgpu/modules/Shared/compute'
+import type { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
 import source from './force-gravity.wgsl?raw'
 
 type Scope = ReturnType<typeof resourceScope>

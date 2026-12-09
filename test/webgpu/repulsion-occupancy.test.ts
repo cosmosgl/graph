@@ -3,9 +3,9 @@ import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
 import { ALL_PAIRS_MAX_POINTS, OCCUPANCY_INTERVAL } from '@/graph/modules/ForceManyBody/settings'
-import { createOccupancyMeasurement } from '../../src/webgpu/modules/ForceManyBody/occupancy'
-import { upload } from '../../src/webgpu/modules/Shared/compute'
-import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
+import { createOccupancyMeasurement } from '@/graph/webgpu/modules/ForceManyBody/occupancy'
+import { upload } from '@/graph/webgpu/modules/Shared/compute'
+import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
 
 it.each([false, true])('measures occupancy only on owned automatic frames (borrowed: %s)', async borrow => {
   const borrowedDevice = borrow

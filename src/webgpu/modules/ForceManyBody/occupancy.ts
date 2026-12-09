@@ -1,7 +1,7 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
 import { MIN_AUTO_SLOTS, OCCUPANCY_INTERVAL, getWantedSlotCount } from '@/graph/modules/ForceManyBody/settings'
-import { kernel } from '../Shared/compute'
-import { resourceScope } from '../Shared/resource-scope'
+import { kernel } from '@/graph/webgpu/modules/Shared/compute'
+import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
 import source from './occupancy.wgsl?raw'
 
 interface OccupancyMeasurement {

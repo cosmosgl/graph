@@ -5,9 +5,9 @@ import type { GraphData, LinksByPoint } from '@/graph/modules/GraphData'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 import type { Store } from '@/graph/modules/Store'
 import { defaultConfigValues } from '@/graph/variables'
-import { resourceScope } from '../Shared/resource-scope'
-import { assertStorageSize, kernel, upload, workgroupGrid, type WorkgroupGrid } from '../Shared/compute'
-import type { SimulationUpload } from '../../simulation-upload'
+import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
+import { assertStorageSize, kernel, upload, workgroupGrid, type WorkgroupGrid } from '@/graph/webgpu/modules/Shared/compute'
+import type { SimulationUpload } from '@/graph/webgpu/simulation-upload'
 import source from './force-link.wgsl?raw'
 
 type Scope = ReturnType<typeof resourceScope>

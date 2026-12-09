@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { GraphSimulation, type PointTracker } from '../../src/webgpu'
+import { GraphSimulation, type PointTracker } from '@/graph/webgpu'
 
 it('keeps the newest completed tracker snapshot when GPU copies finish out of order', async () => {
   const simulation = new GraphSimulation({ enableSimulation: false, rescalePositions: false })

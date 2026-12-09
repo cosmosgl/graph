@@ -1,5 +1,5 @@
 import type { PositionsReadOptions } from '@/graph/simulation'
-import type { GraphSimulation } from '../../simulation'
+import type { GraphSimulation } from '@/graph/webgpu/simulation'
 
 type Positions = ReadonlyMap<number, [number, number]>
 

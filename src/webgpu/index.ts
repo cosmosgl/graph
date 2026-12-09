@@ -1,7 +1,7 @@
 export { Graph } from '@/graph'
 export { GraphSimulation } from './simulation'
 export type { PointPositionBuffer } from './simulation'
-export type { PointTracker } from './modules/Points/point-tracker'
+export type { PointTracker } from '@/graph/webgpu/modules/Points/point-tracker'
 export type { GraphDrawOptions } from '@/graph/host-rendering'
 export type { PositionsReadOptions } from '@/graph/simulation'
 export type { GraphConfig, GraphSimulationConfig, GraphSimulationConfigInterface, PointStrokeShade, RepulsionQuality } from '@/graph/config'

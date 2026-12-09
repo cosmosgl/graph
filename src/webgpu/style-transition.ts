@@ -1,9 +1,9 @@
 import { Buffer, type Device, type ShaderLayout } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
+import { interruptedPointTable, pointStride, readPointStyle } from '@/graph/webgpu/modules/Points/style-table'
+import { storageLimit, workgroupGrid } from '@/graph/webgpu/modules/Shared/compute'
+import freeze from '@/graph/webgpu/modules/Points/freeze-styles.wgsl?raw'
 import records from './style-records.wgsl?raw'
-import { interruptedPointTable, pointStride, readPointStyle } from './modules/Points/style-table'
-import { storageLimit, workgroupGrid } from './modules/Shared/compute'
-import freeze from './modules/Points/freeze-styles.wgsl?raw'
 
 export type StyleKind = 'Point' | 'Link'
 export enum PointTransitionChannel {
