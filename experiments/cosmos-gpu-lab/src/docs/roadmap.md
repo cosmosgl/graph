@@ -529,6 +529,10 @@ featureCoverage
 
 ## Parked investigations
 
+- **Config parity.** Revisit when a queued point color takes effect after a `pointDefaultColor` change
+  and whether hidden links should receive clicks. Also compare translucent backgrounds and WebGPU’s 64 px link-width cap.
+- Document whether `rescalePositions` modifies the caller’s position array on each backend.
+- Add a shared test for which callback fires when a point is clicked before the mouse moves.
 - [Ordered prefetch for hubs](#/integrated-webgpu?section=doc-findings-star-bottleneck-and-one-bounded-candidate).
   Reopen if spring time exceeds the budget on graphs with high-degree hubs that can move.
 - [Straight-link caps and edges](#/straight-links?section=doc-automated-cases).
