@@ -530,10 +530,15 @@ physical GPU family remain open.
 
 ### Full-size website checks
 
-On Apple M3 the packed WebGPU Graph drew the full Roads map with a 128 MiB storage-buffer binding
-limit. The ten-million-point scene needed a 160 MB binding (160,000,000 bytes). With only 128 MiB
-available, it reported the required size before drawing. With the larger binding, selection and
-tracking preserved IDs across the 128 MiB boundary.
+In the recorded Apple M3 run, the packed WebGPU Graph drew the full Roads map with a 128 MiB
+storage-buffer binding limit. The ten-million-point scene needed a 160 MB binding (160,000,000 bytes).
+With a 128 MiB device grant, it reported the required size before generating the points. With
+the larger binding, selection and tracking preserved IDs across the 128 MiB boundary.
+
+Keep the website on the `main` source. Verify installed packages with the Lab replay, which
+checks the Roads upload and first completed draw, the stress draw counts, and the early capacity
+error against the actual device grant. The replay commands and historical package hashes,
+hardware, and full-size results are in the Lab's `website-qualification.md`.
 
 ## Feature coverage
 

@@ -629,9 +629,9 @@ M3 with a 128 MiB device binding limit. It also drew ten million points
 in one call with the 160,000,000-byte grant. The stock site and the
 headless simulation checked IDs and coordinates near the end of the
 buffer. The previous build reproduced the Roads picture only with a
-raised 256 MiB grant. The current examples and component checks are
-documented with their fixtures, click IDs and pixel comparisons.
-[Full website replay](../../website/README.md#packed-graph-qualification) · [Headless capacity tests](../../test/webgpu/simulation-capacity.test.ts)
+raised 256 MiB grant. The Lab keeps the recorded findings and the replay
+for running the restored website against installed packages.
+[Website qualification and replay](website-qualification.md) · [Headless capacity tests](../../test/webgpu/simulation-capacity.test.ts)
 
 #### Linux release rehearsal
 
