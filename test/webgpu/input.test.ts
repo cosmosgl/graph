@@ -1922,6 +1922,39 @@ it.each([0, 500])('keeps a newer layout rendered during pan cancellation with du
   } finally { destroy() }
 })
 
+it('preserves a selection started during pan cancellation through a nested spring weight edit', async () => {
+  let selection: Promise<number[] | null> | undefined
+  const ended = vi.fn(() => {
+    const [x, y] = graph.spaceToScreenPosition([140, 100])
+    selection = graph.findPointsInRectAsync([[x - 2, y - 2], [x + 2, y + 2]])
+    graph.simulation.setLinkStrength(Float32Array.of(0.5))
+    graph.simulation.applyData()
+  })
+  const { graph, host, destroy } = dragScene({
+    enableDrag: false,
+    onZoomEnd: (_event, userDriven) => { if (userDriven) ended() },
+  })
+  try {
+    await graph.ready
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.render(undefined, 0)
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    const [initialX] = graph.spaceToScreenPosition([140, 100])
+    try {
+      mouse('mousedown', 20, 30, 1)
+      mouse('mousemove', 30, 32, 1, window)
+      expect(graph.spaceToScreenPosition([140, 100])[0]).toBeCloseTo(initialX + 10)
+      expect(ended).not.toHaveBeenCalled()
+
+      graph.simulation.setLinks(Float32Array.of(1, 0))
+      graph.simulation.applyData()
+
+      expect(ended).toHaveBeenCalledOnce()
+      expect(await selection).toEqual([1])
+    } finally { mouse('mouseup', 30, 32, 0, window) }
+  } finally { destroy() }
+})
+
 it('keeps a newer transition started during pan cancellation by a topology update and style snap', async () => {
   const started = vi.fn()
   const ended = vi.fn()

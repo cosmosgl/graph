@@ -104,6 +104,44 @@ it('keeps a wheel gesture anchored after applying a host view between wheel even
   })
 })
 
+it('keeps a held background pan active after applying a link strength edit', async () => {
+  await withMountedGraph(async (graph, canvas, { onZoomStart, onZoomEnd }) => {
+    graph.setConfigPartial({ enableDrag: false })
+    const point: [number, number] = [2048, 2048]
+    graph.setPointPositions(Float32Array.of(...point, 2080, 2048))
+    graph.setLinks(Float32Array.of(0, 1))
+    graph.setLinkStrength(Float32Array.of(0.5))
+    graph.render(undefined, 0)
+    graph.renderOneFrame()
+
+    const { left, top } = canvas.getBoundingClientRect()
+    const mouse = (type: string, x: number, buttons: number): MouseEvent => new MouseEvent(type, {
+      view: window, bubbles: true, cancelable: true, clientX: left + x, clientY: top + 30, buttons,
+    })
+    const release = mouse('mouseup', 50, 0)
+    try {
+      const [startX] = graph.spaceToScreenPosition(point)
+      canvas.dispatchEvent(mouse('mousedown', 20, 1))
+      window.dispatchEvent(mouse('mousemove', 30, 1))
+      expect(onZoomStart).toHaveBeenCalledExactlyOnceWith(expect.anything(), true)
+      expect(graph.spaceToScreenPosition(point)[0]).toBeCloseTo(startX + 10)
+
+      graph.setLinkStrength(Float32Array.of(0.25))
+      graph.render(undefined, 0)
+      expect.soft(onZoomEnd).not.toHaveBeenCalled()
+
+      const [x, y] = graph.spaceToScreenPosition(point)
+      window.dispatchEvent(mouse('mousemove', 50, 1))
+      const [movedX, movedY] = graph.spaceToScreenPosition(point)
+      expect.soft(movedX).toBeCloseTo(x + 20)
+      expect(movedY).toBeCloseTo(y)
+    } finally {
+      window.dispatchEvent(release)
+    }
+    expect(onZoomEnd).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sourceEvent: release }), true)
+  })
+})
+
 it.each(['all points', 'selected indices'])('keeps a fit of %s requested from a wheel zoom callback', async fit => {
   await withMountedGraph(async (graph, canvas, { onZoom }) => {
     graph.setPointPositions(Float32Array.of(1900, 2000, 2100, 2100))

@@ -126,6 +126,7 @@ export class GraphSimulation {
   private absentSlots?: Uint8Array
   private countGeneration = 0
   private version = 0
+  private publishedLinkTopologyRevision = 0
   // render()/applyData() resolves the setter inputs before consuming these channels.
   private pendingUpdates = 0
   // create() can upload the previous model once without spending an unresolved setter.
@@ -611,8 +612,8 @@ export class GraphSimulation {
     const count = this.data.targetPointsNumber
     const resize = count !== (next?.count ?? 0)
     const reset = !!(channels & DataUpload.Positions) || resize
-    const topology = resize || !!(channels & DataUpload.Topology)
-    if (this.config.enableSimulation && topology) ForceLink.checkCapacity(this.device!, this.data)
+    const rebuildSprings = resize || !!(channels & DataUpload.Topology)
+    if (this.config.enableSimulation && rebuildSprings) ForceLink.checkCapacity(this.device!, this.data)
     const batch = new SimulationUpload()
     let absent: Uint8Array | undefined
     let packed: Float32Array | undefined
@@ -645,7 +646,7 @@ export class GraphSimulation {
       }
       if (this.config.enableSimulation) {
         if (resize || (channels & DataUpload.Samples)) next?.stageSamples(batch)
-        if (topology) next?.stageTopology(this.data, batch)
+        if (rebuildSprings) next?.stageTopology(this.data, batch)
         if (resize || (channels & DataUpload.Attractors)) next?.stageAttractors(this.data, batch)
         if (resize || (channels & DataUpload.Sizes)) next?.updateSizes(this.data, batch)
       }
@@ -671,7 +672,11 @@ export class GraphSimulation {
       this.version++
       this.invalidateCentroids()
     }
-    this.host?.onDataApplied?.(reset, topology, beforeCommit !== undefined, linkTopologyOnly && !reset)
+    const linkTopologyRevision = this.data.linkTopologyRevision
+    const topologyChanged = linkTopologyRevision !== this.publishedLinkTopologyRevision
+    // An interaction callback can synchronously apply another edit.
+    this.publishedLinkTopologyRevision = linkTopologyRevision
+    this.host?.onDataApplied?.(reset, topologyChanged, beforeCommit !== undefined, linkTopologyOnly && !reset)
   }
 
   private invalidateCentroids (): void {

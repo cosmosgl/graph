@@ -132,7 +132,7 @@ describe('headless queries', () => {
   })
 })
 
-it('discards pending headless area reads after a data update or destruction on a borrowed device', async () => {
+it('keeps headless area reads across weight edits and discards them after layout changes or destruction', async () => {
   const { device, destroy } = await createContractDevice()
   const graph = createContractGraph(null, {
     spaceSize: 128,
@@ -166,6 +166,16 @@ it('discards pending headless area reads after a data update or destruction on a
     graph.render(undefined, 0)
     await expect(beforeLinks).resolves.toBeNull()
     expect(await second()).toEqual([1])
+
+    const beforeGraphWeight = second()
+    graph.setLinkStrength(Float32Array.of(0.5))
+    graph.render(undefined, 0)
+    const afterGraphWeight = await beforeGraphWeight
+
+    const beforeSimulationWeight = second()
+    graph.simulation.setLinkStrength(Float32Array.of(0.25))
+    graph.simulation.applyData()
+    expect([afterGraphWeight, await beforeSimulationWeight]).toEqual([[1], [1]])
 
     const beforeDestroy = all()
     graph.destroy()

@@ -1612,6 +1612,26 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('invalidates a pending area read when the simulation reapplies edited endpoints in place', async () => {
+    const { graph, cleanup } = mountedGraph({ enableSimulation: false })
+    const links = Float32Array.of(0, 1)
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2048, 2090))
+      graph.simulation.setLinks(links)
+      graph.render(undefined, 0)
+      expect(graph.getNeighboringPointIndices(0)).toEqual([1])
+      expect(await graph.findPointsInRectAsync(selectionRect)).toEqual([0, 1, 2])
+
+      const beforeEndpoints = graph.findPointsInRectAsync(selectionRect)
+      links[1] = 2
+      graph.simulation.setLinks(links)
+      graph.simulation.applyData()
+      expect(await beforeEndpoints).toBeNull()
+      expect(graph.getNeighboringPointIndices(0)).toEqual([2])
+    } finally { cleanup() }
+  })
+
   it('creates area footprints on demand and releases them on a borrowed device', async () => {
     const host = document.createElement('div')
     host.style.cssText = 'width:320px;height:200px'
