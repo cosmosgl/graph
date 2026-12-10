@@ -34,6 +34,14 @@ If you've added a new feature, changed the configuration or public methods, plea
 For non-trivial changes, consider adding a short note in `history/` to capture **why** the change happened.
 Use `history/README.md` for guidance, `history/PROMPT.md` to draft it with any LLM, or run the repo's `/history <why>` skill in Codex/Claude Code to let it gather context and write the file automatically. For follow-up commits that extend a topic that already has an entry, use `/history --update` to revise the latest entry in place.
 
+### Storybook example UI
+
+- Match the typography, spacing, and controls of a related story.
+- Keep text that helps readers choose an action, understand its state, or interpret a result.
+  Put longer explanations in the story’s opening source comment.
+- If readers need guidance, give it once in plain language.
+- Check narrow and wide previews for misaligned elements, uneven spacing, and awkward wrapping.
+
 ## Pull Requests
 We actively welcome pull requests. If you want to submit one, please follow the following process:
 

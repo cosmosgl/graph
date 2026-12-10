@@ -44,6 +44,7 @@ supported behavior. In reviews, ask which guarantee justifies extra work and whi
   tag vocabulary and the sidebar order, and both must stay inline literals for Storybook to index them.
   Stories that belong to an integration package live with it (`integrations/*/src/stories/`) and are
   globbed by the same root Storybook into the same flat sidebar.
+  Follow the [Storybook example UI guidance](CONTRIBUTING.md#storybook-example-ui) when adding or updating an example.
 - `helper.ts` — utilities (e.g. `getRgbaColor`: parse a CSS/hex color into a normalized RGBA tuple).
 
 `integrations/deck-layers/` — the `@cosmos.gl/deck-layers` workspace package: a deck.gl layer that runs
