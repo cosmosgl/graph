@@ -2,8 +2,10 @@ import { it, expect, inject } from 'vitest'
 import { commands } from 'vitest/browser'
 import { Deck, OrthographicView, type LayersList } from '@deck.gl/core'
 import { luma, type Device } from '@luma.gl/core'
-import type { Graph } from '@cosmos.gl/graph'
+import { GraphSimulation, type Graph } from '@cosmos.gl/graph'
 import { CosmosGraphLayer, type CosmosGraphLayerConfig } from '@cosmos.gl/deck-layers'
+import { LinksLayer } from '../../integrations/deck-layers/src/stories/custom-deck-layers/links-layer'
+import { PointsLayer } from '../../integrations/deck-layers/src/stories/custom-deck-layers/points-layer'
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
@@ -162,6 +164,69 @@ it.skipIf(!inject('nativeProductionHost'))('restores the native production Graph
     for (const host of [original, recovered]) { host?.deck.finalize(); host?.container.remove() }
     if (webgpu) Object.defineProperty(navigator, 'gpu', webgpu)
     else Reflect.deleteProperty(navigator, 'gpu')
+  }
+})
+
+it('picks the correct point and link indices in the custom Deck layers', async () => {
+  const { deck, container } = await createDeck([])
+  const device = (deck as unknown as { device: Device }).device
+  const simulation = new GraphSimulation(STATIC, Promise.resolve(device))
+  try {
+    const links = new Float32Array([0, 1, 0, 2])
+    simulation.setPointPositions(POSITIONS)
+    simulation.setLinks(links)
+    simulation.applyData()
+    await simulation.ready
+
+    let rendered = false
+    deck.setProps({
+      layers: [
+        new LinksLayer({
+          id: 'links',
+          positionSource: simulation,
+          data: {
+            length: links.length / 2,
+            attributes: {
+              getLinkSource: { value: links, size: 1, stride: 8 },
+              getLinkTarget: { value: links, size: 1, offset: 4, stride: 8 },
+            },
+          },
+          getLinkWidth: 6,
+          pickable: true,
+        }),
+        new PointsLayer({
+          id: 'points',
+          positionSource: simulation,
+          data: { length: POSITIONS.length / 2 },
+          getPointSize: 10,
+          pickable: true,
+        }),
+      ],
+      onAfterRender: () => { rendered = true },
+    })
+    await waitUntil(() => rendered, 'the custom layers to render')
+
+    const pickAt = (x: number, y: number): { layer: string | undefined; index: number } | null => {
+      const info = deck.pickObject({ ...worldToScreen(x, y), radius: 0 })
+      return info && { layer: info.layer?.id, index: info.index }
+    }
+    expect({
+      firstPoint: pickAt(1000, 1000),
+      secondPoint: pickAt(1050, 1000),
+      firstLink: pickAt(1025, 1000),
+      secondLink: pickAt(1000, 1015),
+      background: pickAt(1050, 1050),
+    }).toEqual({
+      firstPoint: { layer: 'points', index: 0 },
+      secondPoint: { layer: 'points', index: 1 },
+      firstLink: { layer: 'links', index: 0 },
+      secondLink: { layer: 'links', index: 1 },
+      background: null,
+    })
+  } finally {
+    simulation.destroy()
+    deck.finalize()
+    container.remove()
   }
 })
 

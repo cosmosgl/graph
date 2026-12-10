@@ -13,10 +13,7 @@ case $# in
   *) echo "Usage: $0 [empty-output-directory]" >&2; exit 2 ;;
 esac
 echo "Preparing archived WebGPU candidate app in $app_dir"
-pnpm --dir "$repo_dir/experiments/graph-webgpu" run pack:public "$app_dir"
-pnpm --dir "$repo_dir/integrations/deck-layers" run pack:public "$app_dir"
-cd "$repo_dir/experiments/graph-webgpu/fixtures/deck-consumer"
-cp index.html ./*.ts package.json tsconfig.json "$app_dir/"
+node "$repo_dir/experiments/cosmos-gpu-lab/scripts/pack-archived-webgpu-deck.mjs" "$app_dir" --prepare-inputs
 cd "$app_dir"
 mv cosmos.gl-graph-*.tgz graph.tgz
 mv cosmos.gl-deck-layers-*.tgz deck-layers.tgz
@@ -24,7 +21,7 @@ npm install --strict-peer-deps --no-fund --no-audit --ignore-scripts
 npm ls @cosmos.gl/graph @cosmos.gl/deck-layers @deck.gl/core @luma.gl/core @luma.gl/graph
 # Serve the installed package's CDN file as a plain script, outside Vite's module graph.
 mkdir -p public/standalone
-cp "$repo_dir/experiments/graph-webgpu/fixtures/deck-consumer/standalone.html" public/standalone/index.html
+mv standalone.html public/standalone/index.html
 cdn_entry=$(node -p "require('./node_modules/@cosmos.gl/graph/package.json').jsdelivr")
 cp "node_modules/@cosmos.gl/graph/$cdn_entry" public/standalone/index.min.js
 npm run build

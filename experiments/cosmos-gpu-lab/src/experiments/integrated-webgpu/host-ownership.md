@@ -257,8 +257,8 @@ fixed at 1. Both point centers and the link matched their exact colors on
 first paint and after resize. All picks and teardown checks passed in all
 four cases. The capture is in `captures/packed-deck-retina-m3-20261125/`.
 
-To check the current candidate, rebuild both tarballs and the app from the
-repository root.
+To replay the archived WebGPU-only candidate, build both tarballs and the app
+from the repository root.
 
 ```sh
 sh scripts/prepare-packed-webgpu-deck.sh
@@ -326,7 +326,7 @@ and removed stages. All 40 colors and 40 picks matched across the two
 ownership modes. Its display was 2× and its canvas used one backing pixel
 per CSS pixel. Additional physical GPU families need their own runs.
 
-Run the same checks against the current candidate from the repository root.
+Replay the same checks against the archived candidate from the repository root.
 The preparation script prints the temporary application directory to use for
 each command.
 

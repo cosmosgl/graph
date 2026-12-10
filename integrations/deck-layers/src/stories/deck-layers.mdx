@@ -25,8 +25,21 @@ Install both cosmos.gl packages with the `luma10` npm tag.
 npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-alpha.3
 ```
 
-In 3.7, `CosmosGraphLayer` runs on Deck's WebGL 2 or WebGPU device. Use `deck.pickObjectAsync()`
-for programmatic picking on WebGPU. For local development, run `pnpm install` at the repository root.
+In 3.7, `CosmosGraphLayer` creates its Graph on Deck's WebGL 2 or WebGPU device.
+To opt in to WebGPU, set the device on Deck.
+
+```js
+import { Deck } from '@deck.gl/core'
+import { webgpuAdapter } from '@luma.gl/core/webgpu'
+
+new Deck({
+  // …your usual Deck options
+  deviceProps: { type: 'webgpu', adapters: [webgpuAdapter] },
+})
+```
+
+Use `deck.pickObjectAsync()` for programmatic picking on WebGPU.
+For local development, run `pnpm install` at the repository root.
 
 ## Your first graph
 

@@ -25,9 +25,22 @@ npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@
 
 `@cosmos.gl/graph`, `@deck.gl/core` and the luma.gl packages are peer dependencies.
 Keep one copy of `@luma.gl/core` so Graph and deck.gl can share a GPU device.
-For the luma.gl 10 peers and updated imports, see the [3.7 migration guide](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/migration-notes.md).
+For the luma.gl 10 peers and updated imports, see the
+[luma 10 preview migration guide](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview).
 
 In 3.7, `CosmosGraphLayer` creates its Graph on Deck's WebGL 2 or WebGPU device.
+To opt in to WebGPU, set the device on Deck.
+
+```js
+import { Deck } from '@deck.gl/core'
+import { webgpuAdapter } from '@luma.gl/core/webgpu'
+
+new Deck({
+  // …your usual Deck options
+  deviceProps: { type: 'webgpu', adapters: [webgpuAdapter] },
+})
+```
+
 For an app-owned Graph, pass `null` as the container and borrow that same device.
 Select `{ webgpu: true }` if the device is WebGPU. In `onGraphCreated` and `onGraphDataLoaded`, use
 `graph.backend` before calling a backend-specific API. Use `deck.pickObjectAsync()` for programmatic
