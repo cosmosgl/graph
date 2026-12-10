@@ -112,21 +112,32 @@ Keep PR #310 at that checkpoint while the Lab resolves them in this order.
     `latest` for each package. Qualify stable WebGPU support separately.
     [Stable release blockers](#/production-audit?section=stable-release-blockers)
 
-### Storybook renderer switch
+### Storybook backend comparison
 
-Add a **Renderer** menu to the public preview Storybook. Default to **WebGL2** and remember
-the reader’s choice for the current browser tab. On a switch, reload the current story iframe
-under the same story ID. Use the selected renderer for each backend-neutral story opened in
-that tab. Graph stories use the existing constructor option. Deck stories use Deck’s device.
+Add one **WebGL2 vs WebGPU** story under **Examples → Performance**. Open on WebGL2 with a
+running, interactive 50,000-point force layout. Generate it with average degree 10 and seed 42,
+show the actual point and link counts, and use the device's native pixel ratio. On a renderer
+switch, read the live positions through Graph's async API and restore them and the camera before
+the new Graph resumes drawing and simulation.
 
-Verify the switch in the built Storybook with three focused checks.
+**Compare both** saves the reader's view and runs WebGL2, WebGPU, WebGPU, then WebGL2. Each pass
+uses the original seeded positions and the same camera, viewport, pixel ratio, force settings,
+and starting alpha. Disable interaction during the passes. Draw the fixed layout as a full graph,
+circles only, and links only through the same host render-pass API. Reverse the workload order
+for both renderers in the second pair. Then draw the full graph with one force tick per frame.
+Each workload and the force phase have 12 warm-up and 60 measured frames. Show median draw time
+for each mask, median step time through GPU completion, and paced FPS for the force phase.
+Document the protocol in the story's JSDoc, available in Storybook's **Source Code** tab.
+Restore the reader's saved renderer, positions, camera, and interaction afterward.
 
-- **Graph.** Open Link Style Playground on WebGL2, switch to WebGPU, and verify the same story
-  draws on WebGPU. Open Link Hovering in the same tab and verify it also draws on WebGPU.
-- **Deck.** Open one dual-device Deck example on each renderer and verify the graph draws on
-  Deck’s selected device both times.
-- **Fallback.** With WebGPU unavailable, select it and verify the story shows the startup
-  failure reason. Switch back to WebGL2 and verify the same story draws.
+In the built story, zoom, pan, and drag a point, then verify both switches preserve the edited
+layout and camera on the first frame. From that view, verify the four passes each start with the
+original positions, draw 72 frames per workload with zero ticks, and then run 72 full-graph force
+ticks with one Graph active. Check that each mask draws only the requested geometry and that the
+edited view and interaction return. Verify that WebGL2 recovers the saved view after an unavailable
+WebGPU adapter and that display changes, device loss, or story teardown interrupt the comparison,
+discard partial results, and release pending work. Compare the built public index against `main`
+and check that the comparison is its only added story ID.
 
 ## WebGL changes against main
 

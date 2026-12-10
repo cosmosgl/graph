@@ -1,4 +1,4 @@
-// Run both development Storybooks, then invoke this script from the repository root.
+// Start the standard Storybook dev server, then run this script from the repository root.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { copyFile, mkdir, writeFile } from 'node:fs/promises'
@@ -15,7 +15,7 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
 } })
 assert.ok(positionals.length <= 2, 'Expected at most two positional URLs, WebGL then WebGPU')
 assert.ok(!values['exact-before'] || values['before-webgpu'], '--exact-before requires --before-webgpu')
-const [reference = 'http://127.0.0.1:6006', candidate = 'http://127.0.0.1:6007'] = positionals
+const [reference = 'http://127.0.0.1:6006', candidate = reference] = positionals
 const lab = fileURLToPath(new URL('../', import.meta.url))
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const capture = join(lab, 'captures', `lasso-story-${new Date().toISOString().replace(/[.:]/g, '-')}`)
@@ -46,18 +46,18 @@ async function replay(browser, base, engine, label = engine, bundle) {
   try {
     await installLassoFixture(page)
     if (bundle) await installLassoPackage(page, bundle)
-    await page.addInitScript(() => {
+    await page.addInitScript(webgpu => {
       window.lassoReplay = { tick: 0, target: 1 }
       window.prepareLassoProps = props => ({
         ...props,
+        webgpu,
         onSimulationTick(...args) {
           props.onSimulationTick?.(...args)
           if (++window.lassoReplay.tick === window.lassoReplay.target) window.lassoFixture.graph.pause()
         },
       })
-    })
+    }, engine === 'WebGPU')
     await page.goto(new URL('/iframe.html?id=examples-interaction--lasso-selection&viewMode=story', base).href)
-    assert.equal(await page.locator('#cosmos-preview-build').getAttribute('data-engine'), engine)
     const positions = new Map()
     let initialHash
     let adapter

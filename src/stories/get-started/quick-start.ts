@@ -1,6 +1,6 @@
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 
-export const quickStart = (webgpu = false): { graph: Graph<boolean>; div: HTMLDivElement } => {
+export const quickStart = (): { graph: Graph; div: HTMLDivElement; destroy?: () => void } => {
   const div = document.createElement('div')
   div.style.height = '100vh'
   div.style.width = '100%'
@@ -27,7 +27,7 @@ export const quickStart = (webgpu = false): { graph: Graph<boolean>; div: HTMLDi
   /* ... */
   }
 
-  const graph = webgpu ? new Graph(div, { ...config, webgpu: true }) : new Graph(div, config)
+  const graph = new Graph(div, config)
 
   // Points: [x1, y1, x2, y2, x3, y3]
   const pointPositions = new Float32Array([

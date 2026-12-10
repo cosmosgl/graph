@@ -100,7 +100,7 @@ pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-lines/packa
 LAB_SWIFTSHADER=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-lines/packages.test.ts src/experiments/production-forces/packages.test.ts
 ```
 
-With both development Storybooks running on ports 6006 and 6007, run `node scripts/check-storybook-links.mjs` to replay **Link Hovering** and **Link Style Playground** on each engine.
+Replay retired Storybook checks from the revision or snapshot cited in their reports.
 
 The application uses hash routes, so experiment demos and documentation pages can be linked directly without server
 rewrite configuration.

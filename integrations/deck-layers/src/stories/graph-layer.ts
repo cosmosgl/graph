@@ -6,7 +6,6 @@ import type { Graph } from '@cosmos.gl/graph'
 import { CosmosGraphLayer } from '@cosmos.gl/deck-layers'
 import type { CosmosGraphPickingInfo } from '@cosmos.gl/deck-layers'
 
-import { createStoryDevice } from './story-device'
 import './style.css'
 
 type StoryPoint = { id: string; group: number }
@@ -79,9 +78,8 @@ export const graphLayer = async (): Promise<{ div: HTMLDivElement; destroy: () =
     links = links.filter((link) => survivingIds.has(link.source) && survivingIds.has(link.target))
   }
 
-  const host = await createStoryDevice(div)
   const deck = new Deck({
-    ...host.props,
+    parent: div,
     views: new OrthographicView({ flipY: false }), // cosmos's space has y up
     initialViewState: { target: [spaceSize / 2, spaceSize / 2, 0], zoom: 1, minZoom: -5, maxZoom: 2 },
     controller: true,
@@ -236,7 +234,6 @@ export const graphLayer = async (): Promise<{ div: HTMLDivElement; destroy: () =
       window.clearInterval(ticker)
       // The layer owns the graph: finalizing deck finalizes the layer, which destroys it
       deck.finalize()
-      host.destroy?.()
     },
   }
 }

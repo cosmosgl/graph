@@ -220,11 +220,18 @@ moving layout doesn't grow with the point count. The one requirement is a shared
 simulation must run on your renderer's luma.gl device, because a texture can't be used across
 WebGL contexts.
 
-In the *Custom deck layers* story, `PointsLayer` and `LinksLayer` draw a standalone
-`GraphSimulation` on Deck's device. On WebGL 2, they read the texture by instance index with
-`texelFetch`. On WebGPU, they bind the storage buffer from `getPointPositionBuffer()` on each draw.
-The story shows binary attributes, `highlightColor`, hover and a drag that pins the grabbed point.
-You can copy both layers from the story's sources.
+The public *Custom deck layers* story runs on WebGL2. Its `PointsLayer` and `LinksLayer` draw
+a standalone `GraphSimulation` on Deck's device. They fetch the texture returned by
+`getPointPositionTexture()` by instance index with `texelFetch`. The story's source panes
+show both layers, including binary attributes, `highlightColor`, hover and a drag that pins
+the grabbed point.
+
+For a custom WebGPU renderer in the luma 10 preview, call `getPointPositionBuffer()` and
+bind the current storage buffer on each draw, including picking. The simulation owns the
+buffer and can swap it after a step. The preview guide documents the four-float record
+layout, and the WGSL example shows how to bind it and look up a point.
+[WebGPU preview API](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/migration-notes.md#switching-a-graph-to-webgpu) ·
+[WGSL Deck point-layer example](https://github.com/cosmosgl/graph/blob/19874dd11b8f435dd19d4edeecdc61533335c53d/experiments/graph-webgpu/deck-layers/custom-story/points-layer-uniforms.ts#L13-L63)
 
 ## The universal fallback: CPU readback
 

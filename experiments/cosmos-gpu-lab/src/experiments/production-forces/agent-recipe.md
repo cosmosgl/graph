@@ -111,13 +111,20 @@ The native run is in `captures/graph-link-width-m3-20261127/`. All 24 sessions d
 
 ### Replay Lasso Selection at the same simulation ticks
 
-Start `pnpm run storybook` and `pnpm run storybook:webgpu` in separate terminals. From the repository root run the following command with native Chrome installed.
+From the repository root of the checkout you want to record, start one Storybook dev server with
+`pnpm run storybook`. In a second terminal in the same checkout, run the replay with native Chrome installed.
 
 ```sh
 node experiments/cosmos-gpu-lab/scripts/lasso-story-replay.mjs
 ```
 
-The driver opens the real story at each preview URL and supplies the same mesh and simulation seeds in its own browser pages. Normal visits to either Storybook use fresh random inputs. The driver pauses the running Graph at the requested tick, reads every position and checks the mesh digest, cluster assignments, simulation seed, camera and native adapter. It writes a source archive, a per-tick JSON report and side-by-side canvas captures at ticks 1, 60 and 240 to a new `captures/lasso-story-*` directory. Open the resulting `comparison.html` to view the frames. Optional positional arguments override the WebGL and WebGPU preview URLs.
+Both renderer runs use the same server, which defaults to `http://127.0.0.1:6006`. If the server uses
+a different URL, pass that URL as the single positional argument. The driver opens the story in two
+browser pages and gives each Graph its renderer and the same seeds. Normal visits use WebGL2 and
+fresh random inputs. The driver pauses the running Graph at the requested tick, reads every position
+and checks the mesh digest, cluster assignments, simulation seed, camera and native adapter. It writes
+a source archive, a per-tick JSON report and side-by-side canvas captures at ticks 1, 60 and 240 to a
+new `captures/lasso-story-*` directory. Open the resulting `comparison.html` to view the frames.
 
 The checks allow one CSS pixel of RMS position difference after the first step, one CSS pixel of difference in the 90% radius at every checkpoint, and 5% difference in internal motion across ticks 240–248. Internal motion removes each cluster's translation separately for every step. See the results for the observed differences.
 

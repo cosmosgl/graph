@@ -178,7 +178,7 @@ function generateLinkData (connections: Link[], points: Point[]): {
 }
 
 export function generateData (pointCount: number = 500): NetworkData {
-  // A pointer gesture should hit the same link in either Storybook preview.
+  // A fixed seed keeps the same links under the pointer after a reload.
   const random = makeRng(42)
   const points = generatePoints(pointCount)
   const connections = generateConnections(points, random)

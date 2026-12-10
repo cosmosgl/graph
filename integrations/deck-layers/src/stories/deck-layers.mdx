@@ -272,9 +272,7 @@ frame however many draw it. Loading new data does not reheat it: call `start()` 
 step it yourself, `pause()` it, then `deck.redraw()` after each `step()`.
 With a WebGPU Deck device in cosmos.gl 3.7, pass `{ ...config, webgpu: true }`
 as the constructor's second argument. Both backends require the exact Deck device.
-The layer uses Deck's viewport pixel ratio for drawing and picking. The Mini graphs
-story sets the app-owned Graphs' `pixelRatio` to `1`, so a high-DPI display shows
-how drawing and picking follow Deck's viewport scale.
+The layer uses Deck's viewport pixel ratio for drawing and picking.
 
 ```js
 const device = await devicePromise // from Deck's onDeviceInitialized
@@ -323,17 +321,18 @@ Try it: [Graph on a map](../?path=/story/examples-integrations--graph-on-map).
 
 ## Custom deck layers
 
-The *Custom deck layers* story draws points and links with its own two shaders. Both layers
-read positions from a standalone `GraphSimulation` on Deck's device. The application supplies
-colors, sizes and widths through Deck attributes. Deck reports the original point or link index
-when you hover, even after the simulation moves it.
+The public *Custom deck layers* story runs on WebGL2. Its point and link shaders read
+positions from a standalone `GraphSimulation` on Deck's device through
+`getPointPositionTexture()`. The application supplies colors, sizes and widths through
+Deck attributes. Deck reports the original point or link index when you hover, even after
+the simulation moves it.
 
-On WebGL 2, each vertex fetches its point from the texture returned by
-`getPointPositionTexture()`. On WebGPU, the layer binds the buffer returned by
-`getPointPositionBuffer()` and reads the corresponding four-float record in WGSL.
-Borrow the current resource on every draw, including the picking pass. A simulation step can
-swap the active resource between frames. The simulation owns its lifetime. The story's source
-panes show the shaders for the active backend.
+For a custom WebGPU layer in the luma 10 preview, bind the storage buffer returned by
+`getPointPositionBuffer()` and read one four-float record per point in WGSL. Borrow the
+current buffer on every draw, including the picking pass. The simulation owns the buffer
+and can swap it after a step.
+[WebGPU preview API](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/migration-notes.md#switching-a-graph-to-webgpu) ·
+[WGSL Deck point-layer example](https://github.com/cosmosgl/graph/blob/19874dd11b8f435dd19d4edeecdc61533335c53d/experiments/graph-webgpu/deck-layers/custom-story/points-layer-uniforms.ts#L13-L63)
 
 Try it: [Custom deck layers](../?path=/story/examples-integrations--custom-deck-layers).
 
@@ -350,5 +349,5 @@ Try it: [Custom deck layers](../?path=/story/examples-integrations--custom-deck-
   nothing to measure), so an app that frames once should frame again on the next render, when
   the layer asks for one. The box is in space coordinates — map it through `modelMatrix` (and,
   on a map, unproject it) before fitting a viewport to it.
-- For the ownership table and custom renderer APIs, see the
-  [Deck Layers README](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/integrations/deck-layers/README.md).
+- For the ownership table, see the
+  [Deck Layers preview README](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/integrations/deck-layers/README.md#driving-the-graph).

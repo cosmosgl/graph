@@ -661,7 +661,7 @@ This synchronous WebGL method finds points in a rectangular area using the `poin
 
 This synchronous WebGL method finds points in a polygon area using the `pointSelectionMode` configuration. The default mode, `'touch'`, selects points whose footprints overlap or touch the polygon. Use `'center'` to select points whose centers are inside or on the polygon boundary.
 
-For either preview, use the [async area methods](#async_area_selection) to get the IDs for the current view. Both modes exclude points with a zero resolved target size. In `'touch'` mode, the footprint uses the target size throughout size transitions, with the current zoom and pixel-size floor. WebGL also applies the device’s point-sprite size cap. Outline rings are excluded from the footprint. Circles and squares use their shape geometry. Other shapes and images use a circular approximation, including `PointShape.None` without an image. Both modes can select points regardless of rendered visibility.
+For either backend, use the [async area methods](#async_area_selection) to get the IDs for the current view. Both modes exclude points with a zero resolved target size. In `'touch'` mode, the footprint uses the target size throughout size transitions, with the current zoom and pixel-size floor. WebGL also applies the device’s point-sprite size cap. Outline rings are excluded from the footprint. Circles and squares use their shape geometry. Other shapes and images use a circular approximation, including `PointShape.None` without an image. Both modes can select points regardless of rendered visibility.
 
 **Must be called when the graph is ready** (e.g. after `await graph.ready` or inside `graph.ready.then(...)`). If called before initialization completes, returns an empty array.
 
@@ -734,7 +734,7 @@ This method allows you to monitor the coordinates of specific points over time. 
 
 * **`indices`** (Array): An array of numbers representing the indices of points to be tracked.
 
-To request coordinates for this frame in either preview, await [getTrackedPointPositionsMapAsync()](#get_tracked_point_positions_map_async).
+To request coordinates for this frame in either backend, await [getTrackedPointPositionsMapAsync()](#get_tracked_point_positions_map_async).
 
 ### <a name="get_tracked_point_positions_map" href="#get_tracked_point_positions_map">#</a> graph.<b>getTrackedPointPositionsMap</b>()
 
@@ -880,7 +880,7 @@ This method converts a flat array of point positions into an array of tuple pair
 
 ### <a name="get_point_positions_async" href="#get_point_positions_async">#</a> graph.<b>getPointPositionsAsync</b>([<i>out</i>])
 
-Capture all point positions in either preview. The promise resolves to a `Float32Array` of world coordinates in point-index order. For point `i`, read `positions[2 * i]` and `positions[2 * i + 1]`. Pass a suitably sized `Float32Array` to reuse it for the result.
+Capture all point positions in either backend. The promise resolves to a `Float32Array` of world coordinates in point-index order. For point `i`, read `positions[2 * i]` and `positions[2 * i + 1]`. Pass a suitably sized `Float32Array` to reuse it for the result.
 
 ### <a name="get_point_positions" href="#get_point_positions">#</a> graph.<b>getPointPositions</b>()
 
