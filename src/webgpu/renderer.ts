@@ -277,6 +277,11 @@ export class GraphRenderer {
     return this.previous
   }
 
+  /** Endpoint revision of the installed records used by link picking. */
+  public get appliedLinkTopologyRevision (): number | undefined {
+    return this.lines.topologyRevision
+  }
+
   public isAnimatingPointStyle (channel: keyof AnimatedPointChannels): boolean {
     return ((this.previous?.pointAnimation ?? 0) & pointTransitionChannels[channel]) !== 0
   }
@@ -610,7 +615,7 @@ export class GraphRenderer {
 
   /**
    * Null is an empty sample. An invalidated read resolves to undefined.
-   * Snapshot reads survive style uploads. The caller checks the layout revision.
+   * Snapshot reads survive style uploads. Pointer actions validate the layout and installed endpoint revisions at delivery.
    */
   public async pick (
     xCss: number, yCss: number, view: GraphView, pickLinks = true, mode: 'latest' | 'snapshot' = 'latest'

@@ -386,7 +386,7 @@ it.each([1, 2])('follows directly applied positions and waits for link records w
   } finally { target.destroy(); restore(); destroy() }
 })
 
-it('waits for compatible link records when direct simulation growth can expose an invalid endpoint', async () => {
+it('waits for link records packed for the current point count after direct simulation growth', async () => {
   const { graph, destroy } = await createScene()
   const { reads, restore } = observeReads(graph)
   const valid = { indices: [0], positions: [120, 128] }

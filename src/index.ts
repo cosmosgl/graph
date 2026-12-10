@@ -44,6 +44,7 @@ type PendingWebGPUPointerAction = {
   kind: PointerAction;
   event: MouseEvent;
   revision?: number;
+  linkTopologyRevision?: number;
   target?: PointerTarget | 'cancelled';
 }
 type RightClickPointer = CanvasPointer & { pointerType: string; pointerId?: number }
@@ -3764,6 +3765,7 @@ class GraphImplementation implements PositionTextureSource {
         if (!pick) return 'cancelled'
         if (!pick.position) return 'background'
         const view = this.withWebGPUTransition(pick.view)
+        action.linkTopologyRevision = webgpuRenderer.appliedLinkTopologyRevision
         const hit = await webgpuRenderer.pick(...pick.position, view, this.store.isLinkHoveringEnabled, 'snapshot')
         return hit === null ? 'background' : hit ?? 'cancelled'
       }
@@ -3781,11 +3783,13 @@ class GraphImplementation implements PositionTextureSource {
         this.pendingWebGPUPointerActions.length = 0
         return
       }
-      const { target, revision, event, kind } = this.pendingWebGPUPointerActions[0]!
+      const { target, revision, linkTopologyRevision, event, kind } = this.pendingWebGPUPointerActions[0]!
       const stale = revision !== undefined && revision !== this.queryRevision
       if (target === undefined && !stale) return
       this.pendingWebGPUPointerActions.shift()
       if (stale || target === undefined || target === 'cancelled') continue
+      if (target !== 'background' && target.kind === 'link' &&
+        linkTopologyRevision !== this.webgpuRenderer?.appliedLinkTopologyRevision) continue
       try {
         if (kind === 'click') this.dispatchClick(event, () => target)
         else this.dispatchContextMenu(event, () => target)

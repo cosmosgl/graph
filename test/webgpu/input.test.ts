@@ -367,6 +367,35 @@ function clickScene (config: GraphConfig): { host: HTMLDivElement; graph: Graph<
   return { host, graph, destroy: (): void => { graph.destroy(); host.remove() } }
 }
 
+function linkActionScene (
+  config: GraphConfig,
+  positions = Float32Array.of(25, 50, 175, 50, 25, 140, 175, 140),
+  links = Float32Array.of(0, 1, 2, 3)
+): ReturnType<typeof clickScene> {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:200px;height:200px'
+  document.body.append(host)
+  const graph = new Graph(host, {
+    ...config,
+    webgpu: true,
+    enableRenderLoop: false,
+    enableSimulation: false,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    spaceSize: 200,
+    pixelRatio: 1,
+    transitionDuration: 0,
+    pointDefaultSize: 4,
+    linkDefaultWidth: 7,
+    linkDefaultArrows: false,
+    linkVisibilityMinTransparency: 1,
+  })
+  graph.setPointPositions(positions)
+  graph.setLinks(links)
+  graph.render(0, 0)
+  return { host, graph, destroy: (): void => { graph.destroy(); host.remove() } }
+}
+
 function readPixel (image: CanvasImageSource, x: number, y: number): number[] {
   const context = new OffscreenCanvas(1, 1).getContext('2d')!
   context.drawImage(image, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1)
@@ -1431,6 +1460,87 @@ it('delivers two context menus in event order when the second GPU result arrives
     await expect.poll(() => menu.mock.calls.map(([index, position]) => [index, position])).toEqual([[0, [40, 100]], [1, [160, 100]]])
     expect(menu.mock.calls[0]?.[2]).toBe(first)
     expect(menu.mock.calls[1]?.[2]).toBe(second)
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('drops a queued link context menu when an earlier callback replaces its endpoints', async () => {
+  const callbacks = vi.fn()
+  const point: [number, number] = [25, 50]
+  const { graph, host, destroy } = linkActionScene({
+    onClick: (...args): void => { callbacks('click', ...args) },
+    onPointClick: (...args): void => {
+      callbacks('point', ...args)
+      graph.setLinkStrength(Float32Array.of(0.5, 1))
+      graph.render(0, 0)
+      graph.renderOneFrame()
+    },
+    onContextMenu: (...args): void => { callbacks('contextmenu', ...args) },
+    onLinkContextMenu: (...args): void => { callbacks('link', ...args) },
+    onBackgroundContextMenu: (event): void => { callbacks('background', event) },
+  })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    // Apply the replacement in the simulation, leaving the old link records on screen.
+    graph.simulation.setLinks(Float32Array.of(0, 1, 1, 3))
+    graph.simulation.applyData(0)
+    const click = canvasMouse(canvas)('click', ...graph.spaceToScreenPosition(point))
+    await pending.sampled
+    dispatchContextMenu(canvas, ...graph.spaceToScreenPosition([100, 140]))
+    expect(pending.pick).toHaveBeenCalledTimes(2)
+    expect(await pending.pick.mock.results[1]?.value).toEqual({ kind: 'link', index: 1 })
+    expect(callbacks).not.toHaveBeenCalled()
+
+    pending.release()
+    await expect.poll(() => callbacks.mock.calls.some(([kind]) => kind === 'point')).toBe(true)
+    const fresh = dispatchContextMenu(canvas, ...graph.spaceToScreenPosition([175, 95]))
+    await expect.poll(() => callbacks.mock.calls.at(-1)?.[2]).toBe(fresh)
+    expect(callbacks.mock.calls).toEqual([
+      ['click', 0, point, click],
+      ['point', 0, point, click],
+      ['contextmenu', undefined, undefined, fresh],
+      ['link', 1, fresh],
+    ])
+    expect(callbacks.mock.calls[0]?.[3]).toBe(click)
+    expect(callbacks.mock.calls[1]?.[3]).toBe(click)
+    expect(callbacks.mock.calls[2]?.[3]).toBe(fresh)
+    expect(callbacks.mock.calls[3]?.[2]).toBe(fresh)
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('preserves a pending link click through a spring weight change', async () => {
+  const onClick = vi.fn()
+  const onLinkClick = vi.fn()
+  const onBackgroundClick = vi.fn()
+  const { graph, host, destroy } = linkActionScene({ onClick, onLinkClick, onBackgroundClick })
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const click = canvasMouse(host.querySelector('canvas')!)('click', ...graph.spaceToScreenPosition([100, 140]))
+    await pending.sampled
+
+    graph.setLinkStrength(Float32Array.of(1, 0.5))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    expect(onClick).not.toHaveBeenCalled()
+    expect(onLinkClick).not.toHaveBeenCalled()
+
+    pending.release()
+    expect(await pending.pick.mock.results[0]?.value).toEqual({ kind: 'link', index: 1 })
+    await expect.poll(() => onLinkClick).toHaveBeenCalledExactlyOnceWith(1, click)
+    expect(onLinkClick.mock.calls[0]?.[1]).toBe(click)
+    expect(onClick).toHaveBeenCalledExactlyOnceWith(undefined, undefined, click)
+    expect(onClick.mock.calls[0]?.[2]).toBe(click)
+    expect(onBackgroundClick).not.toHaveBeenCalled()
   } finally {
     pending.restore()
     destroy()
@@ -2591,6 +2701,125 @@ it('finishes a released gesture after the other canvas releases its live point d
     pick.restore()
     second.destroy()
     first.destroy()
+  }
+})
+
+it('discards a pending click on a link removed from the displayed records', async () => {
+  const callbacks = vi.fn<(kind: string, index: number | undefined, event: MouseEvent) => void>()
+  const { host, graph, destroy } = linkActionScene({
+    onClick: (index, _position, event): void => { callbacks('click', index, event) },
+    onLinkClick: (index, event): void => { callbacks('link', index, event) },
+    onBackgroundClick: (event): void => { callbacks('background', undefined, event) },
+  })
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    const click = (y: number): MouseEvent => mouse('click', ...graph.spaceToScreenPosition([100, y]))
+
+    // The simulation has the new endpoints before the renderer installs them.
+    graph.simulation.setLinks(Float32Array.of(0, 1))
+    graph.simulation.applyData(0)
+    const removed = click(140)
+    graph.setLinkStrength(Float32Array.of(0.5))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    const background = click(140)
+    const retained = click(50)
+
+    await expect.poll(() => callbacks.mock.lastCall?.[2]).toBe(retained)
+    expect(await Promise.all(pick.mock.results.map(({ value }) => value))).toEqual([
+      { kind: 'link', index: 1 }, null, { kind: 'link', index: 0 },
+    ])
+    expect(callbacks.mock.calls.filter(([, , event]) => event === removed)).toEqual([])
+    expect(callbacks.mock.calls.map(([kind, index]) => [kind, index])).toEqual([
+      ['click', undefined], ['background', undefined], ['click', undefined], ['link', 0],
+    ])
+    for (const [index, event] of [background, background, retained, retained].entries()) {
+      expect(callbacks.mock.calls[index]?.[2]).toBe(event)
+    }
+  } finally {
+    pick.mockRestore()
+    destroy()
+  }
+})
+
+it('preserves clicks on unchanged endpoints when the simulation grows', async () => {
+  const onLinkClick = vi.fn()
+  const { host, graph, destroy } = linkActionScene(
+    { onLinkClick }, Float32Array.of(25, 50, 175, 50), Float32Array.of(0, 1)
+  )
+  const pending = holdNextPick()
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    const click = (): MouseEvent => mouse('click', ...graph.spaceToScreenPosition([100, 50]))
+
+    graph.simulation.setPointPositions(Float32Array.of(25, 50, 175, 50, 25, 140), true)
+    graph.simulation.applyData(0)
+    const first = click()
+    await pending.sampled
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    pending.release()
+    const second = click()
+
+    expect(await pending.pick.mock.results[0]?.value).toEqual({ kind: 'link', index: 0 })
+    await expect.poll(() => onLinkClick.mock.lastCall?.[1]).toBe(second)
+    expect(onLinkClick.mock.calls.map(([index, event]) => [index, [first, second].indexOf(event)])).toEqual([[0, 0], [0, 1]])
+  } finally {
+    pending.restore()
+    destroy()
+  }
+})
+
+it('keeps an invalid link endpoint unpickable when the simulation grows', async () => {
+  const onClick = vi.fn()
+  const onLinkClick = vi.fn()
+  const onBackgroundClick = vi.fn()
+  const { host, graph, destroy } = linkActionScene(
+    { onClick, onLinkClick, onBackgroundClick }, Float32Array.of(25, 50, 175, 50), Float32Array.of(0, 1, -1, 0)
+  )
+  let pending: HeldPick | undefined
+  try {
+    await graph.ready
+    graph.renderOneFrame()
+    const mouse = canvasMouse(host.querySelector('canvas')!)
+    const click = (x: number, y: number): MouseEvent => mouse('click', ...graph.spaceToScreenPosition([x, y]))
+
+    // The empty spot would lie on link 1 if its invalid source resolved to the new point.
+    graph.simulation.setPointPositions(Float32Array.of(25, 50, 175, 50, 25, 140), true)
+    graph.simulation.applyData(0)
+    const before = click(25, 95)
+    await expect.poll(() => onClick.mock.lastCall?.[2]).toBe(before)
+
+    pending = holdNextPick()
+    const across = click(25, 95)
+    await pending.sampled
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    pending.release()
+    const after = click(25, 95)
+    const retained = click(100, 50)
+
+    await expect.poll(() => onLinkClick.mock.lastCall?.[1]).toBe(retained)
+    const clicks = [before, across, after, retained]
+    expect(clicks.map(event => ({
+      click: onClick.mock.calls.filter(([, , sampled]) => sampled === event).length,
+      background: onBackgroundClick.mock.calls.filter(([sampled]) => sampled === event).length,
+      links: onLinkClick.mock.calls.filter(([, sampled]) => sampled === event).map(([index]) => index),
+    }))).toEqual([
+      { click: 1, background: 1, links: [] },
+      { click: 1, background: 1, links: [] },
+      { click: 1, background: 1, links: [] },
+      { click: 1, background: 0, links: [0] },
+    ])
+    expect(await pending.pick.mock.results[0]?.value).toBeNull()
+  } finally {
+    pending?.restore()
+    destroy()
   }
 })
 

@@ -16,6 +16,8 @@ export const linkStride = 8
 const patternMask = 3
 const arrowFlag = 4
 const greyedFlag = 8
+// The largest u32 value that fits exactly in a Float32 link record.
+const missingEndpoint = 0xffffff00
 
 type LinkRgb = [number, number, number]
 const laneSources = { colors: updateColors, widths: updateWidths, highlights: updateHighlights, styleFlags: updateStyleFlags }
@@ -41,7 +43,6 @@ function packLinks (data: GraphData, highlights?: HighlightMask): {
   hasOnlySolidLinks: boolean;
   uniform?: UniformLinkRgb;
 } {
-  const pointCount = data.pointsNumber ?? 0
   const linkCount = data.linksNumber ?? 0
   const edges = new Float32Array(linkCount * linkStride)
   const defaultColor = data.linkDefaultRgba
@@ -52,8 +53,8 @@ function packLinks (data: GraphData, highlights?: HighlightMask): {
     const at = i * linkStride
     const source = data.links?.[2 * i] ?? -1
     const target = data.links?.[2 * i + 1] ?? -1
-    edges[at] = Number.isInteger(source) && source >= 0 ? source : pointCount
-    edges[at + 1] = Number.isInteger(target) && target >= 0 ? target : pointCount
+    edges[at] = Number.isInteger(source) && source >= 0 ? source : missingEndpoint
+    edges[at + 1] = Number.isInteger(target) && target >= 0 ? target : missingEndpoint
     edges[at + 2] = data.linkWidths?.[i] ?? NaN
     const style = (data.linkStyles?.[i] ?? 0) + (data.linkArrows?.[i] ? arrowFlag : 0)
     edges[at + 3] = style + (highlights?.isGreyed(i) ? greyedFlag : 0)
@@ -84,6 +85,10 @@ export class Lines {
 
   public get uniformRgb (): LinkRgb | undefined {
     return this.uniform?.rgb
+  }
+
+  public get topologyRevision (): number | undefined {
+    return this.appliedTopologyRevision
   }
 
   /** Keep the solid-link shortcut only while inherited and explicit channels agree. */
