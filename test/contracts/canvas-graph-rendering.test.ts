@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
-import { createContractGraph } from '../graph-contract'
+import { createContractGraph, graphBackend } from '../graph-contract'
 
 const config: GraphConfig = {
   enableRenderLoop: false,
@@ -15,6 +15,14 @@ const config: GraphConfig = {
   pointDefaultSize: 12,
 }
 const positions = (): Float32Array => new Float32Array([2000, 2048, 2096, 2048, NaN, NaN])
+const pointShapeConfig: GraphConfig = {
+  enableSimulation: false,
+  renderLinks: false,
+  backgroundColor: '#000',
+  pointDefaultColor: '#f00',
+  pointDefaultSize: 64,
+  pointDefaultShape: PointShape.Circle,
+}
 
 function mountedGraph (
   overrides?: GraphConfig,
@@ -232,15 +240,7 @@ describe('drawing and sampling a canvas graph', () => {
   })
 
   it('draws a changed default and queued point shape before applying a queued position', async () => {
-    const { graph, host, cleanup } = mountedGraph({
-      enableSimulation: false,
-      renderLinks: false,
-      backgroundColor: '#000',
-      pointDefaultColor: '#f00',
-      pointDefaultSize: 64,
-      pointDefaultShape: PointShape.Circle,
-      pointSelectionMode: 'touch',
-    })
+    const { graph, host, cleanup } = mountedGraph({ ...pointShapeConfig, pointSelectionMode: 'touch' })
     const red = [255, 0, 0, 255]
     const black = [0, 0, 0, 255]
     try {
@@ -283,6 +283,56 @@ describe('drawing and sampling a canvas graph', () => {
       graph.renderOneFrame()
       expect(read(x0, y)).toEqual(red)
       expect(squareCorner(movedY)).toEqual(red)
+    } finally { cleanup() }
+  })
+
+  it.each([
+    { name: 'the same numeric Circle', nextDefault: PointShape.Circle, immediate: false },
+    { name: 'the numeric string for Circle', nextDefault: '0', immediate: true },
+  ] as const)('draws the queued point shape at the expected frame for $name', async ({ nextDefault, immediate }) => {
+    const { graph, host, cleanup } = mountedGraph(pointShapeConfig)
+    const red = [255, 0, 0, 255]
+    const black = [0, 0, 0, 255]
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2096, 2048])
+      expect(read(x, y)).toEqual(red)
+      expect(read(x + 24, y + 24)).toEqual(black)
+
+      graph.setPointShapes(Float32Array.of(NaN, PointShape.Square, NaN))
+      graph.setConfigPartial({ pointDefaultShape: nextDefault })
+      graph.renderOneFrame()
+      expect(read(x, y)).toEqual(red)
+      expect(read(x + 24, y + 24)).toEqual(immediate ? red : black)
+
+      graph.render(0, 0)
+      graph.renderOneFrame()
+      expect(read(x + 24, y + 24)).toEqual(red)
+    } finally { cleanup() }
+  })
+
+  it.runIf(graphBackend === 'webgl')('keeps a shape queued after onSimulationStart restores the previous default', async () => {
+    const { graph, host, cleanup } = mountedGraph(pointShapeConfig)
+    try {
+      await graph.ready
+      const onSimulationStart = vi.fn(() => {
+        graph.setConfigPartial({ pointDefaultShape: PointShape.Circle })
+        graph.setPointShapes(Float32Array.of(NaN, PointShape.Square, NaN))
+      })
+      graph.setConfigPartial({ enableSimulation: true, pointDefaultShape: PointShape.None, onSimulationStart })
+      expect(onSimulationStart).toHaveBeenCalledOnce()
+      graph.pause()
+      graph.renderOneFrame()
+
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2096, 2048])
+      expect(read(x, y)).toEqual([255, 0, 0, 255])
+      expect(read(x + 24, y + 24)).toEqual([0, 0, 0, 255])
+      graph.render(0, 0)
+      graph.renderOneFrame()
+      expect(read(x + 24, y + 24)).toEqual([255, 0, 0, 255])
     } finally { cleanup() }
   })
 

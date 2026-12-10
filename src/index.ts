@@ -29,6 +29,7 @@ import {
 } from '@/graph/canvas-pointer'
 import { resolveGraphDrawOptions, type GraphDrawOptions } from '@/graph/host-rendering'
 import { GraphStartupQueue } from '@/graph/graph-startup'
+import { getStyleDefaultChanges, StyleDefaultChange } from '@/graph/style-default-changes'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { applyWebGPUDataUpdates, type WebGPUDataChanges, type WebGPUStyleAnimation } from '@/graph/webgpu/data-updates'
 import type { PositionTransition, PreparedPositionTransition } from '@/graph/webgpu/position-transition'
@@ -2797,7 +2798,9 @@ class GraphImplementation implements PositionTextureSource {
       this.graph.refreshPointImageSizes()
       this.points?.updateImageSizes()
     }
-    if (prevConfig.pointDefaultShape !== this.config.pointDefaultShape) {
+    // Simulation callbacks may have changed the defaults before this refresh.
+    const styleDefaults = getStyleDefaultChanges(prevConfig, this.config)
+    if (styleDefaults & StyleDefaultChange.PointShape) {
       this.graph.updatePointShape()
       this.points?.updateShape()
     }
@@ -2808,11 +2811,11 @@ class GraphImplementation implements PositionTextureSource {
     if (prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth) {
       if (this.lines) this.lines.isLinkIndexBufferStale = true
     }
-    if (prevConfig.linkDefaultArrows !== this.config.linkDefaultArrows) {
+    if (styleDefaults & StyleDefaultChange.LinkArrows) {
       this.graph.updateArrows()
       this.lines?.updateArrow()
     }
-    if (prevConfig.linkDefaultStyle !== this.config.linkDefaultStyle) {
+    if (styleDefaults & StyleDefaultChange.LinkStyle) {
       this.graph.updateLinkStyles()
       this.lines?.updateStyle()
     }

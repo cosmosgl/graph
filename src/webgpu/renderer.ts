@@ -12,6 +12,7 @@ import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '@/graph/modules/Points/picking-utils'
 import type { SelectionArea } from '@/graph/modules/Points/selection-area'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
+import { getStyleDefaultChanges, StyleDefaultChange } from '@/graph/style-default-changes'
 import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '@/graph/variables'
 import { Lines } from '@/graph/webgpu/modules/Lines'
 import { assertStorageSize, storageLimit } from '@/graph/webgpu/modules/Shared/compute'
@@ -129,12 +130,7 @@ type EncodeOptions = {
   position?: PositionSource;
   coverPoints?: boolean;
 }
-enum PackedStyleDefault {
-  PointShape = 1,
-  LinkStyle = 2,
-  LinkArrows = 4,
-}
-const packedLinkDefaults = PackedStyleDefault.LinkStyle | PackedStyleDefault.LinkArrows
+const packedLinkDefaults = StyleDefaultChange.LinkStyle | StyleDefaultChange.LinkArrows
 const linkPickConfigKeys = [
   'renderLinks', 'linkWidthScale', 'scaleLinksOnZoom', 'linkArrowsSizeScale',
   'curvedLinks', 'curvedLinkSegments', 'curvedLinkWeight', 'curvedLinkControlPointDistance',
@@ -379,9 +375,7 @@ export class GraphRenderer {
 
   /** Record packed style invalidation before applying simulation config, which can rebuild synchronously. */
   public recordPackedStyleConfigChanges (previous: GraphConfigInterface): void {
-    if (previous.pointDefaultShape !== this.config.pointDefaultShape) this.pendingPackedDefaults |= PackedStyleDefault.PointShape
-    if (previous.linkDefaultStyle !== this.config.linkDefaultStyle) this.pendingPackedDefaults |= PackedStyleDefault.LinkStyle
-    if (previous.linkDefaultArrows !== this.config.linkDefaultArrows) this.pendingPackedDefaults |= PackedStyleDefault.LinkArrows
+    this.pendingPackedDefaults |= getStyleDefaultChanges(previous, this.config)
   }
 
   public invalidatePackedPointStyles (): void {
@@ -392,7 +386,7 @@ export class GraphRenderer {
   public takePackedStyleInvalidation (): { points: boolean; links: boolean; defaults: number } {
     const defaults = this.pendingPackedDefaults
     const invalidation = {
-      points: this.hasPackedPointStyleInvalidation || !!(defaults & PackedStyleDefault.PointShape),
+      points: this.hasPackedPointStyleInvalidation || !!(defaults & StyleDefaultChange.PointShape),
       links: !!(defaults & packedLinkDefaults),
       defaults,
     }
@@ -415,7 +409,7 @@ export class GraphRenderer {
     if (pointChannels.sizes) this.invalidateAreaFootprints()
     const hoverVisibilityChanged = this.updateConfigColors()
     if (hoverVisibilityChanged) this.pickRevision++
-    const pointShapeChanged = !!(this.pendingPackedDefaults & PackedStyleDefault.PointShape)
+    const pointShapeChanged = !!(this.pendingPackedDefaults & StyleDefaultChange.PointShape)
     if (!this.pointCount || this.pointCount !== this.data.pointsNumber) {
       // A direct simulation apply can provide selection positions ahead of the draw records.
       if (pointShapeChanged) {
@@ -451,11 +445,11 @@ export class GraphRenderer {
     const linkChanges = canRefreshLinks ? this.pendingPackedDefaults & packedLinkDefaults : 0
     if (linkChanges) this.refreshLinkStyleDefaults(linkChanges, continueTransition)
     const linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged ||
-      (this.lines.count > 0 && !!(linkChanges & PackedStyleDefault.LinkArrows))
+      (this.lines.count > 0 && !!(linkChanges & StyleDefaultChange.LinkArrows))
     if (linkPickingChanged) this.pickRevision++
     return {
-      linkStyle: !!(linkChanges & PackedStyleDefault.LinkStyle),
-      linkArrows: !!(linkChanges & PackedStyleDefault.LinkArrows),
+      linkStyle: !!(linkChanges & StyleDefaultChange.LinkStyle),
+      linkArrows: !!(linkChanges & StyleDefaultChange.LinkArrows),
       points: pointPriorityChanged || !!pointChannels.sizes ||
         previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
       links: linkPicking.enabled && this.lines.count > 0 && (linkPickingChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
@@ -712,7 +706,7 @@ export class GraphRenderer {
 
   private refreshPointStyleDefaults (channels: PointChannels, outlined: ReadonlySet<number> | undefined, continueTransition: boolean): void {
     const previousShapes = this.data.pointShapes
-    const shape = PackedStyleDefault.PointShape
+    const shape = StyleDefaultChange.PointShape
     if (channels.shapes) this.pendingPackedDefaults &= ~shape
     try {
       if (channels.shapes) this.data.updatePointShape()
@@ -734,8 +728,8 @@ export class GraphRenderer {
   private refreshLinkStyleDefaults (changes: number, continueTransition: boolean): void {
     const { data } = this
     const { linkStyles, linkArrows } = data
-    const patternsChanged = !!(changes & PackedStyleDefault.LinkStyle)
-    const arrowsChanged = !!(changes & PackedStyleDefault.LinkArrows)
+    const patternsChanged = !!(changes & StyleDefaultChange.LinkStyle)
+    const arrowsChanged = !!(changes & StyleDefaultChange.LinkArrows)
     this.pendingPackedDefaults &= ~changes
     try {
       if (patternsChanged) data.updateLinkStyles()
