@@ -3,7 +3,7 @@ import { Kernel } from '@luma.gl/graph'
 import source from '@/graph/modules/Points/interpolate-position.wgsl?raw'
 import type { PositionScales } from '@/graph/modules/Points/position-utils'
 import { workgroupGrid } from '@/graph/webgpu/modules/Shared/compute'
-import type { PointPositionBuffer } from './simulation'
+import type { GraphSimulation, PointPositionBuffer } from './simulation'
 import { captureFitTargets } from './simulation-data'
 
 /** Queue the copy before applyData can replace or overwrite the current allocation. */
@@ -131,9 +131,13 @@ export class PositionTransition {
     }
   }
 
-  public write (live: PointPositionBuffer, progress: number): boolean {
-    if (!this.buffers) return false
-    const { previous, target } = this.buffers
+  /** Apply progress to the expected cycle and publish the submitted write. */
+  public applyProgress (simulation: GraphSimulation, expectedCycle: object | undefined, progress: number): void {
+    const cycle = this.buffers
+    if (!cycle || cycle !== expectedCycle) return
+    const live = simulation.getPointPositionBuffer()
+    if (!live) return
+    const { previous, target } = cycle
     this.progress[0] = progress
     this.uniform.write(this.progress)
     const encoder = this.device.createCommandEncoder()
@@ -150,7 +154,7 @@ export class PositionTransition {
       this.device.submit(encoder.finish())
     } finally { encoder.destroy() }
     if (progress >= 1) this.clear()
-    return true
+    simulation.markPositionsChanged()
   }
 
   public clear (): void {

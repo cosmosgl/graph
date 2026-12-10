@@ -2490,11 +2490,6 @@ class GraphImplementation implements PositionTextureSource {
     return { ...view, previousPositions, styleProgress }
   }
 
-  private writeWebGPUPositionTransition (simulation: WebGPUSimulation, progress: number): void {
-    const live = simulation.getPointPositionBuffer()
-    if (live && this.webgpuPositionTransition?.write(live, progress)) simulation.markPositionsChanged()
-  }
-
   private clearRenderUpdateFlags (): void {
     this.isPointRingColorUpdateNeeded = false
     this.isPointColorUpdateNeeded = false
@@ -2645,7 +2640,7 @@ class GraphImplementation implements PositionTextureSource {
           const cycle = positionTransition.activeCycle
           this.preparingWebGPUPositionCycle = preparedCycle = cycle
           // A redraw or replacement from onZoomEnd must see the displayed source.
-          this.writeWebGPUPositionTransition(simulation, 0)
+          positionTransition.applyProgress(simulation, cycle, 0)
           // Cancelling a pan can submit another layout from onZoomEnd.
           this.webgpuPressPicking?.cancel()
           if (this._isDestroyed || this.webgpuPositionTransition?.activeCycle !== cycle) return
@@ -3572,9 +3567,7 @@ class GraphImplementation implements PositionTextureSource {
     this.transition.step(() => {
       if (this._isDestroyed || !interpolatePositions) return
       if (this.engine.backend === 'webgpu') {
-        if (cycle && cycle === this.webgpuPositionTransition?.activeCycle) {
-          this.writeWebGPUPositionTransition(this.engine.simulation, this.transition.progress)
-        }
+        this.webgpuPositionTransition?.applyProgress(this.engine.simulation, cycle, this.transition.progress)
       } else {
         this.points?.interpolatePosition(this.transition.progress)
         this.points?.gatherTrackers()

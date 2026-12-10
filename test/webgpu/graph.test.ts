@@ -1225,7 +1225,7 @@ describe('WebGPU Graph', () => {
         uploads.bytes('cosmos-point-style'), uploads.bytes('cosmos-point-order'),
         uploads.bytes('cosmos-link-style'), uploads.bytes('cosmos-link-widths'),
       ]
-      const frame = (elapsed: number): void => {
+      const frame = (elapsed: number, versionChange: number): void => {
         const before = graph.getPointPositionBuffer()!
         uploads.clear()
         reads.mockClear()
@@ -1233,18 +1233,21 @@ describe('WebGPU Graph', () => {
         graph.renderOneFrame()
         const after = graph.getPointPositionBuffer()!
         expect(after.buffer).toBe(before.buffer)
-        expect(after.version).toBeGreaterThan(before.version)
+        expect(after.version).toBe(before.version + versionChange)
         expect(reads).not.toHaveBeenCalled()
         expect(styleUploads()).toEqual([0, 0, 0, 0])
       }
       try {
         const target = Float32Array.of(2040, 2048, 2136, 2048, NaN, NaN)
         graph.setPointPositions(target)
+        const before = graph.getPointPositionBuffer()!.version
         graph.render(undefined, 1000)
+        // The layout upload and the progress-zero write each publish a version.
+        expect(graph.getPointPositionBuffer()!.version).toBe(before + 2)
         expect(reads).not.toHaveBeenCalled()
         expect(await graph.getPointPositionsAsync()).toEqual(positions())
 
-        frame(250)
+        frame(250, 1)
         expect((await graph.getPointPositionsAsync())[0]).toBe(2010)
         uploads.clear()
         graph.setLinkWidths(Float32Array.of(5))
@@ -1252,7 +1255,7 @@ describe('WebGPU Graph', () => {
         expect(styleUploads()).toEqual([0, 0, 0, Float32Array.BYTES_PER_ELEMENT])
         expect(graph.getLinkWidthByIndex(0)).toBe(5)
 
-        frame(250)
+        frame(250, 1)
         expect((await graph.getPointPositionsAsync())[0]).toBe(2020)
         uploads.clear()
         graph.setLinks(Float32Array.of(1, 0, 0, 1))
@@ -1262,14 +1265,73 @@ describe('WebGPU Graph', () => {
         expect(graph.getConnectedPointIndices(0)).toEqual([1, 0])
         expect(ended).not.toHaveBeenCalled()
 
-        frame(500)
+        frame(500, 1)
         expect(await graph.getPointPositionsAsync()).toEqual(target)
         expect(ended.mock.calls).toEqual([[false]])
+        frame(16, 0)
       } finally {
         reads.mockRestore()
         uploads.restore()
         clock.mockRestore()
       }
+    } finally { cleanup() }
+  })
+
+  it('keeps the live position and version on a failed transition submission, then publishes the retry once', async () => {
+    const ended = vi.fn()
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      backgroundColor: '#000',
+      pointDefaultColor: '#f00',
+      transitionEasing: TransitionEasing.Linear,
+      onTransitionEnd: ended,
+    })
+    try {
+      await graph.ready
+      let time = performance.now()
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => time)
+      try {
+        const target = Float32Array.of(2080, 2048, 2176, 2048, NaN, NaN)
+        const midpoint = Float32Array.of(2040, 2048, 2136, 2048, NaN, NaN)
+        graph.setPointPositions(target)
+        graph.render(undefined, 1000)
+        time += 500
+        graph.renderOneFrame()
+
+        // Sample the displayed frame before an asynchronous read can yield to composition.
+        const read = canvasPixelReader(host)
+        const from = graph.spaceToScreenPosition([2040, 2048])
+        const to = graph.spaceToScreenPosition([2080, 2048])
+        expect(read(...from)).toEqual([255, 0, 0, 255])
+        expect(read(...to)).toEqual([0, 0, 0, 255])
+
+        time += 500
+        const before = graph.getPointPositionBuffer()!.version
+        const submit = vi.spyOn(graph.simulation.device!, 'submit').mockImplementationOnce(command => {
+          command?.destroy()
+          throw new Error('Position interpolation submission failed')
+        })
+        try {
+          expect(() => graph.renderOneFrame()).toThrow('Position interpolation submission failed')
+          expect(submit).toHaveBeenCalledExactlyOnceWith(expect.anything())
+        } finally { submit.mockRestore() }
+        expect(graph.getPointPositionBuffer()!.version).toBe(before)
+        expect(ended).not.toHaveBeenCalled()
+        expect(read(...from)).toEqual([255, 0, 0, 255])
+        expect(read(...to)).toEqual([0, 0, 0, 255])
+        expect(await graph.getPointPositionsAsync()).toEqual(midpoint)
+
+        graph.renderOneFrame()
+        expect(graph.getPointPositionBuffer()!.version).toBe(before + 1)
+        expect(read(...from)).toEqual([0, 0, 0, 255])
+        expect(read(...to)).toEqual([255, 0, 0, 255])
+        expect(await graph.getPointPositionsAsync()).toEqual(target)
+        expect(ended).toHaveBeenCalledExactlyOnceWith(false)
+
+        graph.renderOneFrame()
+        expect(graph.getPointPositionBuffer()!.version).toBe(before + 1)
+      } finally { clock.mockRestore() }
     } finally { cleanup() }
   })
 

@@ -2034,7 +2034,9 @@ it('keeps a staged position transition off the old clock when pan cancellation d
   let positionsInRedraw: Promise<Float32Array> | undefined
   let sourcePixelInRedraw: number[] | undefined
   const redraw = vi.fn(() => {
+    const version = graph.getPointPositionBuffer()!.version
     graph.renderOneFrame()
+    expect(graph.getPointPositionBuffer()!.version).toBe(version)
     positionsInRedraw = graph.getPointPositionsAsync()
     const [x, y] = graph.spaceToScreenPosition([60, 100])
     sourcePixelInRedraw = readPixel(host.querySelector('canvas')!, x, y)
