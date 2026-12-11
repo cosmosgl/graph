@@ -32,21 +32,13 @@ import { GraphStartupQueue } from '@/graph/graph-startup'
 import { getStyleDefaultChanges, StyleDefaultChange } from '@/graph/style-default-changes'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { applyWebGPUDataUpdates, type WebGPUDataChanges, type WebGPUStyleAnimation } from '@/graph/webgpu/data-updates'
+import { WebGPUPointerActionQueue, type PointerAction, type PointerTarget } from '@/graph/webgpu/pointer-action-queue'
 import type { PositionTransition, PreparedPositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
 import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type WebGPUSelectionFeedback = { revision: number; pending: number; areaRequested: boolean }
-type PointerTarget = GraphPick | 'background'
-type PointerAction = 'click' | 'contextmenu'
-type PendingWebGPUPointerAction = {
-  kind: PointerAction;
-  event: MouseEvent;
-  revision?: number;
-  linkTopologyRevision?: number;
-  target?: PointerTarget | 'cancelled';
-}
 type RightClickPointer = CanvasPointer & { pointerType: string; pointerId?: number }
 type WebGPUDragSubject = Hovered & { offset: [number, number]; hoverPointer: CanvasPointer | undefined }
 type ZoomEvent = D3ZoomEvent<HTMLCanvasElement, undefined>
@@ -129,7 +121,7 @@ class GraphImplementation implements PositionTextureSource {
   private cameraRevision = 0
   /** The last camera command that reached the canvas or scheduled a transition. */
   private cameraCommandRevision = 0
-  private readonly pendingWebGPUPointerActions: PendingWebGPUPointerAction[] = []
+  private readonly webgpuPointerActions = new WebGPUPointerActionQueue()
   private interactionListeners?: AbortController
   private webgpuPressPicking?: ReturnType<typeof bindPressPicking>
   private webgpuPressSubject?: WebGPUDragSubject
@@ -2113,7 +2105,7 @@ class GraphImplementation implements PositionTextureSource {
     this._isDestroyed = true
     this.isReady = false
     this.startup.clear()
-    this.pendingWebGPUPointerActions.length = 0
+    this.webgpuPointerActions.clear()
     this.webgpuHoverPointer = undefined
     this.latestWebGPUHover = undefined
     this.transition.abort()
@@ -3754,8 +3746,7 @@ class GraphImplementation implements PositionTextureSource {
     if (!hasCallback) return
     const canvasPosition = position ?? getCanvasPointerPosition(this.canvas, event)
 
-    const action: PendingWebGPUPointerAction = { kind, event }
-    this.pendingWebGPUPointerActions.push(action)
+    const action = this.webgpuPointerActions.enqueue(kind, event)
     try {
       // Replay can move the point under the pointer before a dependent pick starts.
       const sample = async (afterReplay: boolean): Promise<PointerTarget | 'cancelled'> => {
@@ -3769,34 +3760,27 @@ class GraphImplementation implements PositionTextureSource {
         const hit = await webgpuRenderer.pick(...pick.position, view, this.store.isLinkHoveringEnabled, 'snapshot')
         return hit === null ? 'background' : hit ?? 'cancelled'
       }
-      action.target = (this.webgpuPressPicking ? await this.webgpuPressPicking.afterRelease(sample) : await sample(false)) ?? 'cancelled'
+      const target = this.webgpuPressPicking ? await this.webgpuPressPicking.afterRelease(sample) : await sample(false)
+      this.webgpuPointerActions.complete(action, target ?? 'cancelled')
     } catch (error) {
-      action.target = 'cancelled'
+      this.webgpuPointerActions.complete(action, 'cancelled')
       if (!this._isDestroyed && !device.isLost && (action.revision === undefined || action.revision === this.queryRevision)) console.error(error)
     }
-    this.deliverWebGPUPointerActions()
-  }
 
-  private deliverWebGPUPointerActions (): void {
-    while (this.pendingWebGPUPointerActions.length) {
-      if (this._isDestroyed || this.device?.isLost) {
-        this.pendingWebGPUPointerActions.length = 0
-        return
+    this.webgpuPointerActions.drain(
+      () => !this._isDestroyed && !this.device?.isLost,
+      ({ revision }) => revision !== undefined && revision !== this.queryRevision,
+      ({ kind, event, linkTopologyRevision }, target) => {
+        if (target !== 'background' && target.kind === 'link' &&
+          linkTopologyRevision !== this.webgpuRenderer?.appliedLinkTopologyRevision) return
+        try {
+          if (kind === 'click') this.dispatchClick(event, () => target)
+          else this.dispatchContextMenu(event, () => target)
+        } catch (error) {
+          console.error(error)
+        }
       }
-      const { target, revision, linkTopologyRevision, event, kind } = this.pendingWebGPUPointerActions[0]!
-      const stale = revision !== undefined && revision !== this.queryRevision
-      if (target === undefined && !stale) return
-      this.pendingWebGPUPointerActions.shift()
-      if (stale || target === undefined || target === 'cancelled') continue
-      if (target !== 'background' && target.kind === 'link' &&
-        linkTopologyRevision !== this.webgpuRenderer?.appliedLinkTopologyRevision) continue
-      try {
-        if (kind === 'click') this.dispatchClick(event, () => target)
-        else this.dispatchContextMenu(event, () => target)
-      } catch (error) {
-        console.error(error)
-      }
-    }
+    )
   }
 
   private dispatchClick (event: MouseEvent, getTarget: () => PointerTarget): void {
