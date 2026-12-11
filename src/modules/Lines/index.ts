@@ -8,13 +8,13 @@ import drawLineFrag from '@/graph/modules/Lines/draw-curve-line.frag?raw'
 import drawLineVert from '@/graph/modules/Lines/draw-curve-line.vert?raw'
 import fillGridWithSampledLinksFrag from '@/graph/modules/Lines/fill-sampled-links.frag?raw'
 import fillGridWithSampledLinksVert from '@/graph/modules/Lines/fill-sampled-links.vert?raw'
-import type { Points } from '@/graph/modules/Points'
+import type { Points, WebGLDrawScale } from '@/graph/modules/Points'
 import { PickingReadback } from '@/graph/modules/Points/picking-readback'
 import { resolvePickedLinkIndex } from '@/graph/modules/Points/picking-utils'
 import { defaultConfigValues, EXIT_DEFAULT_COLOR_CHANNEL, EDGE_RAMP_PX } from '@/graph/variables'
 import { getCurveLineGeometry } from '@/graph/modules/Lines/geometry'
 import { updateAttributeBuffer, updateAttributeBuffers } from '@/graph/modules/Shared/buffer'
-import { getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
+import { createTextureWithData, getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
 import { ensureVec2, ensureVec4, glslFloatLiteral } from '@/graph/modules/Shared/uniform-utils'
 import { readPixels, getRgbaColor } from '@/graph/helper'
 
@@ -343,7 +343,7 @@ export class Lines extends CoreModule {
    * blending — the sibling of the engine's own index pass, in the encoding deck.gl and most
    * hosts decode. Runs over the visible draw's buffers and textures. @internal
    */
-  public drawPicking (renderPass: RenderPass, alpha: number, indexOffset = 0): void {
+  public drawPicking (renderPass: RenderPass, scale: WebGLDrawScale, alpha: number, indexOffset = 0): void {
     const { points } = this
     if (!points) return
     if (!points.currentPositionTexture || points.currentPositionTexture.destroyed) return
@@ -364,7 +364,7 @@ export class Lines extends CoreModule {
     this.drawPickingCommand.setAttributes(this.getDrawCurveCommandAttributes())
     this.drawPickingCommand.setVertexCount(this.curveLineGeometry?.length ?? 0)
 
-    const uniforms = this.getDrawUniforms()
+    const uniforms = this.getDrawUniforms(scale)
     this.drawLineUniformStore.setUniforms({
       drawLineUniforms: { ...uniforms.drawLineUniforms, renderMode: 3.0 },
       drawLineFragmentUniforms: { ...uniforms.drawLineFragmentUniforms, renderMode: 3.0, pickingAlpha: alpha, pickingIndexOffset: indexOffset },
@@ -374,7 +374,7 @@ export class Lines extends CoreModule {
     this.drawPickingCommand.draw(renderPass)
   }
 
-  public draw (renderPass: RenderPass): void {
+  public draw (renderPass: RenderPass, scale: WebGLDrawScale): void {
     const { points } = this
     if (!points) return
     if (!points.currentPositionTexture || points.currentPositionTexture.destroyed) return
@@ -390,7 +390,7 @@ export class Lines extends CoreModule {
 
     this.updateLinkBlending()
 
-    this.drawLineUniformStore.setUniforms(this.getDrawUniforms())
+    this.drawLineUniformStore.setUniforms(this.getDrawUniforms(scale))
     this.drawCurveCommand.setBindings(this.getDrawBindings(points))
 
     // Update instance count
@@ -437,8 +437,7 @@ export class Lines extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.linkIndexTexture.copyImageData({
-        data: new Float32Array(screenWidth * screenHeight * 4).fill(0),
+      this.linkIndexTexture.writeData(new Float32Array(screenWidth * screenHeight * 4).fill(0), {
         bytesPerRow: getBytesPerRow('rgba32float', screenWidth),
         mipLevel: 0,
         x: 0,
@@ -698,14 +697,6 @@ export class Lines extends CoreModule {
       }
     }
 
-    const copyData = {
-      data: state,
-      bytesPerRow: getBytesPerRow('rgba32float', textureSize),
-      mipLevel: 0,
-      x: 0,
-      y: 0,
-    }
-
     if (!this.linkStatusTexture || this.linkStatusTexture.width !== textureSize || this.linkStatusTexture.height !== textureSize) {
       if (this.linkStatusTexture && !this.linkStatusTexture.destroyed) {
         this.linkStatusTexture.destroy()
@@ -716,10 +707,13 @@ export class Lines extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.linkStatusTexture.copyImageData(copyData)
-    } else {
-      this.linkStatusTexture.copyImageData(copyData)
     }
+    this.linkStatusTexture.writeData(state, {
+      bytesPerRow: getBytesPerRow('rgba32float', textureSize),
+      mipLevel: 0,
+      x: 0,
+      y: 0,
+    })
   }
 
   public updateCurveLineGeometry (): void {
@@ -1248,18 +1242,17 @@ export class Lines extends CoreModule {
   // the placeholder — the isLinkHighlightingActive uniform guards that branch.
   private ensureLinkStatusPlaceholder (): void {
     if (this.linkStatusTexture && !this.linkStatusTexture.destroyed) return
-    this.linkStatusTexture = this.device.createTexture({
+    this.linkStatusTexture = createTextureWithData(this.device, {
       width: 1,
       height: 1,
       format: 'rgba32float',
       usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
-      data: new Float32Array(4).fill(0),
-    })
+    }, new Float32Array(4))
     this.linkStatusTextureSize = 0
   }
 
   /** The uniforms every links draw shares — the visible pass and the host picking pass. */
-  private getDrawUniforms (): Parameters<NonNullable<typeof this.drawLineUniformStore>['setUniforms']>[0] {
+  private getDrawUniforms (scale: WebGLDrawScale): Parameters<NonNullable<typeof this.drawLineUniformStore>['setUniforms']>[0] {
     const { config, store } = this
     const hasHighlighting = config.highlightedLinkIndices !== undefined
     // One hovered link is drawn: a host's, when it set one, else the pointer's
@@ -1279,7 +1272,7 @@ export class Lines extends CoreModule {
         curvedLinkControlPointDistance: config.curvedLinkControlPointDistance,
         curvedLinkSegments: config.curvedLinks ? config.curvedLinkSegments : 1,
         scaleLinksOnZoom: config.scaleLinksOnZoom ? 1 : 0,
-        maxPointSize: store.maxPointSize,
+        maxPointSize: scale.maxPointSize,
         renderMode: 0.0, // Normal rendering
         hoveredLinkIndex,
         hoveredLinkWidthIncrease: config.hoveredLinkWidthIncrease,
@@ -1297,7 +1290,7 @@ export class Lines extends CoreModule {
         linkDefaultWidth: config.linkDefaultWidth,
         linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
         linkBlending: config.linkBlending ? 1 : 0,
-        pixelRatio: config.pixelRatio,
+        pixelRatio: scale.pixelRatio,
       },
       drawLineFragmentUniforms: {
         renderMode: 0.0, // Normal rendering

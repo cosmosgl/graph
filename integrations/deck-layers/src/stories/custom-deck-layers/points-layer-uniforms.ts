@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 import type { Texture } from '@luma.gl/core'
 
 const uniformBlock = `\

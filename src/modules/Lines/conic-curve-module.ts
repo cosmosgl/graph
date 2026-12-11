@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 
 /**
  * Shared GLSL for conic parametric curve (rational quadratic Bezier).

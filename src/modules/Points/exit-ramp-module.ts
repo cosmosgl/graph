@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 import exitRampGlsl from '@/graph/modules/Points/exit-ramp.glsl?raw'
 
 /**

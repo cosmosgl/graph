@@ -1,0 +1,645 @@
+diff --git a/src/scenes/dataset-draw.ts b/src/scenes/dataset-draw.ts
+new file mode 100644
+index 00000000..069c4796
+--- /dev/null
++++ b/src/scenes/dataset-draw.ts
+@@ -0,0 +1,113 @@
++import type { Graph } from '@cosmos.gl/graph'
++import { afterDraw, type DrawFence, type SceneDevice } from './graph-device'
++import type { DatasetSceneDefinition } from './types'
++
++function drawWebGLDataset (
++  gl: WebGL2RenderingContext, { pointCount, linkCount }: DatasetSceneDefinition, render: () => void
++): boolean {
++  let pointsDrawn = false
++  let linksDrawn = linkCount === 0
++  const draw = gl.drawArrays
++  const drawInstanced = gl.drawArraysInstanced
++  gl.drawArrays = function (mode, first, count) {
++    draw.call(this, mode, first, count)
++    if (mode === gl.POINTS && count === pointCount) pointsDrawn = true
++  }
++  gl.drawArraysInstanced = function (mode, first, count, instances) {
++    drawInstanced.call(this, mode, first, count, instances)
++    if (mode === gl.TRIANGLE_STRIP && count === 4 && instances === linkCount) linksDrawn = true
++  }
++  try {
++    render()
++    return pointsDrawn && linksDrawn
++  } finally {
++    gl.drawArrays = draw
++    gl.drawArraysInstanced = drawInstanced
++  }
++}
++
++function drawWebGPUDataset (
++  gpu: GPUDevice, { pointCount, linkCount }: DatasetSceneDefinition, render: () => void
++): boolean {
++  type Geometry = { pointsDrawn: boolean; linksDrawn: boolean }
++  const queuedDraws = new WeakSet<GPUCommandBuffer>()
++  const encoders = new WeakMap<GPUCommandEncoder, Geometry>()
++  const passes = new WeakMap<GPURenderPassEncoder, Geometry>()
++  const queue = gpu.queue
++  const encoder = GPUCommandEncoder.prototype
++  const pass = GPURenderPassEncoder.prototype
++  const { beginRenderPass, finish } = encoder
++  const { draw } = pass
++  const { submit } = queue
++  let fullDrawSubmitted = false
++
++  // A luma encoder may already exist when the manual frame starts.
++  encoder.beginRenderPass = function (descriptor) {
++    const result = beginRenderPass.call(this, descriptor)
++    let geometry = encoders.get(this)
++    if (!geometry) {
++      geometry = { pointsDrawn: false, linksDrawn: linkCount === 0 }
++      encoders.set(this, geometry)
++    }
++    passes.set(result, geometry)
++    return result
++  }
++  pass.draw = function (vertices, instances, firstVertex, firstInstance) {
++    draw.call(this, vertices, instances, firstVertex, firstInstance)
++    const geometry = passes.get(this)
++    if (!geometry || vertices !== 4) return
++    if (!geometry.pointsDrawn && instances === pointCount) geometry.pointsDrawn = true
++    else if (instances === linkCount) geometry.linksDrawn = true
++  }
++  encoder.finish = function (descriptor) {
++    const buffer = finish.call(this, descriptor)
++    const geometry = encoders.get(this)
++    if (geometry?.pointsDrawn && geometry.linksDrawn) queuedDraws.add(buffer)
++    return buffer
++  }
++  queue.submit = function (commands) {
++    const buffers = Array.from(commands)
++    submit.call(this, buffers)
++    if (buffers.some(buffer => queuedDraws.has(buffer))) fullDrawSubmitted = true
++  }
++  try {
++    render()
++    return fullDrawSubmitted
++  } finally {
++    encoder.beginRenderPass = beginRenderPass
++    encoder.finish = finish
++    pass.draw = draw
++    queue.submit = submit
++  }
++}
++
++/** Keep the loader up through the first submitted point and link draws and their GPU completion. */
++export async function waitForDatasetDraw (
++  graph: Graph, device: SceneDevice, dataset: DatasetSceneDefinition, signal?: AbortSignal
++): Promise<void> {
++  const { gl, gpu } = device
++  const deadline = performance.now() + 30_000
++  const render = (): void => { graph.renderOneFrame() }
++  let fence: DrawFence | undefined
++  let loss: Error | undefined
++  gpu?.lost.then(info => { loss = new Error(info.message || 'The GPU device was lost.') })
++  try {
++    while (true) {
++      await new Promise<void>(resolve => window.setTimeout(resolve, 16))
++      signal?.throwIfAborted()
++      if (loss) throw loss
++      if (gl?.isContextLost()) throw new Error('The GPU context was lost.')
++      if (performance.now() >= deadline) {
++        throw new Error(fence ? 'The GPU did not complete the full graph draw.' : 'The GPU did not submit the expected point and link draws.')
++      }
++      if (!fence && (gl ? drawWebGLDataset(gl, dataset, render) : drawWebGPUDataset(gpu, dataset, render))) {
++        // Fence the observed submission before yielding to the next browser frame.
++        fence = afterDraw(device)
++      }
++      if (fence?.completed()) break
++    }
++    if (gl && gl.getError() !== gl.NO_ERROR) throw new Error('A GPU error interrupted the full graph draw.')
++  } finally {
++    fence?.release?.()
++  }
++}
+diff --git a/src/scenes/dataset-scene.ts b/src/scenes/dataset-scene.ts
+index 515ff266..e1e57e8c 100644
+--- a/src/scenes/dataset-scene.ts
++++ b/src/scenes/dataset-scene.ts
+@@ -1,30 +1,26 @@
+ import { Graph } from '@cosmos.gl/graph'
++import { waitForDatasetDraw } from './dataset-draw'
++import { replayBackend, sceneDevice, uploadedPositions, type SceneDevice } from './graph-device'
+ import { loadDataset } from './dataset-loader'
+ import type { SceneControls } from './renderer'
+ import type { DatasetSceneDefinition } from './types'
+
+-/** Keep the loader up until the first full draw has completed on the GPU. */
+-async function waitForInitialDraw (container: HTMLDivElement, signal?: AbortSignal): Promise<void> {
+-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+-  signal?.throwIfAborted()
+-  const gl = container.querySelector('canvas')?.getContext('webgl2')
+-  if (!gl || gl.isContextLost()) throw new Error('The GPU could not open the full graph.')
+-  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+-  if (!fence) throw new Error('The GPU could not start the first frame.')
+-  const deadline = performance.now() + 30000
+-  gl.flush()
+-  try {
+-    while (true) {
+-      signal?.throwIfAborted()
+-      const status = gl.clientWaitSync(fence, 0, 0)
+-      if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED) break
+-      if (status === gl.WAIT_FAILED || performance.now() >= deadline) throw new Error('The GPU could not draw the full graph.')
+-      await new Promise<void>(resolve => window.setTimeout(resolve, 16))
+-    }
+-    if (gl.getError() !== gl.NO_ERROR) throw new Error('A GPU error interrupted the full graph draw.')
+-  } finally {
+-    gl.deleteSync(fence)
++async function checkUploadAndDraw (device: SceneDevice, draw: () => Promise<void>): Promise<void> {
++  const { gpu } = device
++  if (!gpu) {
++    await draw()
++    return
+   }
++  // An invalid command can still leave the queue idle. Check errors from
++  // the upload and the first draw on this scene's own WebGPU device.
++  gpu.pushErrorScope('validation')
++  gpu.pushErrorScope('out-of-memory')
++  let failure: GPUError | undefined
++  try { await draw() } finally {
++    const [memory, validation] = await Promise.all([gpu.popErrorScope(), gpu.popErrorScope()])
++    failure = memory ?? validation ?? undefined
++  }
++  if (failure) throw new Error(failure.message)
+ }
+
+ /** Static datasets upload once; the engine draws on camera/input changes. */
+@@ -58,6 +54,7 @@ export async function createDatasetScene (
+     Math.max(1, container.clientHeight) * (container.clientWidth <= 700 ? 0.48 : 0.78) / Math.max(1, maxY - minY)
+   )
+   const graph = new Graph(container, {
++    webgpu: replayBackend === 'webgpu',
+     backgroundColor: definition.background,
+     spaceSize: 4096,
+     rescalePositions: false,
+@@ -98,23 +95,33 @@ export async function createDatasetScene (
+   try {
+     await graph.ready
+     signal?.throwIfAborted()
+-    graph.setPointPositions(positions, true)
+-    graph.setLinks(links)
+-    graph.render(0, 0)
+-    const query = new URLSearchParams(window.location.search)
+-    if (query.has('capture') && query.has('overview')) fitView(0)
+-    else {
+-      const { center, height } = dataset.initialView
+-      graph.setZoomTransformByPointPositions(
+-        Float32Array.from(center, value => 2048 + value * 1000),
+-        0, Math.max(1, container.clientHeight) / (height * 1000), 0, false
+-      )
+-    }
+-    await waitForInitialDraw(container, signal)
+-    const uploaded = graph.getPointPositionTexture()?.pointCount
++    const canvas = container.querySelector('canvas')
++    if (!canvas) throw new Error('The graph did not create its drawing canvas.')
++    const device = sceneDevice(graph, canvas)
++    await checkUploadAndDraw(device, async () => {
++      graph.setPointPositions(positions, true)
++      graph.setLinks(links)
++      graph.render(0, 0)
++      const query = new URLSearchParams(window.location.search)
++      if (query.has('capture') && query.has('overview')) fitView(0)
++      else {
++        const { center, height } = dataset.initialView
++        graph.setZoomTransformByPointPositions(
++          Float32Array.from(center, value => 2048 + value * 1000),
++          0, Math.max(1, container.clientHeight) / (height * 1000), 0, false
++        )
++      }
++      await waitForDatasetDraw(graph, device, definition, signal)
++    })
++    signal?.throwIfAborted()
++    const uploaded = uploadedPositions(graph)?.pointCount
+     if (uploaded !== definition.pointCount) throw new Error('The uploaded point count does not match the dataset.')
+-    container.setAttribute('data-points', String(uploaded))
+-    container.setAttribute('data-links', String(definition.linkCount))
++    const uploadedLinks = graph.getLinkWidths().length
++    if (uploadedLinks !== definition.linkCount) throw new Error('The uploaded link count does not match the dataset.')
++    container.dataset.backend = device.gpu ? 'webgpu' : 'webgl'
++    container.dataset.points = String(uploaded)
++    container.dataset.links = String(uploadedLinks)
++    container.dataset.completedDraws = '1'
+   } catch (error) {
+     destroy()
+     throw error
+diff --git a/src/scenes/graph-device.ts b/src/scenes/graph-device.ts
+new file mode 100644
+index 0000000..b405700
+--- /dev/null
++++ b/src/scenes/graph-device.ts
+@@ -0,0 +1,63 @@
++import type { Graph } from '@cosmos.gl/graph'
++
++declare const LAB_WEBSITE_BACKEND: 'webgl' | 'webgpu'
++declare const LAB_WEBSITE_SMOKE: boolean
++
++export const replayBackend = LAB_WEBSITE_BACKEND
++export const replaySmoke = LAB_WEBSITE_SMOKE
++export type SceneDevice = { gl: WebGL2RenderingContext; gpu?: undefined } | { gpu: GPUDevice; gl?: undefined }
++
++/** Inspect the device already chosen by the installed Graph package. */
++export function sceneDevice (graph: Graph, canvas: HTMLCanvasElement): SceneDevice {
++  const handle = graph.simulation.device?.handle
++  if (typeof GPUDevice !== 'undefined' && handle instanceof GPUDevice) {
++    if (replayBackend !== 'webgpu' || !canvas.getContext('webgpu')) {
++      throw new Error('The packed Graph did not open the requested canvas backend.')
++    }
++    return { gpu: handle }
++  }
++  if (replayBackend === 'webgpu') throw new Error('The packed Graph did not open a WebGPU device.')
++  const gl = canvas.getContext('webgl2')
++  if (!gl || gl.isContextLost()) throw new Error('The GPU could not open the full graph.')
++  return { gl }
++}
++
++interface PositionSource {
++  getPointPositionTexture?: () => { pointCount: number; textureSize: number } | undefined;
++  getPointPositionBuffer?: () => { pointCount: number } | undefined;
++}
++
++export function uploadedPositions (graph: PositionSource): { pointCount: number; textureSize?: number } | undefined {
++  return graph.getPointPositionTexture?.() ?? graph.getPointPositionBuffer?.()
++}
++
++export interface DrawFence {
++  completed(): boolean;
++  release?(): void;
++}
++
++/** A fence belongs to the exact queue that rendered the graph. */
++export function afterDraw ({ gl, gpu }: SceneDevice): DrawFence {
++  if (gl) {
++    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
++    if (!sync) throw new Error('The GPU could not create a completion fence.')
++    gl.flush()
++    return {
++      completed (): boolean {
++        const state = gl.clientWaitSync(sync, 0, 0)
++        if (state === gl.WAIT_FAILED || gl.isContextLost()) throw new Error('The GPU could not complete this frame.')
++        return state === gl.CONDITION_SATISFIED || state === gl.ALREADY_SIGNALED
++      },
++      release: (): void => { gl.deleteSync(sync) },
++    }
++  }
++  let done = false
++  let error: Error | undefined
++  gpu.queue.onSubmittedWorkDone().then(() => { done = true }, reason => { error = new Error(String(reason)) })
++  return {
++    completed (): boolean {
++      if (error) throw error
++      return done
++    },
++  }
++}
+diff --git a/src/scenes/roads.ts b/src/scenes/roads.ts
+index b419869..6b82686 100644
+--- a/src/scenes/roads.ts
++++ b/src/scenes/roads.ts
+@@ -1,3 +1,4 @@
++import { replaySmoke } from './graph-device'
+ import type { DatasetSceneDefinition } from './types'
+
+ export const westernRoads: DatasetSceneDefinition = {
+@@ -5,8 +6,8 @@ export const westernRoads: DatasetSceneDefinition = {
+   title: 'California–Nevada Road Network',
+   description: 'The original DIMACS road graph of California and Nevada. Its 4,657,742 directed arc records ' +
+     'include opposite directions and repeated endpoint pairs, which are drawn once.',
+-  pointCount: 1890815,
+-  linkCount: 2315222,
++  pointCount: replaySmoke ? 7 : 1890815,
++  linkCount: replaySmoke ? 4 : 2315222,
+   background: '#111318',
+   source: { label: 'Data: DIMACS Shortest Paths Challenge ↗', url: 'https://web.archive.org/web/*/http://www.dis.uniroma1.it/challenge9/download.shtml' },
+   dataset: {
+diff --git a/src/scenes/stress.ts b/src/scenes/stress.ts
+index 7d5b210..8ca071a 100644
+--- a/src/scenes/stress.ts
++++ b/src/scenes/stress.ts
+@@ -1,11 +1,12 @@
+ import { Graph } from '@cosmos.gl/graph'
++import { afterDraw, replayBackend, replaySmoke, sceneDevice, uploadedPositions, type DrawFence, type SceneDevice } from './graph-device'
+ import type { SceneControls } from './renderer'
+ import type { SceneDefinition } from './types'
+ import { STRESS_POINT_COUNTS } from './stress-data'
+ import type { StressBounds, StressResponse } from './stress-data'
+
+ const mobile = matchMedia('(max-width: 700px), (hover: none) and (pointer: coarse)').matches
+-const initialPointCount = mobile ? 5_000_000 : 10_000_000
++const initialPointCount = replaySmoke ? 1_000_000 : mobile ? 5_000_000 : 10_000_000
+ const initialMillions = initialPointCount / 1_000_000
+
+ export const tenMillionPoints: SceneDefinition = {
+@@ -21,6 +22,8 @@ export const tenMillionPoints: SceneDefinition = {
+ }
+
+ const FIRST_DRAW_TIMEOUT_MS = 10000
++const usesPositionTextures = replayBackend === 'webgl'
++const positionBytesPerPoint = 4 * Float32Array.BYTES_PER_ELEMENT
+
+ interface TimerExtension {
+   TIME_ELAPSED_EXT: number;
+@@ -28,13 +31,13 @@ interface TimerExtension {
+ }
+
+ interface PendingFrame {
+-  fence: WebGLSync;
++  fence: DrawFence;
+   first: boolean;
+   readonly submittedAt: number;
+ }
+
+ /** Count the actual point vertices submitted by cosmos, then restore the GL methods. */
+-function verifyPointDraw (gl: WebGL2RenderingContext, draw: () => void): { vertices: number; calls: number } {
++function verifyPointDraw (gl: WebGL2RenderingContext, draw: () => void): { points: number; vertices: number; calls: number } {
+   let vertices = 0
+   let calls = 0
+   const record = (mode: number, count: number, instances = 1): void => {
+@@ -65,19 +68,38 @@ function verifyPointDraw (gl: WebGL2RenderingContext, draw: () => void): { verti
+     gl.drawArraysInstanced = instancedArrays
+     gl.drawElementsInstanced = instancedElements
+   }
+-  return { vertices, calls }
++  return { vertices, calls, points: vertices }
++}
++
++/** This benchmark renders only points, as four-vertex WebGPU triangle strips. */
++function verifyPointInstances (render: () => void): ReturnType<typeof verifyPointDraw> {
++  let points = 0
++  let calls = 0
++  let vertices = 0
++  const pass = GPURenderPassEncoder.prototype
++  const draw = pass.draw
++  pass.draw = function (count, instances = 1, first, start): undefined {
++    if (count === 4) {
++      points += instances
++      vertices += count * instances
++      calls++
++    }
++    return draw.call(this, count, instances, first, start)
++  }
++  try { render() } finally { pass.draw = draw }
++  return { points, vertices, calls }
+ }
+
+ async function waitForPointDraw (
+-  gl: WebGL2RenderingContext,
++  { gl }: SceneDevice,
+   render: () => void,
+   current: () => boolean
+ ): Promise<ReturnType<typeof verifyPointDraw> | undefined> {
+   const deadline = performance.now() + FIRST_DRAW_TIMEOUT_MS
+   while (current()) {
+-    if (gl.isContextLost()) throw new Error('The GPU context was lost.')
+-    const draw = verifyPointDraw(gl, render)
+-    if (gl.getError() !== gl.NO_ERROR) throw new Error('A GPU error interrupted the first point draw.')
++    if (gl?.isContextLost()) throw new Error('The GPU context was lost.')
++    const draw = gl ? verifyPointDraw(gl, render) : verifyPointInstances(render)
++    if (gl && gl.getError() !== gl.NO_ERROR) throw new Error('A GPU error interrupted the first point draw.')
+     if (draw.calls || draw.vertices) return draw
+     // luma.gl can skip drawing until the point pipeline finishes linking.
+     if (performance.now() >= deadline) throw new Error('The GPU did not submit the first point draw.')
+@@ -106,10 +128,10 @@ export async function createStressScene (
+     <div class="benchmark-count-field"><select id="benchmark-count">${STRESS_POINT_COUNTS.map(count =>
+     `<option value="${count}"${count === initialPointCount ? ' selected' : ''}>${(count / 1000000).toFixed(0)} million</option>`
+   ).join('')}</select></div>
+-    <p class="benchmark-memory">Estimated GPU data <span></span></p>
++    <p class="benchmark-memory">${usesPositionTextures ? 'Estimated GPU data' : 'Position buffer size'} <span></span></p>
+     <button class="benchmark-run" type="button">Render ${initialMillions}M points</button>
+     <p class="benchmark-status" role="status">Ready to load. This test measures rendering, with the simulation off.</p>
+-    <div class="benchmark-verified" hidden><span>Verified point vertices / frame</span><strong>0</strong></div>
++    <div class="benchmark-verified" hidden><span>Verified points / frame</span><strong>0</strong></div>
+     <dl class="benchmark-metrics">
+       <div><dt>GPU-completed FPS</dt><dd data-metric="fps">—</dd></div>
+       <div><dt>GPU draw time</dt><dd data-metric="gpu">—</dd></div>
+@@ -149,7 +171,7 @@ export async function createStressScene (
+   let destroyed = false
+   let onscreen = true
+   let graph: Graph | undefined
+-  let gl: WebGL2RenderingContext | undefined
++  let device: SceneDevice | undefined
+   let timer: TimerExtension | null = null
+   let canvas: HTMLCanvasElement | undefined
+   let worker: Worker | undefined
+@@ -182,7 +204,9 @@ export async function createStressScene (
+
+   const updateTarget = (): void => {
+     const count = Number(select.value)
+-    memory.textContent = `≈ ${(count * 164 / 1000000000).toFixed(2)} GB`
++    memory.textContent = usesPositionTextures
++      ? `≈ ${(count * 164 / 1000000000).toFixed(2)} GB`
++      : `${(count * positionBytesPerPoint / 1000000).toLocaleString()} MB`
+     run.textContent = `Render ${count / 1000000}M points`
+     run.disabled = graph !== undefined && count === activeCount
+   }
+@@ -206,15 +230,16 @@ export async function createStressScene (
+     frame = 0
+     worker?.terminate()
+     worker = undefined
+-    if (pending) gl?.deleteSync(pending.fence)
+-    if (pendingTimer) gl?.deleteQuery(pendingTimer)
++    pending?.fence.release?.()
++    if (pendingTimer) device?.gl?.deleteQuery(pendingTimer)
+     pending = undefined
+     pendingTimer = undefined
+     resetMetrics(performance.now())
+     canvas?.removeEventListener('webglcontextlost', contextLost)
++    device?.gpu?.removeEventListener('uncapturederror', gpuError)
+     graph?.destroy()
+     graph = undefined
+-    gl = undefined
++    device = undefined
+     canvas = undefined
+     timer = null
+     loaded = false
+@@ -227,6 +252,8 @@ export async function createStressScene (
+     mobileStatus.textContent = ''
+     surface.setAttribute('aria-label', `Point cloud. ${cameraInstructions}`)
+     container.dispatchEvent(new CustomEvent<number | null>('benchmark-verified', { detail: null }))
++    surface.removeAttribute('data-completed-draws')
++    surface.removeAttribute('data-verified-points')
+     surface.removeAttribute('data-verified-vertices')
+     surface.removeAttribute('data-draw-calls')
+     surface.removeAttribute('data-texture-size')
+@@ -244,6 +271,7 @@ export async function createStressScene (
+     mobileStatus.textContent = message
+   }
+   const contextLost = (): void => { fail('The GPU context was lost.') }
++  const gpuError = (event: GPUUncapturedErrorEvent): void => { fail(event.error.message) }
+   const canRedraw = (): boolean => !destroyed && !paused && onscreen && !document.hidden
+   const fitScale = (): number => Math.min(
+     Math.max(1, surface.clientWidth) * 0.86 / (bounds[2] - bounds[0]),
+@@ -265,23 +293,25 @@ export async function createStressScene (
+   }
+   const tick = (now: number): void => {
+     frame = 0
+-    if (destroyed || !graph || !gl) return
+-    if (gl.isContextLost()) {
++    if (destroyed || !graph || !device) return
++    const { gl } = device
++    if (gl?.isContextLost()) {
+       contextLost()
+       return
+     }
+     if (pending) {
+-      const state = gl.clientWaitSync(pending.fence, 0, 0)
+-      if (state === gl.WAIT_FAILED || (state === gl.TIMEOUT_EXPIRED && now - pending.submittedAt > 45000)) {
+-        fail('The GPU could not complete this frame.')
+-        return
+-      }
+-      if (state === gl.TIMEOUT_EXPIRED) {
+-        schedule()
++      try {
++        if (!pending.fence.completed()) {
++          if (now - pending.submittedAt > 45000) throw new Error('The GPU could not complete this frame.')
++          schedule()
++          return
++        }
++      } catch (error) {
++        fail(error instanceof Error ? error.message : 'The GPU could not complete this frame.')
+         return
+       }
+-      gl.deleteSync(pending.fence)
+-      if (pendingTimer && timer) {
++      pending.fence.release?.()
++      if (gl && pendingTimer && timer) {
+         const disjoint = gl.getParameter(timer.GPU_DISJOINT_EXT)
+         const available = !disjoint && gl.getQueryParameter(pendingTimer, gl.QUERY_RESULT_AVAILABLE)
+         if (disjoint) {
+@@ -298,10 +328,11 @@ export async function createStressScene (
+       }
+       const first = pending.first
+       pending = undefined
+-      if (gl.getError() !== gl.NO_ERROR) {
++      if (gl && gl.getError() !== gl.NO_ERROR) {
+         fail('A GPU error interrupted the test.')
+         return
+       }
++      surface.dataset.completedDraws = String(Number(surface.dataset.completedDraws ?? 0) + 1)
+       if (first) {
+         loaded = true
+         surface.style.cursor = 'grab'
+@@ -314,7 +345,7 @@ export async function createStressScene (
+         metric('load').textContent = `${((now - loadStarted) / 1000).toFixed(2)} s`
+         pauseButton.disabled = false
+         zoomButtons.forEach(button => { button.disabled = false })
+-        status.textContent = `${activeCount.toLocaleString()} vertices verified in one cosmos point draw. Simulation off.`
++        status.textContent = `${activeCount.toLocaleString()} points verified in one Cosmos draw. Simulation off.`
+         metric('fps').textContent = paused ? 'Paused' : 'Measuring…'
+         resetMetrics(now)
+       } else framesCompleted++
+@@ -328,20 +359,17 @@ export async function createStressScene (
+       dirty = false
+       setCamera()
+       // The timer result can lag the frame fence. Keep at most one timer pending.
+-      const query = timer && !pendingTimer ? gl.createQuery() : null
+-      if (query && timer) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
++      const query = gl && timer && !pendingTimer ? gl.createQuery() : null
++      if (gl && query && timer) gl.beginQuery(timer.TIME_ELAPSED_EXT, query)
+       graph.renderOneFrame()
+-      if (query && timer) {
++      if (gl && query && timer) {
+         gl.endQuery(timer.TIME_ELAPSED_EXT)
+         pendingTimer = query
+       }
+-      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+-      if (!fence) {
+-        fail('The GPU could not create a completion fence.')
++      try { pending = { fence: afterDraw(device), first: false, submittedAt: performance.now() } } catch (error) {
++        fail(error instanceof Error ? error.message : 'The GPU could not create a completion fence.')
+         return
+       }
+-      pending = { fence, first: false, submittedAt: performance.now() }
+-      gl.flush()
+     }
+     schedule()
+   }
+@@ -457,9 +485,13 @@ export async function createStressScene (
+     run.disabled = true
+     releaseButton.disabled = false
+     mobileOverlay.hidden = false
+-    showProgress('Preparing WebGL 2…')
++    delete surface.dataset.backend
++    delete surface.dataset.storageLimit
++    delete surface.dataset.positionBytes
++    showProgress('Preparing the GPU…')
+     try {
+       graph = new Graph(surface, {
++        webgpu: replayBackend === 'webgpu',
+         enableSimulation: false,
+         enableRenderLoop: false,
+         transitionDuration: 0,
+@@ -481,12 +513,25 @@ export async function createStressScene (
+       await graph.ready
+       if (!current()) return
+       canvas = surface.querySelector('canvas')!
+-      gl = canvas.getContext('webgl2') ?? undefined
+-      if (!gl) throw new Error('WebGL 2 is unavailable in this browser.')
+-      canvas.addEventListener('webglcontextlost', contextLost)
++      device = sceneDevice(graph, canvas)
++      const { gl, gpu } = device
++      surface.dataset.backend = gpu ? 'webgpu' : 'webgl'
+       const side = Math.ceil(Math.sqrt(count))
+-      if ((gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) < side) throw new Error(`This GPU cannot hold the ${side} × ${side} position texture.`)
+-      timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExtension | null
++      if (gl) {
++        canvas.addEventListener('webglcontextlost', contextLost)
++        if ((gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) < side) throw new Error(`This GPU cannot hold the ${side} × ${side} position texture.`)
++        timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExtension | null
++      } else {
++        gpu.addEventListener('uncapturederror', gpuError)
++        gpu.lost.then(info => { if (current()) fail(info.message || 'The GPU device was lost.') })
++        const positionBytes = count * positionBytesPerPoint
++        const limit = gpu.limits.maxStorageBufferBindingSize
++        surface.dataset.positionBytes = String(positionBytes)
++        surface.dataset.storageLimit = String(limit)
++        if (positionBytes > limit) {
++          throw new Error(`The positions need ${positionBytes.toLocaleString()} bytes. This device allows ${limit.toLocaleString()} per storage binding.`)
++        }
++      }
+       worker = new Worker(new URL('./stress.worker.ts', import.meta.url), { type: 'module' })
+       worker.onerror = (): void => { if (current()) fail('Point generation failed.') }
+       worker.onmessage = (event: MessageEvent<StressResponse>): void => {
+@@ -507,28 +552,28 @@ export async function createStressScene (
+           cameraY = (bounds[1] + bounds[3]) / 2
+           showProgress('Uploading points and waiting for the first completed GPU frame…')
+           const drawFirstFrame = async (): Promise<void> => {
+-            if (!current() || !graph || !gl) return
++            if (!current() || !graph || !device) return
+             const drawingGraph = graph
+-            const context = gl
++            const context = device
+             try {
+               drawingGraph.setPointPositions(message.positions)
+               drawingGraph.render(0, 0)
+-              const texture = drawingGraph.getPointPositionTexture()
+-              if (texture?.pointCount !== count || texture.textureSize !== side) throw new Error('The GPU point texture has an unexpected count.')
++              const storage = uploadedPositions(drawingGraph)
++              if (storage?.pointCount !== count || (context.gl && storage.textureSize !== side)) {
++                throw new Error('The GPU point storage has an unexpected count.')
++              }
+               const draw = await waitForPointDraw(context, () => {
+                 setCamera()
+                 drawingGraph.renderOneFrame()
+               }, current)
+               if (!draw || !current()) return
+-              if (draw.vertices !== count || draw.calls !== 1) throw new Error('The point draw did not submit the full requested count.')
++              if (draw.points !== count || draw.calls !== 1) throw new Error('The point draw did not submit the full requested count.')
++              surface.setAttribute('data-verified-points', String(draw.points))
+               surface.setAttribute('data-verified-vertices', String(draw.vertices))
+               surface.setAttribute('data-draw-calls', String(draw.calls))
+-              surface.setAttribute('data-texture-size', String(texture.textureSize))
++              if (storage.textureSize !== undefined) surface.setAttribute('data-texture-size', String(storage.textureSize))
+               metric('resolution').textContent = `${canvas!.width} × ${canvas!.height}`
+-              const fence = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)
+-              if (!fence) throw new Error('The GPU could not create a completion fence.')
+-              pending = { fence, first: true, submittedAt: performance.now() }
+-              context.flush()
++              pending = { fence: afterDraw(context), first: true, submittedAt: performance.now() }
+               schedule()
+             } catch (error) {
+               if (current()) fail(error instanceof Error ? error.message : 'The GPU could not initialize this point count.')

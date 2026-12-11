@@ -8,6 +8,10 @@ built to render hundreds of thousands of points and links interactively. It rend
 This file orients an AI agent (or a new contributor) to the codebase. For project governance and the
 contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`, and `GOVERNANCE.md`.
 
+Follow [Performance and API responsibilities](CONTRIBUTING.md#performance-and-api-responsibilities)
+across all features, backends, and integrations. Document caller responsibilities and preserve
+supported behavior. In reviews, ask which guarantee justifies extra work and which users pay for it.
+
 ## Codebase map (`src/`)
 
 - `index.ts` — public API: the `Graph` class and its data-ingest methods (`setPointPositions`,
@@ -40,6 +44,7 @@ contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`,
   tag vocabulary and the sidebar order, and both must stay inline literals for Storybook to index them.
   Stories that belong to an integration package live with it (`integrations/*/src/stories/`) and are
   globbed by the same root Storybook into the same flat sidebar.
+  Follow the [Storybook example UI guidance](CONTRIBUTING.md#storybook-example-ui) when adding or updating an example.
 - `helper.ts` — utilities (e.g. `getRgbaColor`: parse a CSS/hex color into a normalized RGBA tuple).
 
 `integrations/deck-layers/` — the `@cosmos.gl/deck-layers` workspace package: a deck.gl layer that runs
@@ -82,9 +87,12 @@ Requires Node ≥ 22, pnpm ≥ 10 (the repo is a pnpm workspace: the root is the
 - `pnpm run build` — production build (Vite, ES + UMD).
 - `pnpm run watch` — rebuild on change.
 - `pnpm run lint` — ESLint over `src` (`lint-staged` runs on commit).
-- `pnpm test` — the vitest browser suite (real WebGL 2 in headless Chromium): engine host-embedding
-  contracts and the deck-layers runtime tests (data loading and style channels, the view handed
-  to cosmos, config, simulation stepping, picking, hover and drag).
+- `pnpm test` — the Graph and Deck browser suite in Playwright Chromium, with WebGL and WebGPU
+  configured in `vitest.config.ts`. `pnpm run test:watch` watches both. Put shared public behaviors
+  in `test/contracts/`, where they run against both backends. Shared Graph tests use
+  `test/graph-contract.ts` to select the backend through the public constructor. Native resource
+  and API checks live in `test/webgl/` and `test/webgpu/`. Tests of pure logic in `test/unit/` run
+  once. On machines without a WebGPU-capable GPU, use `COSMOS_TEST_SWIFTSHADER=1 pnpm test`, as CI does.
 - `pnpm run typecheck` — `tsc --noEmit` over everything we author, stories and `test/` included
   (the base `tsconfig.json` drives declaration emit, so it is scoped to what ships and excludes
   `src/stories`; `tsconfig.typecheck.json` widens the program). **Ensure the project lints,
@@ -115,3 +123,10 @@ the mechanic; close with the resulting guarantee. Wrap ~72 columns. The model to
 
 After a cosmos.gl behavior / config / public-API change, add or update the `history/` entry (`/history`).
 Repo tooling (CI, `engines`, build scripts) and small fixes don't warrant one.
+
+For fixes confined to the private WebGPU candidate, record the behavior in the
+regression test and the reason in the commit. Choose regressions by the distinct
+failures they catch. Document deliberate differences from WebGL beside the feature
+comparison. The production PR should include one concise history entry explaining
+the switch and its lasting tradeoffs. The usual history guidance applies to changes
+that also affect the public Graph or Deck packages before cutover.
