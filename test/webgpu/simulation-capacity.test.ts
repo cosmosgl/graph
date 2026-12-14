@@ -170,6 +170,82 @@ function rejectAllocation (
   } finally { allocations.mockRestore() }
 }
 
+it.each([
+  { layout: 'the replacement layout', pointer: undefined },
+  { layout: 'the submitted pointer movement', pointer: [90, 101] as const },
+])('preserves $layout when gravity submission fails and retries from it', async ({ pointer }) => {
+  const tick = vi.fn()
+  const simulation = new GraphSimulation({
+    enableSimulation: true,
+    rescalePositions: false,
+    randomSeed: 42,
+    simulationGravity: 0.5,
+    simulationFriction: 0.7,
+    simulationCenter: 0,
+    simulationRepulsion: 0,
+    simulationLinkSpring: 0,
+    simulationCollision: 0,
+    simulationCluster: 0,
+    simulationAttractor: 0,
+    onSimulationTick: tick,
+  })
+  const apply = (positions: Float32Array): void => {
+    simulation.setPointPositions(positions)
+    simulation.applyData(1)
+  }
+  try {
+    await simulation.ready
+    apply(Float32Array.of(10, 11, 20, 21))
+    const replacement = Float32Array.of(100, 101, 200, 201)
+    apply(replacement)
+    const { device, buffer, version } = simulation.getPointPositionBuffer()!
+    const { alpha } = simulation.store
+    const { progress } = simulation
+    expect(await simulation.getPointPositionsAsync()).toEqual(replacement)
+
+    const failure = new Error('injected gravity submission failure')
+    const forward = device.submit.bind(device)
+    const submit = vi.spyOn(device, 'submit')
+    if (pointer) submit.mockImplementationOnce(forward)
+    submit.mockImplementationOnce(command => {
+      command?.destroy()
+      throw failure
+    })
+    let thrown: unknown
+    try {
+      if (pointer) simulation.runSimulationStep(true, pointer)
+      else simulation.step()
+    } catch (error) { thrown = error } finally { submit.mockRestore() }
+    expect(thrown).toBe(failure)
+    expect(simulation.store.alpha).toBe(alpha)
+    expect(simulation.progress).toBe(progress)
+    expect(tick).not.toHaveBeenCalled()
+    const retained = simulation.getPointPositionBuffer()!
+    const positions = await simulation.getPointPositionsAsync()
+    expect(retained.version).toBe(version + (pointer ? 1 : 0))
+    if (pointer) expect(positions[0]).toBeGreaterThan(replacement[0]!)
+    else {
+      expect(positions).toEqual(replacement)
+      expect(retained.buffer).toBe(buffer)
+    }
+
+    simulation.step()
+    expect(simulation.getPointPositionBuffer()!.version).toBe(retained.version + 1)
+    expect(tick).toHaveBeenCalledTimes(1)
+    const retry = await simulation.getPointPositionsAsync()
+    expect(retry[0]).toBeGreaterThan(positions[0]!)
+
+    // Compare with an uninterrupted run on the same device.
+    apply(replacement)
+    if (pointer) {
+      simulation.applyMouseRepulsion(...pointer)
+      expect(await simulation.getPointPositionsAsync()).toEqual(positions)
+    }
+    simulation.step()
+    expect(await simulation.getPointPositionsAsync()).toEqual(retry)
+  } finally { simulation.destroy() }
+})
+
 it('publishes a spring step without allocating a size binding when collision is off', async () => {
   const initial = Float32Array.of(1750, 2048, 1950, 2048)
   const simulation = new GraphSimulation({

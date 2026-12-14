@@ -142,13 +142,17 @@ export function createState (device: Device, packed: Float32Array, store: Store,
     let hasClusterMembership = false
     let pointer: ForceMouse | undefined
     let collision: ForceCollision | undefined
+    // Within a pass, current follows each integration. Readers see only the last submitted buffer.
+    let published: 0 | 1 = 0
     let current: 0 | 1 = 0
     const run = (encode: (pass: ComputePass) => void): void => {
+      current = published
       const encoder = device.createCommandEncoder()
       try {
         const pass = encoder.beginComputePass({})
         try { encode(pass) } finally { pass.end() }
         device.submit(encoder.finish())
+        published = current
       } finally { encoder.destroy() }
     }
     const forceBuffer = (): Buffer => {
@@ -177,13 +181,13 @@ export function createState (device: Device, packed: Float32Array, store: Store,
       releaseForces,
       count,
       positions,
-      current: (): Buffer => positions[current],
+      current: (): Buffer => positions[published],
       stagePositions (packed, batch): void {
         // Integration overwrites every slot in its destination. Reuse that idle
         // buffer for the replacement and publish it only after all channels fit.
-        const target = current === 0 ? 1 : 0
+        const target = published === 0 ? 1 : 0
         positions[target].write(packed)
-        batch.onCommit(() => { current = target })
+        batch.onCommit(() => { published = target })
       },
       stageSamples: batch => manyBody.stageSamples(batch),
       restartOccupancyMeasurement: () => manyBody.restartOccupancyMeasurement(),
