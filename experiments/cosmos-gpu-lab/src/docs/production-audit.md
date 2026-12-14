@@ -93,6 +93,12 @@ control queued an explicit square, dotted link, or arrow value of `false` before
 matching default. Each first draw used the queued override. Preserve this channel-specific behavior
 and leave unrelated setters queued. [Existing WebGPU upload tests](https://github.com/cosmosgl/graph/blob/c0abd696/test/webgpu/graph.test.ts#L1225)
 
+**Point shapes after direct simulation edits.** When point counts match, changing
+`pointDefaultShape` applies queued shape overrides on the next draw. If `simulation.applyData()`
+changes the live point count first, WebGPU can keep drawing the previous shapes until
+`graph.render()` publishes matching records. During that interval, area selection uses the
+updated simulation footprints and host picking follows the shapes on screen.
+
 **Explicitly empty clusters.** With simulation enabled, two points, applied cluster membership
 `[undefined, undefined]` and one step, the published and preview WebGL getters returned
 `[NaN, NaN]`. The packed WebGPU simulation returned `[]` even after awaiting

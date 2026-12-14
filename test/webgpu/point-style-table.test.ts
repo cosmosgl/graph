@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { PointShape } from '@cosmos.gl/graph'
 import { interruptedPointTable, packPointStyles, pointStride } from '@/graph/webgpu/modules/Points/style-table'
 
 const bytes = pointStride * 4
@@ -26,6 +27,17 @@ it('recovers the shared style even when the first, middle and last points are di
     expect(table.attributes[(slot + 1) * pointStride + 4]).toBe(overrides.get(id))
   }
   expect(() => packPointStyles(count, 3 * bytes, false, writeDiameter)).toThrow(/storage binding/)
+})
+
+it('keeps an explicit size equal to the default when freezing two square overrides', () => {
+  const { ids } = packPointStyles(8, 3 * bytes, false, (id, target, offset) => {
+    target[offset + 4] = 8
+    target[offset + 5] = id < 2 ? PointShape.Square : PointShape.Circle
+    target[offset + 19] = id === 1 ? 0 : 16 // Only point 1 has an explicit size.
+  })
+  expect(ids).toEqual(Uint32Array.of(0, 1))
+  const frozen = interruptedPointTable(ids, new Uint32Array(), 8, 8, 3 * bytes)
+  expect(frozen.ids).toEqual(Uint32Array.of(1))
 })
 
 it('keeps added slots at their new target when freezing an interrupted sparse transition', () => {

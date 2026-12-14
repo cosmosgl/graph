@@ -1897,6 +1897,118 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  describe('interrupting compact point styles', () => {
+    const black = [0, 0, 0, 255]
+    const purple = [128, 0, 128, 255]
+    const green = [0, 255, 0, 255]
+    const blue = [0, 0, 255, 255]
+    const colors = (count: number, rgba: number[]): Float32Array => Float32Array.from({ length: 4 * count }, (_, i) => rgba[i % 4]! / 255)
+    const xy = new Float32Array(16 * 2)
+    for (let i = 0; i < 16; i++) xy.set([1952 + 64 * (i % 4), 1976 + 48 * Math.floor(i / 4)], i * 2)
+
+    type Pixel = (id: number, dx?: number, dy?: number) => number[]
+    async function withScene (
+      records: number, check: (graph: Graph<true>, frame: (time: number) => void, pixel: Pixel, ended: boolean[]) => void
+    ): Promise<void> {
+      const ended: boolean[] = []
+      const { graph, host, cleanup } = mountedGraph({
+        enableSimulation: false,
+        renderLinks: false,
+        backgroundColor: '#000',
+        pointDefaultColor: '#f00',
+        pointDefaultSize: 48,
+        transitionEasing: TransitionEasing.Linear,
+        onTransitionEnd: interrupted => ended.push(interrupted),
+      })
+      try {
+        await graph.ready
+        const limits = graph.simulation.device!.limits
+        const original = limits.maxStorageBufferBindingSize
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+        try {
+          Object.defineProperty(limits, 'maxStorageBufferBindingSize', { configurable: true, value: records * pointStride * 4 })
+          graph.renderOneFrame()
+          const read = canvasPixelReader(host)
+          const pixel: Pixel = (id, dx = 0, dy = 0) => {
+            const [x, y] = graph.spaceToScreenPosition([xy[2 * id]!, xy[2 * id + 1]!])
+            return read(x + dx, y + dy)
+          }
+          check(graph, time => { clock.mockReturnValue(time); graph.renderOneFrame() }, pixel, ended)
+        } finally {
+          clock.mockRestore()
+          Object.defineProperty(limits, 'maxStorageBufferBindingSize', { configurable: true, value: original })
+        }
+      } finally { cleanup() }
+    }
+
+    it.each([
+      { channels: 'colors', sizes: false },
+      { channels: 'colors and sizes', sizes: true },
+    ])('moves square overrides while animating $channels', async ({ sizes }) => {
+      await withScene(4, (graph, frame, pixel, ended) => {
+        graph.setPointPositions(xy, true)
+        graph.setPointShapes(new Float32Array(16).fill(NaN).fill(PointShape.Square, 1, 4))
+        if (sizes) graph.setPointSizes(new Float32Array(16).fill(NaN).fill(72, 1, 2))
+        graph.render(0, 0)
+        frame(1000)
+        expect(pixel(2, 18, 18)).toEqual([255, 0, 0, 255])
+        expect(pixel(5, 18, 18)).toEqual(black)
+
+        graph.setPointShapes(new Float32Array(16).fill(NaN).fill(PointShape.Square, 4, 7))
+        if (sizes) graph.setPointSizes(new Float32Array(16).fill(NaN).fill(80, 4, 5))
+        graph.setPointColors(colors(16, blue))
+        graph.render(0, 1000)
+        frame(1500)
+        // Probe the old and new square corners and the edges that only the larger sizes cover.
+        const checkMidpoint = (): void => {
+          expect(pixel(2, 18, 18)).toEqual(black)
+          expect(pixel(5, 18, 18)).toEqual(purple)
+          expect(pixel(1, 26)).toEqual(sizes ? purple : black)
+          expect(pixel(4, 22, 22)).toEqual(sizes ? purple : black)
+          if (sizes) expect([graph.getPointRadiusByIndex(1), graph.getPointRadiusByIndex(4)]).toEqual([60, 64])
+        }
+        checkMidpoint()
+        graph.setPointColors(colors(16, green))
+        if (sizes) graph.setPointSizes(new Float32Array(16).fill(32))
+        graph.render(0, 1000)
+        frame(1500)
+        checkMidpoint()
+        expect(ended).toEqual([true])
+        frame(2500)
+        expect(pixel(1)).toEqual(green)
+        expect(pixel(4)).toEqual(green)
+        if (sizes) expect([graph.getPointRadiusByIndex(1), graph.getPointRadiusByIndex(4)]).toEqual([32, 32])
+        expect(ended).toEqual([true, false])
+      })
+    })
+
+    it('keeps added points at their target when a compact source grows beyond dense capacity', async () => {
+      await withScene(8, (graph, frame, pixel, ended) => {
+        graph.setPointPositions(xy.slice(0, 8 * 2), true)
+        graph.render(0, 0) // Start compact even though all eight records would fit.
+        graph.setPointShapes(new Float32Array(8).fill(NaN).fill(PointShape.Square, 1, 3))
+        graph.render(0, 0)
+        frame(1000)
+        expect(pixel(1, 18, 18)).toEqual([255, 0, 0, 255])
+
+        graph.setPointPositions(xy.slice(0, 14 * 2), true)
+        graph.setPointShapes(new Float32Array(14).fill(NaN))
+        graph.setPointColors(colors(14, blue))
+        graph.render(0, 1000)
+        frame(1500)
+        const displayed = [pixel(1), pixel(1, 18, 18), pixel(8)]
+        expect(displayed).toEqual([purple, black, blue])
+        graph.setPointColors(colors(14, green))
+        graph.render(0, 1000)
+        frame(1500)
+        expect([pixel(1), pixel(1, 18, 18), pixel(8)]).toEqual(displayed)
+        frame(2500)
+        expect([pixel(1), pixel(8)]).toEqual([green, green])
+        expect(ended).toEqual([true, false])
+      })
+    })
+  })
+
   it('keeps the prior draw, footprint and GPU positions after a compact style replacement exceeds the grant', async () => {
     const { graph, host, cleanup } = mountedGraph({ enableSimulation: false, backgroundColor: '#000', pointDefaultColor: '#f00' })
     try {

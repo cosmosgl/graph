@@ -412,37 +412,40 @@ export class GraphRenderer {
     if (pointChannels.sizes) this.invalidateAreaFootprints()
     const hoverVisibilityChanged = this.updateConfigColors()
     if (hoverVisibilityChanged) this.pickRevision++
+    const { config } = this
+    const linkDefaultColorChanged = previous.linkDefaultColor !== config.linkDefaultColor || Array.isArray(supplied.linkDefaultColor)
+    // The solid-link shortcut follows live defaults even while draw records await Graph.render().
+    if (this.lines.count && linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
     const pointShapeChanged = !!(this.pendingPackedDefaults & StyleDefaultChange.PointShape)
-    if (!this.pointCount || this.pointCount !== this.data.pointsNumber) {
-      // A direct simulation apply can provide selection positions ahead of the draw records.
+    const pointsMatch = this.pointCount === this.data.pointsNumber
+    let pointPriorityChanged = false
+    if (!this.pointCount || !pointsMatch) {
+      // Selection follows the live simulation. Leave the drawing update pending for Graph.render().
       if (pointShapeChanged) {
         this.data.updatePointShape()
         this.invalidateAreaFootprints()
       }
-      return { points: false, links: false }
+      if (!this.pointCount || !this.data.pointsNumber) return { points: false, links: false }
+    } else {
+      const outlinedPoints = previous.outlinedPointIndices !== config.outlinedPointIndices || Array.isArray(supplied.outlinedPointIndices)
+        ? this.changedOutlines(config.outlinedPointIndices)
+        : undefined
+      if (pointChannels.colors || pointChannels.sizes || pointShapeChanged || outlinedPoints) {
+        const channels = { ...pointChannels, shapes: pointShapeChanged, ringColors: !!outlinedPoints }
+        const refresh = (): void => this.refreshPointStyleDefaults(channels, outlinedPoints, continueTransition)
+        if (pointShapeChanged) withPointShapeRefresh(refresh)
+        else refresh()
+      }
+      pointPriorityChanged = (previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)) &&
+        this.updatePointHighlights()
+      // A color default change refreshes the fill immediately, including during a size transition.
+      if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
     }
-    const { config } = this
-    const outlinedPoints = previous.outlinedPointIndices !== config.outlinedPointIndices || Array.isArray(supplied.outlinedPointIndices)
-      ? this.changedOutlines(config.outlinedPointIndices)
-      : undefined
-    if (pointChannels.colors || pointChannels.sizes || pointShapeChanged || outlinedPoints) {
-      const channels = { ...pointChannels, shapes: pointShapeChanged, ringColors: !!outlinedPoints }
-      const refresh = (): void => this.refreshPointStyleDefaults(channels, outlinedPoints, continueTransition)
-      if (pointShapeChanged) withPointShapeRefresh(refresh)
-      else refresh()
-    }
-    const pointPriorityChanged = (previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)) &&
-      this.updatePointHighlights()
-    // A color default change refreshes the fill immediately, including during a size transition.
-    if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
-    const linkHighlightsChanged = (previous.highlightedLinkIndices !== config.highlightedLinkIndices || 'highlightedLinkIndices' in supplied) &&
+    const linkHighlightsChanged = pointsMatch && (previous.highlightedLinkIndices !== config.highlightedLinkIndices || 'highlightedLinkIndices' in supplied) &&
       this.lines.updateHighlights(config.highlightedLinkIndices)
     const highlightVisibilityChanged = linkHighlightsChanged && config.renderLinks &&
       (!config.linkBlending || Math.fround(config.linkGreyoutOpacity) <= 0)
-    const linkDefaultColorChanged = previous.linkDefaultColor !== config.linkDefaultColor || Array.isArray(supplied.linkDefaultColor)
     const linkDefaultsChanged = this.lines.count > 0 && (linkDefaultColorChanged || previous.linkDefaultWidth !== config.linkDefaultWidth)
-    // The draw and pick shaders resolve raw link records against the current defaults.
-    if (this.lines.count && linkDefaultColorChanged) this.lines.updateDefaultColor(this.data.linkDefaultRgba)
     const modelLinkCount = this.data.linksNumber ?? 0
     const canRefreshLinks = this.lines.count === modelLinkCount || Math.min(this.lines.count, modelLinkCount) > 0
     const linkChanges = canRefreshLinks ? this.pendingPackedDefaults & packedLinkDefaults : 0
@@ -453,8 +456,8 @@ export class GraphRenderer {
     return {
       linkStyle: !!(linkChanges & StyleDefaultChange.LinkStyle),
       linkArrows: !!(linkChanges & StyleDefaultChange.LinkArrows),
-      points: pointPriorityChanged || !!pointChannels.sizes ||
-        previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom,
+      points: pointsMatch && (pointPriorityChanged || !!pointChannels.sizes ||
+        previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom),
       links: linkPicking.enabled && this.lines.count > 0 && (linkPickingChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
         Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])),
     }
@@ -738,7 +741,8 @@ export class GraphRenderer {
       if (patternsChanged) data.updateLinkStyles()
       if (arrowsChanged) data.updateArrows()
       if (this.lines.count) {
-        if (this.lines.count === data.linksNumber && this.lines.matchesTopology(data.linkTopologyRevision, this.pointCount)) {
+        if (this.pointCount === data.pointsNumber && this.lines.count === data.linksNumber &&
+          this.lines.matchesTopology(data.linkTopologyRevision, this.pointCount)) {
           this.update({ linkRecordsOnly: true, continueTransition })
         } else {
           // Leave the displayed endpoints and their label revision in place until Graph.render().

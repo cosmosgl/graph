@@ -97,7 +97,9 @@ export class Points {
     const pointCount = data.pointsNumber ?? 0
     const mask = ordering?.mask ?? new PointHighlightMask(pointCount, config.highlightedPointIndices)
 
-    const write = (i: number, attributes: Float32Array, at: number, dense: boolean): void => {
+    const write = (i: number, attributes: Float32Array, at: number, dense: boolean, shapeOnly = false): void => {
+      attributes[at + 5] = data.pointShapes?.[i] ?? Number(config.pointDefaultShape)
+      if (shapeOnly) return // The packer already copied all other lanes from the shared style.
       attributes[at + 19] = writeFill(data, i, attributes, at)
       const isGreyed = dense && mask.isGreyed(i)
       const imageIndex = data.pointImageIndices?.[i] ?? -1
@@ -105,7 +107,6 @@ export class Points {
       const defaultSize = !isNumber(size)
       attributes[at + 4] = defaultSize ? config.pointDefaultSize : size!
       if (defaultSize) attributes[at + 19]! += 16
-      attributes[at + 5] = data.pointShapes?.[i] ?? Number(config.pointDefaultShape)
       attributes[at + 22] = writeStrokeWidth(data.pointStrokeWidths?.[i], attributes, at + 6)
       attributes[at + 7] = imageIndex >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
       const hasStrokeColor = copyColor(attributes, at + 8, data.pointStrokeColors, i, transparent)

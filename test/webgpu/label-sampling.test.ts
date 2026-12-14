@@ -439,6 +439,10 @@ it('waits for link records packed for the current point count after direct simul
     expect(graph.getSampledLinks()).toEqual(emptyLinks)
     expect(reads).toHaveLength(1)
 
+    graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed, linkDefaultArrows: true })
+    expect(graph.getSampledLinks()).toEqual(emptyLinks)
+    expect(reads).toHaveLength(1)
+
     graph.render(undefined, 0)
     await expect.poll(() => graph.getSampledLinks()).toMatchObject(valid)
     expect(reads).toHaveLength(2)

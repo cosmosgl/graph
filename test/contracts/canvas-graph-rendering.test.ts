@@ -24,6 +24,11 @@ const pointShapeConfig: GraphConfig = {
   pointDefaultShape: PointShape.Circle,
 }
 
+const twoPointLink = (): { positions: Float32Array<ArrayBuffer>; links: Float32Array<ArrayBuffer> } => ({
+  positions: Float32Array.of(2000, 2048, 2096, 2048),
+  links: Float32Array.of(0, 1),
+})
+
 function mountedGraph (
   overrides?: GraphConfig,
   layout = { positions: positions(), links: Float32Array.of(0, 1) }
@@ -38,6 +43,12 @@ function mountedGraph (
   graph.render(1, 0)
   graph.pause()
   return { host, graph, cleanup: (): void => { graph.destroy(); host.remove() } }
+}
+
+function growSimulation (graph: ReturnType<typeof createContractGraph>): void {
+  graph.simulation.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2010, 2072), true)
+  graph.simulation.applyData(0)
+  graph.renderOneFrame()
 }
 
 function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => number[] {
@@ -286,6 +297,32 @@ describe('drawing and sampling a canvas graph', () => {
     } finally { cleanup() }
   })
 
+  it('publishes queued shapes and the added point on render after direct simulation growth', async () => {
+    const { graph, host, cleanup } = mountedGraph(pointShapeConfig, twoPointLink())
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x0, y] = graph.spaceToScreenPosition([2000, 2048])
+      const [x1] = graph.spaceToScreenPosition([2096, 2048])
+      const [x2, y2] = graph.spaceToScreenPosition([2010, 2072])
+      expect(read(x1 + 24, y + 24)[0]).toBe(0)
+      growSimulation(graph)
+      expect(await graph.getPointPositionsAsync()).toHaveLength(6)
+
+      // A distinct fill makes the new point visible even where the original circle overlapped it.
+      graph.setPointColors(Float32Array.of(1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1))
+      graph.setPointShapes(Float32Array.of(NaN, PointShape.Square, PointShape.Circle))
+      graph.setConfigPartial({ pointDefaultShape: PointShape.None })
+      graph.renderOneFrame()
+      graph.render(0, 0)
+      graph.renderOneFrame()
+      expect(read(x0 - 20, y)[0]).toBe(0)
+      expect(read(x1 + 24, y + 24)[0]).toBe(255)
+      expect(read(x2, y2)).toEqual([0, 255, 0, 255])
+    } finally { cleanup() }
+  })
+
   it.each([
     { name: 'the same numeric Circle', nextDefault: PointShape.Circle, immediate: false },
     { name: 'the numeric string for Circle', nextDefault: '0', immediate: true },
@@ -374,6 +411,88 @@ describe('drawing and sampling a canvas graph', () => {
       graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Solid })
       graph.renderOneFrame()
       expect(stroke()).toEqual(dotted)
+    } finally { cleanup() }
+  })
+
+  const growthLinkConfig: GraphConfig = {
+    enableSimulation: false,
+    backgroundColor: '#000',
+    pointDefaultShape: PointShape.None,
+    linkOpacity: 1,
+    linkVisibilityMinTransparency: 1,
+    linkDefaultColor: '#0f0',
+    linkDefaultWidth: 8,
+    linkDefaultStyle: LinkStyle.Solid,
+    linkDefaultArrows: false,
+    linkArrowsSizeScale: 2,
+    linkDashLength: 8,
+    linkDashGap: 8,
+  }
+
+  it.each([
+    { name: 'a dashed link pattern', defaults: { linkDefaultStyle: LinkStyle.Dashed } },
+    { name: 'a link arrowhead', defaults: { linkDefaultArrows: true } },
+  ])('draws $name after direct simulation growth', async ({ defaults }) => {
+    const { graph, host, cleanup } = mountedGraph({ ...growthLinkConfig, linkBlending: false }, twoPointLink())
+    try {
+      await graph.ready
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      const sample = (): { shaft: number[]; wing: number } => ({
+        shaft: Array.from({ length: 32 }, (_, i) => read(x - 16 + i, y)[1]!),
+        wing: read(x - 10, y + 8)[1]!,
+      })
+      const solid = { shaft: Array<number>(32).fill(255), wing: 0 }
+      expect(sample(), 'original frame').toEqual(solid)
+      growSimulation(graph)
+      expect(sample(), 'after simulation growth').toEqual(solid)
+
+      graph.setConfigPartial(defaults)
+      graph.renderOneFrame()
+      const firstDraw = sample()
+      graph.render(0, 0)
+      graph.renderOneFrame()
+      const published = sample()
+      if (defaults.linkDefaultArrows) expect(published.wing).toBe(255)
+      else expect(published.shaft).toEqual(expect.arrayContaining([0, 255]))
+      expect(firstDraw, 'first draw').toEqual(published)
+    } finally { cleanup() }
+  })
+
+  it('keeps the current default color when a link returns to solid after direct simulation growth', async () => {
+    const { graph, host, cleanup } = mountedGraph({ ...growthLinkConfig, linkBlending: true }, twoPointLink())
+    try {
+      await graph.ready
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      const shaft = (): Set<string> => new Set(Array.from({ length: 32 }, (_, i) => read(x - 16 + i, y).join(',')))
+      const green = new Set(['0,255,0,255'])
+      const red = new Set(['255,0,0,255'])
+      graph.renderOneFrame()
+      expect(shaft(), 'initial solid').toEqual(green)
+      growSimulation(graph)
+      expect(shaft(), 'solid after growth').toEqual(green)
+
+      graph.setConfigPartial({ linkDefaultColor: '#f00' })
+      graph.renderOneFrame()
+      expect(shaft(), 'live solid default').toEqual(red)
+
+      graph.setConfigPartial({ linkDefaultColor: '#0f0', linkDefaultStyle: LinkStyle.Dashed, linkDefaultArrows: true })
+      graph.renderOneFrame()
+      graph.setConfigPartial({ linkDefaultColor: '#f00' })
+      graph.renderOneFrame()
+      const dashed = shaft()
+      expect(dashed, 'red dashes before render').toContain('255,0,0,255')
+      expect(dashed, 'dash gaps before render').toContain('0,0,0,255')
+
+      graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Solid, linkDefaultArrows: false })
+      graph.renderOneFrame()
+      const solid = shaft()
+      graph.render(0, 0)
+      graph.renderOneFrame()
+      expect(shaft(), 'red solid after render').toEqual(red)
+      expect(solid, 'red solid before render').toEqual(red)
     } finally { cleanup() }
   })
 
