@@ -18,6 +18,21 @@ including a draft used only for CI. These actions require separate approval from
 committing, or qualifying a fix. If hosted CI needs a new branch or PR, ask first and continue
 with the local checks.
 
+## Compatibility with WebGL
+
+Preserve documented behavior and supported Graph and Deck workflows. Use published WebGL as
+the baseline for the luma 10 WebGL port and as a reference when the WebGPU contract is unclear.
+A difference alone does not establish a WebGPU defect.
+
+Prefer native WebGPU implementations. Reproduce driver arithmetic, upload timing or an
+intermediate frame only when a supported workflow depends on it. Explain what would go wrong
+for the caller and which graphs would pay the extra cost. Apply the
+[visual and layout tolerances](#replay-the-same-scene-and-gesture) and require the expected
+pick and selection IDs.
+
+Choose regression tests by the distinct failures they catch. Keep comparisons that only explain
+implementation differences in the Lab. Record deliberate differences beside the feature comparison.
+
 ## Completed checkpoints
 
 1. **Ported WebGL to luma 10 on `experiment/cosmos-gpu-lab`.** The port passed the published
@@ -86,6 +101,9 @@ Keep PR #310 at that checkpoint while the Lab resolves them in this order.
   `pointDefaultShape`, `linkDefaultStyle` or `linkDefaultArrows` resolves the matching channel
   against the applied count, including a queued explicit override. Unrelated edits stay queued for
   `render()`. Cover that first draw, active transitions and existing picking rules in shared tests.
+  Apply the [compatibility principle](#compatibility-with-webgl) before extending this requirement
+  to equivalent defaults such as `0` and `"0"`, or to frames where `simulation.applyData()` has
+  changed the point count ahead of `graph.render()`.
 - **Second, verify empty cluster reads.** With two points assigned `[undefined, undefined]`,
   a fresh WebGPU read returned `[]` in the packed `c0abd696` preview. The Lab now returns
   `[NaN, NaN]`, matching published WebGL. Keep coverage for sparse IDs and stale reads.
@@ -290,10 +308,9 @@ lane-specific patches. Replay the supported patterns and curves, live highlighti
 on a manually drawn frame. Keep the documented visual differences tied to their fixtures.
 [WebGL Lines](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/Lines/index.ts) · [WebGPU link drawing](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Lines/draw-links.wgsl) · [Link highlighting contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/link-highlighting.test.ts)
 
-**Data, config and upload selection.** The first [open release task](#what-remains) is to refresh
-inherited shape, stroke pattern and arrow settings in the resident WebGPU records. Changing one
-of these defaults resolves its matching channel against the applied count. Other queued data edits
-still belong to `render()`. GraphData owns applied membership and topology revisions. WebGPU chooses
+**Data, config and upload selection.** Follow the [first-draw requirements](#what-remains) for
+point shapes, link patterns and arrows. Unrelated edits stay queued for `render()`.
+GraphData owns applied membership and topology revisions. WebGPU chooses
 between a channel patch and a full upload. Preserve in-place resubmission, rollback and retry,
 default-only updates, link-only upload sizes and mixed-edit fallback throughout this work. Keep the
 shared scaling calculation and use the existing upload counters to detect regressions. A new
@@ -439,7 +456,7 @@ versus pan using the press result. Keep these interaction rules in the existing 
 
 ### Performance scope for the preview
 
-Prioritize WebGPU correctness and parity for `3.7.0-luma10.0`. Use matched Lab fixtures to identify
+Prioritize supported Graph and Deck behavior for `3.7.0-luma10.0`. Use matched Lab fixtures to identify
 material costs on common paths and keep performance changes in the WebGPU backend where possible.
 Regression tests cover reuse of default point styles and skipping spring work for pinned or
 absent points.
@@ -509,10 +526,9 @@ Graph ownership modes using the combined packages. Finish these checks in the La
 
 ### Port the public behavior
 
-Use the published WebGL behavior as the reference for the luma 10 port. Preserve point indices,
-absent points, pins, force order and calls to setters and `render()` before `ready`. Keep drawing,
-picking and updates working through the same public methods. Record deliberate WebGPU differences
-beside the feature. [Feature coverage](#feature-coverage)
+Follow the [compatibility principle](#compatibility-with-webgl). Preserve point indices, absent
+points, pins, force order and calls to setters and `render()` before `ready`. Keep drawing, picking
+and updates working through the same public methods. [Feature coverage](#feature-coverage)
 
 ### Replay the same scene and gesture
 
