@@ -231,18 +231,16 @@ export class GraphRenderer {
   private outlineRing: Rgba = transparent
   private kernels = new Map<string, RenderKernel>()
   private readonly hostUniforms: HostViewUniforms
-  private readonly shouldTrackPointSizes: boolean
 
   public constructor (
     private device: Device,
     private data: GraphData,
     private config: GraphConfigInterface,
     private positionSource: () => PointPositionBuffer | undefined,
-    private readonly options: { ownsCanvas?: boolean; trackPointSizes?: boolean; trackSizes?: boolean } = {}
+    private readonly options: { ownsCanvas?: boolean; trackSizes?: boolean } = {}
   ) {
     this.points = new Points(device)
     this.lines = new Lines(device, !!options.trackSizes)
-    this.shouldTrackPointSizes = options.trackPointSizes ?? !!options.trackSizes
     this.highlightPass = new PointHighlightPass(device)
     this.hostUniforms = new HostViewUniforms(device as WebGPUDevice, viewUniformBytes)
     // Native WebGL point sprites use different subpixel rules on these adapters.
@@ -339,7 +337,7 @@ export class GraphRenderer {
           (!pointChannels.shapes && hasOnlyDefaultPointStyles(this.data, this.config)))) {
         this.updateAllStyles(previous, true, prepared, outlined)
       } else if (pointChannels) {
-        const sizes = pointChannels.sizes && this.shouldTrackPointSizes
+        const sizes = pointChannels.sizes && this.options.trackSizes
           ? captureSizes(this.pointCount, i => this.data.pointSizes?.[i] ?? NaN)
           : this.pointSizes
         const source = this.points.updateStyles(this.pointBuffer!, this.data, this.config, pointChannels, previous?.points === this.pointBuffer, outlined)
@@ -794,7 +792,7 @@ export class GraphRenderer {
     const wasCompact = !!this.pointBuffer && this.styleIds.has(this.pointBuffer)
     const { attributes, ids, order, mask, outlined } = styles
     let pointSizes: SizeValues = 0
-    if (this.shouldTrackPointSizes) {
+    if (this.options.trackSizes) {
       pointSizes = ids?.length === 0 ? data.pointSizes?.[0] ?? NaN : captureSizes(pointCount, i => data.pointSizes?.[i] ?? NaN)
     }
     const oldPointTarget = previous?.points === this.pointBuffer ? undefined : this.pointBuffer
@@ -857,7 +855,7 @@ export class GraphRenderer {
     const progress = Math.max(0, Math.min(1, options.previousProgress ?? 1))
     const previous = this.previous
     if (previous && progress < 1) {
-      if (this.shouldTrackPointSizes && (pointAnimation & previous.pointAnimation & PointTransitionChannel.Size)) {
+      if (this.options.trackSizes && (pointAnimation & previous.pointAnimation & PointTransitionChannel.Size)) {
         pointSizes = this.freezeSizes(
           this.pointSizes, previous.pointSizes, this.pointCount, previous.pointCount, this.config.pointDefaultSize, progress
         )
