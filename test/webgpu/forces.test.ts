@@ -1,6 +1,6 @@
 import { Buffer, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getFinestGridSize } from '@/graph/modules/Shared/cell-slots'
 import { createSpringKernel } from '@/graph/webgpu/modules/ForceLink'
 import { defaultConfigValues, GraphSimulation, type GraphSimulationConfig } from '@/graph/webgpu'
@@ -196,6 +196,88 @@ describe('WebGPU simulation forces', () => {
       await sim.ready
       sim.step()
       expect(await sim.getPointPositionsByIndicesAsync([0, 1, 2])).toEqual(new Float32Array([0, 0, 8, 0, 400, 0]))
+    } finally { sim.destroy() }
+  })
+
+  it('keeps explicit zero sizes after a failed simulation enable and retries the upload', async () => {
+    const sim = new GraphSimulation({ ...isolated, enableSimulation: false, simulationCollision: 1, simulationCollisionPadding: 3, pointDefaultSize: 40 })
+    try {
+      await sim.ready
+      const positions = Float32Array.of(2048, 2048, 2052, 2048)
+      sim.setPointPositions(positions)
+      sim.setPointSizes(Float32Array.of(0, 0))
+      sim.applyData(1)
+      const failure = new Error('injected force allocation failure')
+      const allocate = vi.spyOn(sim.device!, 'createBuffer').mockImplementationOnce(() => { throw failure })
+      try {
+        expect(() => sim.setConfig({ enableSimulation: true })).toThrow(failure)
+      } finally { allocate.mockRestore() }
+
+      sim.step()
+      expect(await sim.getPointPositionsAsync()).toEqual(positions)
+
+      sim.applyData(1)
+      sim.step()
+      // With the zero diameters installed, padding alone gives six units of separation.
+      expect(await sim.getPointPositionsAsync()).toEqual(Float32Array.of(2047, 2048, 2053, 2048))
+    } finally { sim.destroy() }
+  })
+
+  it('retries a failed collision enable from the already applied sizes', async () => {
+    const sim = new GraphSimulation({ ...isolated, simulationCollision: 0, pointDefaultSize: 40 })
+    try {
+      await sim.ready
+      sim.setPointPositions(Float32Array.of(2048, 2048, 2052, 2048))
+      const sizes = Float32Array.of(8, 8)
+      sim.setPointSizes(sizes)
+      sim.applyData(1)
+      sizes.fill(2)
+      sim.setPointSizes(sizes)
+
+      const failure = new Error('injected collision size allocation failure')
+      const allocate = vi.spyOn(sim.device!, 'createBuffer').mockImplementationOnce(() => { throw failure })
+      try {
+        expect(() => sim.setConfig({ simulationCollision: 1 })).toThrow(failure)
+      } finally { allocate.mockRestore() }
+
+      sim.step()
+      const retried = await sim.getPointPositionsAsync()
+      expect(retried[2]! - retried[0]!).toBe(8)
+
+      sim.applyData(1)
+      sim.setPointPositionsByIndices([0, 1], [2048, 2048, 2049, 2048])
+      sim.step()
+      const updated = await sim.getPointPositionsAsync()
+      expect(updated[2]! - updated[0]!).toBe(2)
+    } finally { sim.destroy() }
+  })
+
+  it('reuses the collision diameter buffer across ticks with an unchanged NaN default', async () => {
+    const count = 67
+    const sim = new GraphSimulation({ ...isolated, simulationCollision: 1, pointDefaultSize: NaN })
+    try {
+      await sim.ready
+      sim.setPointPositions(Float32Array.from({ length: 2 * count }, (_, i) => 100 + i * 11))
+      sim.setPointSizes(new Float32Array(count).fill(7))
+      const allocations = vi.spyOn(sim.device!, 'createBuffer')
+      const diameterBuffers = (): Buffer[] => allocations.mock.results.flatMap(result =>
+        result.type === 'return' && result.value.byteLength === 4 * count && (result.value.usage & Buffer.STORAGE)
+          ? [result.value]
+          : [])
+      try {
+        sim.applyData(1)
+        const diameters = diameterBuffers()
+        expect(diameters).toHaveLength(1)
+        const diameter = diameters[0]!
+        allocations.mockClear()
+
+        const writes = vi.spyOn(diameter, 'write')
+        try {
+          for (let i = 0; i < 3; i++) sim.step()
+          expect(writes).not.toHaveBeenCalled()
+          expect(diameterBuffers(), 'replacement diameter buffer allocations').toHaveLength(0)
+        } finally { writes.mockRestore() }
+      } finally { allocations.mockRestore() }
     } finally { sim.destroy() }
   })
 

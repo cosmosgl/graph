@@ -105,9 +105,11 @@ export class ForceLink {
     ]))
   }
 
-  public encode (pass: ComputePass, current: () => Buffer, sizes: Buffer, forces: Buffer, integrate: (pass: ComputePass) => void): void {
+  public encode (pass: ComputePass, current: () => Buffer, sizes: Buffer | undefined, forces: Buffer, integrate: (pass: ComputePass) => void): void {
     for (const direction of this.directions) {
-      this.program.dispatch(pass, { ...this.groups, bindings: { positions: current(), ...direction, sizes, params: this.params, forces } })
+      // With collision off the shader never reads sizes, so the read-only offsets also satisfy that binding.
+      const bindings = { positions: current(), ...direction, sizes: sizes ?? direction.offsets, params: this.params, forces }
+      this.program.dispatch(pass, { ...this.groups, bindings })
       integrate(pass)
     }
   }

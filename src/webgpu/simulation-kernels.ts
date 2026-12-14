@@ -3,6 +3,7 @@ import type { Kernel } from '@luma.gl/graph'
 import { getFriction, type GraphConfigInterface } from '@/graph/config'
 import type { GraphData } from '@/graph/modules/GraphData'
 import type { Store } from '@/graph/modules/Store'
+import { EXIT_DEFAULT_SIZE } from '@/graph/variables'
 import { ForceAttractor } from '@/graph/webgpu/modules/ForceAttractor'
 import { ForceCenter, createCenterKernel, createCentroidKernel } from '@/graph/webgpu/modules/ForceCenter'
 import { ForceCollision } from '@/graph/webgpu/modules/ForceCollision'
@@ -54,7 +55,8 @@ export interface SimulationState {
   stageSamples(batch: SimulationUpload): void;
   restartOccupancyMeasurement(): void;
   stageTopology(data: GraphData, batch: SimulationUpload): void;
-  updateSizes(data: GraphData, batch?: SimulationUpload): void;
+  stageSizes(data: GraphData, absent: Uint8Array | undefined, config: GraphConfigInterface, batch: SimulationUpload): void;
+  refreshCollisionSizes(config: GraphConfigInterface): void;
   stageClusters(data: GraphData, batch: SimulationUpload): void;
   stageAttractors(data: GraphData, batch: SimulationUpload): void;
   readClusters(): Promise<number[]>;
@@ -104,6 +106,37 @@ export function createState (device: Device, packed: Float32Array, store: Store,
     let forces: Buffer | undefined
     let sizes: Buffer | undefined
     let maxSize = 0
+    let uploadedDefault: number | undefined
+    // Keep the last committed sizes and membership for collision toggles.
+    let appliedSizes: { raw: Float32Array | undefined; absent: Uint8Array | undefined } | undefined
+    const writeSizes = (raw: Float32Array | undefined, absent: Uint8Array | undefined, fallback: number, batch?: SimulationUpload): void => {
+      let largest = 0
+      const values = Float32Array.from({ length: count }, (_, i) => {
+        const diameter = raw?.[i] ?? NaN
+        const missing = (absent?.[i >>> 3] ?? 0) & (1 << (i & 7))
+        const size = Number.isNaN(diameter) ? (missing ? EXIT_DEFAULT_SIZE : fallback) : diameter
+        largest = Math.max(largest, size)
+        return size
+      })
+      const publish = (buffer: Buffer | undefined): void => {
+        sizes = buffer
+        maxSize = largest
+        uploadedDefault = fallback
+      }
+      if (batch) batch.replace(sizes, upload(device, values), publish)
+      else if (sizes) {
+        sizes.write(values)
+        publish(sizes)
+      } else publish(upload(device, values))
+    }
+    const refreshCollisionSizes = (cfg: GraphConfigInterface): void => {
+      if (!cfg.simulationCollision) {
+        sizes?.destroy()
+        sizes = undefined
+      } else if (appliedSizes && (!sizes || !Object.is(uploadedDefault, cfg.pointDefaultSize))) {
+        writeSizes(appliedSizes.raw, appliedSizes.absent, cfg.pointDefaultSize)
+      }
+    }
     let attractors: ForceAttractor | undefined
     let clusters: Clusters | undefined
     let hasClusterMembership = false
@@ -136,6 +169,7 @@ export function createState (device: Device, packed: Float32Array, store: Store,
       manyBody.destroy()
       links.releaseTopology()
       forces = sizes = undefined
+      appliedSizes = undefined
       pointer = collision = attractors = undefined
     }
     return {
@@ -154,21 +188,12 @@ export function createState (device: Device, packed: Float32Array, store: Store,
       stageSamples: batch => manyBody.stageSamples(batch),
       restartOccupancyMeasurement: () => manyBody.restartOccupancyMeasurement(),
       stageTopology: (data, batch) => links.stageTopology(data, batch),
-      updateSizes (data, batch): void {
-        // Size collision cells from resolved diameters so an unused default preserves the neighbor samples.
-        let largest = 0
-        const values = Float32Array.from({ length: count }, (_, i) => {
-          const size = data.getResolvedPointSize(i)
-          largest = Math.max(size, largest)
-          return size
-        })
-        if (batch) {
-          batch.replace(sizes, upload(device, values), next => { sizes = next; maxSize = largest })
-        } else {
-          if (sizes) sizes.write(values)
-          else sizes = upload(device, values)
-          maxSize = largest
-        }
+      refreshCollisionSizes,
+      stageSizes (data, absent, cfg, batch): void {
+        const raw = data.pointSizes
+        if (cfg.simulationCollision) writeSizes(raw, absent, cfg.pointDefaultSize, batch)
+        else if (sizes) batch.replace(sizes, undefined, next => { sizes = next })
+        batch.onCommit(() => { appliedSizes = { raw, absent } })
       },
       stageClusters (data, batch): void {
         const hasMembership = data.pointClusters !== undefined
@@ -213,7 +238,9 @@ export function createState (device: Device, packed: Float32Array, store: Store,
         integrationParams.write(new Float32Array([count, alpha, cfg.simulationRepulsion, nearLimit, friction, store.stepGuard, 0, 0]))
         manyBody.prepare(cfg, measureOccupancy)
         if (cfg.simulationLinkSpring) links.prepare(cfg)
-        if (cfg.simulationCollision) {
+        if (cfg.simulationCollision) refreshCollisionSizes(cfg)
+        const collisionSizes = cfg.simulationCollision ? sizes : undefined
+        if (collisionSizes) {
           collision ??= new ForceCollision(device, count, store)
           collisionIntegrator.write(new Float32Array([count, alpha, 0, 0, 1, store.stepGuard, 0, 0]))
         }
@@ -228,7 +255,9 @@ export function createState (device: Device, packed: Float32Array, store: Store,
             integrate(pass)
           }
           if (manyBody.encode(pass, positions[current], forces, integrationParams, cfg, reduce, measureOccupancy)) integrate(pass)
-          if (cfg.simulationLinkSpring && sizes) links.encode(pass, () => positions[current], sizes, forces, integrate)
+          if (cfg.simulationLinkSpring && (!cfg.simulationCollision || collisionSizes)) {
+            links.encode(pass, () => positions[current], collisionSizes, forces, integrate)
+          }
           if (clusters && cfg.simulationCluster) {
             clusters.encode(pass, positions[current], forces, alpha, cfg.simulationCluster)
             integrate(pass)
@@ -237,11 +266,11 @@ export function createState (device: Device, packed: Float32Array, store: Store,
             attractors.encode(pass, positions[current], forces, alpha, cfg.simulationAttractor)
             integrate(pass)
           }
-          if (collision && sizes && cfg.simulationCollision) {
+          if (collision && collisionSizes) {
             const requested = cfg.simulationCollisionIterations
             const iterations = Number.isFinite(requested) ? Math.max(1, Math.floor(requested)) : 1
             for (let i = 0; i < iterations; i++) {
-              collision.encode(pass, positions[current], sizes, forces, cfg, maxSize, i)
+              collision.encode(pass, positions[current], collisionSizes, forces, cfg, maxSize, i)
               integrate(pass, collisionIntegrator)
             }
           }

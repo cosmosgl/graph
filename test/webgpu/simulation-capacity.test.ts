@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { type Device, luma } from '@luma.gl/core'
+import { Buffer, type Device, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Graph } from '@cosmos.gl/graph'
 import { GraphSimulation } from '@/graph/webgpu'
@@ -169,6 +169,51 @@ function rejectAllocation (
     }
   } finally { allocations.mockRestore() }
 }
+
+it('publishes a spring step without allocating a size binding when collision is off', async () => {
+  const initial = Float32Array.of(1750, 2048, 1950, 2048)
+  const simulation = new GraphSimulation({
+    enableSimulation: true,
+    rescalePositions: false,
+    randomSeed: 42,
+    simulationCollision: 0,
+    simulationGravity: 0.5,
+    simulationCenter: 0,
+    simulationRepulsion: 0,
+    simulationLinkSpring: 0,
+    simulationLinkDistance: 10,
+    simulationLinkDistRandomVariationRange: [1, 1],
+    simulationFriction: 0.7,
+  })
+  try {
+    await simulation.ready
+    simulation.setPointPositions(initial)
+    simulation.setLinks(Float32Array.of(0, 1))
+    simulation.applyData(1)
+    simulation.step()
+    const before = await simulation.getPointPositionsAsync()
+    const { version } = simulation.getPointPositionBuffer()!
+    expect(before).not.toEqual(initial)
+
+    simulation.setConfig({ simulationLinkSpring: 1 })
+    const device = simulation.device!
+    const allocate = device.createBuffer.bind(device)
+    const allocations = vi.spyOn(device, 'createBuffer').mockImplementation(props => {
+      if ('usage' in props && props.usage === Buffer.STORAGE && props.byteLength === 4) {
+        throw new Error('injected spring size binding allocation failure')
+      }
+      return allocate(props)
+    })
+    try {
+      simulation.step()
+    } finally { allocations.mockRestore() }
+    expect(simulation.getPointPositionBuffer()!.version).toBe(version + 1)
+    const after = await simulation.getPointPositionsAsync()
+    const beforeGap = Math.abs(before[2]! - before[0]!)
+    const afterGap = Math.abs(after[2]! - after[0]!)
+    expect(afterGap).toBeLessThan(beforeGap / 2)
+  } finally { simulation.destroy() }
+})
 
 it.each([
   { entry: 'applyData', points: 2, links: 9, bytes: 144 },

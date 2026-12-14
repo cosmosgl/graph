@@ -224,8 +224,9 @@ export class GraphSimulation {
     } else if (spaceChanged) {
       rebuildLayout(this.store.isSimulationRunning ? this.store.alpha : 0)
     }
-    if (this.config.enableSimulation && previous.pointDefaultSize !== this.config.pointDefaultSize) {
-      this.state?.updateSizes(this.data)
+    if (this.config.enableSimulation && (previous.pointDefaultSize !== this.config.pointDefaultSize ||
+        !!previous.simulationCollision !== !!this.config.simulationCollision)) {
+      this.state?.refreshCollisionSizes(this.config)
     }
   }
 
@@ -337,7 +338,7 @@ export class GraphSimulation {
       }
       const batch = new SimulationUpload()
       try {
-        if (sizes && this.config.enableSimulation) this.state?.updateSizes(this.data, batch)
+        if (sizes && this.config.enableSimulation) this.state?.stageSizes(this.data, this.absentSlots, this.config, batch)
         beforeCommit?.()
         batch.commit()
       } catch (error) { batch.discard(); throw error }
@@ -648,7 +649,7 @@ export class GraphSimulation {
         if (resize || (channels & DataUpload.Samples)) next?.stageSamples(batch)
         if (rebuildSprings) next?.stageTopology(this.data, batch)
         if (resize || (channels & DataUpload.Attractors)) next?.stageAttractors(this.data, batch)
-        if (resize || (channels & DataUpload.Sizes)) next?.updateSizes(this.data, batch)
+        if (resize || (channels & DataUpload.Sizes)) next?.stageSizes(this.data, reset ? absent : this.absentSlots, this.config, batch)
       }
       if (resize || (channels & DataUpload.Clusters)) next?.stageClusters(this.data, batch)
       beforeCommit?.(scales, packed)
