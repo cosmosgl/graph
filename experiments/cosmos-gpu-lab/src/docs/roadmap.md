@@ -12,6 +12,11 @@ reasons for follow-up work. Fix release defects in the Lab first and qualify the
 before resuming [PR #310](https://github.com/cosmosgl/graph/pull/310).
 [WebGL changes against main](#webgl-changes-against-main)
 
+**Preserve the original Storybook.** Keep existing examples, configuration, and commands aligned
+with `main`. Limit changes to public compatibility requirements and explicitly requested features.
+Experiments must adapt to the examples they reuse. Keep independent improvements separate from
+the migration.
+
 **Use the existing branches.** Do Lab work on `experiment/cosmos-gpu-lab`. Get explicit
 maintainer approval before creating a local or remote branch or opening a pull request,
 including a draft used only for CI. These actions require separate approval from implementing,
