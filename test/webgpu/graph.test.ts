@@ -562,6 +562,40 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('uploads the submitted width view for headless link-width edits', async () => {
+    const graph = new Graph(null, { ...config, webgpu: true, enableSimulation: false })
+    const iframe = document.createElement('iframe')
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2048, 2096))
+      graph.setLinks(Float32Array.of(0, 1, 1, 2, 2, 0))
+      graph.render(undefined, 0)
+
+      document.body.append(iframe)
+      const frameWindow = iframe.contentWindow as Window & typeof globalThis
+      const inputs = [
+        { realm: 'local', widths: new Float32Array([99, 2, NaN, 7, 88]).subarray(1, 4) },
+        { realm: 'iframe', widths: new frameWindow.Float32Array([77, 3, NaN, 8, 66]).subarray(1, 4) },
+      ]
+      const createBuffer = vi.spyOn(graph.simulation.device!, 'createBuffer')
+      try {
+        for (const { realm, widths } of inputs) {
+          createBuffer.mockClear()
+          graph.setLinkWidths(widths)
+          graph.render(undefined, 0)
+          const uploads = createBuffer.mock.calls.flatMap(([props]) =>
+            'id' in props && props.id === 'cosmos-link-widths' ? [props.data] : []
+          )
+          expect(uploads, realm).toHaveLength(1)
+          expect(uploads[0], realm).toBe(widths)
+        }
+      } finally { createBuffer.mockRestore() }
+    } finally {
+      iframe.remove()
+      graph.destroy()
+    }
+  })
+
   it('uploads only link widths after changing link blending or greyout opacity', async () => {
     const { graph, cleanup } = mountedGraph()
     try {

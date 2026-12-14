@@ -170,7 +170,12 @@ export class Lines {
 
   /** Patch only the width lane. An animation may need a GPU copy of the old target before this write. */
   public updateWidths (data: GraphData, snapshot: boolean): Buffer | undefined {
-    const raw = captureSizes(this.count, i => data.linkWidths?.[i] ?? NaN)
+    const widths = data.linkWidths
+    if (!this.trackSizes && ArrayBuffer.isView(widths) &&
+      Object.prototype.toString.call(widths) === '[object Float32Array]' && widths.length === this.count) {
+      return this.patchLane('widths', widths, snapshot)
+    }
+    const raw = captureSizes(this.count, i => widths?.[i] ?? NaN)
     const values = typeof raw === 'number' ? new Float32Array(this.count).fill(raw) : raw
     const previous = this.patchLane('widths', values, snapshot)
     if (this.trackSizes) this.widths = raw
