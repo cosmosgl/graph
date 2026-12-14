@@ -397,8 +397,13 @@ shared constructor as each operation is integrated.
 
 - **Canvas click without prior hover.** WebGL uses its last resolved hover for standalone clicks.
   WebGPU picks at the click coordinates. The shared contract covers a pointer move followed by a click.
-- **Hidden links and canvas picking.** `renderLinks: false` hides links on both backends. WebGL still
-  dispatches link clicks after hovering a hidden link, while WebGPU reports a background click.
+- **Hidden links and canvas picking.** With `renderLinks: false`, both renderers hide the link. On a
+  mounted canvas with a link-click handler, move the pointer to the hidden link’s midpoint and click
+  after hover resolves. WebGL2 fires `onLinkClick` and WebGPU fires `onBackgroundClick`.
+  The public `renderLinks` option describes drawing and leaves picking unspecified. Keep each
+  renderer’s current behavior for the opt-in preview. Before WebGPU becomes the default, decide
+  whether hidden links should receive clicks on both renderers.
+  [Parked investigations](#/roadmap?section=parked-investigations)
 - **Point ring updates.** A stroke config rebuild can apply staged ring colors early on WebGPU. A
   point-count increase can leave mismatched ring colors in use. With a transparent greyed-out point
   body, WebGPU can keep an explicit ring undimmed and derive an automatic ring from the greyed fill.
