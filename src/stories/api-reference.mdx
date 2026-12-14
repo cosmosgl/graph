@@ -98,6 +98,8 @@ This method sets the positions of points in a cosmos.gl graph using the provided
   - `true`: Don't rescale the points.
   - `false` or `undefined` (default): Use the behavior defined by `config.rescalePositions`.
 
+When `render()` rescales positions, WebGL2 writes the transformed coordinates into the submitted array. WebGPU preserves the original coordinates. To keep the originals on either renderer, pass `graph.setPointPositions(positions.slice())`. Graph retains a reference to the array it receives. See [Data arrays](#data_arrays).
+
 On the next `render()`, points animate from their previous positions to the new ones using `transitionDuration` and `transitionEasing`. The first render after initialization always snaps (there is no prior state to animate from). See [Transitions](../?path=/docs/configuration--docs#transitions) in the configuration docs.
 
 **Removing and adding points without an index shuffle.** A point whose position is `NaN` (either coordinate) is treated as **absent**: it fades out in place while every other point keeps its index and on-screen position (no array compaction, no slide). Set a point to `NaN` to remove it, and back to a real position to add one — both animate:
@@ -111,7 +113,7 @@ graph.setPointPositions(positions);
 
 By default an absent point fades to nothing (size and opacity → 0). To customize the exit look, pass per-point values via `setPointSizes` / `setPointColors` (e.g. recolor while fading); a `NaN` entry in those arrays means "use the exit default" for an absent point. This works with the simulation on or off — a `NaN` position is excluded from the force layout rather than corrupting it. Adding a point is the mirror (`NaN → real`, fades in). cosmos.gl does not auto-compact away the gaps — drop them yourself when convenient and snap the renumber with [`render(undefined, 0)`](#render). See the **Examples / Beginners → Add & Remove Points** story.
 
-**Positions are not bounded by `spaceSize`, but they are finite.** A layout may extend beyond the `[0, spaceSize]` square as far as its forces take it. A coordinate of `±Infinity` is placed on the matching edge of that square (`0` or `spaceSize`); the input array itself is left as it is.
+**Positions are not bounded by `spaceSize`, but they are finite.** A layout may extend beyond the `[0, spaceSize]` square as far as its forces take it. A coordinate of `±Infinity` places the point on the matching edge of that square (`0` or `spaceSize`). The infinite value in the submitted array stays untouched.
 
 **Example:**
 ```javascript

@@ -537,9 +537,13 @@ class GraphImplementation implements PositionTextureSource {
    * @param {Float32Array} pointPositions - A Float32Array representing the positions of points in the format [x1, y1, x2, y2, ..., xn, yn],
    * where `n` is the index of the point.
    * Example: `new Float32Array([1, 2, 3, 4, 5, 6])` sets the first point to (1, 2), the second point to (3, 4), and so on.
-   * @param {boolean | undefined} dontRescale - For this call only, don't rescale the points.
+   * @param {boolean | undefined} dontRescale - Controls whether to rescale the points for this call.
    *   - `true`: Don't rescale.
    *   - `false` or `undefined` (default): Use the behavior defined by `config.rescalePositions`.
+   * @note When `render()` rescales positions, WebGL2 writes the transformed coordinates into the
+   * submitted array. WebGPU preserves the original coordinates. To keep the originals on either
+   * renderer, pass `graph.setPointPositions(positions.slice())`. Graph retains a reference to the
+   * array it receives.
    * @note If `transitionDuration > 0` and the simulation is running, the simulation is automatically
    * paused for the transition and remains paused afterwards. Call `unpause()` to resume it.
    * @note A point whose position is `NaN` (either coordinate) is treated as **absent**: it fades out in place while every
@@ -551,7 +555,7 @@ class GraphImplementation implements PositionTextureSource {
    * `render(undefined, 0)`.
    * @note Positions are not bounded by `spaceSize`, but they are finite: a coordinate of
    * `±Infinity` is placed on the matching edge of the `[0, spaceSize]` square (`0` or
-   * `spaceSize`). The input array itself is left as it is.
+   * `spaceSize`). The infinite value in the submitted array stays untouched.
    */
   public setPointPositions (pointPositions: Float32Array, dontRescale?: boolean | undefined): void {
     if (this._isDestroyed) return

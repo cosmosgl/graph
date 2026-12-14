@@ -291,11 +291,11 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
   on different ticks, while explicit sampling and manual-step policies keep their intended controls.
   This avoids blocking an ordinary WebGPU animation on an optional tuning measurement. [Repulsion
   coverage](#/roadmap?section=feature-many-body-repulsion)
-- **Initial rescaling preserves caller-owned arrays.** WebGL can write transformed coordinates into the
-  submitted array. WebGPU applies the transform while packing the GPU data, so applications can retain
-  and reuse their original input coordinates. In the paired probe the WebGL input [8, 4, 136, 68]
-  changed to [1152, 1216, 1408, 1344] and the WebGPU input stayed at its submitted values. The
-  implementation is in `src/webgpu/simulation-data.ts`.
+- **WebGPU preserves the caller’s array during layout rescaling.** When `render()` rescales positions,
+  WebGL2 writes the transformed coordinates into the submitted array. In the paired probe the WebGL2
+  input [8, 4, 136, 68] changed to [1152, 1216, 1408, 1344] and the WebGPU input stayed at its submitted
+  values. On WebGPU, `src/webgpu/simulation.ts` applies the scale into a separate buffer and
+  `src/webgpu/simulation-data.ts` packs the values.
 - **A zero repulsion or spring strength skips its GPU passes.** WebGPU avoids math and buffer traffic
   for forces with zero contribution. Large repulsion steps still advance the seeded sampler so
   subsequent collision samples stay aligned. Active forces keep their relative order. [Individual
