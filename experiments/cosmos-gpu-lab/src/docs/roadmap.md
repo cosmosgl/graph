@@ -442,8 +442,32 @@ versus pan using the press result. Keep these interaction rules in the existing 
 Prioritize WebGPU correctness and parity for `3.7.0-luma10.0`. Use matched Lab fixtures to identify
 material costs on common paths and keep performance changes in the WebGPU backend where possible.
 Regression tests cover reuse of default point styles and skipping spring work for pinned or
-absent points. Consider reducing headless link width copies and collision size uploads separately
-if the measured savings justify the change. Both optimizations are optional for the preview.
+absent points.
+
+**Completed in `fcac88fc`.** Headless WebGPU width-only updates upload the validated
+`Float32Array` view directly, including views created in an iframe. This saves the extra CPU
+scan and copy. The GPU still receives the widths, and mounted graphs retain the width history
+needed for transitions.
+
+**Defer skipping diameter work with collision off until after the preview.** With simulation
+enabled, the preview still resolves and uploads diameters on layout and size updates. Ordinary
+ticks reuse the buffer. Revisit this only if a representative large graph shows a meaningful
+startup or size-update delay.
+
+For the future optimization, verify both criteria independently with simulation enabled and
+collision off. Check the initial layout, an applied size edit, and a default-size change.
+
+- Zero per-point diameter resolutions in the simulation.
+- Zero bytes uploaded for the full diameter array.
+
+An upload counter alone cannot detect a remaining CPU scan. A tiny storage binding for springs
+is compatible with both checks.
+
+Springs must still pull linked points toward their configured rest length with collision off.
+Toggle collision on, off, and on again after size and default-size edits. With radii derived
+from point sizes, the first step after each enable must use the latest applied diameters for
+contact distance and the latest maximum diameter for grid sizing. Include a queued in-place
+size edit that takes effect only at `render()` or `applyData()`.
 
 A link-only render already recreates default point arrays in Cosmos `3.6.1`. Consider reusing the
 existing link resolution and grouping operations for eligible WebGPU updates if the extraction is
