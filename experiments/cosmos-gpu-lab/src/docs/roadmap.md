@@ -33,6 +33,22 @@ pick and selection IDs.
 Choose regression tests by the distinct failures they catch. Keep comparisons that only explain
 implementation differences in the Lab. Record deliberate differences beside the feature comparison.
 
+## Implementation and performance principles
+
+Prefer the smallest change that preserves supported behavior. If a fix adds state, synchronization
+or processing across several systems, revisit the requirement and look for a simpler approach.
+
+Keep independent correctness fixes separate from the change that exposed them. When simplifying
+code, keep the regression tests that protect supported workflows.
+
+Reuse existing calculations, resolved data and update passes where practical. Before adding
+per-element work, allocations, GPU passes or retained state, identify which operations need
+them and which graphs pay the cost.
+
+Compare performance-sensitive changes with the current implementation using representative data
+and combinations of updates. Include routine operations with the feature off or unchanged.
+Measure CPU work, GPU work and memory use separately where relevant.
+
 ## Completed checkpoints
 
 1. **Ported WebGL to luma 10 on `experiment/cosmos-gpu-lab`.** The port passed the published
@@ -308,26 +324,26 @@ lane-specific patches. Replay the supported patterns and curves, live highlighti
 on a manually drawn frame. Keep the documented visual differences tied to their fixtures.
 [WebGL Lines](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/modules/Lines/index.ts) · [WebGPU link drawing](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/modules/Lines/draw-links.wgsl) · [Link highlighting contract](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/contracts/link-highlighting.test.ts)
 
-**Data, config and upload selection.** Follow the [first-draw requirements](#what-remains) for
-point shapes, link patterns and arrows. Unrelated edits stay queued for `render()`.
-GraphData owns applied membership and topology revisions. WebGPU chooses
-between a channel patch and a full upload. Preserve in-place resubmission, rollback and retry,
-default-only updates, link-only upload sizes and mixed-edit fallback throughout this work. Keep the
-shared scaling calculation and use the existing upload counters to detect regressions. A new
-library-wide invalidation model or an extra topology copy would change the cost of ordinary edits.
+**Data, config and upload selection.** Distinguish submitted, applied and displayed data. Use the
+state each operation promises to observe. Follow the [first-draw requirements](#what-remains) for
+point shapes, link patterns and arrows. Keep unrelated edits queued for `render()` and preserve
+displayed values across interruptions, retries and replacements.
+GraphData owns applied membership and topology revisions. WebGPU chooses between a channel patch
+and a full upload. Preserve in-place resubmission, rollback, default-only updates, link-only
+upload sizes and mixed-edit fallback. Keep the shared scaling calculation and use the existing
+upload counters to detect regressions. A new library-wide invalidation model or an extra topology
+copy would change the cost of ordinary edits.
 [Upload selector](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/data-updates.ts#L43) · [WebGPU data-update regressions](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/test/webgpu/graph.test.ts)
 
 ### 6. Position and style transitions
 
-Graph already owns the clock, easing, interruptions, callbacks and frame requests. Position
-interpolation already has adjacent GLSL and WGSL. Graph still obtains the live position buffer
-to write a transition, marks its version, and coordinates
-prepared position cycles and renderer style-source identities across reentrant callbacks.
-After the behavior fixes, prioritize a separate Lab refactor that gives WebGPU the operation
-that applies the current progress and publishes the position version.
-Let Graph ask whether the prepared change is still current. Keep the identity check that prevents
-an older render from overriding a change made in `onZoomEnd` or `onTransitionEnd`.
-[Graph transition write](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2498) · [Transition orchestration](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/index.ts#L2617) · [Backend-owned buffers](https://github.com/cosmosgl/graph/blob/246541373ce72030868c962566d73abe1cec162f/src/webgpu/position-transition.ts)
+**Completed in the Lab (`736a35f3`).** Graph controls frame scheduling, timing, easing,
+interruptions and callbacks. WebGPU applies progress to the live position buffer and advances
+its version once per successful submission. If submitting an interpolation step throws, the
+live positions and version remain unchanged for retry. Cycle and style-source checks prevent
+an older frame from overwriting a replacement started in a callback. `onTransitionEnd(false)`
+can read the final positions.
+[Replacement guards](https://github.com/cosmosgl/graph/blob/736a35f3f11c1ab7b000a4d734fa72f66284bfc0/src/index.ts#L2639-L2649) · [Transition orchestration](https://github.com/cosmosgl/graph/blob/736a35f3f11c1ab7b000a4d734fa72f66284bfc0/src/index.ts#L3561-L3571) · [WebGPU position write](https://github.com/cosmosgl/graph/blob/736a35f3f11c1ab7b000a4d734fa72f66284bfc0/src/webgpu/position-transition.ts#L134-L158)
 
 Check a mid-animation replacement, zero-duration snap, exit and re-entry, and simultaneous position,
 fill, size, stroke and link edits. Drawing, picking, camera fitting and the link-width getter must
@@ -466,25 +482,10 @@ absent points.
 scan and copy. The GPU still receives the widths, and mounted graphs retain the width history
 needed for transitions.
 
-**Defer skipping diameter work with collision off until after the preview.** With simulation
-enabled, the preview still resolves and uploads diameters on layout and size updates. Ordinary
-ticks reuse the buffer. Revisit this only if a representative large graph shows a meaningful
-startup or size-update delay.
-
-For the future optimization, verify both criteria independently with simulation enabled and
-collision off. Check the initial layout, an applied size edit, and a default-size change.
-
-- Zero per-point diameter resolutions in the simulation.
-- Zero bytes uploaded for the full diameter array.
-
-An upload counter alone cannot detect a remaining CPU scan. A tiny storage binding for springs
-is compatible with both checks.
-
-Springs must still pull linked points toward their configured rest length with collision off.
-Toggle collision on, off, and on again after size and default-size edits. With radii derived
-from point sizes, the first step after each enable must use the latest applied diameters for
-contact distance and the latest maximum diameter for grid sizing. Include a queued in-place
-size edit that takes effect only at `render()` or `applyData()`.
+**Completed in the Lab (`d0f0b264`).** With collision off, the WebGPU simulation skips per-point
+diameter resolution and full diameter uploads while link springs continue to run. Enabling
+collision uses the latest applied sizes and current default. Queued size edits still wait
+for `render()` or `applyData()`.
 
 A link-only render already recreates default point arrays in Cosmos `3.6.1`. Consider reusing the
 existing link resolution and grouping operations for eligible WebGPU updates if the extraction is
