@@ -4251,8 +4251,8 @@ interface GraphConstructor {
 
   /**
    * Select WebGPU at construction with `{ webgpu: true }`. A borrowed device must
-   * match the selected backend. Initialization failures reject `ready`. The Lab
-   * WebGPU integration currently requires a headless Graph with a null or undefined container.
+   * match the selected backend. Initialization failures reject `ready`.
+   * Pass `null` or `undefined` for a headless Graph.
    */
   new <WebGPU extends boolean> (
     div: GraphContainer,
