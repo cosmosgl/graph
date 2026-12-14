@@ -31,17 +31,27 @@ export class PointerCandidates {
   private readonly compact: Kernel
 
   public constructor (private readonly device: Device) {
-    this.params = device.createBuffer({ id: 'cosmos-pick-bounds', byteLength: 112, usage: Buffer.UNIFORM | Buffer.COPY_DST })
-    this.draws = device.createBuffer({ id: 'cosmos-pick-draws', byteLength: 32, usage: Buffer.STORAGE | Buffer.INDIRECT })
     const kernel = (entryPoint: string, slots: number[]): Kernel => new Kernel(device, {
       id: `cosmos-pick-${entryPoint}`,
       source: records + scan + readPointStyle('readCurrentPoint', 'points'),
       entryPoint,
       shaderLayout: { bindings: slots.map(i => bindings[i]!) },
     })
-    this.candidates = kernel('candidates', [0, 1, 2, 3, 4, 5])
-    this.prefix = kernel('prefix', [0, 5, 6])
-    this.compact = kernel('compact', [5, 7, 8])
+    const resources: Array<Buffer | Kernel> = []
+    try {
+      this.params = device.createBuffer({ id: 'cosmos-pick-bounds', byteLength: 112, usage: Buffer.UNIFORM | Buffer.COPY_DST })
+      resources.push(this.params)
+      this.draws = device.createBuffer({ id: 'cosmos-pick-draws', byteLength: 32, usage: Buffer.STORAGE | Buffer.INDIRECT })
+      resources.push(this.draws)
+      this.candidates = kernel('candidates', [0, 1, 2, 3, 4, 5])
+      resources.push(this.candidates)
+      this.prefix = kernel('prefix', [0, 5, 6])
+      resources.push(this.prefix)
+      this.compact = kernel('compact', [5, 7, 8])
+    } catch (error) {
+      for (const resource of resources.reverse()) resource.destroy()
+      throw error
+    }
   }
 
   public select (config: GraphConfigInterface, view: GraphView, projection: NonNullable<GraphView['pointProjection']>,

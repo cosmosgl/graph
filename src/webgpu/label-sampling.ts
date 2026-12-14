@@ -62,7 +62,12 @@ export class LabelSampling {
     this.select = new Kernel(device, {
       source: shader, entryPoint: 'selectCells', shaderLayout: { bindings: bindings.filter(binding => binding.name !== 'result') },
     })
-    this.gather = new Kernel(device, { source: shader, entryPoint: 'gatherCells', shaderLayout: { bindings } })
+    try {
+      this.gather = new Kernel(device, { source: shader, entryPoint: 'gatherCells', shaderLayout: { bindings } })
+    } catch (error) {
+      this.select.destroy()
+      throw error
+    }
   }
 
   /** Discard samples after a successful replacement of the live positions. */

@@ -1,5 +1,6 @@
-import { Buffer, type Device } from '@luma.gl/core'
+import { Buffer, ShaderFactory, type Device } from '@luma.gl/core'
 import { WebGPUDevice } from '@luma.gl/core/webgpu'
+import { Kernel } from '@luma.gl/graph'
 import { expect, it, vi } from 'vitest'
 import { Graph, LinkStyle, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractDevice, createHostTarget } from '../host-target'
@@ -99,6 +100,42 @@ it('allocates label shaders on the first sample and reuses them for both kinds o
   } finally {
     createShader.mockRestore()
     scene?.destroy()
+  }
+})
+
+it('cleans up partial label sampling construction and retries on the same device', async () => {
+  const { device, graph, destroy } = await createScene()
+  const failure = new Error('Label gather kernel allocation failed')
+  const factory = ShaderFactory.getDefaultShaderFactory(device)
+  const createShader = factory.createShader.bind(factory)
+  let labelRequests = 0
+  const allocations = vi.spyOn(factory, 'createShader').mockImplementation(props => {
+    // Both kernels request the same shader. Fail before gatherCells acquires it.
+    if (props.source.includes('fn selectCells(') && ++labelRequests === 2) throw failure
+    return createShader(props)
+  })
+  const destroyKernel = vi.spyOn(Kernel.prototype, 'destroy')
+  const labelDestroys = (): Kernel[] => destroyKernel.mock.contexts.filter(
+    (kernel): kernel is Kernel => kernel instanceof Kernel && kernel.source.includes('fn selectCells(')
+  )
+  try {
+    const sample = vi.fn(() => graph.getSampledPoints())
+    expect(sample).toThrow()
+    expect(sample.mock.results[0]?.value).toBe(failure)
+    expect(labelDestroys()).toHaveLength(1)
+    const firstSelect = labelDestroys()[0]!
+
+    await expect.poll(() => graph.getSampledPoints().indices.sort((a, b) => a - b)).toEqual([0, 1, 2])
+
+    graph.destroy()
+    const destroyed = labelDestroys()
+    expect(destroyed.filter(kernel => kernel === firstSelect)).toHaveLength(1)
+    expect(destroyed).toHaveLength(3)
+    expect(new Set(destroyed).size).toBe(3)
+  } finally {
+    destroyKernel.mockRestore()
+    allocations.mockRestore()
+    destroy()
   }
 })
 

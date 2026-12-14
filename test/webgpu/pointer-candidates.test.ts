@@ -1,12 +1,85 @@
-import { Buffer, luma } from '@luma.gl/core'
+import { Buffer, luma, PipelineFactory, ShaderFactory } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph'
-import { expect, it, vi } from 'vitest'
+import { expect, it, vi, type MockInstance } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
 import { createDefaultConfig } from '@/graph/config'
 import { GraphData, PointShape } from '@/graph/modules/GraphData'
 import { PointerCandidates } from '@/graph/webgpu/pointer-candidates'
 import { GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
+
+it.each([
+  { stage: 'draws', buffers: ['cosmos-pick-bounds'], kernels: [] },
+  { stage: 'compact', buffers: ['cosmos-pick-bounds', 'cosmos-pick-draws'], kernels: ['candidates', 'prefix'] },
+])('cleans up a failed pointer candidate construction at $stage', async ({ stage, buffers, kernels }) => {
+  const device = await luma.createDevice({
+    type: 'webgpu',
+    adapters: [webgpuAdapter],
+    waitForPageLoad: false,
+    // Distinguish the two attempts' pipelines even if the factory would reuse them.
+    _cachePipelines: false,
+  })
+  const error = new Error(`Injected ${stage} allocation failure`)
+  let injectFailure = true
+  const created: Array<{ buffer: Buffer; destroy: MockInstance<Buffer['destroy']> }> = []
+  const createBuffer = device.createBuffer.bind(device)
+  const allocate = vi.spyOn(device, 'createBuffer').mockImplementation(props => {
+    if (injectFailure && stage === 'draws' && 'id' in props && props.id === 'cosmos-pick-draws') {
+      injectFailure = false
+      throw error
+    }
+    const buffer = createBuffer(props)
+    created.push({ buffer, destroy: vi.spyOn(buffer, 'destroy') })
+    return buffer
+  })
+  const shaderFactory = ShaderFactory.getDefaultShaderFactory(device)
+  const createShader = shaderFactory.createShader.bind(shaderFactory)
+  const shader = vi.spyOn(shaderFactory, 'createShader').mockImplementation(props => {
+    if (injectFailure && stage === 'compact' && props.id === 'cosmos-pick-compact-compute') {
+      injectFailure = false
+      throw error
+    }
+    return createShader(props)
+  })
+  const pipelineFactory = PipelineFactory.getDefaultPipelineFactory(device)
+  const compile = vi.spyOn(pipelineFactory, 'createComputePipeline')
+  const release = vi.spyOn(pipelineFactory, 'release')
+  const cleanupCounts = (): { buffers: unknown[]; kernels: unknown[] } => ({
+    buffers: created.map(({ buffer, destroy }) => [buffer.id, destroy.mock.calls.length]),
+    kernels: compile.mock.calls.map(([props], index) => [
+      props.entryPoint, release.mock.calls.filter(([resource]) => resource === compile.mock.results[index]?.value).length,
+    ]),
+  })
+  let picker: PointerCandidates | undefined
+  try {
+    let thrown: unknown
+    try { picker = new PointerCandidates(device) } catch (cause) { thrown = cause }
+    expect(thrown).toBe(error)
+    expect(cleanupCounts()).toEqual({
+      buffers: buffers.map(id => [id, 1]),
+      kernels: kernels.map(entryPoint => [entryPoint, 1]),
+    })
+
+    picker = new PointerCandidates(device)
+    expect(picker.draws).toBe(created.at(-1)?.buffer)
+    expect(picker.draws.destroyed).toBe(false)
+    picker.destroy()
+    picker = undefined
+    expect(cleanupCounts()).toEqual({
+      buffers: [...buffers, 'cosmos-pick-bounds', 'cosmos-pick-draws'].map(id => [id, 1]),
+      kernels: [...kernels, 'candidates', 'prefix', 'compact'].map(entryPoint => [entryPoint, 1]),
+    })
+    expect(device.isLost).toBe(false)
+  } finally {
+    picker?.destroy()
+    allocate.mockRestore()
+    shader.mockRestore()
+    compile.mockRestore()
+    release.mockRestore()
+    for (const { destroy } of created) destroy.mockRestore()
+    device.destroy()
+  }
+})
 
 it.each([5, 65536])('picks the visible part of a point at each viewport edge with %i slots', async count => {
   const host = document.createElement('div')
