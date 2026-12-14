@@ -316,6 +316,19 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
   resolved model. WebGL 3.6.1 can spend the upload flag and leave a newer submitted position on the CPU
   only when `render()` follows. WebGPU carries the pending update into `render()` so the applied CPU and
   GPU positions agree. [Paired Graph helper replay](#/production-graph-api?section=doc-method)
+- **WebGL2 can show a queued point fill before `render()`.** Start with an explicitly red point and
+  disable transitions. Use new arrays to queue blue with `setPointColors()` and a move with
+  `setPointPositions()`, then set `pointDefaultColor` to green with `setConfigPartial()`.
+  `renderOneFrame()` draws blue at the old position on original and Lab WebGL2. Lab WebGPU draws red
+  there. After `render()`, both draw blue at the new position. Queue an empty color array to clear
+  the override in the same sequence, and WebGL2 shows green on the intermediate frame. WebGPU keeps
+  red until `render()` applies the clear, then both draw green at the new position.
+  [WebGPU override-clear test](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/test/webgpu/graph.test.ts#L679-L686)
+  Keep the WebGPU timing for the opt-in preview so callers can publish the queued fill and move
+  together. For portable behavior, queue the related edits and call `render()` before drawing the
+  next frame. Before WebGPU becomes the default behind the existing Graph import, revisit whether
+  compatibility requires preserving WebGL2’s intermediate frame.
+  [Parked investigations](#/roadmap?section=parked-investigations)
 - **Checked upload rejections preserve the previously applied graph.** The candidate stages simulation
   and paint replacements before committing them. When a preflight capacity check or synchronous
   allocation failure rejects a change, the previous positions, paint and picking remain coherent and the
