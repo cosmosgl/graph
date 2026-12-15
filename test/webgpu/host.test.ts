@@ -1,7 +1,54 @@
 import { Buffer, Texture, type CommandBuffer } from '@luma.gl/core'
+import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { expect, it } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
 import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
+import { createContractDevice, createHostTarget } from '../host-target'
+
+it('keeps a deferred first host draw valid when a shrunken layout grows back', async () => {
+  const resources = resourceScope()
+  try {
+    const { device } = resources.own(await createContractDevice())
+    const graph = resources.own(new Graph(null, {
+      webgpu: true,
+      enableSimulation: false,
+      fitViewOnInit: false,
+      rescalePositions: false,
+      pixelRatio: 1,
+      pointDefaultColor: '#ff0000',
+    }, Promise.resolve(device)))
+    await graph.ready
+    const positions = new Float32Array(64 * 2).fill(-2000)
+    positions.set([1984, 2048, 2048, 2048, 2112, 2048])
+    const sizes = Float32Array.from({ length: 64 }, (_, i) => 20 + 2 * (i % 3))
+    graph.setPointPositions(positions)
+    graph.setPointSizes(sizes)
+    graph.render(0, 0)
+    graph.setPointPositions(positions.subarray(0, 6))
+    graph.setPointSizes(sizes.subarray(0, 3))
+    graph.render(0, 0)
+
+    // The simulation has grown, but the first host pass still records three displayed points.
+    graph.simulation.setPointPositions(positions)
+    graph.simulation.setPointSizes(sizes)
+    graph.simulation.applyData(0)
+    const target = resources.own(createHostTarget(device, 192, 96))
+    graph.setViewTransform({ k: 1, x: 0, y: 0 }, [192, 96])
+    const encoder = device.createCommandEncoder()
+    const pass = encoder.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 0] })
+    try { graph.drawToRenderPass(pass) } finally { pass.end() }
+    const held = encoder.finish()
+    graph.render(0, 0)
+
+    const gpu = (device as WebGPUDevice).handle
+    let error: GPUError | null
+    gpu.pushErrorScope('validation')
+    try { device.submit(held) } finally { error = await gpu.popErrorScope() }
+    expect(error, error?.message).toBeNull()
+    const pixels = await target.read()
+    for (const x of [32, 96, 160]) expect(target.pixel(pixels, x, 48)).toEqual([255, 0, 0, 255])
+  } finally { resources.destroy() }
+})
 
 it('preserves each explicit encoder’s color, camera and pick ID in either submission order', async () => {
   const width = 128

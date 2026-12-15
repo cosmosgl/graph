@@ -1,9 +1,69 @@
-import { Buffer, Texture, luma } from '@luma.gl/core'
+import { luma, type Buffer, type CommandBuffer } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { Graph, LinkStyle } from '@cosmos.gl/graph'
 import { linkStride } from '@/graph/webgpu/modules/Lines'
+import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
+import { createHostTarget } from '../host-target'
+
+it('keeps deferred host draws and focus rings consistent with live point priority', async () => {
+  const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })
+  const graph = new Graph(null, {
+    webgpu: true,
+    enableSimulation: false,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    pixelRatio: 1,
+    pointDefaultSize: 20,
+    pointDefaultColor: '#ff0000',
+    pointGreyoutColor: '#00ff00',
+    focusedPointIndex: 0,
+    focusedPointRingColor: '#ffffff',
+  }, Promise.resolve(device))
+  const width = 192
+  const height = 96
+  const target = createHostTarget(device, width, height)
+  function record (picking = false): CommandBuffer {
+    const encoder = device.createCommandEncoder()
+    const pass = encoder.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 0] })
+    try { graph.drawToRenderPass(pass, picking ? { picking: { alpha: 7 / 255 } } : {}) } finally { pass.end() }
+    return encoder.finish()
+  }
+  async function submit (commands: CommandBuffer): Promise<Uint8Array> {
+    device.submit(commands)
+    return target.read()
+  }
+  try {
+    await graph.ready
+    // Point 3 covers point 0 until the selection moves point 0 to the front.
+    graph.setPointPositions(Float32Array.of(1984, 2048, 2048, 2048, 2112, 2048, 1984, 2048))
+    graph.render(undefined, 0)
+    graph.setViewTransform({ k: 1, x: 0, y: 0 }, [width, height])
+    // The first change moves the greyout boundary. The second changes focus-ring membership at the same count.
+    for (const next of [[0, 1], [0]]) {
+      graph.setConfigPartial({ highlightedPointIndices: [2] })
+      const before = await submit(record())
+      expect(target.pixel(before, 32, 48)).toEqual([0, 255, 0, 255])
+      expect(target.pixel(before, 44, 48)).toEqual([0, 255, 0, 255])
+      expect(target.pixel(await submit(record(true)), 32, 48)).toEqual([4, 0, 0, 7])
+
+      const color = record()
+      const pick = record(true)
+      graph.setConfigPartial({ highlightedPointIndices: next })
+      const held = await submit(color)
+      expect(target.pixel(await submit(pick), 32, 48)).toEqual([1, 0, 0, 7])
+      const fresh = await submit(record())
+      expect([32, 96, 160].map(x => target.pixel(fresh, x, 48)[0])).toEqual([255, next.includes(1) ? 255 : 0, 0])
+      expect(target.pixel(fresh, 44, 48)[0]).toBeGreaterThan(0)
+      expect(held.findIndex((value, i) => value !== fresh[i])).toBe(-1)
+    }
+  } finally {
+    graph.destroy()
+    target.destroy()
+    device.destroy()
+  }
+})
 
 it('updates highlight colors and pick order on resident point and link buffers', async () => {
   const errors: string[] = []
@@ -15,11 +75,9 @@ it('updates highlight colors and pick order on resident point and link buffers',
   })
   const width = 128
   const height = 64
-  const target = device.createTexture({ width, height, format: 'rgba8unorm', usage: Texture.RENDER | Texture.COPY_SRC })
-  const framebuffer = device.createFramebuffer({ width, height, colorAttachments: [target] })
-  const pixels = device.createBuffer({ byteLength: width * height * 4, usage: Buffer.COPY_SRC | Buffer.COPY_DST })
+  const target = createHostTarget(device, width, height)
   const allocations = vi.spyOn(device, 'createBuffer')
-  // Keep the scene small on screen while exercising separate 32-point change masks and a partial last word.
+  // Points 0 and 31 overlap. Sparse IDs span multiple CPU mask words, with only point 96 in the last word.
   const pointCount = 97
   const positions = new Float32Array(pointCount * 2).fill(-256)
   const colors = new Float32Array(pointCount * 4).fill(1)
@@ -61,61 +119,79 @@ it('updates highlight colors and pick order on resident point and link buffers',
     return graph
   }
   async function capture (graph: Graph<true>, picking = false): Promise<Uint8Array> {
-    const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
+    const pass = device.beginRenderPass({ framebuffer: target.framebuffer, clearColor: [0, 0, 0, 0] })
     try { graph.drawToRenderPass(pass, picking ? { picking: { alpha: 1, linkIndexOffset: pointCount } } : {}) } finally { pass.end() }
-    device.commandEncoder.copyTextureToBuffer({ sourceTexture: target, destinationBuffer: pixels, width, height, bytesPerRow: width * 4 })
-    device.submit()
-    return (await pixels.readAsync()).slice()
+    return target.read()
   }
-  const graph = scene()
-  let reference: Graph<true> | undefined
   function styleBuffersSince (first = 0): Buffer[] {
     return allocations.mock.results.slice(first).flatMap(result => {
       if (result.type === 'return' && ['cosmos-point-style', 'cosmos-link-style'].includes(result.value.id)) return [result.value]
       return []
     })
   }
+  const graphs = resourceScope()
   try {
+    const graph = graphs.own(scene())
     await graph.ready
     const stableBuffers = styleBuffersSince()
     expect(stableBuffers).toHaveLength(2)
     const writes = stableBuffers.map(buffer => vi.spyOn(buffer, 'write'))
-    reference = scene()
+    const reference = graphs.own(scene())
     await reference.ready
     const initial = await capture(graph)
-    const overlap = (32 * width + 24) * 4
-    expect(Array.from(initial.slice(overlap, overlap + 4))).toEqual([255, 0, 0, 255])
+    const overlap = (frame: Uint8Array): number[] => target.pixel(frame, 24, 32)
+    expect(overlap(initial)).toEqual([255, 0, 0, 255])
 
-    const states: Array<{ ids: number[] | undefined; front: number }> = [
-      { ids: [31, 64, 64, pointCount, -1, 0.5], front: 31 },
-      { ids: [64, 0, 31], front: 0 },
-      { ids: [], front: 0 },
-      { ids: undefined, front: 0 },
-    ]
-    const reusedIds: number[] = []
-    for (const grey of [undefined, '#8342bda0']) {
-      for (const current of [graph, reference]) current.setConfigPartial({ pointGreyoutColor: grey, pointGreyoutOpacity: grey ? 0.625 : undefined })
-      for (const { ids, front } of states) {
-        if (ids) reusedIds.splice(0, reusedIds.length, ...ids)
-        writes.forEach(write => write.mockClear())
-        const firstAllocation = allocations.mock.results.length
-        graph.setConfigPartial({ highlightedPointIndices: ids && reusedIds })
-        expect(styleBuffersSince(firstAllocation)).toHaveLength(0)
-        writes.forEach(write => expect(write).not.toHaveBeenCalled())
-        expect(stableBuffers.every(buffer => !buffer.destroyed)).toBe(true)
+    // A failed clear must keep both the greyout boundary and picking order until retry.
+    graph.setConfigPartial({ highlightedPointIndices: [31] })
+    const highlighted = await capture(graph)
+    const order = allocations.mock.results.find(result => result.type === 'return' && result.value.id === 'cosmos-point-order')!.value
+    const clear = (): void => graph.setConfigPartial({ highlightedPointIndices: undefined })
+    const write = vi.spyOn(order, 'write').mockImplementationOnce(() => { throw new Error('Order upload failed') })
+    try { expect(clear).toThrow('Order upload failed') } finally { write.mockRestore() }
+    expect((await capture(graph)).findIndex((value, i) => value !== highlighted[i])).toBe(-1)
+    expect(overlap(await capture(graph, true))[0]).toBe(32)
+    clear()
+    expect((await capture(graph)).findIndex((value, i) => value !== initial[i])).toBe(-1)
+    expect(overlap(await capture(graph, true))[0]).toBe(1)
 
-        reference.setConfigPartial({ highlightedPointIndices: ids })
-        reference.render(undefined, 0)
-        const color = await capture(graph)
-        const full = await capture(reference)
-        expect(color.findIndex((value, i) => value !== full[i])).toBe(-1)
-        if (ids?.length === 0) expect(color[overlap]).not.toBe(initial[overlap])
-        const pick = await capture(graph, true)
-        const fullPick = await capture(reference, true)
-        expect(pick.findIndex((value, i) => value !== fullPick[i])).toBe(-1)
-        expect(pick[overlap]).toBe(front + 1)
-      }
+    const compareFrame = async (picking = false): Promise<Uint8Array> => {
+      const live = await capture(graph, picking)
+      const full = await capture(reference, picking)
+      expect(live.findIndex((value, i) => value !== full[i])).toBe(-1)
+      return live
     }
+    const select = async (ids: number[] | undefined, front: number): Promise<Uint8Array> => {
+      const firstAllocation = allocations.mock.results.length
+      graph.setConfigPartial({ highlightedPointIndices: ids })
+      expect(styleBuffersSince(firstAllocation)).toHaveLength(0)
+      writes.forEach(write => expect(write).not.toHaveBeenCalled())
+      expect(stableBuffers.every(buffer => !buffer.destroyed)).toBe(true)
+
+      reference.setConfigPartial({ highlightedPointIndices: ids?.slice() })
+      reference.setPointRenderOrder([0]) // Rebuild the reference with the same custom order.
+      reference.render(undefined, 0)
+      expect(overlap(await compareFrame(true))[0]).toBe(front + 1)
+      return compareFrame()
+    }
+
+    const ids = [31, 64, 64, pointCount, -1, 0.5]
+    const partial = await select(ids, 31)
+    expect(overlap(partial)).toEqual([0, 255, 0, 255])
+    expect(target.pixel(partial, 104, 32)).toEqual(target.pixel(initial, 104, 32))
+    ids.splice(0, ids.length, 64, 0, 31)
+    expect(overlap(await select(ids, 0))).toEqual([255, 0, 0, 255])
+    const empty = await select([], 0)
+    expect(overlap(empty)).not.toEqual(overlap(initial))
+    expect(target.pixel(empty, 68, 52)).not.toEqual(target.pixel(initial, 68, 52))
+    const cleared = await select(undefined, 0)
+    expect(cleared.findIndex((value, i) => value !== initial[i])).toBe(-1)
+
+    for (const current of [graph, reference]) current.setConfigPartial({ pointGreyoutColor: '#336699a0', pointGreyoutOpacity: 0.625 })
+    const explicit = await select([96], 0)
+    // Sample point 64 away from its link. The greyout alpha is 160 × 0.625, with premultiplied RGB.
+    expect(target.pixel(explicit, 104, 28)).toEqual([20, 40, 60, 100])
+    expect(target.pixel(explicit, 68, 52)).toEqual(target.pixel(initial, 68, 52))
 
     // Recolor a greyed point and resize the icon through the narrow path. Revealing it must use the new paint.
     const paint = colors.slice()
@@ -130,24 +206,16 @@ it('updates highlight colors and pick order on resident point and link buffers',
       if (current === reference) current.setPointRenderOrder([0]) // Force a full upload with the same order.
       current.render(undefined, 0)
     }
-    for (const ids of [[31], [0]]) {
-      for (const current of [graph, reference]) current.setConfigPartial({ highlightedPointIndices: ids })
-      reference.render(undefined, 0)
-      for (const picking of [false, true]) {
-        const full = await capture(reference, picking)
-        expect((await capture(graph, picking)).findIndex((v, i) => v !== full[i])).toBe(-1)
-      }
-    }
-
-    const beforeDefaults = await capture(graph)
+    await compareFrame()
+    await compareFrame(true)
+    for (const current of [graph, reference]) current.setConfigPartial({ highlightedPointIndices: [0] })
+    const beforeDefaults = await compareFrame()
+    await compareFrame(true)
     for (const current of [graph, reference]) current.setConfigPartial({ pointDefaultColor: '#00ff00', pointDefaultSize: 28 })
     reference.render(undefined, 0)
-    const afterDefaults = await capture(graph)
-    const fullDefaults = await capture(reference)
+    const afterDefaults = await compareFrame()
     expect(afterDefaults.findIndex((v, i) => v !== beforeDefaults[i])).toBeGreaterThanOrEqual(0)
-    expect(afterDefaults.findIndex((v, i) => v !== fullDefaults[i])).toBe(-1)
-    const defaultPicks = await capture(reference, true)
-    expect((await capture(graph, true)).findIndex((v, i) => v !== defaultPicks[i])).toBe(-1)
+    await compareFrame(true)
 
     // Changing highlight membership must use the displayed style and order until render commits pending data.
     graph.setPointColors(new Float32Array(pointCount * 4).fill(1))
@@ -155,19 +223,15 @@ it('updates highlight colors and pick order on resident point and link buffers',
     graph.setConfigPartial({ highlightedPointIndices: [0, 31] })
     reference.setConfigPartial({ highlightedPointIndices: [0, 31] })
     reference.render(undefined, 0)
-    const old = await capture(reference)
-    expect((await capture(graph)).findIndex((value, i) => value !== old[i])).toBe(-1)
+    await compareFrame()
     graph.render(undefined, 0)
-    expect((await capture(graph, true))[overlap]).toBe(32)
-    expect((await capture(graph)).slice(overlap, overlap + 4)).toEqual(Uint8Array.of(255, 255, 255, 255))
+    expect(overlap(await capture(graph, true))[0]).toBe(32)
+    expect(overlap(await capture(graph))).toEqual([255, 255, 255, 255])
     expect(errors).toEqual([])
   } finally {
-    graph.destroy()
-    reference?.destroy()
+    graphs.destroy()
     allocations.mockRestore()
-    framebuffer.destroy()
     target.destroy()
-    pixels.destroy()
     device.destroy()
   }
 })

@@ -881,6 +881,101 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it.each(['compact', 'dense'])('keeps %s highlights after a reused style write fails following an order write', async table => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      renderLinks: false,
+      pointDefaultColor: '#ff0000',
+      pointGreyoutColor: '#00ff00',
+      highlightedPointIndices: [0, 1],
+    })
+    try {
+      await graph.ready
+      const layout = Float32Array.of(1988, 2048, 2028, 2048, 2068, 2048, 2108, 2048)
+      const setLayout = (count: number): void => {
+        graph.setPointPositions(layout.subarray(0, 2 * count))
+        if (table === 'dense') graph.setPointSizes(Float32Array.of(20, 22, 24, 26).subarray(0, count))
+      }
+      const prototype: Buffer = Object.getPrototypeOf(graph.getPointPositionBuffer()!.buffer)
+      const setup = vi.spyOn(prototype, 'write')
+      let order: Buffer
+      let style: Buffer
+      try {
+        setLayout(4)
+        graph.render(undefined, 0)
+        const buffers = setup.mock.contexts.filter((buffer): buffer is Buffer => buffer instanceof Buffer)
+        order = buffers.find(buffer => buffer.id === 'cosmos-point-order')!
+        style = buffers.find(buffer => buffer.id === 'cosmos-point-style')!
+      } finally { setup.mockRestore() }
+      const read = canvasPixelReader(host)
+      const survivors = (): number[][] => {
+        graph.renderOneFrame()
+        return [1988, 2028, 2068].map(x => read(...graph.spaceToScreenPosition([x, 2048])))
+      }
+      const expected = [[255, 0, 0, 255], [255, 0, 0, 255], [0, 255, 0, 255]]
+      expect(survivors()).toEqual(expected)
+
+      const failure = new Error('Point style upload failed')
+      const orderWrite = vi.spyOn(order, 'write')
+      const styleWrite = vi.spyOn(style, 'write').mockImplementationOnce(() => {
+        expect(orderWrite.mock.results[0]?.type).toBe('return')
+        throw failure
+      })
+      try {
+        setLayout(3)
+        expect(() => graph.render(undefined, 0)).toThrow(failure)
+      } finally { orderWrite.mockRestore(); styleWrite.mockRestore() }
+      expect(survivors()).toEqual(expected)
+      graph.render(undefined, 0)
+      expect(graph.getPointPositionBuffer()?.count).toBe(3)
+      expect(survivors()).toEqual(expected)
+      graph.setConfigPartial({ highlightedPointIndices: [2] })
+      expect(survivors()).toEqual([expected[2], expected[2], expected[0]])
+    } finally { cleanup() }
+  })
+
+  it.each(['compact', 'dense'])('updates %s highlights without GPU work when point order stays the same', async table => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false, renderLinks: false, pointDefaultColor: '#ff0000', pointGreyoutColor: '#00ff00',
+    })
+    try {
+      await graph.ready
+      const xs = [2000, 2048, 2096]
+      graph.setPointPositions(Float32Array.of(2000, 2048, 2048, 2048, 2096, 2048))
+      if (table === 'dense') graph.setPointSizes(Float32Array.of(12, 16, 20))
+      graph.render(undefined, 0)
+      const read = canvasPixelReader(host)
+      const colors = (): number[][] => {
+        graph.renderOneFrame()
+        return xs.map(x => read(...graph.spaceToScreenPosition([x, 2048])))
+      }
+      const red = [255, 0, 0, 255]
+      const greyed = [0, 255, 0, 255]
+      expect(colors()).toEqual([red, red, red])
+
+      const uploads = observeBufferUploads(graph)
+      const submit = vi.spyOn(graph.simulation.device!, 'submit')
+      try {
+        const highlight = (highlightedPointIndices?: number[], orderBytes = 0): number[][] => {
+          uploads.clear()
+          submit.mockClear()
+          graph.setConfigPartial({ highlightedPointIndices })
+          expect(submit).not.toHaveBeenCalled()
+          expect(uploads.bytes('cosmos-point-style')).toBe(0)
+          expect(uploads.bytes('cosmos-point-style-edits')).toBe(0)
+          expect(uploads.bytes('cosmos-point-order')).toBe(orderBytes)
+          return colors()
+        }
+        expect(highlight([2])).toEqual([greyed, greyed, red])
+        expect(highlight([1, 2])).toEqual([greyed, red, red])
+        expect(highlight([])).toEqual([greyed, greyed, greyed])
+        expect(highlight()).toEqual([red, red, red])
+        // Moving point 1 to the front swaps only the last two indices.
+        expect(highlight([1], 2 * Uint32Array.BYTES_PER_ELEMENT)).toEqual([greyed, red, greyed])
+      } finally { submit.mockRestore(); uploads.restore() }
+    } finally { cleanup() }
+  })
+
   it.each([
     { table: 'dense', pointCount: 3, firstRecords: 0, secondRecords: 0 },
     { table: 'compact-to-dense', pointCount: 3, firstRecords: 3, secondRecords: 0 },
@@ -912,10 +1007,10 @@ describe('WebGPU Graph', () => {
         const floatBytes = Float32Array.BYTES_PER_ELEMENT
         const colors = new Float32Array(pointCount * 4).fill(NaN)
         const updates = [
-          { rgba: [0, 0, 1, 1], pixel: [0, 0, 255, 255], records: firstRecords, order: table === 'compact-to-dense' ? pointCount : 0 },
-          { rgba: [1, 0, 1, 1], pixel: [255, 0, 255, 255], records: secondRecords, order: 0 },
+          { rgba: [0, 0, 1, 1], pixel: [0, 0, 255, 255], records: firstRecords },
+          { rgba: [1, 0, 1, 1], pixel: [255, 0, 255, 255], records: secondRecords },
         ]
-        for (const { rgba, pixel, records, order } of updates) {
+        for (const { rgba, pixel, records } of updates) {
           uploads.clear()
           colors.set(rgba)
           graph.setPointRingColors(colors)
@@ -923,7 +1018,7 @@ describe('WebGPU Graph', () => {
           expect(uploads.bytes('cosmos-point-style')).toBe(records * pointStride * floatBytes)
           const editFields = records ? 0 : pointStyleEditHeaderFields + pointCount * 4
           expect(uploads.bytes('cosmos-point-style-edits')).toBe(editFields * floatBytes)
-          expect(uploads.bytes('cosmos-point-order')).toBe(order * Uint32Array.BYTES_PER_ELEMENT)
+          expect(uploads.bytes('cosmos-point-order')).toBe(0)
           for (const id of ['cosmos-link-style', 'cosmos-link-colors', 'cosmos-link-widths', position.buffer.id]) {
             expect(uploads.bytes(id), id).toBe(0)
           }

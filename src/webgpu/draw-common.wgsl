@@ -24,7 +24,7 @@ struct Params {
   pointRings: vec4f,      // universal opacity, grey opacity (-1 for default), explicit grey color, host-hovered index
   fragmentOffset: vec2f,  // convert framebuffer pixels to graph-view pixels, including crops and host subviewports
   pointRecords: vec2u,     // physical current/previous records; zero selects dense point IDs
-  pointMaskOffset: u32,    // compact styles keep the highlight bitmap after the draw order
+  greyCount: u32,          // greyed points come first in the applied draw order
   imageCount: u32,
   pointDefaultSize: f32,
   pointDefaultStrokeWidth: f32,
@@ -32,6 +32,7 @@ struct Params {
   linkDefaultColor: vec4f,
   linkDefaultWidth: f32,
   linkGreyoutOpacity: f32,
+  greyRings: f32,          // bits 0–2 for hover, host hover and focus
   greyoutTarget: vec3f,   // background-dependent greyout RGB
   outlinedPointRingColor: vec4f, // negative alpha selects automatic shading
 }
@@ -73,23 +74,11 @@ fn applyPointGreyout(color: vec4f, greyed: bool) -> vec4f {
   return vec4f(mix(color.rgb, params.greyoutTarget, 0.65), color.a);
 }
 
-fn targetPoint(i: u32) -> Point {
-  var p = readCurrentPoint(i, params.pointRecords.x);
-  if (params.pointRecords.x != 0u) {
-    let grey = (pointOrder[params.pointMaskOffset + (i >> 5u)] & (1u << (i & 31u))) != 0u;
-    p.effects.y = select(0.0, 1.0, grey);
-  }
-  p.effects.x = select(params.pointRings.x, params.pointRings.y, p.effects.y > 0.0 && params.pointRings.y >= 0.0);
-  return p;
-}
-
 fn currentPoint(i: u32, presence: f32) -> Point {
-  var next = applyPresence(targetPoint(i), presence);
+  var next = applyPresence(readCurrentPoint(i, params.pointRecords.x), presence);
   next.metrics.w = imageDiameter(next, params.imageCount);
   if (params.transition.x >= 1.0 || i >= u32(params.transition.y)) { return next; }
   var previous = resolvePointDefaultSize(readPreviousPoint(i, params.pointRecords.y), params.pointDefaultSize);
-  // Both endpoints use the live body opacity.
-  previous.effects.x = next.effects.x;
   return interpolatePoint(applyPresence(previous, presence),next,params.transition.x,u32(params.animatedStyles.x));
 }
 

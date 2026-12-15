@@ -97,11 +97,10 @@ export class Points {
     const pointCount = data.pointsNumber ?? 0
     const mask = ordering?.mask ?? new PointHighlightMask(pointCount, config.highlightedPointIndices)
 
-    const write = (i: number, attributes: Float32Array, at: number, dense: boolean, shapeOnly = false): void => {
+    const write = (i: number, attributes: Float32Array, at: number, shapeOnly = false): void => {
       attributes[at + 5] = data.pointShapes?.[i] ?? Number(config.pointDefaultShape)
       if (shapeOnly) return // The packer already copied all other lanes from the shared style.
       attributes[at + 19] = writeFill(data, i, attributes, at)
-      const isGreyed = dense && mask.isGreyed(i)
       const imageIndex = data.pointImageIndices?.[i] ?? -1
       const size = data.pointSizes?.[i]
       const defaultSize = !isNumber(size)
@@ -111,13 +110,12 @@ export class Points {
       attributes[at + 7] = imageIndex >= 0 ? data.pointImageSizes?.[i] ?? 0 : 0
       const hasStrokeColor = copyColor(attributes, at + 8, data.pointStrokeColors, i, transparent)
       writeRing(attributes, at + 12, data.pointRingColors, i, outlined)
-      attributes[at + 17] = Number(isGreyed)
       attributes[at + 20] = imageIndex
       attributes[at + 21] = Number(!hasStrokeColor)
     }
     if (pointCount && resolvedDefaults && !outlined.size) {
       const attributes = new Float32Array(pointStride)
-      write(0, attributes, 0, false)
+      write(0, attributes, 0)
       return { attributes, ids: defaultPointStyleIds, mask, order: ordering?.order ?? mask.drawOrder(data.pointRenderOrder), outlined }
     }
     const tryShared = preferCompact || hasOnlyDefaultPointStyles(data, config)

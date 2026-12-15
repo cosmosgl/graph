@@ -1,5 +1,5 @@
 import {
-  Buffer, Texture, type Device, type Fence, type Framebuffer, type RenderPass, type ShaderLayout,
+  Buffer, Texture, type Bindings, type Device, type Fence, type Framebuffer, type RenderPass, type ShaderLayout,
   type TextureFormatColor, type TextureFormatDepthStencil, type VertexArray,
 } from '@luma.gl/core'
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
@@ -16,7 +16,6 @@ import { getStyleDefaultChanges, StyleDefaultChange } from '@/graph/style-defaul
 import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '@/graph/variables'
 import { Lines } from '@/graph/webgpu/modules/Lines'
 import { assertStorageSize, storageLimit } from '@/graph/webgpu/modules/Shared/compute'
-import { changedHighlightWords } from '@/graph/webgpu/modules/Shared/highlight-mask'
 import { updateStyleBuffer } from '@/graph/webgpu/modules/Shared/style-buffer'
 import {
   defaultPointStyleIds, hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels,
@@ -24,7 +23,7 @@ import {
 import { estimateOpaqueArea } from '@/graph/webgpu/modules/Points/occlusion'
 import { AreaSelection, type AreaSelectionView } from '@/graph/webgpu/modules/Points/area-selection'
 import { interruptedPointTable, readPointStyle } from '@/graph/webgpu/modules/Points/style-table'
-import { PointHighlightPass, PointHighlightMask } from '@/graph/webgpu/modules/Points/highlights'
+import { PointHighlightMask, writeChangedRange } from '@/graph/webgpu/modules/Points/highlights'
 import applePointCoordinates from '@/graph/webgpu/modules/Points/apple-point-coordinates.wgsl?raw'
 import shapes from '@/graph/webgpu/modules/Points/point-shapes.wgsl?raw'
 import points from '@/graph/webgpu/modules/Points/draw-points.wgsl?raw'
@@ -160,6 +159,19 @@ const compactLayout: ShaderLayout = {
   bindings: [...layout.bindings!, { name: 'pickOrder', type: 'read-only-storage', group: 0, location: 10 }],
 }
 
+// Host commands may outlive their view uniform page. Both sprites and rings need
+// live membership by ID, including ring IDs from views recorded before a change.
+const hostPointLayout: ShaderLayout = {
+  ...layout,
+  bindings: [...layout.bindings!, { name: 'hostHighlights', type: 'read-only-storage', group: 0, location: 10 }],
+}
+const hostGreyout = `
+@group(0) @binding(10) var<storage, read> hostHighlights: array<u32>;
+fn pointGreyed(id: u32, immediate: bool) -> bool {
+  return (hostHighlights[id >> 5u] & (1u << (id & 31u))) != 0u;
+}`
+const canvasGreyout = 'fn pointGreyed(id: u32, immediate: bool) -> bool { return immediate; }'
+
 const pointReads = readPointStyle('readCurrentPoint', 'points') + readPointStyle('readPreviousPoint', 'previousPoints')
 const pointShader = [records, common, pointReads, shapes, applePointCoordinates, points].join('\n')
 const pointRingShader = [records, common, pointReads, pointRings].join('\n')
@@ -207,7 +219,7 @@ export class GraphRenderer {
   private readonly styleIds = new WeakMap<Buffer, Uint32Array>()
   private readonly lines: Lines
   private orderBuffer?: Buffer
-  private readonly highlightPass: PointHighlightPass
+  private hostHighlights?: Buffer
   private highlightMask?: PointHighlightMask
   private outlinedPoints: ReadonlySet<number> = new Set()
   private order?: Uint32Array
@@ -241,7 +253,6 @@ export class GraphRenderer {
   ) {
     this.points = new Points(device)
     this.lines = new Lines(device, !!options.trackSizes)
-    this.highlightPass = new PointHighlightPass(device)
     this.hostUniforms = new HostViewUniforms(device as WebGPUDevice, viewUniformBytes)
     // Native WebGL point sprites use different subpixel rules on these adapters.
     // Specialize the WGSL once for this device, including host draws and picking.
@@ -436,8 +447,11 @@ export class GraphRenderer {
         if (pointShapeChanged) withPointShapeRefresh(refresh)
         else refresh()
       }
-      pointPriorityChanged = (previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)) &&
-        this.updatePointHighlights()
+      // A failed order write can leave the applied selection active after the config was cleared.
+      const refreshHighlights = config.highlightedPointIndices === undefined
+        ? this.highlightMask?.isActive
+        : previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)
+      pointPriorityChanged = !!refreshHighlights && this.updatePointHighlights()
       // A color default change refreshes the fill immediately, including during a size transition.
       if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
     }
@@ -524,31 +538,23 @@ export class GraphRenderer {
   public updatePointHighlights (): boolean {
     if (!this.pointBuffer || !this.orderBuffer || !this.highlightMask || !this.order) return false
     const mask = new PointHighlightMask(this.pointCount, this.config.highlightedPointIndices)
-    const changes = changedHighlightWords(mask, this.highlightMask)
-    if (!changes.length) {
-      this.highlightMask = mask
-      return false
-    }
-    if (this.styleIds.has(this.pointBuffer)) {
-      const first = changes[0]!
-      const end = changes[changes.length - 3]! + 1
-      this.orderBuffer.write(mask.words.subarray(first, end), (this.pointCount + first) * 4)
-    } else {
-      this.highlightPass.apply(this.pointBuffer, changes)
-    }
+    const host = this.hostHighlights
+    const split = mask.splitsOrder || this.highlightMask.splitsOrder
+    const changed = host
+      ? writeChangedRange(host, mask.words, this.highlightMask.words)
+      : split && !mask.sameMembership(this.highlightMask)
     let orderChanged = false
-    if (mask.splitsOrder || this.highlightMask.splitsOrder) {
-      const order = mask.drawOrder(this.baseOrder)
-      let first = 0
-      while (first < order.length && order[first] === this.order[first]) first++
-      if (first < order.length) {
-        let end = order.length
-        while (order[end - 1] === this.order[end - 1]) end--
-        this.orderBuffer.write(order.subarray(first, end), first * Uint32Array.BYTES_PER_ELEMENT)
-        this.order = order
-        orderChanged = true
+    if (changed && split) {
+      try {
+        const order = mask.drawOrder(this.baseOrder)
+        orderChanged = writeChangedRange(this.orderBuffer, order, this.order)
+        if (orderChanged) this.order = order
+      } catch (error) {
+        try { host?.write(this.highlightMask.words) } catch { /* Preserve the original error on device loss. */ }
+        throw error
       }
     }
+    // The greyed prefix can change length even when every point keeps its rank.
     this.highlightMask = mask
     if (orderChanged) this.pickRevision++
     return orderChanged
@@ -600,7 +606,7 @@ export class GraphRenderer {
     // The 200k-point M3 sweep had a marginal gain at 28 sprite pixels per
     // canvas pixel and a repeatable gain at 47. Sparse clouds keep one draw.
     // At most 2^23 ranks fit distinctly with room for the clear depth.
-    const coverPoints = ownsDepth && !coverLinks && this.config.highlightedPointIndices === undefined &&
+    const coverPoints = ownsDepth && !coverLinks && !this.highlightMask?.isActive &&
       this.opaquePointArea * diameterScale ** 2 >= 40 * pixels &&
       this.pointCount <= 2 ** 23 && this.pointCount === this.positionSource()?.pointCount
     const pass = this.device.beginRenderPass({
@@ -669,12 +675,12 @@ export class GraphRenderer {
     this.pickFramebuffer?.destroy()
     this.pickTexture?.destroy()
     this.points.destroy()
-    this.highlightPass.destroy()
     this.highlightMask = undefined
     this.order = this.baseOrder = undefined
     this.pointBuffer?.destroy()
     this.lines.destroy()
     this.orderBuffer?.destroy()
+    this.hostHighlights?.destroy()
     this.pointSizes = 0
     this.hostUniforms.destroy()
     this.uniforms?.destroy()
@@ -793,7 +799,6 @@ export class GraphRenderer {
     const config = this.config
     const pointCount = data.pointsNumber ?? 0
     const background = getRgbaColor(config.backgroundColor)
-    const wasCompact = !!this.pointBuffer && this.styleIds.has(this.pointBuffer)
     const { attributes, ids, order, mask, outlined } = styles
     let pointSizes: SizeValues = 0
     if (this.options.trackSizes) {
@@ -802,30 +807,41 @@ export class GraphRenderer {
     const oldPointTarget = previous?.points === this.pointBuffer ? undefined : this.pointBuffer
     let pointBuffer: Buffer | undefined
     let orderBuffer: Buffer | undefined
+    let hostHighlights = this.hostHighlights
+    let wrotePartition = false
     // Keep the displayed styles intact if a later point or link allocation fails.
     const writes: Array<() => void> = []
     try {
-      if (pointsOnly && this.order === order && wasCompact === !!ids) orderBuffer = this.orderBuffer!
-      else {
-        let orderAndMask = order
-        if (ids) {
-          orderAndMask = new Uint32Array(order.length + mask.words.length)
-          orderAndMask.set(order)
-          orderAndMask.set(mask.words, order.length)
-        }
-        orderBuffer = updateStyleBuffer(this.device, this.orderBuffer, orderAndMask, 'cosmos-point-order', 4, writes)
+      if (pointsOnly && this.order === order) orderBuffer = this.orderBuffer!
+      else orderBuffer = updateStyleBuffer(this.device, this.orderBuffer, order, 'cosmos-point-order', 4, writes)
+      if (hostHighlights && !pointsOnly && !mask.sameMembership(this.highlightMask!)) {
+        hostHighlights = updateStyleBuffer(this.device, hostHighlights, mask.words, 'cosmos-host-highlights', 4, writes)
       }
       const reusable = ids && oldPointTarget?.byteLength !== attributes.byteLength ? undefined : oldPointTarget
       pointBuffer = updateStyleBuffer(this.device, reusable, attributes, 'cosmos-point-style', pointStride * 4, writes)
       if (!pointsOnly) this.lines.update(data, config, !!previous && previous.links === this.lines.buffer)
-      for (const write of writes) write()
+      for (const write of writes) {
+        write()
+        wrotePartition = true
+      }
     } catch (error) {
+      // Reused buffers were written in order, with point styles last. Restore
+      // the applied partition if a later write failed before publication.
+      if (wrotePartition) {
+        try {
+          if (orderBuffer === this.orderBuffer && this.order) orderBuffer?.write(this.order)
+          if (hostHighlights === this.hostHighlights && this.highlightMask) hostHighlights?.write(this.highlightMask.words)
+        } catch { /* Preserve the original error on device loss. */ }
+      }
+      if (hostHighlights !== this.hostHighlights) hostHighlights?.destroy()
       if (pointBuffer !== this.pointBuffer) pointBuffer?.destroy()
       if (orderBuffer !== this.orderBuffer) orderBuffer?.destroy()
       throw error
     }
     if (oldPointTarget !== pointBuffer) oldPointTarget?.destroy()
     if (this.orderBuffer !== orderBuffer) this.orderBuffer?.destroy()
+    if (this.hostHighlights !== hostHighlights) this.hostHighlights?.destroy()
+    this.hostHighlights = hostHighlights
     if (ids) this.styleIds.set(pointBuffer, ids)
     else this.styleIds.delete(pointBuffer)
     this.pointBuffer = pointBuffer
@@ -847,7 +863,7 @@ export class GraphRenderer {
     const selective = !!options.animatePointChannels || !!options.animateLinkChannels
     const pointAnimation = selective
       ? transitionMask(pointTransitionChannels, options.animatePointChannels)
-      : PointTransitionChannel.Color | PointTransitionChannel.StrokeColor | PointTransitionChannel.StrokeWidth | PointTransitionChannel.Opacity |
+      : PointTransitionChannel.Color | PointTransitionChannel.StrokeColor | PointTransitionChannel.StrokeWidth |
         ((options.animatePointSizes ?? true) ? PointTransitionChannel.Size : 0)
     const linkAnimation = selective
       ? transitionMask(linkTransitionChannels, options.animateLinkChannels)
@@ -936,14 +952,19 @@ export class GraphRenderer {
       view.hoveredLink === undefined && (!this.previous || (view.styleProgress ?? 1) >= 1)
   }
 
-  private kernel (framebuffer: Framebuffer, kind: DrawKind, picking: boolean, coverage: CoverageMode = 'none', compact = false): RenderKernel {
+  private kernel (
+    framebuffer: Framebuffer, kind: DrawKind, picking: boolean, coverage: CoverageMode = 'none', variant?: 'compact' | 'host'
+  ): RenderKernel {
     const color = framebuffer.colorAttachments[0]!.texture.format as TextureFormatColor
     const depth = framebuffer.depthStencilAttachment?.texture.format as TextureFormatDepthStencil | undefined
     const samples = framebuffer.colorAttachments[0]!.texture.samples
-    const key = [kind, color, depth, samples, picking, coverage, compact].join('/')
+    const key = [kind, color, depth, samples, picking, coverage, variant].join('/')
     let kernel = this.kernels.get(key)
     if (!kernel) {
-      const source = kind === 'point' ? this.pointSource : kind === 'pointerPoint' ? pointerShader : kind === 'pointRing' ? pointRingShader : this.linkSource
+      const compact = variant === 'compact'
+      const host = variant === 'host'
+      let source = kind === 'point' ? this.pointSource : kind === 'pointerPoint' ? pointerShader : kind === 'pointRing' ? pointRingShader : this.linkSource
+      if (kind === 'point' || kind === 'pointRing') source += host ? hostGreyout : canvasGreyout
       const ranked = coverage === 'pointCore' || coverage === 'pointFringe'
       const vertexKind = ranked ? coverage : kind === 'uniformRgbLink' ? 'solidLink' : kind
       const fragmentKind = coverage === 'pointCore' ? coverage : coverage === 'mark' ? 'opaquePoint' : kind
@@ -956,7 +977,7 @@ export class GraphRenderer {
         vertexEntryPoint: compact ? (kind === 'pointerPoint' ? 'compactPointVertex' : 'compactLinkVertex') : `${vertexKind}Vertex`,
         fragmentEntryPoint: `${fragmentKind}Fragment`,
         topology: 'triangle-strip',
-        shaderLayout: compact ? compactLayout : layout,
+        shaderLayout: host ? hostPointLayout : compact ? compactLayout : layout,
         colorAttachmentFormats: [color],
         depthStencilAttachmentFormat: depth,
         parameters: {
@@ -985,7 +1006,8 @@ export class GraphRenderer {
       candidates, position = this.positionSource(),
     }: EncodeOptions
   ): void {
-    if (!position || !this.pointCount || !this.pointBuffer || !this.orderBuffer || !this.lines.buffer ||
+    const mask = this.highlightMask
+    if (!position || !this.pointCount || !this.pointBuffer || !this.orderBuffer || !mask || !this.lines.buffer ||
         !this.points.atlas || !this.points.atlasCoordsTexture) return
     const picking = !!options.picking || !!linkPickPixel
     const c = this.config
@@ -999,6 +1021,12 @@ export class GraphRenderer {
     const outlinedPointRingContrast = Number.isFinite(c.outlinedPointRingContrast)
       ? clamp(c.outlinedPointRingContrast, 0, 1)
       : defaultConfigValues.outlinedPointRingContrast
+    // Rings draw by ID, so pack one greyout bit per instance in pointRingVertex order.
+    const greyRings = hostPass
+      ? 0
+      : (view.hoveredPoint !== undefined && mask.isGreyed(view.hoveredPoint) ? 1 : 0) |
+      (view.hostHoveredPoint !== undefined && mask.isGreyed(view.hostHoveredPoint) ? 2 : 0) |
+      (c.focusedPointIndex !== undefined && mask.isGreyed(c.focusedPointIndex) ? 4 : 0)
     const params = new Float32Array([
       ...translation, view.scale, view.pixelRatio, ...region,
       c.pointSizeScale, +c.scalePointsOnZoom, options.picking?.alpha ?? 1, options.picking?.linkIndexOffset ?? 0,
@@ -1022,15 +1050,15 @@ export class GraphRenderer {
       fragmentOffset?.[0] ?? region[0], fragmentOffset?.[1] ?? region[1],
       0, 0, 0, 0, c.pointDefaultSize, c.pointDefaultStrokeWidth,
       ...outlineColor(c.pointDefaultStrokeColor),
-      ...this.data.linkDefaultRgba, c.linkDefaultWidth, c.linkGreyoutOpacity, 0, 0,
+      ...this.data.linkDefaultRgba, c.linkDefaultWidth, c.linkGreyoutOpacity, greyRings, 0,
       ...this.greyoutTarget, 0,
       ...this.outlineRing,
     ])
     new Uint32Array(params.buffer).set([
-      this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount, this.points.imageCount,
+      this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), hostPass ? 0 : mask.greyCount, this.points.imageCount,
     ], 82)
     if (!hostPass) this.uniforms.write(params)
-    const bindings = {
+    const bindings: Bindings & { hostHighlights?: Buffer } = {
       params: hostPass ? this.hostUniforms.bind(params) : this.uniforms,
       positions: position.buffer,
       points: this.pointBuffer,
@@ -1052,7 +1080,7 @@ export class GraphRenderer {
       }
       const useSolid = !picking && this.canUseSolidLinks(view)
       const kind = useSolid ? (this.lines.uniformRgb ? 'uniformRgbLink' : 'solidLink') : 'link'
-      const kernel = this.kernel(framebuffer, kind, picking, coverLinks ? 'test' : 'none', !!candidates)
+      const kernel = this.kernel(framebuffer, kind, picking, coverLinks ? 'test' : 'none', candidates ? 'compact' : undefined)
       if (candidates) {
         kernel.drawIndirect(pass, {
           vertexArray: this.vertices, indirectBuffer: candidates.draws, bindings: { ...bindings, pickOrder: candidates.links },
@@ -1064,13 +1092,24 @@ export class GraphRenderer {
       }
     }
     if (options.points === false) return
+    const variant = hostPass ? 'host' : candidates ? 'compact' : undefined
+    if (hostPass) {
+      if (!this.hostHighlights) {
+        // A deferred draw must keep both buffers valid if the graph grows back into the retained order capacity.
+        const wordBytes = Uint32Array.BYTES_PER_ELEMENT
+        const pointCapacity = this.orderBuffer.byteLength / wordBytes
+        const highlightBytes = Math.ceil(pointCapacity / 32) * wordBytes
+        this.hostHighlights = updateStyleBuffer(this.device, undefined, mask.words, 'cosmos-host-highlights', highlightBytes)
+      }
+      bindings.hostHighlights = this.hostHighlights
+    }
     if (linkPickPixel) pass.setParameters({ viewport: [0, 0, PICKING_WINDOW_SIZE, PICKING_WINDOW_SIZE] })
     if (coverPoints) {
       this.kernel(framebuffer, 'point', false, 'pointCore').draw(pass, {
         vertexArray: this.vertices, vertexCount: 4, instanceCount: pointCount, bindings,
       })
     }
-    const kernel = this.kernel(framebuffer, linkPickPixel ? 'pointerPoint' : 'point', picking, coverPoints ? 'pointFringe' : 'none', !!candidates)
+    const kernel = this.kernel(framebuffer, linkPickPixel ? 'pointerPoint' : 'point', picking, coverPoints ? 'pointFringe' : 'none', variant)
     if (candidates) {
       kernel.drawIndirect(pass, {
         vertexArray: this.vertices, indirectBuffer: candidates.draws, indirectOffset: 16, bindings: { ...bindings, pickOrder: candidates.points },
@@ -1081,7 +1120,7 @@ export class GraphRenderer {
       })
     }
     if (!picking && (view.hoveredPoint !== undefined || view.hostHoveredPoint !== undefined || c.focusedPointIndex !== undefined)) {
-      this.kernel(framebuffer, 'pointRing', false).draw(pass, {
+      this.kernel(framebuffer, 'pointRing', false, 'none', variant).draw(pass, {
         vertexArray: this.vertices, vertexCount: 4, instanceCount: 3, bindings,
       })
     }

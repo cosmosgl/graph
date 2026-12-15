@@ -28,7 +28,7 @@ struct Ring {
 
   out.color = select(params.hoverRing, params.focusRing, instance == 2u);
   out.color.a *= params.pointRings.x;
-  if (p.effects.y > 0.0) {
+  if (pointGreyed(i, (u32(params.greyRings) & (1u << instance)) != 0u)) {
     out.color = applyPointGreyout(out.color, true);
     if (params.pointRings.y >= 0.0) { out.color.a *= params.pointRings.y; }
   }

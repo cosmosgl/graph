@@ -3,7 +3,7 @@ struct Point {
   metrics: vec4f,          // size, shape ID, stroke width, image size
   stroke: vec4f,
   ring: vec4f,             // explicit RGBA, alpha -1 disables the ring, alpha -2 inherits
-  effects: vec4f,          // draw-time opacity, greyed flag, compact exception ID, default-channel mask (RGBA, size)
+  effects: vec4f,          // xy reserved, z compact exception ID, w default-channel mask (RGBA, size)
   imageIndex: f32,         // index into the currently submitted atlas, -1 for no image
   strokeDefaultColorWeight: f32,
   strokeDefaultWidthWeight: f32,
@@ -20,7 +20,6 @@ fn imageDiameter(p: Point, imageCount: u32) -> f32 {
 const pointColorChannel = 1u;
 const pointSizeChannel = 2u;
 const pointStrokeColorChannel = 4u;
-const pointOpacityChannel = 8u;
 const pointStrokeWidthChannel = 16u;
 const linkColorChannel = 1u;
 const linkWidthChannel = 2u;
@@ -42,7 +41,6 @@ fn interpolatePoint(previous: Point, next: Point, time: f32, channels: u32) -> P
     p.metrics.z = mix(previous.metrics.z,next.metrics.z,time);
     p.strokeDefaultWidthWeight = mix(previous.strokeDefaultWidthWeight,next.strokeDefaultWidthWeight,time);
   }
-  if ((channels & pointOpacityChannel) != 0u) { p.effects.x = mix(previous.effects.x,next.effects.x,time); }
   return p;
 }
 

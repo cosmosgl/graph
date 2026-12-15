@@ -10,7 +10,6 @@ export enum PointTransitionChannel {
   Color = 1,
   Size = 2,
   StrokeColor = 4,
-  Opacity = 8,
   StrokeWidth = 16,
 }
 

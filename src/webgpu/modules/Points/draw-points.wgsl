@@ -10,6 +10,7 @@ struct Sprite {
   @location(7) @interpolate(flat) originAndGradient: vec4f,
   @location(8) @interpolate(flat) slope: vec4f,
   @location(9) @interpolate(flat) color: vec4f,
+  @location(10) @interpolate(flat) greyed: u32,
 }
 
 fn pointStrokeWidth(point: Point) -> f32 {
@@ -26,6 +27,7 @@ fn snapSpriteEdge(edge: vec2f, subdivisions: f32) -> vec2f {
 fn spriteVertex(vertex: u32, rank: u32) -> Sprite {
   var out: Sprite;
   let i = pointOrder[rank];
+  let greyed = pointGreyed(i, rank < params.greyCount);
   let position = positions[i];
   out.position = vec4f(2,2,2,1);
   if (position.w > 0.5 && params.modes.x > 0.0) { return out; }
@@ -37,7 +39,7 @@ fn spriteVertex(vertex: u32, rank: u32) -> Sprite {
   let diameter = max(out.sizes.x, out.sizes.y);
   out.index = i;
   if (diameter <= 0.0) { return out; }
-  let greyed = p.effects.y > 0.0;
+  out.greyed = select(0u, 1u, greyed);
   out.color = applyPointGreyout(p.color, greyed);
   if (pointStrokeWidth(p) > 0.0) {
     var stroke = StrokeStyle(p.stroke, p.strokeDefaultColorWeight);
@@ -182,7 +184,7 @@ fn shadePoint(input: Sprite) -> vec4f {
       let halfTexel = 0.5 / vec2f(textureDimensions(atlas));
       let uv = mix(bounds.xy,bounds.zw,offset / input.sizes.y + vec2f(0.5));
       let image = textureSampleLevel(atlas, atlasSampler, clamp(uv, bounds.xy + halfTexel, bounds.zw - halfTexel), 0.0);
-      let imageRgb = select(image.rgb, mix(image.rgb,params.greyoutTarget,0.65),p.effects.y > 0.0);
+      let imageRgb = select(image.rgb, mix(image.rgb,params.greyoutTarget,0.65),input.greyed != 0u);
       color = mix(color, imageRgb, image.a);
       alpha = max(alpha, image.a);
       imageAlpha = image.a;
@@ -192,7 +194,7 @@ fn shadePoint(input: Sprite) -> vec4f {
     if (alpha <= 0.0 || (imageAlpha <= 0.0 && coverage < 0.5)) { discard; }
     return encodedId(input.index,params.point.z);
   }
-  alpha *= p.effects.x;
+  alpha *= select(params.pointRings.x, params.pointRings.y, input.greyed != 0u && params.pointRings.y >= 0.0);
   if (input.ring.a > 0.0) {
     let outer = min(max(1.0,max(input.sizes.x,input.sizes.y)) * 0.65, input.spriteRadius - 0.5);
     let inner = outer * 0.9;

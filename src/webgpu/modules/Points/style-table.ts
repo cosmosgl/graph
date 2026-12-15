@@ -11,19 +11,19 @@ export interface PointStyleTable { attributes: Float32Array; ids?: Uint32Array }
 
 export function packPointStyles (
   count: number, limit: number, tryShared: boolean,
-  write: (id: number, target: Float32Array, offset: number, dense: boolean, shapeOnly?: boolean) => void
+  write: (id: number, target: Float32Array, offset: number, shapeOnly?: boolean) => void
 ): PointStyleTable {
   const recordBytes = pointStride * Float32Array.BYTES_PER_ELEMENT
   const denseFits = count * recordBytes <= limit
   const dense = (): PointStyleTable => {
     const attributes = new Float32Array(count * pointStride)
-    for (let i = 0; i < count; i++) write(i, attributes, i * pointStride, true)
+    for (let i = 0; i < count; i++) write(i, attributes, i * pointStride)
     return { attributes }
   }
   if (!count || (!tryShared && denseFits)) return dense()
   const record = (id: number): Float32Array => {
     const values = new Float32Array(pointStride)
-    write(id, values, 0, false)
+    write(id, values, 0)
     return values
   }
   // Compare the resolved style once. The ID is assigned only when writing GPU records.
@@ -42,7 +42,7 @@ export function packPointStyles (
   const collect = (): boolean => {
     exceptions.length = 0
     for (let i = 0; i < count; i++) {
-      write(i, scratch, 0, false)
+      write(i, scratch, 0)
       const matches = sameExceptShape(shared, scratch)
       if (matches && Object.is(shared[shapeLane], scratch[shapeLane])) continue
       if (exceptions.length >= maxExceptions) return false
@@ -57,7 +57,7 @@ export function packPointStyles (
     // Only a failed initial guess pays for this pass; collect verifies it.
     let votes = 0
     for (let i = 0; i < count; i++) {
-      write(i, scratch, 0, false)
+      write(i, scratch, 0)
       if (!votes) shared.set(scratch)
       votes += same(shared, scratch) ? 1 : -1
     }
@@ -81,7 +81,7 @@ export function packPointStyles (
       shapeOnly ??= new Uint8Array(Math.ceil(exceptions.length / 8))
       shapeOnly[slot >>> 3]! |= 1 << (slot & 7)
     }
-    write(id, attributes, offset, false, entry < 0)
+    write(id, attributes, offset, entry < 0)
     words[offset + idLane] = id
   }
   if (shapeOnly) shapeOnlySlots.set(ids, shapeOnly)
