@@ -55,16 +55,17 @@ export interface PositionsReadOptions {
    * GPU has finished the previous one. A host that drives frames itself (`enableRenderLoop:
    * false`, a headless graph, a standalone simulation) may queue frames ahead of the copy, and
    * the positions then trail by a frame or more.
-   * For tracked positions and cluster centroids, a cold cache still requires a synchronous
+   * For tracked positions and cluster centroids on WebGL, a cold cache still requires a synchronous
    * read. This includes the first read, cluster membership changes, and reads after several
    * unread simulation steps. Sampled point reads return an empty result until a copy completes.
+   * On WebGPU, both settings return the latest completed sample.
    */
   nonBlocking?: boolean;
 }
 
 /**
  * Anything that exposes a live cosmos.gl position texture — `GraphSimulation`,
- * `Graph`, or a future engine with the same contract. A custom renderer (a
+ * a WebGL `Graph`, or a future engine with the same contract. A custom renderer (a
  * deck.gl layer, a Three.js material, a MapLibre custom layer) types its
  * position input against this shape rather than a concrete class, then
  * samples the texture per `PointPositionTexture`'s texel layout.
@@ -99,7 +100,7 @@ export interface SimulationStepOptions {
  * snapshots (`getPointPositionsAsync`), and as synchronous reads
  * (`getPointPositions*`).
  *
- * `Graph` composes an instance of this class with its renderer and interaction
+ * A WebGL `Graph` composes an instance of this class with its renderer and interaction
  * controllers; embedding hosts that render points themselves can use it
  * directly:
  *

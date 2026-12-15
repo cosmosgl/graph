@@ -1647,6 +1647,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.data.updatePointRingColor()
     const colors = this.data.pointRingColors
     // Config-only rings use uniforms: no per-point buffer or attribute is needed.
+    // A mismatched channel falls back everywhere, just like an omitted channel.
     if (!colors) {
       if (this.ringColorBuffer && !this.ringColorBuffer.destroyed) {
         this.ringColorBuffer.destroy()
@@ -2373,10 +2374,10 @@ export class Points extends CoreModule implements PointTrackerHost {
    * A position transition is the one writer that does not read `current`: every
    * frame it redraws it from the source and target textures. While one runs, the
    * texel goes into those two as well, so the blend keeps the point where it was
-   * put and every other point finishes its animation. Queued and prepared
-   * transitions count too, since `render()` builds their textures before
-   * interruption callbacks and cycle activation. A write made before that
-   * `render()` is replaced when it rebuilds both textures.
+   * put and every other point finishes its animation. A queued or prepared transition counts
+   * too: `render()` builds its textures before the cycle becomes active, and
+   * callbacks run in between. A write made before that `render()` is replaced
+   * when it rebuilds both textures.
    *
    * Absent points (NaN input position) are skipped — a sparse write must not
    * resurrect a removed point. Out-of-range indices are skipped too, and so are
@@ -2486,7 +2487,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     const { device } = this
     if (framebuffer.destroyed || device.isLost || !isCurrent()) return undefined
     const { width, height } = framebuffer
-    const byteLength = width * height * 4 * Float32Array.BYTES_PER_ELEMENT
+    const byteLength = width * height * 4 * Float32Array.BYTES_PER_ELEMENT // RGBA × float32
     const stagingBuffer = device.createBuffer({
       byteLength,
       usage: Buffer.COPY_DST | Buffer.MAP_READ,
@@ -2506,6 +2507,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       // right away would wait for every queued command the copy depends on.
       // Let the GPU pass the copy first, so the read returns at once.
       const signaled = await this.waitForGpu()
+      // A real async gap lets data updates land mid-flight
       if ((!signaled && !allowBlockingOnTimeout) || !isCurrent() || device.isLost) return undefined
       const bytes = await stagingBuffer.readAsync()
       return isCurrent() && !device.isLost ? new Float32Array(bytes.buffer, bytes.byteOffset, byteLength / 4) : undefined
@@ -3670,7 +3672,8 @@ export class Points extends CoreModule implements PointTrackerHost {
   /**
    * Resolves once the GPU has executed everything submitted so far, without
    * blocking the CPU: luma's WebGL fence polls `clientWaitSync` with a zero
-   * timeout. The result distinguishes completion from the bounded wait.
+   * timeout. Bounded, because a lost context reports a failure status the poll
+   * never treats as signaled. Returns false on timeout.
    */
   private async waitForGpu (timeoutMs = 1000): Promise<boolean> {
     const fence = this.device.createFence()
@@ -3804,8 +3807,9 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.scaleY = y
     if (!x || !y) return
 
+    // Apply scaling to point positions
     for (let i = 0; i < positions.length / 2; i++) {
-      if (isPointAbsent(positions, i)) continue
+      if (isPointAbsent(positions, i)) continue // leave absent points NaN
       positions[i * 2] = x(positions[i * 2]!)
       positions[i * 2 + 1] = y(positions[i * 2 + 1]!)
     }

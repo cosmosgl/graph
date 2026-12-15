@@ -208,7 +208,7 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    */
   dragReheatAlpha?: number | null;
   /**
-   * Release the point on drop. `false` keeps it pinned where dropped.
+   * Release the point on drag end; `false` keeps it pinned where dropped.
    * Removing the layer or swapping its graph mid-drag restores the original pin state.
    * @default true
    */
@@ -229,12 +229,12 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
   /**
    * An application-owned headless `Graph` to draw instead of creating one:
    * `new Graph(null, config, devicePromise)` with the device from deck's
-   * `onDeviceInitialized`. Use `{ ...config, webgpu: true }` with a WebGPU device.
-   * The layer steps it while it runs (`pause()` it to take over stepping,
-   * then `deck.redraw()` after each manual `step()`) and
+   * `onDeviceInitialized`. The layer steps it while it runs (`pause()` it to
+   * take over stepping, then `deck.redraw()` after each manual `step()`) and
    * draws it; it never configures or destroys it — `config` and
    * `onGraphCreated` apply only to a layer-created graph, and teardown is the
    * application's, before `deck.finalize()`.
+   * For WebGPU, pass `webgpu: true` to the `Graph` constructor.
    *
    * `points` decides who loads the data. Given, the layer loads `points`,
    * `links` and the styling accessors into the graph once the device check has
@@ -246,8 +246,8 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
   /**
    * Called once with the layer-created `Graph` — the whole cosmos.gl API for
    * what the props do not cover: pause, pin, reheat, shapes, clusters, trackers,
-   * sparse position writes. Its backend matches deck's device; check `graph.backend`
-   * before using a backend-specific method. Not called for a provided `graph`.
+   * sparse position writes. Not called for a provided `graph`.
+   * The backend matches deck's device. Check `graph.backend` before using backend-specific methods.
    */
   onGraphCreated?: ((graph: Graph<boolean>) => void) | null;
   /**
@@ -261,8 +261,8 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    * The first call comes when the graph is ready (and again after a `graph`
    * swap), later ones during deck's layer update. Calls on `info.graph` are
    * fine in either; defer anything that changes layer props. A throw goes to
-   * deck's `onError`, and the load stands. A rejected dataset also goes to
-   * deck's `onError`. Supply corrected data on the same layer to retry.
+   * deck's `onError`, and the load stands.
+   * If deck reports a failed first load through `onError`, supply corrected data on the same layer to retry.
    */
   onGraphDataLoaded?: ((info: CosmosGraphDataLoadedInfo<LinkDataT>) => void) | null;
 }
@@ -483,7 +483,7 @@ const linkAttributesOf = (links: unknown): CosmosLinkAttributes | undefined =>
 /**
  * The cosmos.gl graph layer: give it points and links, and cosmos.gl lays them
  * out and draws them under deck's camera. The layer creates a headless `Graph`
- * on deck's WebGL 2 or WebGPU device (or draws the application's, via `graph`), loads the data —
+ * on deck's device (or draws the application's, via `graph`), loads the data —
  * or, without `points`, leaves the graph's own data alone — advances the
  * simulation once per animation frame from deck's shared timeline while it runs
  * (deck goes idle when it settles), hands deck's view to cosmos.gl before each
@@ -667,7 +667,9 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     // Graph can have a different configured pixel ratio on the same device.
     const drawOptions = {
       pixelRatio: opts.shaderModuleProps?.project?.devicePixelRatio ?? this._pixelRatio(),
-      // Deck uses alpha to identify the layer. Link IDs follow the point IDs.
+      // deck's pick pass: cosmos draws its picking colors with the alpha deck uses to tell
+      // layers apart (the pass's blend constant), links offset past the points so one layer
+      // carries both index spaces — getPickingInfo splits them again
       picking: opts.shaderModuleProps?.picking?.isActive
         ? {
           alpha: pickingBlend?.[3] ?? 1,
@@ -876,8 +878,8 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
         )
         return
       }
-      // Device attachment succeeds independently of the first dataset. A failed
-      // upload leaves later prop updates free to try again on this Graph.
+      // Only now may the layer touch the graph's data
+      // Mark it ready before loading so the same Graph can retry a failed upload.
       const loadPending = layer.state.isIngestPending
       layer.setState({ isReady: true, isIngestPending: false })
       if (!loadPending) return
@@ -903,8 +905,8 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   /**
-   * Releases this layer's drag and hover before returning a provided graph to the
-   * application or destroying an owned graph. Deck can detach a layer mid-gesture.
+   * Destroys a layer-created graph; a provided one is left to the application, without
+   * the hover this layer put on it. deck sends no leave to a layer it removes.
    */
   private _releaseGraph (): void {
     this._cancelDrag()

@@ -62,11 +62,11 @@ export function createTrackerView (host: HTMLElement): ExperimentInstance {
       }
     }
     if (mismatches.length) status.textContent = `Full position read differs for ${mismatches.join(' and ')}.`
-    else if (!gl || !gpu) status.textContent = 'Both packages must finish to compare the trackers.'
+    else if (!gl || !gpu) status.textContent = 'A tracker comparison needs results from both simulations.'
     else {
       status.textContent = agree
-        ? 'The tracker reads match each simulation’s full positions. Both packages returned identical results.'
-        : 'The tracker reads match each simulation’s full positions. The two packages returned different results.'
+        ? 'The tracker reads match each simulation’s full positions. Both backends returned identical results.'
+        : 'The tracker reads match each simulation’s full positions. The backends returned different results.'
     }
   }
 

@@ -73,7 +73,7 @@ export function createPairedPickView<K extends string, R> (host: HTMLElement, se
     if (samples[0] && samples[1]) {
       const diff = comparePixels(samples[0].pixels, samples[1].pixels)
       status.textContent = `${diff.differingPixels.toLocaleString()} of ${diff.totalPixels.toLocaleString()} pixels differ.`
-    } else status.textContent = 'Both packages must finish for a pixel comparison.'
+    } else status.textContent = 'A pixel comparison needs a frame from each backend.'
   }
 
   async function run (): Promise<void> {
@@ -82,7 +82,7 @@ export function createPairedPickView<K extends string, R> (host: HTMLElement, se
     ratio.disabled = frame.disabled = replayButton.disabled = true
     rows.replaceChildren()
     frameResults.replaceChildren()
-    status.textContent = 'Capturing frames and click results from both packages…'
+    status.textContent = 'Capturing frames and click results from both backends…'
     for (const lane of lanes) {
       lane.canvas.hidden = true
       lane.message.textContent = ''

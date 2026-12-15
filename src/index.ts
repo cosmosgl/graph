@@ -88,18 +88,18 @@ class GraphImplementation implements PositionTextureSource {
   public config: GraphConfigInterface = createDefaultConfig()
   /** The data model holding the ingested input arrays (owned by the simulation). */
   public readonly graph: GraphData
-  /** Resolves after Graph setup and replay of queued calls. Setup failures reject the promise. */
+  /** Promise that resolves when the graph is fully initialized and ready to use */
   public readonly ready: Promise<void>
   /** Whether the graph has completed initialization */
   public isReady = false
   /** Fresh cluster positions from the WebGPU simulation. */
   public readonly getClusterPositionsAsync?: () => Promise<number[]>
   /**
-   * The force simulation behind this graph. It owns the device, the data model,
+   * The force simulation behind this graph. It owns the data model,
    * the point positions and the forces. `Graph` adds rendering, the view and
    * user input on top of it.
    *
-   * It is the same `GraphSimulation` an app can run on its own. Apps that embed
+   * On WebGL it is the same `GraphSimulation` an app can run on its own. Apps that embed
    * cosmos.gl use it to reach what `Graph` does not expose: the device, the
    * seeded random generator in `store`, and the data model.
    */
@@ -244,19 +244,20 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Simulation-only instance (constructed without a `div`): owns no canvas, installs
-   * no input handlers, and leaves frame scheduling and any canvas to the host.
+   * no input handlers, never schedules frames, and never clears or submits the host's render pass.
    */
   private readonly _isHeadless: boolean
 
   /**
    * Create a new Graph instance.
    * @param div - Container element for the graph canvas. Pass `null` (or `undefined`)
-   *   to create a **headless** simulation-only instance: no canvas is adopted or
-   *   reparented, no input listeners are installed, and the host schedules frames.
-   *   Drive the simulation with `step()` and read positions with
-   *   `getPointPositionsAsync()`. For headless WebGPU area
-   *   queries, supply a viewport and camera via `setViewTransform()`. Canvas zoom
-   *   and fit are inert in headless mode, and transitions snap to their targets.
+   *   to create a **headless** instance: no canvas is adopted or
+   *   reparented, no zoom/drag/pointer/keyboard listeners are installed, no internal
+   *   render loop runs, and an externally supplied device remains yours to destroy.
+   *   Drive the simulation with `step()` and read results via
+   *   `getPointPositionsAsync()`. Set the view with `setViewTransform()` for drawing
+   *   and area queries. Zoom and fit are inert, and transitions snap instead of
+   *   animating (nothing advances them without a render loop).
    * @param options - Optional configuration and backend selection. Unset properties use default values.
    */
   public constructor (
@@ -359,17 +360,19 @@ class GraphImplementation implements PositionTextureSource {
         this.updateCanvasTouchAction()
 
         // Wait for luma's first canvas measurement — but never wait longer than 500 ms.
-        // With autoResize, luma sizes the drawing buffer from a ResizeObserver, which
-        // reports after the current frame's rAF callbacks. Waiting avoids drawing the
-        // first WebGL frame into a CSS-stretched default 300×150 buffer. The timeout
-        // keeps init going for hidden containers, where the observer can stay silent.
+        // With autoResize, luma sizes the drawing buffer from a ResizeObserver, which reports after the
+        // current frame's rAF callbacks; rendering before its first measurement draws into
+        // the canvas's default 300×150 buffer, CSS-stretched to a one-frame "zoomed-in"
+        // flash. The timeout keeps init going for canvases mounted in hidden containers,
+        // where the observer stays silent until they become visible.
         await Promise.race([
           deviceCanvasContext.initialized,
           new Promise<void>(resolve => { setTimeout(resolve, 500) }),
         ])
         if (this._isDestroyed) return
 
-        // This observer flags the screen-size sync and wakes the loop.
+        // On WebGL two observers watch this canvas: this one flags the screen-size sync and
+        // wakes the loop; luma's own resizes the drawing buffer.
         if (typeof ResizeObserver !== 'undefined') {
           this.resizeObserver = new ResizeObserver(() => {
             this._shouldSyncScreenSize = true
@@ -457,6 +460,7 @@ class GraphImplementation implements PositionTextureSource {
   /**
    * The maximum point size.
    * This value is the maximum size of the `gl.POINTS` primitive that WebGL can render on the user's hardware.
+   * WebGPU draws triangles and reports `Infinity`.
    */
   public get maxPointSize (): number {
     if (this._isDestroyed) return 0
@@ -537,13 +541,12 @@ class GraphImplementation implements PositionTextureSource {
    * @param {Float32Array} pointPositions - A Float32Array representing the positions of points in the format [x1, y1, x2, y2, ..., xn, yn],
    * where `n` is the index of the point.
    * Example: `new Float32Array([1, 2, 3, 4, 5, 6])` sets the first point to (1, 2), the second point to (3, 4), and so on.
-   * @param {boolean | undefined} dontRescale - Controls whether to rescale the points for this call.
+   * @param {boolean | undefined} dontRescale - For this call only, don't rescale the points.
    *   - `true`: Don't rescale.
    *   - `false` or `undefined` (default): Use the behavior defined by `config.rescalePositions`.
    * @note When `render()` rescales positions, WebGL2 writes the transformed coordinates into the
    * submitted array. WebGPU preserves the original coordinates. To keep the originals on either
-   * renderer, pass `graph.setPointPositions(positions.slice())`. Graph retains a reference to the
-   * array it receives.
+   * renderer, pass `graph.setPointPositions(positions.slice())`.
    * @note If `transitionDuration > 0` and the simulation is running, the simulation is automatically
    * paused for the transition and remains paused afterwards. Call `unpause()` to resume it.
    * @note A point whose position is `NaN` (either coordinate) is treated as **absent**: it fades out in place while every
@@ -555,7 +558,7 @@ class GraphImplementation implements PositionTextureSource {
    * `render(undefined, 0)`.
    * @note Positions are not bounded by `spaceSize`, but they are finite: a coordinate of
    * `±Infinity` is placed on the matching edge of the `[0, spaceSize]` square (`0` or
-   * `spaceSize`). The infinite value in the submitted array stays untouched.
+   * `spaceSize`). The infinite value in the input array is left as it is.
    */
   public setPointPositions (pointPositions: Float32Array, dontRescale?: boolean | undefined): void {
     if (this._isDestroyed) return
@@ -752,7 +755,8 @@ class GraphImplementation implements PositionTextureSource {
     } else {
       const previousImageData = this.graph.inputImageData
       this.graph.inputImageData = imageDataArray
-      // Keep selection footprints on the image list accepted by the atlas.
+      // A rejected list must not stay in the data model: the atlas, the draw and picking keep
+      // the previous images, so the footprints, rings and radius must read the same list.
       if (this.points?.createAtlas() === false) this.graph.inputImageData = previousImageData
     }
     this.requestRender()
@@ -1133,7 +1137,7 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Pins or unpins a single point without replacing the whole pinned set —
-   * a one-texel GPU write instead of the full rebuild `setPinnedPoints` performs.
+   * on WebGL, a one-texel GPU write instead of the full rebuild `setPinnedPoints` performs.
    * Designed for interactive hosts that pin a point on drag start and unpin it
    * on drag end (pair with `setPointPosition` to move it while pinned; check
    * `isPointPinned` first to restore a deliberate pin on release).
@@ -1165,7 +1169,7 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Moves a single point to a new position with a one-texel GPU write — no
+   * Moves a single point to a new position with a one-texel GPU write on WebGL — no
    * full-array upload, no `render()` round trip. Together with the batched
    * `setPointPositionsByIndices` this is the API for mapping host-driven drag
    * interactions onto a live simulation.
@@ -1199,7 +1203,7 @@ class GraphImplementation implements PositionTextureSource {
    *   in space coordinates.
    * @note Intended for interactive updates of a few points per frame. Bulk position
    * changes should go through `setPointPositions()` + `render()`, which upload one
-   * texture instead of one texel per point.
+   * texture instead of one texel per point on WebGL.
    */
   public setPointPositionsByIndices (indices: number[], positions: number[] | Float32Array): void {
     if (this._isDestroyed) return
@@ -1211,15 +1215,16 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Applies pending data changes and requests a frame when the render loop is enabled.
-   * With `enableRenderLoop: false`, call `renderOneFrame()` to draw the updated layout on a mounted graph.
+   * Applies pending data changes and renders the graph.
    * Does not start or stop the simulation — use start(), stop(), pause(), unpause() for that.
    * Two exceptions: the `simulationAlpha` argument sets the alpha when provided, and a position
    * transition started with a positive `transitionDuration` (or its `config.transitionDuration`
    * fallback) pauses a running simulation (see `setPointPositions`).
+   * With `enableRenderLoop: false`, call `renderOneFrame()` to draw the updated layout
+   * on a mounted graph.
    *
    * @param {number} [simulationAlpha] - Optional alpha value to set.
-   *   - If 0: Sets alpha to 0 and ends a running simulation on the next frame, or immediately for an empty layout.
+   *   - If 0: Sets alpha to 0, simulation stops after one frame (immediately for an empty layout).
    *   - If positive: Sets alpha to that value.
    *   - If undefined: Keeps current alpha value.
    * @param {number} [transitionDuration] - Duration in milliseconds for any transition started by
@@ -1232,7 +1237,8 @@ class GraphImplementation implements PositionTextureSource {
 
     if (this.ensureDevice(() => this.render(simulationAlpha, transitionDuration))) return
     const { engine } = this
-    // Headless graphs snap because they have no animation frame loop.
+    // Headless instances snap: nothing runs `transition.step()` without a render loop,
+    // so an animated transition would leave positions frozen at their source forever.
     const duration = this.transition.resolveDuration(this._isHeadless ? 0 : transitionDuration)
     if (engine.backend === 'webgpu') {
       this.applyWebGPULayout(engine.simulation, simulationAlpha, { duration })
@@ -1391,11 +1397,12 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Get current X and Y coordinates of the points synchronously on WebGL.
+   * Get current X and Y coordinates of the points (WebGL only).
    * @returns Array of point positions.
-   * @note Use `getPointPositionsAsync()` to read fresh positions on WebGPU or to
-   * avoid blocking on pending GPU work on WebGL. WebGL hosts can sample positions
-   * directly with `getPointPositionTexture()`.
+   * @note Reads the GPU synchronously — the call stalls until the GPU has drained
+   * all pending work. For polling positions during a running simulation prefer
+   * `getPointPositionsAsync()` (no stall) or, for GPU-side consumers,
+   * `getPointPositionTexture()` (no readback at all).
    * @note An **absent** point (removed via a `NaN` position — see `setPointPositions`) reads back
    * as `NaN`, mirroring the input — not as its last on-screen coordinate. This keeps removal
    * detectable from the read-back and keeps absent points out of `fitView`.
@@ -1406,14 +1413,15 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Get current X and Y coordinates synchronously on WebGL as a `Float32Array` in
+   * Get current X and Y coordinates of the points as a `Float32Array` in
    * `[x0, y0, x1, y1, …]` order — same data as `getPointPositions()` without the
    * `number[]` conversion.
    * @param out - Optional destination array. Reused when it holds at least
    *   `2 × pointCount` values (extra tail values are left untouched); otherwise a
    *   new array is allocated and returned.
    * @returns The filled destination array (empty when there is nothing to read).
-   * @note Use `getPointPositionsAsync()` on WebGPU or while the simulation is running.
+   * @note WebGL only. Reads the GPU synchronously — see `getPointPositions()`. Prefer
+   * `getPointPositionsAsync()` while the simulation is running.
    */
   public getPointPositionsArray (out?: Float32Array): Float32Array {
     if (this._isDestroyed) return new Float32Array(0)
@@ -1421,8 +1429,9 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Read current positions as a flat `Float32Array` in `[x0, y0, x1, y1, …]` order.
-   * On either backend the promise resolves after the GPU copy completes.
+   * Asynchronous variant of `getPointPositionsArray()`: the copy runs on the
+   * GPU timeline and the promise resolves when it completes, so the CPU never
+   * stalls waiting for in-flight simulation work.
    * @param out - Optional destination array, as in `getPointPositionsArray()`.
    * @returns Promise of the filled destination array (empty when there is nothing to read,
    *   or when a data rebuild changed the point count while the copy was in flight).
@@ -1433,10 +1442,11 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Get a read-only view of the WebGL position texture for hosts that sample
-   * positions directly on the GPU. See `PointPositionTexture` for the texel layout
-   * and ping-pong/version contract. WebGPU hosts use `getPointPositionBuffer()`.
-   * @returns The texture view when a WebGL layout is available, or `undefined`.
+   * Get a read-only view of the WebGL position texture, for hosts that sample point
+   * positions directly on the GPU (e.g. a custom deck.gl layer) instead of reading
+   * them back to the CPU. See `PointPositionTexture` for the texel layout and the
+   * ping-pong/version contract.
+   * @returns The texture view, or `undefined` before the first `render()` call.
    */
   public getPointPositionTexture (): PointPositionTexture | undefined {
     const { engine } = this
@@ -1452,8 +1462,9 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Get current X and Y coordinates of the clusters.
-   * @param options Use `{ nonBlocking: true }` to take the latest positions the GPU has handed
+   * Get current X and Y coordinates of the clusters on WebGL.
+   * WebGPU returns the latest completed sample. For fresh centroids use `getClusterPositionsAsync()`.
+   * @param options On WebGL, use `{ nonBlocking: true }` to take the latest positions the GPU has handed
    * back without stalling for the current ones.
    * @returns Array of cluster positions in `[x0, y0, x1, y1, ...]` order. Do not mutate the returned array.
    */
@@ -1464,7 +1475,7 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Center and zoom in/out the view to fit all points in the scene.
-   * On WebGPU, the transition starts after the GPU returns the bounds.
+   * On WebGPU, fitting starts asynchronously.
    * @param duration Duration of the center and zoom in/out animation in milliseconds (`250` by default).
    * @param padding Padding around the viewport in percentage (`0.1` by default).
    * @param enableSimulation Whether to run the simulation during the zoom transition (`true` by default).
@@ -1482,7 +1493,7 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Center and zoom in/out the view to fit points by their indices in the scene.
-   * On WebGPU, the transition starts after the GPU returns the requested positions.
+   * On WebGPU, fitting starts asynchronously.
    * @param indices Point indices to fit in the view.
    * @param duration Duration of the center and zoom in/out animation in milliseconds (`250` by default).
    * @param padding Padding around the viewport in percentage (`0.1` by default).
@@ -1557,9 +1568,8 @@ class GraphImplementation implements PositionTextureSource {
    * Circles and squares use their shape geometry; other shapes and images use a circle.
    * Shape None retains a circular selection footprint even without an image.
    *
-   * This synchronous method is available on WebGL. For either backend, use
-   * `findPointsInRectAsync()`.
-   *
+   * WebGL only. For either backend use `findPointsInRectAsync()`.
+   * **Important:** This method is synchronous and must only be called when the graph is ready.
    * Ensure `await graph.ready` has resolved (or use the result inside `graph.ready.then(...)`) before
    * calling. If called before initialization completes, returns an empty array.
    *
@@ -1593,9 +1603,8 @@ class GraphImplementation implements PositionTextureSource {
    * Circles and squares use their shape geometry; other shapes and images use a circle.
    * Shape None retains a circular selection footprint even without an image.
    *
-   * This synchronous method is available on WebGL. For either backend, use
-   * `findPointsInPolygonAsync()`.
-   *
+   * WebGL only. For either backend use `findPointsInPolygonAsync()`.
+   * **Important:** This method is synchronous and must only be called when the graph is ready.
    * Ensure `await graph.ready` has resolved (or use the result inside `graph.ready.then(...)`) before
    * calling. If called before initialization completes, returns an empty array.
    *
@@ -1717,14 +1726,15 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Get current X and Y coordinates of the tracked points.
+   * Get current X and Y coordinates of the tracked points on WebGL.
+   * WebGPU returns the latest completed sample. Use `getTrackedPointPositionsMapAsync()` for fresh coordinates.
    * Do not mutate the returned map - it may affect future calls.
-   * @param options Use `{ nonBlocking: true }` to take the latest positions the GPU has handed
+   * @param options On WebGL, use `{ nonBlocking: true }` to take the latest positions the GPU has handed
    * back without stalling for the current ones.
    * @returns A ReadonlyMap where keys are point indices and values are their corresponding X and Y coordinates in the [number, number] format.
    * @see trackPointPositionsByIndices To set which points should be tracked
    * @note An **absent** tracked point (removed via a `NaN` position — see `setPointPositions`) is
-   * omitted from the map — a missing key means "this point is gone". React to absence yourself
+   * omitted from the map. On WebGPU a missing key can also mean a pending read. React to absence yourself
    * (e.g. hide its label); the entry disappears as soon as the point is removed, even while its
    * fade-out is still playing. A tracked index with no point behind it (at or past the current
    * point count) is omitted the same way, and reappears if the count grows to include it.
@@ -1734,7 +1744,10 @@ class GraphImplementation implements PositionTextureSource {
     return this.tracker.positions(options)
   }
 
-  /** Captures the current tracked positions. Returns null if the request cannot complete. */
+  /**
+   * Captures the current tracked positions. Returns `null` on invalidation, device loss
+   * or a WebGL2 copy timeout. Other GPU errors can reject the promise.
+   */
   public async getTrackedPointPositionsMapAsync (): Promise<ReadonlyMap<number, [number, number]> | null> {
     if (this._isDestroyed) return null
     const { tracker, queryRevision } = this
@@ -1750,6 +1763,7 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Get current X and Y coordinates of the tracked points as an array.
+   * WebGPU uses the last completed sample, with `[NaN, NaN]` for pending positions.
    * @returns Array of point positions in the format [x1, y1, x2, y2, ..., xn, yn] for tracked points only.
    * The positions are ordered by the tracking indices (same order as provided to trackPointPositionsByIndices).
    * Returns an empty array if no points are being tracked.
@@ -1937,9 +1951,10 @@ class GraphImplementation implements PositionTextureSource {
   /**
    * Run one step of the simulation manually.
    * Works even when the simulation is paused.
-   * A manual step never starts a near-field cell occupancy measurement. WebGL
-   * also drops a measurement the loop has in flight. An unset
-   * `simulationRepulsionSamples` uses the last measured count or the point-count tiers.
+   * A manual step never measures the near-field cell occupancy, and drops a
+   * measurement the WebGL render loop has in flight: calling it between every pair of
+   * the loop's frames keeps an unset `simulationRepulsionSamples` at what it
+   * last measured, or the point-count tiers.
    */
   public step (): void {
     if (this._isDestroyed) return
@@ -1962,7 +1977,7 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Sets the view directly without starting a zoom lifecycle — for hosts
+   * Sets the view directly, bypassing the interactive zoom behavior — for hosts
    * (deck.gl layers, map renderers) that own the camera and want cosmos.gl's full
    * rendering (`drawToRenderPass`) to follow it. Updates everything the zoom
    * gesture would: the shader projection matrix, picking, point-radius zoom
@@ -2015,9 +2030,9 @@ class GraphImplementation implements PositionTextureSource {
    *
    * Draws with cosmos.gl's current view transform and screen size. A headless
    * instance has no view of its own — the host supplies one through
-   * `setViewTransform()` before drawing. A custom renderer can sample
-   * `getPointPositionTexture()` on WebGL or `getPointPositionBuffer()` on WebGPU.
-   * This method draws once data has been provided and `render()` called.
+   * `setViewTransform()` before drawing (or samples `getPointPositionTexture()` on WebGL
+   * or `getPointPositionBuffer()` on WebGPU with its own shaders instead). No-op
+   * until data has been provided and `render()` called.
    *
    * With `picking`, the pass draws picking colors instead of the graph: every fragment a
    * point or link covers carries its index + 1 as RGB bytes (point `i` as `i + 1`, link
@@ -2081,10 +2096,10 @@ class GraphImplementation implements PositionTextureSource {
    * (`enableRenderLoop: false`): call `renderOneFrame()` from the host's frame
    * callback. Performs the same per-frame work as the internal loop — screen-size
    * sync, transitions, hover detection, one simulation step (when the simulation
-   * is running), and the draw, including the simulation-end check. New near-field
-   * cell occupancy measurements run in automatically scheduled frames on a device
-   * Graph created. An unset `simulationRepulsionSamples` uses the last measured
-   * count or the point-count tiers.
+   * is running), and the draw — including the simulation-end check. One thing it
+   * leaves out: nothing holds the host's next frame for a GPU copy, so it never
+   * measures the near-field cell occupancy. An unset `simulationRepulsionSamples`
+   * keeps the count the render loop last measured, or runs the point-count tiers.
    * No-op on headless instances (they own no canvas to draw into).
    */
   public renderOneFrame (): void {
@@ -2167,12 +2182,9 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Uploads the processed data to the GPU for every channel whose update flag is set
+   * On WebGL, uploads the processed data to the GPU for every channel whose update flag is set
    * (positions, colors, sizes, shapes, images, links, forces, clusters) and requests a redraw.
-   * An internal stage of the render pipeline: it does not ingest new input arrays, so data
-   * passed to `setPointPositions`, `setPointColors`, `setLinks`, etc. takes effect only on
-   * the next `render()`, or at once and without animation on a config change that rebuilds
-   * (`spaceSize`, `enableSimulation`). To apply new data while keeping the current alpha, call
+   * WebGPU skips both. To apply new data while keeping the current alpha, call
    * `render(undefined)` — or `render(undefined, 0)` to also snap instead of animating.
    */
   public create (): void {
@@ -2289,7 +2301,7 @@ class GraphImplementation implements PositionTextureSource {
       const right = Math.max(x0, x1)
       const top = Math.min(y0, y1)
       const bottom = Math.max(y0, y1)
-      // Order bounds before the Y flip so both read paths pass valid bounds to GLSL clamp.
+      // Order bounds before the Y flip: the shader's clamp requires min <= max.
       this.store.searchArea = [[left, h - bottom], [right, h - top]]
       return this.points.findPointsInRect() ? this.points.searchFbo : undefined
     }
@@ -2332,6 +2344,7 @@ class GraphImplementation implements PositionTextureSource {
   private scheduleInitialFit (): void {
     if (this._isDestroyed || this._isHeadless || !this._isFirstRenderAfterInit) return
     const { fitViewOnInit, fitViewDelay, fitViewPadding, fitViewDuration, fitViewByPointsInRect, fitViewByPointIndices, initialZoomLevel } = this.config
+    // If `initialZoomLevel` is set, we don't need to fit the view
     if (!fitViewOnInit || initialZoomLevel !== undefined) return
     const run = (): void => {
       if (fitViewByPointsInRect && !fitViewByPointIndices) {
@@ -3162,7 +3175,8 @@ class GraphImplementation implements PositionTextureSource {
         if (point) this.setPinnedPoint(point.index, point.pinnedAfterDrag)
         this.currentEvent = e
         this.updateCanvasCursor()
-        // WebGL writes the dragged position after its draw pass.
+        // On WebGL the drag GPU write happens after the draw pass, so the final
+        // position only becomes visible on the frame scheduled here.
         this.requestRender()
       })
 
@@ -3329,10 +3343,10 @@ class GraphImplementation implements PositionTextureSource {
     const { engine } = this
     if (engine.backend === 'webgl' && forceExecution && !this.store.pointsTextureSize) return false
 
-    // A zoom gesture suspends the forces unless configured otherwise.
+    // Right-click repulsion runs regardless of isSimulationRunning; a zoom
+    // gesture suspends the forces unless configured otherwise.
     const enableSimulationDuringZoom = this.zoomInstance.shouldEnableSimulationDuringZoomOverride ?? this.config.enableSimulationDuringZoom
     const blockedByInteraction = this.zoomInstance.isRunning && !enableSimulationDuringZoom
-    // Right-click repulsion runs regardless of isSimulationRunning.
     const pointer = this.getRightClickRepulsionPosition()
     if (engine.backend === 'webgpu') {
       const blocked = blockedByInteraction || this.transition.isActiveFor(TransitionProperty.Positions)
@@ -3379,6 +3393,10 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isHeadless || !this.config.enableRenderLoop) return
     // A frame already scheduled, or held for a pending copy — the held frame runs the request
     if (this.requestAnimationFrameId || this.readbackWaitTimeoutId) return
+    // Nothing renderable on WebGL: before the first render(), or after render() cleared
+    // the data. Without this guard a later pointermove would resurrect drawing
+    // of stale GPU buffers (empty-data render() stops frames but doesn't clear
+    // pointsTextureSize).
     // Schedule a WebGPU clear even when the applied layout has no points.
     if (this.engine.backend === 'webgpu') {
       if (!this.graph.pointsNumber && !this.hasPendingWebGPUClear) return
@@ -3391,10 +3409,10 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Runs the scheduled frame when the backend is ready for more work.
+   * Runs the frame `frame()` scheduled, unless a WebGL readback or WebGPU frame is still in flight.
    *
-   * On WebGL, a frame ends by issuing non-blocking copies behind a fence, and the next
-   * frame collects them. Chrome's `getBufferSubData` waits for the GPU process to run
+   * On WebGL, a frame end issues the copies non-blocking reads asked for, behind a fence, and the next
+   * frame start collects them. Chrome's `getBufferSubData` waits for the GPU process to run
    * every command queued before it, and a GPU-bound loop queues several frames ahead, so a
    * copy collected behind those frames stalls the main thread for all of them and holds
    * positions as many frames old. Holding the next frame until the fence signals keeps one
@@ -3581,8 +3599,9 @@ class GraphImplementation implements PositionTextureSource {
     const monitor = this.fpsMonitor
     monitor?.begin()
     // A manual WebGPU frame can arrive before the resize observer reports.
-    // For the WebGL loop, the observer flags changes or we check on every frame
-    // when no observer is available (see shouldKeepRendering).
+    // On WebGL, apply a screen-size change the observer flagged. Without a ResizeObserver
+    // the loop never idles (see shouldKeepRendering), so checking every frame
+    // here keeps resize detection working like before on-demand rendering.
     if (this.engine.backend === 'webgpu' || this._shouldSyncScreenSize || !this.resizeObserver) {
       this._shouldSyncScreenSize = false
       this.syncScreenSize()
@@ -3844,8 +3863,8 @@ class GraphImplementation implements PositionTextureSource {
    * - the zoom transform — re-centered so the view keeps looking at the same spot
    * - the screen-sized sampling grids and picking FBOs
    *
-   * WebGL uses luma.gl's autoResize for the drawing buffer. WebGPU sizes it
-   * through the renderer when it draws the canvas.
+   * Does NOT touch `canvas.width`/`canvas.height` — the WebGL drawing buffer belongs
+   * to luma.gl's autoResize. WebGPU sizes it when drawing.
    *
    * Skips the work when the CSS size is unchanged. Pass `force` when state must
    * be rebuilt at the same size (e.g. a new `spaceSize` moves the world origin).
@@ -4099,7 +4118,9 @@ class GraphImplementation implements PositionTextureSource {
   /**
    * Applies point and link pick results and fires the hover callbacks —
    * `undefined` for either means "no new information, keep the current state".
-   * Frame-driven picks can resolve without a triggering event.
+   * On the async WebGL path the pointer event that triggered the picks is already
+   * gone, so `event` may be undefined — same as for detections forced
+   * without a fresh event.
    */
   private processHoverResult (picked: Hovered | null | undefined, pickedLink: number | null | undefined, event: InteractionEvent | undefined): boolean {
     if (this._isDestroyed) return false

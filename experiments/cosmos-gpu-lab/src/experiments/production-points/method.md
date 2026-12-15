@@ -1,4 +1,4 @@
-The two frames each load a standalone Cosmos package, verify which device the Graph created, and run the same application. Each Graph receives fresh typed arrays for positions, shapes and sizes. The camera stays at zoom 1, simulation is off, and each point has an opaque blue fill on the same charcoal background.
+By default, both frames load the same Graph build. Each verifies the device its Graph created and runs the same application. Each Graph receives fresh typed arrays for positions, shapes and sizes. The camera stays at zoom 1, simulation is off, and each point has an opaque blue fill on the same charcoal background.
 
 Each shape occupies one column. With a CSS pixel offset, the first row uses a 22 CSS pixel diameter and integer centers. The second changes only diameter, the third changes only position, and the fourth combines both changes. The two fractional center choices move points right and down by (0.25, 0.375) or (0.1, 0.4) CSS pixels.
 

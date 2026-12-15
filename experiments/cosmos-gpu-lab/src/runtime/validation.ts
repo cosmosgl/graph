@@ -66,7 +66,7 @@ export const validationContracts: Record<string, ValidationContract> = {
       'larger viewer workloads, full API and full migration are not approved.',
   },
   'production-graph-api': {
-    question: 'Do the built packages draw, pick and track the same objects as points and links move?',
+    question: 'Do WebGL2 and WebGPU draw, pick and track the same objects as points and links move?',
     reference: 'Known IDs, the WebGL canvas during position edits, a curved link with and without a foreground point, and full YouTube position snapshots.',
     acceptance: 'Keep the manual-step pin and absent slot. Match every pixel, click ID and surviving position at all removal and restoration checkpoints. ' +
       'Check exact area IDs as the point fades and crosses each destination boundary. ' +
@@ -86,21 +86,21 @@ export const validationContracts: Record<string, ValidationContract> = {
     limits: 'The YouTube replay uses a fixed camera, two-pixel points and one native GPU. The two running simulations can reach different layouts at release.',
   },
   'production-lines': {
-    question: 'Does the same link draw at the same pixels and return the same ID in both Graph packages?',
+    question: 'Does the same link draw at the same pixels and return the same ID on both backends?',
     reference: 'The built WebGL Graph drawing the same endpoints, widths, styles and camera, plus independently specified pointer targets.',
     acceptance: 'Compare every RGBA pixel and report exact differences. Check the stroke and the expected point, link or background at each probe.',
     coverage: 'Links, styles, hover and zoom at pixel ratios 1 and 2. Sweep opposite-facing dashed and solid caps forward and back in 1/32-device-pixel steps.',
     limits: 'Small deterministic fixtures exercise individual features. The shared stories also exercise controls on larger graphs.',
   },
   'production-forces': {
-    question: 'How do individual forces and their combination move the same graph when both packages receive the same public calls?',
+    question: 'How do individual forces and their combination move the same graph when both backends receive the same public calls?',
     reference: 'The built WebGL Graph stepped from identical inputs, with independent checks on direction, pins and absent slots.',
     acceptance: 'Compare coordinates at fixed ticks, preserve pinned and absent slots and measure the approximate repulsion trajectory against the reference.',
     coverage: 'Isolated forces, eight slots with three forces, and 8,192-slot dense and hub graphs with springs, repulsion and collision through 100 ticks.',
     limits: 'The scaled checks cover one seed per topology. Native timing uses one moving Graph and trusted clicks on known targets.',
   },
   'production-points': {
-    question: 'Do all eight point shapes produce identical pixels in the WebGL and WebGPU Graph packages at pixel ratios 1 and 2?',
+    question: 'Do all eight point shapes produce identical pixels on WebGL2 and WebGPU at pixel ratios 1 and 2?',
     reference: 'The built WebGL Graph, drawing the same point indices, sizes, positions, camera, fill and background as the built WebGPU Graph.',
     acceptance: 'Exact parity requires zero differing RGBA pixels over the complete canvas. Each sample must have the expected opaque center.',
     coverage: 'All eight shapes at four fractional CSS diameters. Compare integer centers, CSS offsets (0.25, 0.375) and (0.1, 0.4), ' +
@@ -108,7 +108,7 @@ export const validationContracts: Record<string, ValidationContract> = {
     limits: 'The fixture covers static opaque fills and the sampled sizes and centers. It does not exercise strokes, images, rings or picking.',
   },
   'production-force-collision': {
-    question: 'Do the two Cosmos Graph packages move and draw colliding points identically at the same tick?',
+    question: 'Do WebGL2 and WebGPU move and draw colliding points identically at the same tick?',
     reference: 'The built workspace WebGL Graph, with the same public calls, point order, seed, camera and tick as the built WebGPU Graph.',
     acceptance: 'An exact position match requires equal x and y for every slot, including matching absent slots. ' +
       'An exact rendering match requires identical RGBA bytes at every pixel of the two populated canvases.',

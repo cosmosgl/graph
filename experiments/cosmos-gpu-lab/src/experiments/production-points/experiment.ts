@@ -2,7 +2,7 @@ import { defineExperiment } from '../../runtime/experiment'
 
 export const experiment = defineExperiment({
   id: 'production-points',
-  title: 'Points in the Cosmos packages',
+  title: 'Points in WebGL2 and WebGPU',
   summary: 'Compare the pixels of eight point shapes at integer and fractional sizes and positions.',
   tags: ['points', 'shapes', 'rendering', 'WebGL', 'WebGPU'],
   presentation: 'demo',
@@ -18,7 +18,7 @@ export const experiment = defineExperiment({
     title: `${ratio}×`,
     kind: 'compare',
     question: `Which of the eight point shapes match WebGL pixel for pixel at ${ratio}×?`,
-    description: 'Each package draws the same 32 points into its own canvas.',
+    description: 'Each graph draws the same 32 points into its own canvas.',
     reference: 'The workspace WebGL Graph running the same application.',
     acceptance: 'All four channels of every device pixel must agree.',
     recorded: {

@@ -4,13 +4,13 @@ A Vite application for focused, documented experiments supporting the Cosmos Web
 experiment owns its demo, shaders, technical documentation, diagrams, Markdown findings and GPU-resource
 lifecycle.
 
-The **WebGPU migration** page (`#/roadmap`) shows the `luma10` preview plan and what remains before it can ship.
+The [WebGPU migration roadmap](src/docs/roadmap.md) (`#/roadmap`) records the `luma10` preview scope and remaining work.
 Each **Feature coverage** row summarizes the evidence and any remaining checks. WebGL behavior
-appears where it explains an observable difference. The links at the top jump to feature coverage and parked
+appears where it explains an observable difference. The links above **Porting guide** jump to feature coverage and parked
 investigations.
 
-The [WebGPU production audit](src/docs/production-audit.md) records release readiness and explains the deliberate
-behavior differences. In the Lab, open it from **Feature coverage** on the migration page.
+The [WebGPU production audit](src/docs/production-audit.md) records qualification results, limitations and
+deliberate behavior differences. In the Lab, open it from **Feature coverage** on the migration page.
 
 The [deferred findings](deferred-findings.md) record issues to revisit after the preview.
 
@@ -69,16 +69,25 @@ pnpm run build
 pnpm --filter @cosmos.gl/gpu-lab dev
 ```
 
-Live comparisons use WebGL by default and `{ webgpu: true }` from the same Graph bundle on luma 10.
-Rebuild Graph after switching checkouts. For a static preview, run `pnpm --filter @cosmos.gl/gpu-lab build`
-after building Graph. The preview embeds that bundle in the Lab `dist/`.
-[Historical replays](#historical-replays) use explicitly selected, sealed bundles.
+Open **Run the same Graph application** (`#/production-graph-api`) to step gravity and pick an endpoint.
+By default, both frames load `dist/index.min.js` from the root build. Each creates its own Graph,
+one with WebGL2 and one with `{ webgpu: true }`. Rebuild Graph after switching checkouts.
+For a static preview, run `pnpm --filter @cosmos.gl/gpu-lab build` after building Graph.
+The preview embeds that bundle in the Lab `dist/`.
 
-Open **ForceCollision in the Cosmos packages** (`#/production-force-collision`) to step the same application on WebGL and WebGPU. The Lab compares all point positions and the RGBA pixels from both graph canvases. Choose the seven-slot case for all-pairs collision or the 4,097-slot case for hashed collision. Rebuild Graph after engine changes.
+To compare compatible builds, set `LAB_INTEGRATION_BUNDLES` to the path of a JSON manifest with the
+full Git `revision` and a `path` and `sha256` for each of `bundles.webgl` and `bundles.webgpu`.
+The [loader](scripts/integration-bundles.ts) resolves paths relative to the manifest and verifies both hashes.
+Each live bundle must report the exact `@luma.gl/core` version pinned in the Lab's
+[package.json](package.json), currently `10.0.0`. The [frame loader](src/experiments/viewer-comparison/production-bundle.ts)
+checks this even with a manifest. For older dependencies, use the study's explicit
+[historical replay](#historical-replays) with its sealed bundles.
+
+Open **ForceCollision in WebGL2 and WebGPU** (`#/production-force-collision`) to step both graphs together. The Lab compares all point positions and the RGBA pixels from both graph canvases. Choose the seven-slot case for all-pairs collision or the 4,097-slot case for hashed collision. Rebuild Graph after engine changes.
 
 Run `pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-force-collision/packages.test.ts` from the repository root to replay the first eight steps in both cases.
 
-Open **Points in the Cosmos packages** (`#/production-points`) to compare all eight shapes at pixel ratios 1 and 2. Choose a diameter and a center placement. The two CSS offsets are (0.25, 0.375) and (0.1, 0.4). The rounding-tie placement tests 32 centers halfway between 1/16-device-pixel grid lines. Its **24 / 22 control** replays the integer diameters from the original SwiftShader comparison. The table counts differing RGBA pixels per shape and row, and the overlay shows their locations.
+Open **Points in WebGL2 and WebGPU** (`#/production-points`) to compare all eight shapes at pixel ratios 1 and 2. Choose a diameter and a center placement. The two CSS offsets are (0.25, 0.375) and (0.1, 0.4). The rounding-tie placement tests 32 centers halfway between 1/16-device-pixel grid lines. Its **24 / 22 control** replays the integer diameters from the original SwiftShader comparison. The table counts differing RGBA pixels per shape and row, and the overlay shows their locations.
 
 Replay the Points fixtures on the native GPU or Chromium's SwiftShader software adapter. Each run checks 24 combinations of placement, fractional diameter and pixel ratio, plus the 24 / 22 tie control at each ratio. A difference of one level in any RGBA channel anywhere in the frame fails the test. The tests also check the expected shape silhouettes and write per-shape counts for every preset.
 
@@ -87,11 +96,11 @@ pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-points/pack
 LAB_SWIFTSHADER=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-points/packages.test.ts
 ```
 
-Open **Lines in the Cosmos packages** (`#/production-lines`) to compare four links, their crossing and a point painted over a link. Choose a style, move an endpoint and switch between pixel ratios 1 and 2. Each run reports exact RGBA differences and the object that each package selected at the same pointer coordinates.
+Open **Lines in WebGL2 and WebGPU** (`#/production-lines`) to compare four links, their crossing and a point painted over a link. Choose a style, move an endpoint and switch between pixel ratios 1 and 2. Each run reports exact RGBA differences and the object that each backend selected at the same pointer coordinates.
 
 Open the endpoint motion case (`#/production-lines?section=try-endpoint-motion`) to scrub two dashed or solid links through a pixel boundary. At 1×, move the phase to −1 device pixel and enable the difference overlay to inspect the worst recorded native dashed frame.
 
-Open **Forces in the Cosmos packages** (`#/production-forces`) to step both packages and read back their positions. The combined case (`#/production-forces?section=try-combined`) runs weighted springs, repulsion and collision together. Run to tick 8 and click the gold link halfway between the orange point and its lower neighbor. Its former midpoint now returns a background click. The hierarchical repulsion case uses 8,192 slots and follows the spread and settling of the layout through tick 32.
+Open **Forces in WebGL2 and WebGPU** (`#/production-forces`) to step both graphs and read back their positions. The combined case (`#/production-forces?section=try-combined`) runs weighted springs, repulsion and collision together. Run to tick 8 and click the gold link halfway between the orange point and its lower neighbor. Its former midpoint now returns a background click. The hierarchical repulsion case uses 8,192 slots and follows the spread and settling of the layout through tick 32.
 
 Open **Dense communities** (`#/production-forces?section=try-dense`) or **Hub** (`#/production-forces?section=try-hubs`) to compare all three forces at 8,192 slots. Step once and click the gold link or its lilac endpoint. Select tick 100 to inspect the settled layout. The two cases share their public application code with the native frame and picking benchmark. [Replay instructions](src/experiments/production-forces/agent-recipe.md)
 
@@ -371,7 +380,7 @@ The suite checks the candidate's solver and topology, circle and solid-link rend
 picking and navigation, data replacement, and GPU resource lifetimes. Run it on
 the local machine and record the actual Chrome version and adapter.
 
-Build Graph before running the suite from the repository root. The Lab's **Run the same Graph application** page creates a graph for each backend in separate frames.
+Build Graph before running the suite from the repository root.
 
 ```sh
 pnpm run build
@@ -385,7 +394,7 @@ and its picking and rendering checks. Moving-style and large-graph checks use
 the opt-in flags and visible-browser settings in their recipes.
 
 Use [the packaged force benchmark](src/experiments/production-forces/scale-timing.md)
-to compare the built packages on the same graph workloads. The Node tests above check
+to compare both backends on the same graph workloads. The Node tests above check
 when the timing comparator has enough evidence to issue a verdict.
 
 ### Connect an existing browser
@@ -413,35 +422,22 @@ pnpm --filter @cosmos.gl/gpu-lab build
 
 ### Rehearse the luma 10 preview
 
-Integrate the public Graph and Deck packages on `experiment/cosmos-gpu-lab` and test them with the
-Lab experiments. The historical private qualification staged WebGPU-only archives under both public
-names and provides a reference for the combined builds.
-[Preview roadmap](src/docs/roadmap.md) · [Production audit](src/docs/production-audit.md) · [Private packed app](../../scripts/prepare-packed-webgpu-deck.sh)
+Use the [roadmap](src/docs/roadmap.md#what-remains) for release selection and the
+[production audit](src/docs/production-audit.md#preview-release-gates) for earlier qualification results.
+For the [installed-package checks](src/docs/roadmap.md#verify-the-installed-packages), build and pack
+Graph and Deck Layers at the selected revision. Check [version lockstep](../../scripts/check-lockstep.mjs).
+Packing resolves Deck Layers’ `workspace:*` peer to the exact Graph version. In a clean app,
+pass both archive paths to `npm install --strict-peer-deps`. Check for one core with `npm ls @luma.gl/core`.
+Keep the tarball and WebGL baseline hashes with the results.
 
-1. The Lab port passed the comparison with the published `3.6.1` luma 9 bundle. Lab comparisons now
-   run the port and WebGPU candidate on luma 10. Keep the production port and Lab fixes in separate
-   commits. [Lab port checks](src/docs/production-audit.md#luma-10-webgl-port-checks)
-2. The WebGL-only checkpoint on `preview/luma10` passed local CI checks. Its Graph and Deck Layers
-   tarballs passed the clean-app checks on a Deck 10 WebGL2 device.
-   [Checkpoint evidence](src/docs/production-audit.md#webgl-only-preview-checkpoint)
-3. The verified `src/webgpu` engine is the Lab's WebGPU source. The Lab tested one `Graph` constructor
-   and one `CosmosGraphLayer` through the ordinary packages. The combined checkpoint at `a7d89845`
-   passed clean-app installation with strict peers and one luma core.
-   [Combined checks](src/docs/production-audit.md#combined-preview-qualification)
-4. Finish the preview work in the Lab and carry forward the qualified TypeScript settings. Preserve
-   the tested checkpoint and rebuild `preview/luma10` from the then-current `main` with the production
-   WebGL, Graph and Deck changes and their tests. [Release sequence](src/docs/roadmap.md#what-remains)
-5. Run hosted CI and test the exact release tarballs in a clean app. The Deck package uses `workspace:*`
-   for the Graph peer so packing writes the exact version. Keep the tarball and baseline hashes with
-   the release checks. Publish the qualified pair under `luma10` and verify `luma10` and `latest` for
-   both packages. Preview users can return to the stable Graph and Deck pair with its luma 9 peers.
-   [Lockstep check](../../scripts/check-lockstep.mjs)
+The [archived consumer script](../../scripts/prepare-packed-webgpu-deck.sh) reproduces the earlier
+private WebGPU-only packages under the public names. Use it only for that historical replay.
 
 #### TypeScript support for the luma 10 preview
 
 The `3.7.0-luma10.0` browser preview supports strict application checking with
-`skipLibCheck: true`. A clean app built from the Graph and Deck Layers tarballs
-passed with TypeScript 5.9.3, 6.0.3, and 7.0.2, Deck `10.0.0-alpha.3`, and one
+`skipLibCheck: true`. In the Lab run at `0d88fe70`, a clean app using the packed
+Graph and Deck Layers passed with TypeScript 5.9.3, 6.0.3 and 7.0.2, Deck `10.0.0-alpha.3` and one
 luma.gl `10.0.0` installation. The app checks both Graph backends and both Deck
 Graph ownership modes. All three compilers still rejected incorrect Graph and
 Deck config values in app code.
@@ -495,8 +491,7 @@ Save this as `tsconfig.dependencies.json` and run
 }
 ```
 
-The Lab run from `0d88fe70` records the fresh tarballs, SHA-256 digests, consumer
-source, lockfiles, and compiler outputs in
+The tarballs, SHA-256 digests, consumer source, lockfiles and compiler outputs are in
 `captures/typescript-preview-0d88fe70.GVg8Vl/`. Repeat the supported checks with
 the exact release tarballs and dependency versions before publishing.
 

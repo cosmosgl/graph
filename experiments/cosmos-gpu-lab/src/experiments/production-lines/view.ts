@@ -69,7 +69,7 @@ export function createLinesView (host: HTMLElement, caseId?: string): Experiment
     scale.disabled = move.disabled = retry.disabled = highlight.disabled = true
     overlay.hidden = true
     rows.replaceChildren()
-    result.textContent = 'Drawing both packages and replaying clicks…'
+    result.textContent = 'Drawing both graphs and replaying clicks…'
     move.textContent = moved ? 'Restore endpoint' : 'Move endpoint'
     const ratio = scale.value === '2' ? 2 : 1
     pending = Promise.all(lanes.map(async lane => {
@@ -102,7 +102,7 @@ export function createLinesView (host: HTMLElement, caseId?: string): Experiment
         : `${report.differingPixels.toLocaleString()} of ${report.totalPixels.toLocaleString()} pixels differ. ` +
           `Largest channel difference ${report.maxChannelDelta}/255.`
       const hits = gl.picks.length - report.pickFailures
-      result.textContent = `${exact} ${hits}/${gl.picks.length} click targets matched the expected ID in both packages. ` +
+      result.textContent = `${exact} ${hits}/${gl.picks.length} click targets matched the expected ID on both backends. ` +
         `${report.outsideEdgeBand} pixels outside the one-pixel edge allowance. ${report.interiorColorFailures} interior color failures.`
       if (scene === motionCase) {
         const checks = [gl, gpu].map(s => inspectMotionPaint(s.pixels, index, ratio, stroke))

@@ -2,7 +2,21 @@
 
 The Lab helps readers evaluate Cosmos's readiness for WebGPU. Follow the root contributor guide
 and use the [Lab README](README.md) for setup. Each experiment defines its acceptance criteria
-in its comparison contract.
+in its comparison contract. For migration work, follow the [roadmap](src/docs/roadmap.md#what-remains).
+
+## WebGPU migration work
+
+Use the existing migration branches. Obtain separate explicit maintainer approval before
+creating a local or remote branch or opening a pull request, including a draft for CI.
+Approval to implement, test, commit or qualify a fix does not authorize these actions.
+Continue available local checks while awaiting approval.
+
+For fixes confined to WebGPU internals, record the behavior in the
+regression test and the reason in the commit. Choose regressions by the distinct
+failures they catch. Document deliberate differences from WebGL beside the feature
+comparison. The production PR should include one concise history entry explaining
+the switch and its lasting tradeoffs. The usual history guidance applies to changes
+that also affect the public Graph or Deck packages before cutover.
 
 ## Commands and registration
 

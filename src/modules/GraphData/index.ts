@@ -235,7 +235,7 @@ export class GraphData {
     return this._inputPointRenderOrder
   }
 
-  /** Raw per-point outer-ring RGBA. Any NaN channel uses the configured color for the whole point. */
+  /** Raw per-point outer-ring RGBA; any NaN channel uses the configured ring color for the point. */
   public get inputPointRingColors (): Float32Array | undefined {
     return this._inputPointRingColors
   }
@@ -318,7 +318,7 @@ export class GraphData {
     // against the point's absence and the config default, and CPU consumers go
     // through `getResolvedPointColorChannel`/`getResolvedPointSize`. A missing or
     // mismatched input becomes an all-NaN array: "resolve every channel".
-    this.invalidatePointDefaultColor()
+    this.invalidatePointDefaultColor() // config may have changed — re-parse lazily
     if (this.inputPointColors === undefined || this.inputPointColors.length / 4 !== this.pointsNumber) {
       this.pointColors = new Float32Array(this.pointsNumber * 4).fill(NaN)
     } else {
@@ -351,12 +351,15 @@ export class GraphData {
   }
 
   /**
-   * Snapshots queued sizes for the applied layout. `NaN` entries resolve at read time.
+   * Updates the point sizes based on the input data or default config value.
+   * Snapshots queued sizes for the applied layout.
    */
   public updatePointSize (): void {
     const { pointsNumber, inputPointSizes } = this
     if (!this._arePointSizesStale && this.pointSizes?.length === pointsNumber) return
 
+    // Like updatePointColor: no resolution here — read-time resolution in the draw
+    // shader / `getResolvedPointSize`, and the caller's array is never edited.
     if (pointsNumber === undefined) {
       this.pointSizes = undefined
     } else if (inputPointSizes?.length === pointsNumber) {
@@ -483,7 +486,9 @@ export class GraphData {
     }
   }
 
-  /** Applies pending image sizes and resolves their point-size fallbacks. */
+  /**
+   * Updates the point image sizes based on the input data or default to point sizes.
+   */
   public updatePointImageSizes (): void {
     const { inputPointImageSizes, pointsNumber } = this
     this._pointImageSizeOverrides = inputPointImageSizes && inputPointImageSizes.length === pointsNumber
@@ -500,6 +505,9 @@ export class GraphData {
       return
     }
 
+    // Sets point image sizes to point sizes if the input is missing or does not match input points number.
+    // Point sizes are read through the resolver: the raw array may hold NaN
+    // ("use the default"), which must not reach the image-size buffer.
     const overrides = this._pointImageSizeOverrides?.length === pointsNumber ? this._pointImageSizeOverrides : undefined
     const sizes = new Float32Array(pointsNumber)
     for (let i = 0; i < pointsNumber; i++) {

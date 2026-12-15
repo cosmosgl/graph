@@ -4,10 +4,10 @@ import { Meta } from "@storybook/blocks";
 
 ### <a name="graph_constructor" href="#graph_constructor">#</a> new <b>Graph</b>(<i>div</i>, [<i>config</i>], [<i>devicePromise</i>])
 
-Creates a new Graph instance for visualizing network graphs.
+Creates a new Graph instance for visualizing network graphs. WebGL2 is the default. Select WebGPU with `new Graph(div, { webgpu: true })`. The backend is fixed at construction. If WebGPU is requested but unavailable, [`graph.ready`](#ready) rejects.
 
 **Parameters:**
-* **`div`** (HTMLDivElement): The container element for the graph canvas.
+* **`div`** (HTMLDivElement, `null` or `undefined`): The container element for the graph canvas. Pass `null` or `undefined` for a headless Graph.
 * **`config`** (Object, optional): Configuration options for appearance, behavior, and interactions. See [Configuration](../?path=/docs/configuration--docs) for details.
 * **`devicePromise`** (Promise&lt;Device&gt;, optional): Advanced - provide your own Luma.gl Device for sharing across multiple graphs. See [Using a Custom Device](#custom-device) below.
 
@@ -21,15 +21,13 @@ const graph = new Graph(div, { simulationGravity: 0.5 })
 
 #### <a name="custom-device" href="#custom-device">#</a> Using a Custom Device
 
-For advanced use cases, you can provide your own Luma.gl Device.
+For advanced use cases, you can provide your own Luma.gl Device. It must match the selected backend or `graph.ready` rejects.
 
 **Important:** When you provide a custom device, **you are responsible for destroying it**. Graph will not destroy external devices when `graph.destroy()` is called.
 
 **Requirements:**
-- Must have an HTMLCanvasElement canvas context (OffscreenCanvas not supported)
-- Cannot be a compute-only device
-
-**See example:** [Pinned Points](?path=/story/examples-interaction--pinned-points) demonstrates using an external device.
+- A mounted Graph requires an HTMLCanvasElement canvas context (OffscreenCanvas not supported) and moves the canvas into its container.
+- A headless Graph leaves the canvas with the host and snaps transitions to their targets. A headless WebGPU Graph can use a device without a canvas.
 
 ### <a name="set_config" href="#set_config">#</a> graph.<b>setConfig</b>(<i>config</i>)
 
@@ -76,9 +74,7 @@ graph.setConfigPartial({ backgroundColor: undefined })
 
 ### <a name="data_arrays" href="#data_arrays">#</a> Data arrays
 
-**Call [`render()`](#render) to apply queued data changes.** For example, after `setLinks()`, call `render()` before querying the graph for the new connections. You can batch several setters into one render.
-
-cosmos.gl keeps references to the arrays you pass to its `set*` methods. If you edit an array in place, pass it to its setter again before the next `render()`. Between the edit and that render, some channels may use a mix of old and new values. Applied point and image size overrides keep their values from the last layout upload.
+cosmos.gl keeps a reference to the arrays you pass to its `set*` methods. If you change an array later, pass it to its method again before the next `render()`. Until then, cosmos.gl may use a mix of old and new values.
 
 ```javascript
 links[2] = 2;
@@ -86,8 +82,6 @@ links[3] = 0;
 graph.setLinks(links); // pass the edited array again
 graph.render();
 ```
-
-After a failed upload, a query such as [`getConnectedPointIndices()`](#get_connected_point_indices) can still see in-place edits to the submitted array. To keep using the current graph while preparing an update, edit a separate array and keep the previous one until the update succeeds.
 
 ### <a name="set_point_positions" href="#set_point_positions">#</a> graph.<b>setPointPositions</b>(<i>pointPositions</i>, [<i>dontRescale</i>])
 
@@ -98,7 +92,7 @@ This method sets the positions of points in a cosmos.gl graph using the provided
   - `true`: Don't rescale the points.
   - `false` or `undefined` (default): Use the behavior defined by `config.rescalePositions`.
 
-When `render()` rescales positions, WebGL2 writes the transformed coordinates into the submitted array. WebGPU preserves the original coordinates. To keep the originals on either renderer, pass `graph.setPointPositions(positions.slice())`. Graph retains a reference to the array it receives. See [Data arrays](#data_arrays).
+When `render()` rescales positions, WebGL2 writes the transformed coordinates into the submitted array. WebGPU preserves the original coordinates. To keep the originals on either renderer, pass `graph.setPointPositions(positions.slice())`.
 
 On the next `render()`, points animate from their previous positions to the new ones using `transitionDuration` and `transitionEasing`. The first render after initialization always snaps (there is no prior state to animate from). See [Transitions](../?path=/docs/configuration--docs#transitions) in the configuration docs.
 
@@ -113,7 +107,7 @@ graph.setPointPositions(positions);
 
 By default an absent point fades to nothing (size and opacity → 0). To customize the exit look, pass per-point values via `setPointSizes` / `setPointColors` (e.g. recolor while fading); a `NaN` entry in those arrays means "use the exit default" for an absent point. This works with the simulation on or off — a `NaN` position is excluded from the force layout rather than corrupting it. Adding a point is the mirror (`NaN → real`, fades in). cosmos.gl does not auto-compact away the gaps — drop them yourself when convenient and snap the renumber with [`render(undefined, 0)`](#render). See the **Examples / Beginners → Add & Remove Points** story.
 
-**Positions are not bounded by `spaceSize`, but they are finite.** A layout may extend beyond the `[0, spaceSize]` square as far as its forces take it. A coordinate of `±Infinity` places the point on the matching edge of that square (`0` or `spaceSize`). The infinite value in the submitted array stays untouched.
+**Positions are not bounded by `spaceSize`, but they are finite.** A layout may extend beyond the `[0, spaceSize]` square as far as its forces take it. A coordinate of `±Infinity` is placed on the matching edge of that square (`0` or `spaceSize`); the infinite value in the input array is left as it is.
 
 **Example:**
 ```javascript
@@ -558,20 +552,12 @@ Sets which points are pinned (fixed) in position. Pinned points do not move due 
 
 ### <a name="render" href="#render">#</a> graph.<b>render</b>([<i>simulationAlpha</i>], [<i>transitionDuration</i>])
 
-`render()` applies pending data changes and requests a frame when the render loop is enabled. Use `start()`, `stop()`, `pause()`, or `unpause()` to control the simulation. Passing `simulationAlpha` sets the alpha. A position transition with a positive duration pauses a running simulation (see `setPointPositions`).
+The `render` method applies pending data changes and renders the graph. It does not start or stop the simulation — use `start()`, `stop()`, `pause()`, or `unpause()` for that. Two exceptions: the `simulationAlpha` argument sets the alpha when provided, and a position transition started with a positive `transitionDuration` (or its `config.transitionDuration` fallback) pauses a running simulation (see `setPointPositions`).
 
-**Manual rendering.** On a mounted graph with `enableRenderLoop: false`, call `renderOneFrame()` to draw the updated layout. `graph.ready` resolves after initialization and replay of queued calls. Read canvas pixels after `renderOneFrame()`. After a CSS resize, WebGL can use the previous bitmap dimensions until the browser delivers the resize notification.
-
-```javascript
-const graph = new Graph(container, { enableRenderLoop: false })
-graph.setPointPositions(positions)
-graph.render(0, 0)
-await graph.ready
-graph.renderOneFrame()
-```
+With `enableRenderLoop: false`, call `renderOneFrame()` to draw the updated layout on a mounted graph.
 
 * **`simulationAlpha`** (number, optional): Optional alpha value to set.
-  - If `0`: Sets alpha to 0 and ends a running simulation on the next frame, or immediately for an empty layout.
+  - If `0`: Sets alpha to 0, simulation stops after one frame (immediately for an empty layout).
   - If positive: Sets alpha to that value.
   - If `undefined`: Keeps current alpha value.
 * **`transitionDuration`** (Number, optional): Duration in milliseconds for any transition this render starts (from setters called before it), for this call only. `0` snaps (no animation); a positive value animates for that long; `undefined` falls back to `config.transitionDuration`. To snap without changing the alpha, call `graph.render(undefined, 0)`.
@@ -619,7 +605,7 @@ This method centers and zooms the view to fit all points within the scene.
 
 The `fitView` method is particularly useful when you want to ensure that all points in the graph are visible within the currently displayed viewport. By fitting the view to include all points, users can get a complete overview of the entire graph.
 
-**Note:** While a position transition is active, `fitView` frames the target positions (the latest `setPointPositions` argument), not the interpolated positions currently on screen. The same applies to `fitViewByPointIndices`.
+**Note:** While a position transition is active, `fitView` frames the target positions (the latest `setPointPositions` argument), not the interpolated positions currently on screen. The same applies to `fitViewByPointIndices`. On WebGPU, fitting starts asynchronously.
 
 ### <a name="fit_view_by_point_indices" href="#fit_view_by_point_indices">#</a> graph.<b>fitViewByPointIndices</b>(<i>indices</i>, [<i>duration</i>], [<i>padding</i>], [<i>enableSimulation</i>])
 
@@ -651,7 +637,7 @@ Sets the zoom transform so that the given point positions fit in the viewport, w
 
 ### <a name="find_points_in_rect" href="#find_points_in_rect">#</a> graph.<b>findPointsInRect</b>(<i>rect</i>)
 
-This synchronous WebGL method finds points in a rectangular area using the `pointSelectionMode` configuration. The default mode, `'touch'`, selects points whose footprints overlap or touch the rectangle. Use `'center'` to select points whose centers are inside or on the rectangle boundary. Selection footprints use resolved target sizes throughout size transitions and exclude outline rings, as described for `findPointsInPolygon` below.
+Find points in a rectangular area on WebGL using the `pointSelectionMode` configuration. For WebGPU, use [findPointsInRectAsync()](#async_area_selection). The default mode, `'touch'`, selects points whose footprints overlap or touch the rectangle. Use `'center'` to select points whose centers are inside or on the rectangle boundary. Selection footprints use resolved target sizes throughout size transitions and exclude outline rings, as described for `findPointsInPolygon` below.
 
 **Must be called when the graph is ready** (e.g. after `await graph.ready` or inside `graph.ready.then(...)`). If called before initialization completes, returns an empty array.
 
@@ -661,9 +647,9 @@ This synchronous WebGL method finds points in a rectangular area using the `poin
 
 ### <a name="find_points_in_polygon" href="#find_points_in_polygon">#</a> graph.<b>findPointsInPolygon</b>(<i>polygonPath</i>)
 
-This synchronous WebGL method finds points in a polygon area using the `pointSelectionMode` configuration. The default mode, `'touch'`, selects points whose footprints overlap or touch the polygon. Use `'center'` to select points whose centers are inside or on the polygon boundary.
+Find points in a polygon area on WebGL using the `pointSelectionMode` configuration. For WebGPU, use [findPointsInPolygonAsync()](#async_area_selection). The default mode, `'touch'`, selects points whose footprints overlap or touch the polygon. Use `'center'` to select points whose centers are inside or on the polygon boundary.
 
-For either backend, use the [async area methods](#async_area_selection) to get the IDs for the current view. Both modes exclude points with a zero resolved target size. In `'touch'` mode, the footprint uses the target size throughout size transitions, with the current zoom and pixel-size floor. WebGL also applies the device’s point-sprite size cap. Outline rings are excluded from the footprint. Circles and squares use their shape geometry. Other shapes and images use a circular approximation, including `PointShape.None` without an image. Both modes can select points regardless of rendered visibility.
+Both modes exclude points with a zero resolved target size. In `'touch'` mode, the footprint uses the target size throughout size transitions, with the current zoom, pixel-size floor, and hardware size cap (WebGL only). Outline rings are excluded from the footprint. Circles and squares use their shape geometry. Other shapes and images use a circular approximation, including `PointShape.None` without an image. Both modes can select points regardless of rendered visibility.
 
 **Must be called when the graph is ready** (e.g. after `await graph.ready` or inside `graph.ready.then(...)`). If called before initialization completes, returns an empty array.
 
@@ -673,14 +659,14 @@ For either backend, use the [async area methods](#async_area_selection) to get t
 
 ### <a name="async_area_selection" href="#async_area_selection">#</a> graph.<b>findPointsInRectAsync</b>(<i>rect</i>) and graph.<b>findPointsInPolygonAsync</b>(<i>polygonPath</i>)
 
-Both backends provide these methods. Call `render()` to apply the layout, then await the result before updating highlights. For headless WebGPU, supply the viewport and camera first, for example `graph.setViewTransform({ k: 1, x: 0, y: 0 }, [800, 600])` for an 800 × 600 CSS pixel viewport.
+Use these methods on either backend after [`render()`](#render). For a headless Graph, set the viewport and camera with `setViewTransform()` first.
 
 ```ts
 const ids = await graph.findPointsInRectAsync([[24, 32], [120, 96]])
 if (ids !== null) graph.setConfigPartial({ highlightedPointIndices: ids })
 ```
 
-They use the same screen coordinates and selection rules as the methods above. The query captures the positions and view at the time of the call. The promise resolves to the selected indices, or `null` if a position or link replacement invalidated the query, the graph was destroyed, the device was lost, or the copy timed out.
+Each query uses the selection rules above and captures the positions and view at the time of the call. The promise resolves to the selected indices (`[]` for no hits), or `null` if a position or link replacement invalidated the query, the graph was destroyed, the device was lost, or the WebGL2 copy timed out. Other GPU errors can reject the promise. Independent queries can finish out of order.
 
 ### <a name="get_neighboring_point_indices" href="#get_neighboring_point_indices">#</a> graph.<b>getNeighboringPointIndices</b>(<i>pointIndices</i>)
 
@@ -732,17 +718,19 @@ This method retrieves the radius of a point in the graph identified by its <i>in
 
 ### <a name="track_point_positions_by_indices" href="#track_point_positions_by_indices">#</a> graph.<b>trackPointPositionsByIndices</b>(<i>indices</i>)
 
-This method allows you to monitor the coordinates of specific points over time. This is particularly useful for observing dynamic changes in the positions of points during the simulation. The positions of the tracked points are updated on each tick of the cosmos.gl simulation.
+This method allows you to monitor the coordinates of specific points over time. This is particularly useful for observing dynamic changes in the positions of points during the simulation. On WebGL, the positions of the tracked points are updated on each tick of the cosmos.gl simulation.
 
 * **`indices`** (Array): An array of numbers representing the indices of points to be tracked.
 
-To request coordinates for this frame in either backend, await [getTrackedPointPositionsMapAsync()](#get_tracked_point_positions_map_async).
+To retrieve the current positions of the tracked points on WebGL, use the [**getTrackedPointPositionsMap**](#get_tracked_point_positions_map) method, which returns a `Map` object containing the point coordinates. On either backend you can await [getTrackedPointPositionsMapAsync()](#get_tracked_point_positions_map_async).
 
 ### <a name="get_tracked_point_positions_map" href="#get_tracked_point_positions_map">#</a> graph.<b>getTrackedPointPositionsMap</b>()
 
-This method retrieves the current positions of points that are being tracked. This method is particularly useful for monitoring the changing coordinates of specific points over time during the simulation. Using this method in conjunction with the [**trackPointPositionsByIndices**](#track_point_positions_by_indices) method allows for dynamic tracking and retrieval of point positions.
+This method retrieves the latest positions of points that are being tracked. This method is particularly useful for monitoring the changing coordinates of specific points over time during the simulation. Using this method in conjunction with the [**trackPointPositionsByIndices**](#track_point_positions_by_indices) method allows for dynamic tracking and retrieval of point positions.
 
-On WebGPU the synchronous getter returns the last completed sample, which can be empty when tracking starts. On WebGL the default read waits for the GPU. Pass `{ nonBlocking: true }` on WebGL to get the latest positions it has already handed back: while points move they trail the drawn frame, which suits overlays redrawn on every simulation tick. Under the graph's own render loop they trail by one frame: while such a read's copy is on its way, the loop holds its next frame until the GPU has finished the previous one, so the copy never waits behind queued frames. A host that drives frames itself (`enableRenderLoop: false`, a headless graph) may queue frames ahead of the copy, and the positions then trail by a frame or more. The first read after tracking starts or changes still waits, since there are no earlier positions to return, and so does a read after more than a few simulation steps without one, whose cache predates the pause: an overlay that resumes appears in place. A non-blocking read can be behind on coordinates, never on which points exist: a removed point leaves the map at once, and a point that has just appeared is added once its position has been read.
+On WebGPU the map contains the last completed sample and can be empty while a read is pending.
+
+On WebGL, reading positions back from the GPU blocks until the GPU finishes its queued work. Pass `{ nonBlocking: true }` to get the latest positions it has already handed back instead: while points move they trail the drawn frame, which suits overlays redrawn on every simulation tick. Under the graph's own render loop they trail by one frame: while such a read's copy is on its way, the loop holds its next frame until the GPU has finished the previous one, so the copy never waits behind queued frames. A host that drives frames itself (`enableRenderLoop: false`, a headless graph) may queue frames ahead of the copy, and the positions then trail by a frame or more. The first read after tracking starts or changes still waits, since there are no earlier positions to return, and so does a read after more than a few simulation steps without one, whose cache predates the pause: an overlay that resumes appears in place. A non-blocking read can be behind on coordinates, never on which points exist: a removed point leaves the map at once, and a point that has just appeared is added once its position has been read.
 
 **Returns:**
 
@@ -750,13 +738,13 @@ On WebGPU the synchronous getter returns the last completed sample, which can be
 
 ### <a name="get_tracked_point_positions_map_async" href="#get_tracked_point_positions_map_async">#</a> graph.<b>getTrackedPointPositionsMapAsync</b>()
 
-Captures the current coordinates of the tracked points and awaits the GPU copy. Use the resolved map to draw a label overlay. Absent points are omitted. The promise resolves to `null` if the tracked set or graph data was replaced before the copy completed, the device was lost, or the copy timed out.
+Captures the current coordinates of the tracked points, omitting absent and out-of-range points. The promise resolves to `null` if a change to the tracked set or layout, destruction or device loss invalidates the request, or if the WebGL2 copy times out. Other GPU errors can reject the promise.
 
 ### <a name="get_tracked_point_positions_array" href="#get_tracked_point_positions_array">#</a> graph.<b>getTrackedPointPositionsArray</b>()
 
-This method retrieves the current positions of points that are being tracked as an array for optimized performance. This method provides the same functionality as `getTrackedPointPositionsMap` but returns data as a flat array instead of a Map object, which can be more efficient for applications that need to process large numbers of tracked points.
+This method retrieves the latest positions of points that are being tracked as an array for optimized performance. This method provides the same functionality as `getTrackedPointPositionsMap` but returns data as a flat array instead of a Map object, which can be more efficient for applications that need to process large numbers of tracked points.
 
-The positions are returned in the same order as the indices provided to [**trackPointPositionsByIndices**](#track_point_positions_by_indices).
+The positions are returned in the same order as the indices provided to [**trackPointPositionsByIndices**](#track_point_positions_by_indices). On WebGPU, points awaiting their first sample keep their slots as `[NaN, NaN]`.
 
 **Returns:**
 
@@ -772,7 +760,7 @@ The number of sampled points is determined by the `pointSamplingDistance` [confi
 
 The sample aims to distribute points evenly across the visible area.
 
-Both sampled point methods return the latest completed sample on WebGPU. WebGL reads the current sample synchronously by default. For an overlay updated during pan or zoom, poll either method with `{ nonBlocking: true }` to get the latest completed sample. It may describe an earlier view or layout. The result is empty until the first copy completes and after a point-data replacement or sampling grid reallocation until a new copy completes. Both methods share the same copy. Poll on later animation frames to get the result, including when the graph has settled or you drive its frames yourself.
+Both sampled point methods synchronously read the current sample by default on WebGL. WebGPU returns the latest completed sample. For an overlay updated during pan or zoom, poll either method with `{ nonBlocking: true }` to get the latest completed sample. It may describe an earlier view or layout. The result is empty until the first copy completes and after a point-data replacement or sampling grid reallocation until a new copy completes. Both methods share the same copy. Poll on later animation frames to get the result, including when the graph has settled or you drive its frames yourself.
 
 ```ts
 // In the overlay's animation frame, project the latest available sample.
@@ -801,7 +789,9 @@ The sample aims to distribute points evenly across the visible area.
 
 ### <a name="get_sampled_link_positions_map" href="#get_sampled_link_positions_map">#</a> graph.<b>getSampledLinkPositionsMap</b>()
 
-This method provides a sampling of link positions from the links that are currently visible on the screen. The WebGPU getter returns the latest completed sample. Poll on a later frame if the first map is empty. It returns a `Map` from link index to a tuple of midpoint coordinates and angle: `[x, y, angle]`. Positions are in data space; angle is in radians for screen-space rotation (0 = right, positive = clockwise, e.g. for CSS rotation).
+This method provides a sampling of link positions from the links that are currently visible on the screen. It returns a `Map` from link index to a tuple of midpoint coordinates and angle: `[x, y, angle]`. Positions are in data space; angle is in radians for screen-space rotation (0 = right, positive = clockwise, e.g. for CSS rotation).
+
+Both sampled link methods return the latest completed sample on WebGPU.
 
 The number of sampled links is determined by the `linkSamplingDistance` [configuration property](../?path=/docs/configuration--docs). This property controls the density of the sampled links:
 * A higher value for `linkSamplingDistance` results in fewer sampled links.
@@ -866,7 +856,7 @@ Destroys the current cosmos.gl instance and cleans up all resources.
 
 ### <a name="create" href="#create">#</a> graph.<b>create</b>()
 
-Uploads the processed data to the GPU for every channel whose update flag is set (positions, colors, sizes, shapes, images, links, forces, clusters) and requests a redraw. An internal stage of the render pipeline: it does not ingest new input arrays, so data passed to `setPointPositions`, `setPointColors`, `setLinks`, etc. takes effect only on the next `render()`. To apply new data while keeping the current alpha, call `render(undefined)` — or `render(undefined, 0)` to also snap instead of animating.
+On WebGL, uploads the processed data to the GPU for every channel whose update flag is set (positions, colors, sizes, shapes, images, links, forces, clusters) and requests a redraw. WebGPU skips both. To apply new data while keeping the current alpha, call `render(undefined)` — or `render(undefined, 0)` to also snap instead of animating.
 
 ### <a name="flatten" href="#flatten">#</a> graph.<b>flatten</b>(<i>pointPositions</i>)
 
@@ -882,11 +872,13 @@ This method converts a flat array of point positions into an array of tuple pair
 
 ### <a name="get_point_positions_async" href="#get_point_positions_async">#</a> graph.<b>getPointPositionsAsync</b>([<i>out</i>])
 
-Capture all point positions in either backend. The promise resolves to a `Float32Array` of world coordinates in point-index order. For point `i`, read `positions[2 * i]` and `positions[2 * i + 1]`. Pass a suitably sized `Float32Array` to reuse it for the result.
+Returns a promise for a `Float32Array` of point positions in `[x0, y0, x1, y1, …]` order on either backend. A sufficiently large `out` array is reused. The result can be empty if the point count changes during the read.
 
 ### <a name="get_point_positions" href="#get_point_positions">#</a> graph.<b>getPointPositions</b>()
 
-This synchronous WebGL method retrieves the current X and Y coordinates of all points in the graph as an array of numbers. For a fresh snapshot on either engine, await [getPointPositionsAsync()](#get_point_positions_async). The returned array is in the same order as the point positions were added to the graph.
+This method retrieves the current X and Y coordinates of all points in the graph as an array of numbers (WebGL only). The returned array is in the same order as the point positions were added to the graph.
+
+For either backend, await [getPointPositionsAsync()](#get_point_positions_async).
 
 Positions are not confined to `[0, spaceSize]`: a layout that outgrows the space, or starts outside it, reads back with coordinates beyond it, negative ones included.
 
@@ -894,11 +886,13 @@ Positions are not confined to `[0, spaceSize]`: a layout that outgrows the space
 
 This method returns an array of cluster positions, where each pair of elements represents the x and y coordinates of a cluster.
 
-On WebGPU the getter returns the latest completed centroids. Await `graph.simulation.getClusterPositionsAsync()` for a fresh WebGPU sample. On WebGL the default read waits for the GPU. Pass `{ nonBlocking: true }` on WebGL to get the latest centroids it has already handed back: while points move they trail the drawn frame, which suits cluster labels redrawn on every simulation tick. Under the graph's own render loop they trail by one frame: while such a read's copy is on its way, the loop holds its next frame until the GPU has finished the previous one, so the copy never waits behind queued frames. A host that drives frames itself (`enableRenderLoop: false`, a headless graph) may queue frames ahead of the copy, and the positions then trail by a frame or more. The first read, and the first after the clusters change, still waits, since there are no earlier positions to return, and so does a read after more than a few simulation steps without one, whose cache predates the pause: cluster labels that resume appear in place.
+On WebGPU the getter returns the latest completed centroids, initially `[]`. Await `graph.getClusterPositionsAsync()` for a fresh WebGPU sample. Replacing the layout or cluster membership can invalidate that read, returning `[]`.
+
+On WebGL, reading positions back from the GPU blocks until the GPU finishes its queued work. Pass `{ nonBlocking: true }` to get the latest centroids it has already handed back instead: while points move they trail the drawn frame, which suits cluster labels redrawn on every simulation tick. Under the graph's own render loop they trail by one frame: while such a read's copy is on its way, the loop holds its next frame until the GPU has finished the previous one, so the copy never waits behind queued frames. A host that drives frames itself (`enableRenderLoop: false`, a headless graph) may queue frames ahead of the copy, and the positions then trail by a frame or more. The first read, and the first after the clusters change, still waits, since there are no earlier positions to return, and so does a read after more than a few simulation steps without one, whose cache predates the pause: cluster labels that resume appear in place.
 
 ### <a name="ready" href="#ready">#</a> graph.<b>ready</b>
 
-A `Promise<void>` that resolves when the graph has completed initialization and is ready to use.
+A `Promise<void>` that resolves when the graph has completed initialization and is ready to use. Queued calls replay before `ready` resolves. If the graph is destroyed during startup, `ready` can resolve without replay.
 
 **Example:**
 ```javascript
@@ -907,7 +901,7 @@ graph.setPointPositions(pointPositions)
 graph.render()
 
 await graph.ready
-// Read the current layout after initialization.
+// Graph is now fully initialized
 const positions = await graph.getPointPositionsAsync()
 ```
 
@@ -918,7 +912,7 @@ A boolean property that indicates whether the graph has completed initialization
 **Example:**
 ```javascript
 if (graph.isReady) {
-  const positions = graph.getPointPositions()
+  const positions = await graph.getPointPositionsAsync()
 }
 ```
 
@@ -932,7 +926,7 @@ A boolean property of the graph object that indicates whether the graph simulati
 
 ### <a name="max_point_size" href="#max_point_size">#</a> graph.<b>maxPointSize</b>
 
-A number property of the graph object that represents the maximum point size the user's hardware can render using the `gl.POINTS` primitive in WebGL. This value varies between different GPUs and is a limitation of the WebGL rendering context.
+A number property of the graph object that represents the maximum point size the user's hardware can render using the `gl.POINTS` primitive in WebGL. This value varies between different GPUs and is a limitation of the WebGL rendering context. WebGPU draws triangles and reports `Infinity`.
 
 ### <a name="zoom" href="#zoom">#</a> graph.<b>zoom</b>(<i>value</i>, [<i>duration</i>], [<i>enableSimulation</i>])
 

@@ -5,8 +5,8 @@ import { exactLineCases, lineCases } from './fixture'
 
 export const experiment = defineExperiment({
   id: 'production-lines',
-  title: 'Lines in the Cosmos packages',
-  summary: 'Compare link pixels and click targets in the built WebGL and WebGPU Graph packages.',
+  title: 'Lines in WebGL2 and WebGPU',
+  summary: 'Compare link pixels and click targets on WebGL2 and WebGPU.',
   tags: ['links', 'picking', 'WebGL', 'WebGPU'],
   presentation: 'demo',
   headerContent: 'question-only',
@@ -19,9 +19,9 @@ export const experiment = defineExperiment({
     id,
     title,
     kind: 'compare',
-    question: `Which pixels and click targets differ between the packages for ${title.toLowerCase()}?`,
+    question: `Which pixels and click targets differ between backends for ${title.toLowerCase()}?`,
     description: 'Frozen positions, a crossing, a subpixel stroke and a foreground point.',
-    reference: 'The same public Graph application running the WebGL package.',
+    reference: 'The same public Graph application running on WebGL2.',
     acceptance: exactLineCases.has(id)
       ? 'Every RGBA pixel and click result matches.'
       : 'Report every RGBA difference. Require exact click IDs, silhouettes within one device pixel and interior channels within two levels.',
@@ -39,7 +39,7 @@ export const experiment = defineExperiment({
     id: motionCase,
     title: 'Dashed endpoint motion',
     kind: 'compare',
-    question: 'Do both packages keep the same dashes visible and clickable as their endpoints move across a pixel?',
+    question: 'Do both backends keep the same dashes visible and clickable as their endpoints move across a pixel?',
     description: 'Two vertical 2.3 CSS-pixel strokes face in opposite directions. Scrub one device pixel to either side of the rounding tie.',
     reference: 'The workspace WebGL Graph uses the same public endpoint edits and receives the same clicks.',
     acceptance: 'Preserve complete dashes and click IDs. Compare edge displacement, interior color and unexpected flashes against the WebGL sequence.',

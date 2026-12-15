@@ -157,8 +157,9 @@ export class Transition {
   }
 
   /**
-   * Cancels any prepared start and drops every queued property. Unlike `abort()`,
-   * leaves the active cycle and the duration override alone.
+   * Drops every queued property. Unlike `abort()`, leaves the active cycle and the duration
+   * override alone — for a rebuild that applies pending data without a transition.
+   * Cancels any prepared start.
    */
   public dequeueAll (): void {
     this.startingProperties = undefined
@@ -226,9 +227,10 @@ export class Transition {
    *
    * - No active cycle → no-op.
    * - `transitionDuration <= 0` → end interrupted; fire `onTransitionEnd(true)`.
-   * - Update `progress` and fire `onTransition(eased)`.
-   * - Apply the frame if the callback kept the same cycle active.
-   * - Report completion after the final frame is applied.
+   * - Progress < 1 → update `progress`; fire `onTransition(eased)`.
+   * - Progress reaches 1 → fire `onTransition(1)` then `onTransitionEnd(false)`.
+   *
+   * Only a cycle still active after `onTransition` applies its frame and can report completion.
    */
   public step (apply?: () => void): void {
     if (!this.isActive) return

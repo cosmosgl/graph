@@ -54,7 +54,7 @@ function forceCase (id: ForceCase): ExperimentCase {
       ? 'Does a link draw and pick at its new position when three forces move its endpoints?'
       : id === 'hierarchy'
         ? 'How closely do both layouts spread and settle under hierarchical repulsion?'
-        : `How closely do the two packages move points under ${forces[id].toLowerCase()}?`,
+        : `How closely does point motion match between backends under ${forces[id].toLowerCase()}?`,
     acceptance: id === 'hierarchy'
       ? 'Both layouts expand and settle. Their radii and RMS position difference agree to within 5% of the WebGL radius.'
       : 'The pinned point and absent slot are preserved. Every live coordinate agrees within 0.01 graph units at ticks 0, 1, 4 and 8.',
@@ -73,8 +73,8 @@ function forceCase (id: ForceCase): ExperimentCase {
 
 export const experiment = defineExperiment({
   id: 'production-forces',
-  title: 'Forces in the Cosmos packages',
-  summary: 'Compare point positions from the same force simulation in the WebGL and WebGPU Graph packages.',
+  title: 'Forces in WebGL2 and WebGPU',
+  summary: 'Compare point positions from the same force simulation on WebGL2 and WebGPU.',
   tags: ['forces', 'simulation', 'WebGL', 'WebGPU'],
   presentation: 'demo',
   headerContent: 'question-only',
@@ -82,7 +82,7 @@ export const experiment = defineExperiment({
   showRecordedSummary: false,
   howItWorks: {
     summary: 'Both graphs start paused with the same coordinates, seed and camera. ' +
-    'The orange point in the small fixtures is pinned. Each update reads back the positions from both packages.',
+    'The orange point in the small fixtures is pinned. Each update reads back the positions from both graphs.',
   },
   cases: forceCases.map(forceCase),
   create: async (host, caseId) => (await import('./view')).createForcesView(host, caseId),

@@ -1,6 +1,8 @@
-The two panes run the same code inside separate frames. Each creates its own Graph, GPU device, canvas and input handlers. Both use the same package build, with WebGL on the left and `{ webgpu: true }` on the right. Both start with the same positions, colors, gravity settings and pinned endpoint.
+By default both frames load the same Graph build. The left uses WebGL2 and the right selects WebGPU with `{ webgpu: true }`. Each creates its own Graph, GPU device, canvas and input handlers. Both start with the same positions, colors, gravity settings and pinned endpoint.
 
-For a tick-by-tick check of the collision force, compare both position arrays and rendered canvases in [ForceCollision in the Cosmos packages](#/production-force-collision).
+Replays can supply separate bundles. The recorded results below describe the packages used in those runs.
+
+For a tick-by-tick check of the collision force, compare both position arrays and rendered canvases in [ForceCollision in WebGL2 and WebGPU](#/production-force-collision).
 
 Build Graph before starting the Lab. These commands run from the repository root.
 
@@ -78,7 +80,7 @@ The last link receives the click while part of the first link’s color remains 
 
 ### Remove and restore a point
 
-The replay removes point 1 by setting its position to NaN, leaves its link to point 0 in the data, then restores the same slot 32 CSS pixels to the right. Point 2 stays isolated. Choose a frame to see each package’s canvas, click results and selected IDs. [Remove and restore a point](#/production-graph-api?section=try-sparse-transition)
+The replay removes point 1 by setting its position to NaN, leaves its link to point 0 in the data, then restores the same slot 32 CSS pixels to the right. Point 2 stays isolated. Choose a frame to see each graph’s canvas, click results and selected IDs. [Remove and restore a point](#/production-graph-api?section=try-sparse-transition)
 
 At the first removal frame, the old rectangle and lasso already returned `[]` while the point still painted at its full 24 CSS px diameter. Both stayed empty through the fade. At the first restoration frame, both returned `[1]` at the old center (x = 48) while the point had no painted pixels. Halfway through, both tools returned `[1]` at the midpoint (x = 64) and `[]` at the destination (x = 80).
 
@@ -215,7 +217,7 @@ On M3, the original candidate missed all seven hover callbacks at each pixel rat
 
 Open [Change only point colors and sizes](#/production-graph-api?section=try-point-style-updates). The upper link blends its two endpoint colors. Recolor point 0 from red to blue and the midpoint changes from yellow-green to blue-green, even though the link record stays the same. The lower link and its points serve as controls.
 
-Both packages receive the same edits to the same reused arrays. The replay reads the canvas at eight checkpoints, measures the drawn diameter and clicks five locations per frame. Choose **Interrupt with a larger white point** to see how the next transition starts. Halfway from 40 to 8 CSS pixels the point is 24 pixels wide. WebGL restarts at its old 8-pixel target. WebGPU continues from the displayed 24 pixels.
+Both graphs receive the same edits to reused arrays. The replay reads the canvas at eight checkpoints, measures the drawn diameter and clicks five locations per frame. Choose **Interrupt with a larger white point** to see how the next transition starts. Halfway from 40 to 8 CSS pixels the point is 24 pixels wide. WebGL restarts at its old 8-pixel target. WebGPU continues from the displayed 24 pixels.
 
 Updating a callback or gravity halfway through a one-second animation keeps the displayed point radius at 12 CSS px and the link width at 6 CSS px. The earlier WebGPU build jumped to 20 and 10, moving the label up eight pixels. At 1× and 2× on M3, both packages kept the intermediate geometry and label position after partial and full configuration updates. In a red-to-blue color transition, highlighting another point immediately applied the configured blue greyout. Clearing the highlight at the same instant restored the purple midpoint in both canvases.
 
@@ -247,7 +249,7 @@ On the 4,096-point, 8,192-link WebGPU fixture, each of the four point edits prev
 
 ### Two headless point trackers
 
-Open [Two headless point trackers](#/production-graph-api?section=try-headless-trackers). Each package creates a `GraphSimulation` and two trackers before the device or data is ready. A and B both follow point 1. When A changes its indices, its old request resolves to `null`. B's pending request still returns point 1 at the coordinate it had when the request began.
+Open [Two headless point trackers](#/production-graph-api?section=try-headless-trackers). With the shared build, WebGL2 uses the standalone `GraphSimulation` and WebGPU uses `graph.simulation` from a headless Graph. Each simulation creates two trackers before the device or data is ready. A and B both follow point 1. When A changes its indices, its old request resolves to `null`. B's pending request still returns point 1 at the coordinate it had when the request began.
 
 ```ts
 const a = simulation.trackPoints([3, 1, 0])

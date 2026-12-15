@@ -8,7 +8,7 @@ LAB_ARTIFACT_RUN=lines-native pnpm --filter @cosmos.gl/gpu-lab test:gpu src/expe
 LAB_ARTIFACT_RUN=lines-software LAB_SWIFTSHADER=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-lines/packages.test.ts
 ```
 
-Each run produces 36 JSON files under the Lab's ignored `captures/` directory. Each file includes the actual device descriptions, the full-canvas RGBA comparison, the edge and interior measurements, and the expected and observed click IDs. The moving-endpoint test also restores the starting geometry and checks both images and callback sequences against each package's original state.
+Each run produces 36 JSON files under the Lab's ignored `captures/` directory. Each file includes the actual device descriptions, the full-canvas RGBA comparison, the edge and interior measurements, and the expected and observed click IDs. The moving-endpoint test also restores the starting geometry and checks each backend's images and callback sequences against its original state.
 
 ## Recorded source and packages
 
@@ -40,9 +40,9 @@ The distinct 30-link control lives in `experiments/cosmos-gpu-lab/captures/produ
 node experiments/cosmos-gpu-lab/captures/production-lines-renderer-r3ZMwk/cap-sweep.cjs software straight,gradient,dashed,dotted,arrows /tmp/cosmos-caps.json
 ```
 
-## Endpoint motion with both real packages
+## Endpoint motion on both backends
 
-Open `#/production-lines?section=try-endpoint-motion`. The tracked reproducer in `motion.ts` reduces the 30-link sweep to its original links 28 and 19. The dedicated tests use the same phase setter and package frames as the Lab. No archived bundle or generated fixture is needed after building the two workspace packages.
+Open `#/production-lines?section=try-endpoint-motion`. The tracked reproducer in `motion.ts` reduces the 30-link sweep to its original links 28 and 19. The dedicated tests use the same phase setter and frames as the Lab. Build Graph once for both backends. No archived bundle or generated fixture is needed.
 
 ```sh
 LAB_ARTIFACT_RUN=motion-native pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-lines/packages.test.ts -t 'cap motion'

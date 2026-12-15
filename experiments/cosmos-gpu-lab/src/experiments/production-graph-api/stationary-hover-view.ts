@@ -59,7 +59,7 @@ export function createStationaryHoverView (host: HTMLElement): ExperimentInstanc
       lane.movement.textContent = `Mouse move callbacks · ${sample.mouseMoves}`
     }
     const [gl, gpu] = samples
-    if (!gl || !gpu) { status.textContent = 'Both packages must return a frame to compare hover.'; return }
+    if (!gl || !gpu) { status.textContent = 'A hover comparison needs a frame from each backend.'; return }
     const sameEvents = gl.mouseMoves === gpu.mouseMoves && gl.events.length === gpu.events.length &&
       gl.events.every((event, i) => event === gpu.events[i])
     const { differingPixels, totalPixels } = comparePixels(gl.pixels, gpu.pixels)

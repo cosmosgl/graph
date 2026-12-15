@@ -132,7 +132,7 @@ Chrome 158.0.8127.37 on Apple M3 ran the baseline at `captures/lasso-story-2026-
 
 ## Combined force comparison
 
-Open `#/production-forces?section=try-combined`. Rebuild both packages before starting the force suite. The native and SwiftShader commands above cover the combined case and its two additional checks. `package-forces-combined.json` retains the 0/1/4/8 coordinate arrays, metrics and backend descriptors. `package-forces-combined-reference.json` records the WebGL force-off controls. `package-forces-combined-picks.json` records the initial and final RGBA samples and public click IDs for both reset paths.
+Open `#/production-forces?section=try-combined`. Rebuild Graph before starting the force suite. The native and SwiftShader commands above cover the combined case and its two additional checks. `package-forces-combined.json` retains the 0/1/4/8 coordinate arrays, metrics and backend descriptors. `package-forces-combined-reference.json` records the WebGL force-off controls. `package-forces-combined-picks.json` records the initial and final RGBA samples and public click IDs for both reset paths.
 
 The initial independent native WebGL trajectory and its repeat are in `captures/combined-forces-20261124/webgl-reference-first.json`. They also identify the midpoint probes at tick 0 and tick 8. Focused paired runs for the same graph use `captures/combined-forces-20261124/native/` and `swiftshader/`. The source for the controls and public caller is in this directory's `fixture.ts`, `frame.ts` and `packages.test.ts`. Frame coordinates are relative to the individual canvas. To verify them with an actual mouse, center the canvas in view and account for its displayed scale.
 
@@ -140,7 +140,7 @@ The focused run used WebGL bundle `71f4cc54` and WebGPU bundle `44933b5c`. The f
 
 ## Dense communities and the movable hub
 
-Run the WebGL reference before examining the candidate whenever you change a scaled fixture. Both built packages use one caller in `fixture.ts`. The public point, link and background probes in `scale-probes.ts` were frozen from two native WebGL replays. The nine checkpoints report all coordinates, per-community quality, pin and topology checks, and the paint and callback at each applicable probe.
+Run the WebGL reference before examining the candidate whenever you change a scaled fixture. Both backends use the same fixture in `fixture.ts`. The public point, link and background probes in `scale-probes.ts` were frozen from two native WebGL replays. The nine checkpoints report all coordinates, per-community quality, pin and topology checks, and the paint and callback at each applicable probe.
 
 ```sh
 pnpm run build
@@ -164,15 +164,15 @@ The raw runs live in `captures/scale-forces-20261124/`. `native-reference-first/
 
 ## Million-point production packages
 
-Build both packages with the commands at the top of this page. Run the fixed-tick check first and the foreground frame/click timing separately, while the GPU is free.
+Build Graph from the repository root with `pnpm run build`. Run the fixed-tick check first and the foreground frame/click timing separately, while the GPU is free.
 
 ```sh
 pnpm --filter @cosmos.gl/gpu-lab benchmark:packaged-forces --points 1000000 --layout
 pnpm --filter @cosmos.gl/gpu-lab benchmark:packaged-forces --points 1000000
 ```
 
-To reproduce a single topology, add `--fixture dense` or `--fixture hubs`. Add `--smoke` to check initialization and the first tick on both packages in layout mode, or eight steady frames and four clicks per package in timing mode. Every invocation creates a separate capture directory. A failed run retains its stage, diagnostics and completed layout checkpoints. Compare partial measurements only where all required controls and both engine orders completed. [Million-point layout results](#/production-forces?section=doc-results) · [M3 timing and workflow results](#/production-forces?section=doc-scale-timing)
+To reproduce a single topology, add `--fixture dense` or `--fixture hubs`. Add `--smoke` to check initialization and the first tick on both backends in layout mode, or eight steady frames and four clicks per backend in timing mode. Every invocation creates a separate capture directory. A failed run retains its stage, diagnostics and completed layout checkpoints. Compare partial measurements only where all required controls and both engine orders completed. [Million-point layout results](#/production-forces?section=doc-results) · [M3 timing and workflow results](#/production-forces?section=doc-scale-timing)
 
 For all eight forces, append `--composed` to the fixed-tick command. A candidate-only rerun can reuse an existing layout capture with `--webgl-controls <run-name>`. The command checks the WebGL bundle digest, complete controls, input and settings hashes, point count and browser version. The new capture keeps the old control directory in its source metadata. Performance runs always record fresh WebGL controls.
 
-For a different physical GPU, supply its vendor to both layout and timing commands, for example `--adapter-vendor nvidia`. The default checks for an M3 CPU and Apple graphics. An explicit vendor checks the graphics devices used by both packages and records the CPU and adapter metadata. Each new machine needs fresh WebGL controls. On the M3, the Apple smoke run completed both lanes. Requesting NVIDIA on that machine failed both lanes with their actual Apple adapter information.
+For a different physical GPU, supply its vendor to both layout and timing commands, for example `--adapter-vendor nvidia`. The default checks for an M3 CPU and Apple graphics. An explicit vendor checks the graphics devices used by both backends and records the CPU and adapter metadata. Each new machine needs fresh WebGL controls. On the M3, the Apple smoke run completed both lanes. Requesting NVIDIA on that machine failed both lanes with their actual Apple adapter information.

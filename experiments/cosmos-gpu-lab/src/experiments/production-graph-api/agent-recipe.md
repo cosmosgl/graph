@@ -5,8 +5,8 @@
 In the checkout being verified, run `pnpm run build` and copy `dist/index.min.js` into a fresh
 capture directory. Give its manifest the full commit SHA under `revision` and the same artifact
 entry under `bundles.webgl` and `bundles.webgpu`. Each entry has a `path`, relative to the manifest
-or absolute, and the file's `sha256` from `shasum -a 256`. For a sealed two-bundle rehearsal, use
-each of the archived files under its corresponding backend.
+or absolute, and the file's `sha256` from `shasum -a 256`. For a two-bundle rehearsal, both files
+must meet the [live compatibility checks](../../../README.md#run).
 
 Run the package-backed checks from the Lab checkout with that manifest. Use the same integration
 commit for `LAB_SOURCE_REVISION`.
@@ -25,7 +25,7 @@ panels. Historical replay commands continue to use their sealed inputs.
 
 ## Packaged WebGL and WebGPU selection
 
-For the 3.6.1 geometry and transition replay, build both distributions and run the following from the repository root. The `selection-361-m3-6436b55a-01` captures record the packaged adapter reports and selected IDs. The six-point fixture covers both selectable modes, shape and image updates, and paths beyond 32,768 vertices.
+To repeat the 3.6.1 geometry and transition checks on the current backends, build Graph and run the following from the repository root. The `selection-361-m3-6436b55a-01` captures record the packaged adapter reports and selected IDs. The six-point fixture covers both selectable modes, shape and image updates, and paths beyond 32,768 vertices.
 
 ```sh
 LAB_ARTIFACT_RUN=area-modes-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu \
@@ -34,7 +34,7 @@ LAB_ARTIFACT_RUN=area-modes-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu \
   src/experiments/production-graph-api/sparse-transition.test.ts
 ```
 
-The default sparse point replay checks a completed removal and restoration, a restoration halfway through removal, and a second removal halfway through restoration. Each runs at both pixel ratios. To include all four later interruptions, build both distributions as shown below and run the extended replay from the repository root with a fresh capture name. The test records the adapters, full-frame differences, click IDs, surviving coordinates and ordered rectangle and lasso IDs for each region.
+The default sparse point replay checks a completed removal and restoration, a restoration halfway through removal, and a second removal halfway through restoration. Each runs at both pixel ratios. To include all four later interruptions, run the extended replay from the repository root with a fresh capture name. The test records the adapters, full-frame differences, click IDs, surviving coordinates and ordered rectangle and lasso IDs for each region.
 
 ```sh
 VITE_LAB_EXTENDED_SPARSE_REPLAY=1 LAB_ARTIFACT_RUN=sparse-area-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/sparse-transition.test.ts
@@ -56,7 +56,7 @@ For the fourth removal, open `captures/remove-at-68-m3-release/package-sparse-re
 
 ## Curved link crossing a point
 
-Build both standalone packages and run the native browser check from the repository root with a fresh capture name.
+Build Graph and run the native browser check from the repository root with a fresh capture name.
 
 ```sh
 LAB_ARTIFACT_RUN=curved-crossing-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/curved-crossing.test.ts
@@ -83,7 +83,7 @@ node experiments/cosmos-gpu-lab/captures/curved-link-image-m3-release/size-contr
 
 ## Dashed link crossing a solid link
 
-Build both standalone distributions from the repository root and use a fresh capture name. The packaged Graphs run the same paused scene and receive pointer events at the same five CSS coordinates.
+Build Graph from the repository root and use a fresh capture name. The packaged Graphs run the same paused scene and receive pointer events at the same five CSS coordinates.
 
 ```sh
 LAB_ARTIFACT_RUN=styled-link-crossing-01 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/styled-link-crossing.test.ts
@@ -95,7 +95,7 @@ The M3 run in `captures/styled-link-crossing-m3-release/` contains the two `pack
 
 ## Overlapping translucent arrowheads
 
-Open `#/production-graph-api?section=try-translucent-arrow-crossing`. Build both standalone Graph distributions, then run the same check on each adapter with a fresh capture name.
+Open `#/production-graph-api?section=try-translucent-arrow-crossing`. Build Graph, then run the same check on each adapter with a fresh capture name.
 
 ```sh
 LAB_ARTIFACT_RUN=arrow-heads-native pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/translucent-arrow-crossing.test.ts
@@ -106,13 +106,13 @@ The five frames per ratio include both record orders, each link alone and the sa
 
 ## Point-only style updates
 
-Rebuild both standalone distributions. Use a fresh artifact run name for each comparison.
+Rebuild Graph. Use a fresh artifact run name for each comparison.
 
 ```sh
 LAB_ARTIFACT_RUN=point-styles-native-02 pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/production-graph-api/point-style-updates.test.ts
 ```
 
-Each ratio has eight frames from each real package. Compare the RGBA hashes, center and midpoint colors, painted spans, size getter and five click IDs against the previous candidate. Each frame also records the ordered IDs from both area APIs at four offsets. The engine browser suite separately checks buffer writes and identity, interpolation sources, highlights and live collision sizes.
+Each ratio has eight frames per backend. Compare the RGBA hashes, center and midpoint colors, painted spans, size getter and five click IDs against the previous candidate. Each frame also records the ordered IDs from both area APIs at four offsets. The engine browser suite separately checks buffer writes and identity, interpolation sources, highlights and live collision sizes.
 
 The 4,096-point / 8,192-link capture in `captures/point-styles-uploads-zF7J7b` includes the two standalone WebGPU bundles and a Chrome runner that records public luma buffer allocations, CPU writes and GPU copies. The full update is a positive control. Run `node uploads.cjs before` and `node uploads.cjs after` from that directory to replay the four isolated style edits.
 
@@ -179,7 +179,7 @@ For each run inspect `result.json` under the printed capture directory. It conta
 
 ### Long lasso at four fixed ticks
 
-Use the same prepared YouTube fixture and built Graph packages as the rectangle
+Use the same prepared YouTube fixture and Graph build as the rectangle
 comparison. This command runs WebGPU in its own visible Chrome session on M3.
 
 ```sh

@@ -1,4 +1,4 @@
-Both canvases load their workspace Graph package into an isolated frame. Each receives the same public setters, random seed, fixed camera and paused graph. Step once advances one update. Run to the final tick advances the same fixture in a batch. Reset recreates both Graph instances.
+By default, two isolated frames load the same Graph build, one for WebGL2 and one for WebGPU. Both graphs start paused with the same setter calls, random seed and fixed camera. Step once advances one update. Run to the final tick advances the same fixture in a batch. Reset recreates both Graph instances.
 
 The seven small single-force fixtures each use eight point slots. The orange point is pinned at its input coordinate. An absent point has two NaN coordinates, and the six remaining points can move. The tests check every coordinate at ticks 0, 1, 4 and 8. They independently check each force's direction or expected first-step position, the pinned coordinates, the absent slot and finite values everywhere else. The coordinate budget is 0.01 graph units per axis, a hundredth of a CSS pixel at this camera scale. The results also report exact agreement.
 
@@ -10,7 +10,7 @@ The hierarchical fixture has 8,192 slots in an asymmetrical cloud. Both graphs u
 
 ## Springs, repulsion and collision
 
-The combined case has seven present points and one absent slot. Point 0 is pinned. The two free points 1 and 2 start 8.944 graph units apart. Their diameters are 28 and 18. With 2 units of padding on each radius, contact occurs at 27 units. The five links have different spring strengths and a fixed rest length of 44. The fixture uses direct repulsion and two collision iterations per tick. The camera, seed, strengths and typed arrays are the same in both packages.
+The combined case has seven present points and one absent slot. Point 0 is pinned. The two free points 1 and 2 start 8.944 graph units apart. Their diameters are 28 and 18. With 2 units of padding on each radius, contact occurs at 27 units. The five links have different spring strengths and a fixed rest length of 44. The fixture uses direct repulsion and two collision iterations per tick. Both graphs use the same camera, seed, strengths and typed arrays.
 
 At ticks 0, 1, 4 and 8 the comparison checks the pin, absence, finite coordinates and the same 0.01-unit per-axis budget as the isolated small fixtures. It measures the RMS distance between corresponding points, movement since the preceding checkpoint, the remaining penetration of points 1 and 2, and the lengths of links 0 and 1. Penetration is the positive part of 27 minus the measured separation. A repeated WebGL trajectory establishes the control. Runs with each force disabled separately check that all three contribute.
 

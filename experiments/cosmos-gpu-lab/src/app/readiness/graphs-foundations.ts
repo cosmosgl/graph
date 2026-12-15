@@ -628,7 +628,7 @@ export const graphsAndFoundations: Record<string, CaseReadiness> = {
       { tone: 'pass', text: 'Selected production-style checks passed' },
       { tone: 'info', text: 'The package uses different aggregation and spring code' },
     ],
-    next: 'See Forces in the Cosmos packages for current coverage',
+    next: 'See Forces in WebGL2 and WebGPU for current coverage',
   },
 }
 /* eslint-enable @typescript-eslint/naming-convention */

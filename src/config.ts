@@ -27,7 +27,7 @@ export type RepulsionQuality = 'auto' | 'precise' | 'fast'
 
 /**
  * The most near-field samples per cell, configured or measured: a cost cap, one render pass
- * over every point per tick each. At 64 each of the two slot arrays holds 32 layers, inside
+ * over every point per tick each on WebGL2. At 64 each of the two slot arrays holds 32 layers, inside
  * the 256 every WebGL 2 device guarantees; the memory of a configured count is not capped
  * (64 samples at the 512² grid take about 128 MiB, where the automatic count keeps to 32 MiB).
  */
@@ -509,15 +509,16 @@ export interface GraphConfigInterface {
    * Near-field repulsion samples per grid cell, an integer from 2 to 64. A cell holding at
    * most this many points is repelled exactly; a denser one is sampled anew every tick, which
    * can show as shimmer. Each sample is one render pass over all points per tick and one layer
-   * of the slot textures.
+   * of the slot textures on WebGL2. WebGPU loops over samples in a compute shader.
    *
    * Leave it unset and `Graph`'s own render loop measures how full the cells are every 30
    * steps and picks the smallest count that samples the cells of all but 1 % of the points
    * whole: 8 to 64 up to 16,384 points, 8 or 16 up to 100,000, and 8 above, where nothing is
-   * measured. A measurement can hold a frame on a busy GPU, and the next then waits a hundred
+   * measured. A WebGL2 measurement can hold a frame on a busy GPU, and the next then waits a hundred
    * times that hold. Until the first lands, and where none is taken (a deck.gl layer or
    * another host driving the frames, a graph given its device, `enableRenderLoop: false`, a
    * `GraphSimulation`), the count is 32 up to 16,384 points, 16 up to 65,536 and 8 above.
+   * WebGPU reads occupancy asynchronously.
    * Has no effect on graphs of 4,096 points or fewer, which repel every pair exactly.
    * Default value: `undefined`
    */
@@ -537,7 +538,7 @@ export interface GraphConfigInterface {
    * cells away from the point it acts on; `'fast'` allows one. One cell away is
    * accurate on evenly spread data, but on clustered data, while the simulation
    * is hot, it shows as a shimmer that moves whole lines of points; two cells
-   * away removes it and costs about a third more per step above 25,000 points,
+   * away removes it and costs about a third more per step on WebGL2 above 25,000 points,
    * a few percent below. `'auto'` is `'precise'` up to 25,000 points and `'fast'` above.
    * The shimmer scales with alpha, so a settled layout looks the same either way.
    * Default value: `'auto'`
@@ -576,7 +577,6 @@ export interface GraphConfigInterface {
   /**
    * Friction coefficient.
    * Values range from 0 (high friction, stops quickly) to 1 (no friction, keeps moving).
-   * A non-finite value uses the default when applying a force.
    * Default value: `0.85`
    */
   simulationFriction: number;
@@ -607,7 +607,7 @@ export interface GraphConfigInterface {
    * `1` applies the full pairwise correction before the per-point radius cap;
    * deep overlaps can require multiple passes. Values up to `2` over-relax,
    * which settles jammed piles faster. At or below 4,096 points every
-   * pair is tested; above that a spatial hash with depth-peeled neighbour slots
+   * pair is tested; above that a spatial hash (with depth-peeled neighbour slots on WebGL2)
    * takes over — still pairwise, exhaustive while each queried hash bucket
    * holds at most 32 points (16 above 16,384 points, 8 above 65,536), and sampled
    * afresh every pass in denser buckets. Distant cells can share a bucket's
@@ -883,10 +883,7 @@ export interface GraphConfigInterface {
   onDragEnd?: (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => void;
 
   /**
-   * Show the performance monitor on a graph mounted in a container.
-   * On WebGPU it reports frame rate and CPU frame load only.
-   * With `enableRenderLoop` enabled, the graph keeps drawing while the monitor is visible,
-   * even after the simulation settles.
+   * Show performance monitor (frame rate and CPU frame load only on WebGPU).
    * Default value: `false`
    */
   showFPSMonitor: boolean;

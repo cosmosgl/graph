@@ -114,7 +114,7 @@ export function createForcesView (host: HTMLElement, caseId?: string): Experimen
           : `Tick ${tick}. All ${(gl.length / 2 - 1).toLocaleString()} present point positions match exactly. The pinned point and absent slot are preserved.`
         if (combined && tick === limit) result.textContent += ' Click halfway along the descending link from the orange point in either preview.'
       } else {
-        result.textContent = `Tick ${tick}. Both package readbacks are needed to compare positions.`
+        result.textContent = `Tick ${tick}. A position comparison needs a readback from each backend.`
       }
       reset.disabled = false
       const unavailable = lanes.every(lane => !lane.session)

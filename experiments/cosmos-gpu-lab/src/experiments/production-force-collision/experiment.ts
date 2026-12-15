@@ -10,8 +10,8 @@ const recorded = {
 
 export const experiment = defineExperiment({
   id: 'production-force-collision',
-  title: 'ForceCollision in the Cosmos packages',
-  summary: 'Step the WebGL and WebGPU Graph together and compare every point coordinate and canvas pixel.',
+  title: 'ForceCollision in WebGL2 and WebGPU',
+  summary: 'Step both graphs together and compare every point coordinate and canvas pixel.',
   tags: ['collision', 'forces', 'rendering', 'WebGL', 'WebGPU'],
   presentation: 'demo',
   headerContent: 'question-only',
@@ -25,9 +25,9 @@ export const experiment = defineExperiment({
     id: 'contacts',
     title: 'All pairs · 7 slots',
     kind: 'compare',
-    question: 'Do the two Graph packages resolve these overlapping circles to the same positions and draw the same pixels?',
+    question: 'Do WebGL2 and WebGPU resolve these overlapping circles to the same positions and draw the same pixels?',
     description: 'Six visible circles and one absent slot exercise the small-graph collision path.',
-    reference: 'The WebGL package running the same seven-slot scene.',
+    reference: 'The WebGL2 Graph running the same seven-slot scene.',
     acceptance: 'All position pairs and every RGBA pixel match exactly at the selected tick.',
     recorded: { ...recorded, scope: 'Seven slots at every tick from 0 through 8.' },
   }, {
@@ -36,7 +36,7 @@ export const experiment = defineExperiment({
     kind: 'compare',
     question: 'Do positions and pixels still match when ForceCollision switches to its hashed grid?',
     description: 'A grid of 4,090 offscreen points brings the same scene above the 4,096-slot cutoff. Every position is compared.',
-    reference: 'The WebGL package running the same seeded 4,097-slot scene.',
+    reference: 'The WebGL2 Graph running the same seeded 4,097-slot scene.',
     acceptance: 'All position pairs match across the full graph, and every RGBA pixel of the visible cluster matches exactly.',
     recorded: { ...recorded, scope: 'All 4,097 slots at every tick from 0 through 8.' },
   }],

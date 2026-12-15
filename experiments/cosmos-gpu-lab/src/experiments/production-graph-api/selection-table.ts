@@ -8,7 +8,7 @@ export function createSelectionTable (options: {
   const section = document.createElement('section')
   section.className = 'paired-area-selections'
   section.innerHTML = `<h3>Selected point IDs</h3><p></p><table>
-    <caption>${options.rows.length} rectangles and ${options.rows.length} lassos per package</caption>
+    <caption>${options.rows.length} rectangles and ${options.rows.length} lassos per backend</caption>
     <colgroup></colgroup><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
     <thead><tr><th rowspan="2" scope="col"></th><th colspan="2" scope="colgroup">Rectangle</th>
     <th colspan="2" scope="colgroup">Lasso</th></tr>

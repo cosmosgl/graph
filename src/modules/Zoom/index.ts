@@ -113,7 +113,8 @@ export class Zoom {
    * Makes `transform` the current view: stores it as `eventTransform` (read by
    * picking, radius scaling, and space↔screen conversion) and bakes it together
    * with the screen size into `store.transform`, the matrix every draw shader
-   * projects with. The d3-zoom `'zoom'` handler and headless hosts use this path.
+   * projects with. The d3-zoom `'zoom'` handler routes through here; hosts that
+   * drive the view themselves (`Graph.setViewTransform`) use `applyHostTransform`.
    */
   public applyEventTransform (transform: ZoomTransform): void {
     this.eventTransform = transform

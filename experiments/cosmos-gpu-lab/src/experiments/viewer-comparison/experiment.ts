@@ -18,7 +18,7 @@ export const experiment = defineExperiment({
     summary: 'Both viewers picked and dragged points in the recorded Karate Club checks. Matching WebGL’s short-link opacity ' +
       'cleared all 557 interior pixel mismatches across two fixed styles on Apple M3. ' +
       '[Link-color evidence](#/viewer-comparison?section=doc-link-color-evidence)\n\n' +
-      'For current migration checks, [run the same application with both built Graph packages](#/production-graph-api).\n\n' +
+      'For current migration checks, [run the same application on both Graph backends](#/production-graph-api).\n\n' +
       '[Replay prototype diagnostics](#/viewer-comparison?section=try-diagnostics)',
     relatedExperiments: ['production-graph-api'],
   },
