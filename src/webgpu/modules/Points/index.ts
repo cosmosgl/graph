@@ -1,5 +1,5 @@
 import { Buffer, type Device, type Texture } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import type { GraphConfigInterface } from '@/graph/config'
 import { getRgbaColor, isNumber } from '@/graph/helper'
 import type { GraphData } from '@/graph/modules/GraphData'

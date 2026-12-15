@@ -1,6 +1,6 @@
 import { Buffer, luma, PipelineFactory, ShaderFactory } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import { expect, it, vi, type MockInstance } from 'vitest'
 import { Graph } from '@cosmos.gl/graph'
 import { createDefaultConfig } from '@/graph/config'

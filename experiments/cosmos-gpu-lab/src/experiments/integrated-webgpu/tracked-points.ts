@@ -1,5 +1,5 @@
 import { Buffer, type Device } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { bindingLayout, readFloats, upload } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import type { PositionSource } from '../many-body/backend'

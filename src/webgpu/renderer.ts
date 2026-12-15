@@ -3,7 +3,7 @@ import {
   type TextureFormatColor, type TextureFormatDepthStencil, type VertexArray,
 } from '@luma.gl/core'
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import type { GraphConfig, GraphConfigInterface } from '@/graph/config'
 import { clamp, getRgbaColor, rgbToBrightness } from '@/graph/helper'
 import type { GraphDrawOptions } from '@/graph/host-rendering'

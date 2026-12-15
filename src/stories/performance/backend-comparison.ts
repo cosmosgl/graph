@@ -582,6 +582,7 @@ export function backendComparison (): { div: HTMLDivElement; destroy: () => void
       if (mask || gl) context.setDrawingBufferSize(backingWidth, backingHeight)
       if (mask) {
         const framebuffer = context.getCurrentFramebuffer()
+        if (!framebuffer) throw new Error('The comparison canvas has no drawable area.')
         const pass = device.beginRenderPass({ framebuffer, clearColor, clearDepth: 1, clearStencil: false })
         try { graph.drawToRenderPass(pass, mask) } finally { pass.end() }
       } else graph.renderOneFrame()

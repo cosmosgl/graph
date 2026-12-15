@@ -1,5 +1,5 @@
 import { Buffer, type Device } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import source from '@/graph/modules/Points/interpolate-position.wgsl?raw'
 import type { PositionScales } from '@/graph/modules/Points/position-utils'
 import { workgroupGrid } from '@/graph/webgpu/modules/Shared/compute'

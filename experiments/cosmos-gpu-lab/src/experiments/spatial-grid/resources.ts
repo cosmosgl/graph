@@ -1,5 +1,5 @@
 import { Buffer, type Device, type CommandEncoder, type Bindings, type ComputePassProps } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { describeDevice, bindingLayout, waitForGpu } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import clearShader from './shaders/clear.wgsl?raw'

@@ -1,6 +1,6 @@
 import { Buffer } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import { bindingLayout, createDevice, upload } from '../../gpu/luma'
 import { floatPixels, target } from '../../gpu/rgba-readback'
 import { resourceScope } from '../../gpu/resource-scope'

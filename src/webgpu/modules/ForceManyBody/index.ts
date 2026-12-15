@@ -1,5 +1,5 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
-import type { Kernel } from '@luma.gl/graph'
+import type { Kernel } from '@luma.gl/graph/api'
 import { isRepulsionSampleCount, type GraphConfigInterface } from '@/graph/config'
 import { ALL_PAIRS_MAX_POINTS, MIN_AUTO_SLOTS, getAffordableSlotCount, usesPreciseFarField } from '@/graph/modules/ForceManyBody/settings'
 import type { Store } from '@/graph/modules/Store'

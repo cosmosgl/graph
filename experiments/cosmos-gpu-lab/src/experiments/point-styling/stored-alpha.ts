@@ -1,6 +1,6 @@
 import { Texture, type Device, type Framebuffer } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import { pixels, target } from '../../gpu/rgba-readback'
 import { waitForGpu } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'

@@ -1,5 +1,5 @@
 import { Buffer, type Framebuffer, type ComputePassProps, type TextureFormatColor } from '@luma.gl/core'
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import { ALPHA_BLEND, bindingLayout, upload } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import { target, pixels } from '../../gpu/rgba-readback'
@@ -151,7 +151,10 @@ export function createRenderer (position: () => PositionSource, graph: GraphInpu
           !Number.isFinite(size) || size < 0 || size > 64) throw new Error('Unsupported point style: RGBA 0..1, alpha 0 or >= 0.02, size 0..64 CSS px')
         const data = new Float32Array([...color, size, 0, 0, 0]); api.styles.set(data, index * 8); styleBuffer.write(data, index * 32)
       },
-      draw (timestamps?: ComputePassProps): void { render(device.canvasContext!.getCurrentFramebuffer(), false, [0, 0], false, timestamps) },
+      draw (timestamps?: ComputePassProps): void {
+        const frame = device.canvasContext!.getCurrentFramebuffer()
+        if (frame) render(frame, false, [0, 0], false, timestamps)
+      },
       async pick (x: number, y: number): Promise<number | null> {
         return (await pickAt(x, y, 'point'))?.id ?? null
       },
@@ -180,8 +183,10 @@ export function createRenderer (position: () => PositionSource, graph: GraphInpu
     api.replace(graph)
     // Compile both display and picking before the first measured interaction.
     const frame = device.canvasContext!.getCurrentFramebuffer()
-    for (const mode of [paint.smoothLinks ? 'smoothLink' : 'link', 'point'] as const) {
-      kernel(frame.colorAttachments[0].texture.format as TextureFormatColor, mode, !!frame.depthStencilAttachment)
+    if (frame) {
+      for (const mode of [paint.smoothLinks ? 'smoothLink' : 'link', 'point'] as const) {
+        kernel(frame.colorAttachments[0].texture.format as TextureFormatColor, mode, !!frame.depthStencilAttachment)
+      }
     }
     kernel('rgba8unorm', 'id')
     return api

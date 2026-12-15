@@ -1,6 +1,6 @@
 import { Buffer, ShaderFactory, type Device } from '@luma.gl/core'
 import { WebGPUDevice } from '@luma.gl/core/webgpu'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { expect, it, vi } from 'vitest'
 import { Graph, LinkStyle, type GraphConfig } from '@cosmos.gl/graph'
 import { createContractDevice, createHostTarget } from '../host-target'

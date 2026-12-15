@@ -1,5 +1,5 @@
 import { Buffer, type BindingDeclaration, type Device } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import type { resourceScope } from './resource-scope'
 
 export interface WorkgroupGrid { x: number; y: number }

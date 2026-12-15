@@ -2,10 +2,10 @@
 
 ## Migrating a WebGL app from cosmos.gl 3.6.x to 3.7
 
-cosmos.gl 3.6.x uses luma.gl 9.3.x. For cosmos.gl 3.7 with luma.gl 10.0.x,
+cosmos.gl 3.6.x uses luma.gl 9.3.x. For cosmos.gl 3.7 with luma.gl 10.0.6,
 run `npm install @cosmos.gl/graph@luma10`.
 
-If you install peer dependencies yourself, use matching `10.0.x` versions (`~10.0.0`)
+If you install peer dependencies yourself, use version `10.0.6`
 of `@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/graph` and `@luma.gl/shaders`.
 
 If your app imports `webgl2Adapter` or `WebGLDevice` from `@luma.gl/webgl`,
@@ -15,9 +15,10 @@ move those imports to `@luma.gl/core/webgl`. Imports from
 For apps using `CosmosGraphLayer`, install the matching Graph and Deck Layers packages together.
 
 ```bash
-npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-alpha.3
+npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-beta.1
 ```
 
+Standalone Deck 10 beta prefers WebGPU. To keep WebGL 2, set `deviceProps: { type: 'webgl' }` on Deck.
 Deck 10 uses string coordinate-system names such as `'cartesian'`. Share one copy of
 `@luma.gl/core` with Deck. `CosmosGraphLayer` follows Deck's device. For an
 [app-owned Graph](integrations/deck-layers/README.md#bring-your-own-graph), borrow that exact

@@ -1,6 +1,6 @@
 import type { BindingDeclaration, Device } from '@luma.gl/core'
 import { Computation } from '@luma.gl/engine'
-import type { Kernel } from '@luma.gl/graph'
+import type { Kernel } from '@luma.gl/graph/api'
 import { fp64arithmetic, type ShaderModule } from '@luma.gl/shaders'
 
 export async function createRoundedKernel (device: Device, source: string, bindings: BindingDeclaration[]): Promise<Pick<Kernel, 'dispatch' | 'destroy'>> {

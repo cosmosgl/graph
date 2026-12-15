@@ -1,5 +1,5 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { bindingLayout, upload } from '../../gpu/luma'
 import source from '../combined-layout/center-force-linear.wgsl?raw'
 

@@ -1,5 +1,5 @@
 import { Buffer, type Device, type CommandEncoder, type Bindings, type CanvasContext } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { graphRgba } from '../../runtime/palette'
 import { ALPHA_BLEND, bindingLayout, createStorageRenderer, readFloats, waitForGpu } from '../../gpu/luma'
 import { createSpatialGridResources, type SpatialGridBackend, type GridTimestamps } from '../spatial-grid/resources'
@@ -152,8 +152,10 @@ export async function createNeighborhoodBackend (
     }
     const draw = (encoder: CommandEncoder, index: number, timestamps?: GridTimestamps): void => {
       if (!context || !renderer) return
+      const framebuffer = context.getCurrentFramebuffer()
+      if (!framebuffer) return
       const pass = encoder.beginRenderPass({
-        framebuffer: context.getCurrentFramebuffer(),
+        framebuffer,
         clearColor: graphRgba.background,
         clearDepth: false,
         ...timestamps,

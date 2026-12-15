@@ -271,8 +271,8 @@ separately after migration if representative measurements justify them.
 ## Dependency compatibility
 
 Graph works without Deck. Keep luma external in module builds and use matching luma.gl
-`10.0.x` peers with one `@luma.gl/core`. Deck Layers requires the exact Graph prerelease and
-`@deck.gl/core@10.0.0-alpha.3`. Apps on Deck 9.3 with luma 9 stay on the stable Cosmos pair.
+`10.0.6` peers with one `@luma.gl/core`. Deck Layers requires the exact Graph prerelease and
+`@deck.gl/core@10.0.0-beta.1`. Apps on Deck 9.3 with luma 9 stay on the stable Cosmos pair.
 
 The [Lab README](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/experiments/cosmos-gpu-lab/README.md#typescript-support-for-the-luma-10-preview)
 defines the supported TypeScript profiles, declaration dependencies and known limitations.

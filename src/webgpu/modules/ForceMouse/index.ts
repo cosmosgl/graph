@@ -1,5 +1,5 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
-import type { Kernel } from '@luma.gl/graph'
+import type { Kernel } from '@luma.gl/graph/api'
 import { resourceScope } from '@/graph/webgpu/modules/Shared/resource-scope'
 import { kernel, upload, workgroupGrid, type WorkgroupGrid } from '@/graph/webgpu/modules/Shared/compute'
 import type { ForcePass } from '@/graph/webgpu/modules/Shared/force-pass'

@@ -1,6 +1,6 @@
 import { Buffer, Texture, UniformStore, type Device } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import quad from '../../../../../src/modules/Shared/quad.vert?raw'
 import rectFrag from '../../../fixtures/selection-v3.6.0/find-points-in-rect.frag?raw'
 import polygonFrag from '../../../fixtures/selection-v3.6.0/find-points-in-polygon.frag?raw'

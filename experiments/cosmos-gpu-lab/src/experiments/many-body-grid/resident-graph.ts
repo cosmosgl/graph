@@ -1,5 +1,5 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { bindingLayout, createDevice, createStorageRenderer, readFloats, upload, waitForGpu } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import { graphRgb, graphRgba } from '../../runtime/palette'

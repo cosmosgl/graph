@@ -1,5 +1,5 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
-import type { Kernel } from '@luma.gl/graph'
+import type { Kernel } from '@luma.gl/graph/api'
 import type { GraphConfigInterface } from '@/graph/config'
 import type { GraphData, LinksByPoint } from '@/graph/modules/GraphData'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'

@@ -18,7 +18,8 @@ order contract, not merely produce the correct neighbor set.
 
 ## Storage layout and luma compatibility
 
-The Lab uses luma.gl 10.0.0. Recorded runs identify the package versions used to produce their results.
+See [Dependency compatibility](#/roadmap?section=dependency-compatibility) for the current luma.gl version.
+Recorded runs identify the package versions used to produce their results.
 
 | Resource | Layout / ownership |
 | --- | --- |

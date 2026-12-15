@@ -14,6 +14,7 @@ import type {
 } from '@deck.gl/core'
 import { Graph, defaultConfigValues } from '@cosmos.gl/graph'
 import type { GraphConfig } from '@cosmos.gl/graph'
+import type { RenderPassParameters } from '@luma.gl/core'
 
 /**
  * Binary styling channels for binary points, keyed by the accessor each one
@@ -653,7 +654,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
 
   public draw (opts: {
     shaderModuleProps?: { picking?: { isActive?: number | boolean }; project?: { devicePixelRatio?: number } };
-    parameters?: { blendColor?: number[]; blendConstant?: number[] };
+    renderPassParameters?: RenderPassParameters;
   }): void {
     const { graph } = this.state
     if (!graph || !this._canUseGraph()) return
@@ -662,7 +663,6 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     const view = this._viewTransform(graph, viewport)
     if (!view) return
     graph.setViewTransform(view, [viewport.width, viewport.height])
-    const pickingBlend = graph.backend === 'webgpu' ? opts.parameters?.blendConstant : opts.parameters?.blendColor
     // Draw at the current Deck viewport's backing scale. An app-supplied
     // Graph can have a different configured pixel ratio on the same device.
     const drawOptions = {
@@ -672,7 +672,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
       // carries both index spaces — getPickingInfo splits them again
       picking: opts.shaderModuleProps?.picking?.isActive
         ? {
-          alpha: pickingBlend?.[3] ?? 1,
+          alpha: opts.renderPassParameters?.blendConstant?.[3] ?? 1,
           linkIndexOffset: graph.graph.pointsNumber ?? 0,
         }
         : undefined,

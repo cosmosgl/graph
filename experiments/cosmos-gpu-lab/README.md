@@ -79,7 +79,7 @@ To compare compatible builds, set `LAB_INTEGRATION_BUNDLES` to the path of a JSO
 full Git `revision` and a `path` and `sha256` for each of `bundles.webgl` and `bundles.webgpu`.
 The [loader](scripts/integration-bundles.ts) resolves paths relative to the manifest and verifies both hashes.
 Each live bundle must report the exact `@luma.gl/core` version pinned in the Lab's
-[package.json](package.json), currently `10.0.0`. The [frame loader](src/experiments/viewer-comparison/production-bundle.ts)
+[package.json](package.json), currently `10.0.6`. The [frame loader](src/experiments/viewer-comparison/production-bundle.ts)
 checks this even with a manifest. For older dependencies, use the study's explicit
 [historical replay](#historical-replays) with its sealed bundles.
 
@@ -199,7 +199,7 @@ passes, fences, readback and query sets. Do not access native device handles or 
 objects, including in diagnostics and tests. Shared helpers live in `src/gpu/`. `typecheck` runs a
 source boundary check as well as TypeScript. Canvas 2D remains appropriate for CPU visualizations.
 
-The current implementation uses the pinned luma `10.0.0` APIs throughout. Historical native-API
+The current implementation uses the pinned luma `10.0.6` APIs throughout. Historical native-API
 measurements remain observations of that earlier implementation; rerun benchmarks before comparing
 current performance. New JSON exports identify the GPU API implementation.
 
@@ -431,11 +431,17 @@ pass both archive paths to `npm install --strict-peer-deps`. Check for one core 
 Keep the tarball and WebGL baseline hashes with the results.
 
 The [archived consumer script](../../scripts/prepare-packed-webgpu-deck.sh) reproduces the earlier
-private WebGPU-only packages under the public names. Use it only for that historical replay.
+private WebGPU-only packages under the public names. It installs the archived lockfile and pins
+luma.gl to `10.0.0` in both temporary npm projects. Use it only for that historical replay.
 
 #### TypeScript support for the luma 10 preview
 
-The `3.7.0-luma10.0` browser preview supports strict application checking with
+With luma.gl `10.0.6` and Deck `10.0.0-beta.1`, the [packed app](../graph-webgpu/fixtures/deck-consumer/)
+passed strict application checks with TypeScript 5.9.3 and 6.0.3. TypeScript 6.0.3 also passed
+full declaration checks for Graph and Deck Layers with the explicit types below. The earlier
+contact-shadow import error no longer occurs with this combination.
+
+The earlier `3.7.0-luma10.0` rehearsal tested strict application checking with
 `skipLibCheck: true`. In the Lab run at `0d88fe70`, a clean app using the packed
 Graph and Deck Layers passed with TypeScript 5.9.3, 6.0.3 and 7.0.2, Deck `10.0.0-alpha.3` and one
 luma.gl `10.0.0` installation. The app checks both Graph backends and both Deck
@@ -463,15 +469,15 @@ Deck config values in app code.
 | Graph and Deck, full checks with explicit declarations below | Fails | Fails | Fails |
 | Graph only, full checks with explicit declarations below | Fails | Pass | Pass |
 
-Use `skipLibCheck: true` with Deck Layers on this dependency set, including apps
+These results describe the earlier dependency set. It required `skipLibCheck: true` with Deck Layers, including apps
 that use only Deck's WebGL adapter. Even with the explicit declarations,
 luma.gl engine `10.0.0` imports a contact-shadow declaration from a shader
 subpath that `@luma.gl/shaders` does not export (`TS2307`). The default full
 check also reports missing D3 and WebGPU types. TypeScript 5.9.3 additionally
 lacks the `es2025.float16` library required by transitive dependencies.
 
-For full declaration checking in a Graph-only app, use the tested TypeScript
-6.0.3 or 7.0.2 profile. This example pins 6.0.3 along with the required types.
+For full declaration checking with the current Graph and Deck Layers, use this
+TypeScript 6.0.3 profile and install the required types.
 
 ```sh
 npm install --save-dev --save-exact typescript@6.0.3 @types/d3-drag@3.0.7 @types/d3-zoom@3.0.9 @types/node@22.20.7 @types/web@0.0.250 @webgpu/types@0.1.74
@@ -491,7 +497,7 @@ Save this as `tsconfig.dependencies.json` and run
 }
 ```
 
-The tarballs, SHA-256 digests, consumer source, lockfiles and compiler outputs are in
+The earlier rehearsal's tarballs, SHA-256 digests, consumer source, lockfiles and compiler outputs are in
 `captures/typescript-preview-0d88fe70.GVg8Vl/`. Repeat the supported checks with
 the exact release tarballs and dependency versions before publishing.
 
@@ -775,9 +781,9 @@ separately because its isolated-pass tests also use a 100k star.
 - WebGL2 renders all contributions into a 1×1 `RGBA32F` framebuffer with additive blending.
 - WebGPU performs a two-stage compute reduction through storage and workgroup memory.
 
-The Lab pins the luma `10.0.0` family. Adapters are exported from
+The Lab pins the luma `10.0.6` family. Adapters are exported from
 `@luma.gl/core/webgl` and `@luma.gl/core/webgpu`; shader utilities come from
-`@luma.gl/shaders`, and `Kernel` / `RenderKernel` from `@luma.gl/graph`.
+`@luma.gl/shaders`, and `Kernel` / `RenderKernel` from `@luma.gl/graph/api`.
 The workspace WebGL engine and Deck integration also use luma 10 on the Lab branch.
 After changing dependency versions, stop and restart the Vite dev server, then reload the page.
 A running server can retain old package exports and report a missing `@luma.gl/core/webgl` specifier.

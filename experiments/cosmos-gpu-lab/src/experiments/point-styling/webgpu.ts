@@ -1,6 +1,6 @@
 import { Buffer, type Device, type TextureFormatColor } from '@luma.gl/core'
-import { RenderKernel } from '@luma.gl/graph'
-import { ALPHA_BLEND, bindingLayout, createDevice, describeDevice, upload } from '../../gpu/luma'
+import { RenderKernel } from '@luma.gl/graph/api'
+import { ALPHA_BLEND, bindingLayout, createDevice, describeDevice, requireCanvasFramebuffer, upload } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import type { StoredAlphaPassTimer } from './stored-alpha-timing'
 import { resolveStoredAlpha, validateStoredAlpha, regionScissor } from './stored-alpha'
@@ -57,7 +57,9 @@ export async function createStylingWebGPU (
       topology: 'triangle-list',
       shaderLayout,
       colorAttachmentFormats: [format],
-      depthStencilAttachmentFormat: display ? device.canvasContext!.getCurrentFramebuffer().depthStencilAttachment?.texture.format as 'depth24plus' : undefined,
+      depthStencilAttachmentFormat: display
+        ? requireCanvasFramebuffer(device.canvasContext).depthStencilAttachment?.texture.format as 'depth24plus'
+        : undefined,
       parameters: {
         ...(picking ? { blend: false } : ALPHA_BLEND),
         ...(display ? { depthWriteEnabled: false, depthCompare: 'always' as const } : {}),
@@ -67,7 +69,7 @@ export async function createStylingWebGPU (
     const colorKernel = make('rgba8unorm', false); const pickKernel = make('rgba8unorm', true)
     let diagnostic: RenderKernel | undefined
     const overlayKernels = new Map<string, RenderKernel>()
-    const displayKernel = make(device.canvasContext!.getCurrentFramebuffer().colorAttachments[0].texture.format as TextureFormatColor, false, true)
+    const displayKernel = make(requireCanvasFramebuffer(device.canvasContext).colorAttachments[0].texture.format as TextureFormatColor, false, true)
     return {
       atlas: dynamic,
       info: describeDevice(device),
@@ -149,7 +151,7 @@ export async function createStylingWebGPU (
                   if (!overlay) {
                     const format = framebuffer
                       ? 'rgba8unorm'
-                      : device.canvasContext!.getCurrentFramebuffer().colorAttachments[0].texture.format as TextureFormatColor
+                      : requireCanvasFramebuffer(device.canvasContext).colorAttachments[0].texture.format as TextureFormatColor
                     overlay = make(format, false, !framebuffer, true, pixelDistance); overlayKernels.set(key, overlay)
                   }
                   overlay.draw(pass, {

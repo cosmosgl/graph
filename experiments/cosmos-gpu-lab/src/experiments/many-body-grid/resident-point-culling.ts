@@ -1,6 +1,6 @@
 import { Buffer, Texture, type Device } from '@luma.gl/core'
-import { GPUCommandGraph, Kernel, type GraphDataView } from '@luma.gl/graph'
-import { GPUCompaction } from '@luma.gl/graph/gpu-core'
+import { GPUCommandGraph, Kernel, type GPUGraphDataView } from '@luma.gl/graph/api'
+import { GPUCompaction } from '@luma.gl/graph/gpu-primitives'
 import { bindingLayout, createStorageRenderer, upload } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import type { TimestampWrites } from '../many-body/timing'
@@ -119,7 +119,7 @@ export async function createResidentPointCulling (
       },
     }))
     const graph = new GPUCommandGraph(device)
-    const dataView = (id: string, buffer: Buffer, length: number, byteOffset = 0): GraphDataView<'uint32'> => {
+    const dataView = (id: string, buffer: Buffer, length: number, byteOffset = 0): GPUGraphDataView<'uint32'> => {
       const imported = graph.importBuffer({ id, byteLength: buffer.byteLength, usage: buffer.usage }, buffer)
       return graph.createDataView(imported, { format: 'uint32', length, byteOffset })
     }

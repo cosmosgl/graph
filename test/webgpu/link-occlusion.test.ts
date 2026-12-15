@@ -1,4 +1,4 @@
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import { expect, it, vi } from 'vitest'
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 

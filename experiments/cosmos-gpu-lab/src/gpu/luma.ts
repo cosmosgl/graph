@@ -2,9 +2,9 @@ import {
   Buffer, luma, type Device, type CanvasContext, type Framebuffer, type BindingDeclaration, type PrimitiveTopology,
   type RenderPipelineParameters, type TextureFormatColor, type TextureFormatDepthStencil,
 } from '@luma.gl/core'
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import { webgl2Adapter } from '@luma.gl/core/webgl'
-import { webgpuAdapter, type WebGPUDevice } from '@luma.gl/core/webgpu'
+import { webgpuAdapter } from '@luma.gl/core/webgpu'
 
 export function describeDevice (device: Device): string {
   const info = device.info
@@ -70,13 +70,20 @@ export async function waitForGpu (device: Device, timeoutMs = 5000): Promise<voi
   } finally { clearTimeout(timeout); listeners.delete(onLoss); fence.destroy() }
 }
 
+// Shader fixtures need real attachment formats before compiling their display kernels.
+export function requireCanvasFramebuffer (context: CanvasContext | null | undefined): Framebuffer {
+  const framebuffer = context?.getCurrentFramebuffer()
+  if (!framebuffer) throw new Error('This experiment needs a canvas with a nonzero drawing buffer.')
+  return framebuffer
+}
+
 // Storage-buffer renderers have no vertex attributes but still require a luma VertexArray.
 export function createStorageRenderer (
   device: Device, source: string, topology: PrimitiveTopology, bindings: BindingDeclaration[],
   parameters: RenderPipelineParameters = {}, canvasContext?: CanvasContext, framebuffer?: Framebuffer
 ): { kernel: RenderKernel; vertexArray: ReturnType<Device['createVertexArray']>; destroy(): void } {
   const shaderLayout = { attributes: [], bindings }
-  const target = framebuffer ?? (canvasContext ?? (device as WebGPUDevice).canvasContext)!.getCurrentFramebuffer()
+  const target = framebuffer ?? requireCanvasFramebuffer(canvasContext ?? device.canvasContext)
   const kernel = new RenderKernel(device, {
     vertexSource: source,
     fragmentSource: source,

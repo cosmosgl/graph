@@ -1,5 +1,5 @@
 import { luma, type Buffer, type CommandBuffer } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { Graph, LinkStyle } from '@cosmos.gl/graph'

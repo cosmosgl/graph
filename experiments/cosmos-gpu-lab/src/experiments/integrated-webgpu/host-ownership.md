@@ -89,9 +89,9 @@ archive SHA-256
 
 ## Production dependency
 
-The Lab and the workspace Graph and Deck Layers builds use luma.gl 10.0.0.
-The workspace Deck integration uses `@deck.gl/core` 10.0.0-alpha.3. When
-Graph and Deck share a device, both resolve the same luma core installation.
+See [Dependency compatibility](#/roadmap?section=dependency-compatibility) for the
+current luma.gl and Deck versions. When Graph and Deck share a device, both
+resolve the same luma core installation.
 The recorded runs below identify the dependency versions they exercised.
 
 ### Recovery with the combined luma 10 preview

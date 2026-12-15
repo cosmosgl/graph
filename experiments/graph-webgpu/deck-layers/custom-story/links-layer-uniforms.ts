@@ -1,5 +1,5 @@
 import type { RenderPass } from '@luma.gl/core'
-import type { Model } from '@luma.gl/engine'
+import type { Model, ModelDrawOptions } from '@luma.gl/engine'
 import type { ShaderModule } from '@luma.gl/shaders'
 import { pickingAndHighlight, type PositionSource } from './points-layer-uniforms'
 
@@ -10,12 +10,14 @@ export const linksLayerUniforms = {
   uniformTypes: { widthUnits: 'i32', pointCount: 'u32' },
 } as const satisfies ShaderModule<{ widthUnits: number; pointCount: number }>
 
-export function drawLinks (model: Model, source: PositionSource, widthUnits: number, pass: RenderPass): void {
+export function drawLinks (
+  model: Model, source: PositionSource, widthUnits: number, pass: RenderPass, options: ModelDrawOptions | undefined
+): void {
   const positions = source.getPointPositionBuffer()
   if (!positions?.pointCount) return
   model.setBindings({ pointPositions: positions.buffer })
   model.shaderInputs.setProps({ linksLayer: { widthUnits, pointCount: positions.pointCount } })
-  model.draw(pass)
+  model.draw(pass, options)
 }
 
 export const linksShaders = {

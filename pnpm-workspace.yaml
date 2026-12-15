@@ -9,12 +9,12 @@ packages:
 # Pin the Luma and Deck versions used for development and CI.
 # Graph and Deck must resolve one @luma.gl/core when they share a Device.
 catalog:
-  '@deck.gl/core': 10.0.0-alpha.3
-  '@deck.gl/layers': 10.0.0-alpha.3
-  '@luma.gl/core': 10.0.0
-  '@luma.gl/engine': 10.0.0
-  '@luma.gl/graph': 10.0.0
-  '@luma.gl/shaders': 10.0.0
+  '@deck.gl/core': 10.0.0-beta.1
+  '@deck.gl/layers': 10.0.0-beta.1
+  '@luma.gl/core': 10.0.6
+  '@luma.gl/engine': 10.0.6
+  '@luma.gl/graph': 10.0.6
+  '@luma.gl/shaders': 10.0.6
   typescript: ^5.9.3
   vite: ^6.4.3
   vite-plugin-dts: ^4.3.0

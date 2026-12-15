@@ -1,6 +1,6 @@
 import { Buffer, type Device, type TextureFormatColor } from '@luma.gl/core'
-import { RenderKernel } from '@luma.gl/graph'
-import { ALPHA_BLEND, bindingLayout, createDevice, describeDevice, upload } from '../../gpu/luma'
+import { RenderKernel } from '@luma.gl/graph/api'
+import { ALPHA_BLEND, bindingLayout, createDevice, describeDevice, requireCanvasFramebuffer, upload } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import { pixels, target, floatPixels } from '../../gpu/rgba-readback'
 import { SOURCE_ALPHA_WGSL } from '../../gpu/source-alpha'
@@ -63,7 +63,7 @@ export async function createLinksWebGPU (
         shaderLayout: gradient ? gradientLayout : shaderLayout,
         colorAttachmentFormats: [format],
         depthStencilAttachmentFormat: display
-          ? device.canvasContext!.getCurrentFramebuffer().depthStencilAttachment?.texture.format as 'depth24plus'
+          ? requireCanvasFramebuffer(device.canvasContext).depthStencilAttachment?.texture.format as 'depth24plus'
           : undefined,
         parameters: {
           ...(blend ? ALPHA_BLEND : { blend: false }),
@@ -106,7 +106,7 @@ export async function createLinksWebGPU (
               Number(settings.scaleOnZoom), Number(settings.blend), mode, Number(variant === 'visible')]), Buffer.UNIFORM))
             const format = framebuffer
               ? probe > 0 ? 'rgba32float' : 'rgba8unorm'
-              : device.canvasContext!.getCurrentFramebuffer().colorAttachments[0].texture.format as TextureFormatColor
+              : requireCanvasFramebuffer(device.canvasContext).colorAttachments[0].texture.format as TextureFormatColor
             const pass = device.beginRenderPass({ framebuffer, clearColor: framebuffer ? [0, 0, 0, 0] : [0.14, 0.16, 0.185, 1], clearDepth: false })
             try {
               kernel(format, mode === 0 && settings.blend && probe === 0, !framebuffer, mode > 0,

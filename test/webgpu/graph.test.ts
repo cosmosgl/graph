@@ -1,6 +1,6 @@
 import { Buffer, type Device, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { describe, expect, it, vi } from 'vitest'
 import { Graph, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphSimulation } from '@/graph/webgpu'

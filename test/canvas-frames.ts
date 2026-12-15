@@ -12,7 +12,7 @@ export function observeCanvasFrames<T> (device: Device, canvas: HTMLCanvasElemen
   const context = device.canvasContext!
   const copy = sample && new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
   const samples: T[] = []
-  let canvasFramebuffer: Framebuffer | undefined
+  let canvasFramebuffer: Framebuffer | null = null
   let recorded = 0
   let count = 0
 

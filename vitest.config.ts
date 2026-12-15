@@ -53,7 +53,7 @@ export default defineConfig({
         define: { 'import.meta.env.COSMOS_TEST_SWIFTSHADER': softwareWebgpu },
         optimizeDeps: {
           include: [
-            '@luma.gl/core', '@luma.gl/core/webgl', '@luma.gl/core/webgpu', '@luma.gl/engine', '@luma.gl/graph',
+            '@luma.gl/core', '@luma.gl/core/webgl', '@luma.gl/core/webgpu', '@luma.gl/engine', '@luma.gl/graph/api',
             'd3-selection', 'd3-transition', 'd3-zoom', 'd3-drag', 'd3-scale', 'd3-array',
             '@deck.gl/core', 'd3-color', 'd3-ease', 'dompurify', 'gl-bench/dist/gl-bench.module.js', 'gl-matrix', 'random',
           ],

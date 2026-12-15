@@ -31,9 +31,9 @@ npm install @cosmos.gl/graph
 
 > **Note:** For cosmos.gl 3.6.x, [luma.gl](https://luma.gl) (`@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools`, `@luma.gl/webgl`, compatible range `~9.3.0`) is a peer dependency. npm 7+ installs it automatically; with Yarn, or pnpm configurations that skip auto-installing peers, add the four packages explicitly at `~9.3.0` — a bare install gets a newer luma.gl. Keeping luma.gl as a peer lets cosmos.gl share one luma.gl installation — and one GPU `Device` — with hosts like deck.gl.
 
-For the **3.7 preview** with luma.gl 10, run `npm install @cosmos.gl/graph@luma10`.
+For the **3.7 preview** with luma.gl 10.0.6, run `npm install @cosmos.gl/graph@luma10`.
 WebGL 2 remains the default. To opt in to WebGPU, use `new Graph(div, { ...config, webgpu: true })`.
-See the [Migration Guide](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview) for updated dependencies and APIs.
+See the [Migration Guide](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37) for updated dependencies and APIs.
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
 

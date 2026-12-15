@@ -1,5 +1,5 @@
 import { Model } from '@luma.gl/engine'
-import { RenderKernel } from '@luma.gl/graph'
+import { RenderKernel } from '@luma.gl/graph/api'
 import { ALPHA_BLEND, bindingLayout, createDevice, describeDevice, upload } from '../../gpu/luma'
 import { floatPixels, pixels, target } from '../../gpu/rgba-readback'
 import { resourceScope } from '../../gpu/resource-scope'

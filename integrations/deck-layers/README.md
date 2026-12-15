@@ -20,16 +20,17 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 point is that cosmos, deck and the layer share **one** luma.gl device, which requires
 one luma.gl installation. deck.gl `~9.3` pairs with luma.gl `~9.3`.
 
-The cosmos.gl **3.7 preview** uses **deck.gl 10.0.0-alpha.3** and **luma.gl 10.0.x**.
+The cosmos.gl **3.7 preview** uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
 
 ```bash
-npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-alpha.3
+npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-beta.1
 ```
 
 For the luma.gl 10 peers and updated imports, see the
-[luma 10 preview migration guide](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview).
+[luma 10 preview migration guide](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37).
 
-The layer creates its Graph on whichever device Deck uses. To opt in to WebGPU,
+The layer follows Deck's device. Standalone Deck 10 beta prefers WebGPU when available.
+Use `deviceProps: { type: 'webgl' }` for WebGL 2. To require WebGPU,
 import `webgpuAdapter` from `@luma.gl/core/webgpu` and set
 `deviceProps: { type: 'webgpu', adapters: [webgpuAdapter] }` on Deck.
 Use `deck.pickObjectAsync()` for programmatic WebGPU picking.
@@ -167,7 +168,7 @@ create it before the layer exists, keep it across layer removals, or drive it fr
 elsewhere in the app. It must run on deck's device. The layer steps it from deck's timeline
 and draws it, but never configures or destroys it. `config` and `onGraphCreated` apply only
 to a graph the layer creates.
-For WebGPU, pass `webgpu: true` to the `Graph` constructor.
+Match the Graph backend to the device that Deck selected.
 
 `points` decides who loads the data. Leave it out and the layer draws whatever the graph
 holds and writes nothing into it — not even the styling accessors: load and style the graph
@@ -181,8 +182,9 @@ const devicePromise = new Promise((resolve) => {
   deck = new Deck({ /* … */, onDeviceInitialized: resolve, layers: [] })
 })
 
-// headless, on deck's device, never destroyed by cosmos; the application loads it
-const graph = new Graph(null, config, devicePromise)
+// The app owns the headless Graph on Deck's device.
+const device = await devicePromise
+const graph = new Graph(null, { ...config, webgpu: device.type === 'webgpu' }, devicePromise)
 graph.setPointPositions(positions)
 graph.setPointColors(colors) // cosmos's 0..1
 graph.setLinks(links)

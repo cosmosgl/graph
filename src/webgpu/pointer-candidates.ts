@@ -1,5 +1,5 @@
 import { Buffer, type Device, type BindingDeclaration } from '@luma.gl/core'
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import type { GraphConfigInterface } from '@/graph/config'
 import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { readPointStyle } from '@/graph/webgpu/modules/Points/style-table'

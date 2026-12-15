@@ -1,4 +1,4 @@
-import { Kernel } from '@luma.gl/graph'
+import { Kernel } from '@luma.gl/graph/api'
 import { bindingLayout, createDevice, readFloats, upload } from '../../gpu/luma'
 import { resourceScope } from '../../gpu/resource-scope'
 import { createGraph } from '../combined-layout/data'

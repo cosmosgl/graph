@@ -1,5 +1,5 @@
 import { Layer, project32, picking, UNIT } from '@deck.gl/core'
-import type { Accessor, Color, DefaultProps, LayerDataSource, LayerProps, Unit, UpdateParameters } from '@deck.gl/core'
+import type { Accessor, Color, DefaultProps, LayerDataSource, LayerDrawOptions, LayerProps, Unit, UpdateParameters } from '@deck.gl/core'
 import { Model, Geometry } from '@luma.gl/engine'
 import type { PositionTextureSource } from '@cosmos.gl/graph'
 
@@ -229,7 +229,7 @@ export class LinksLayer<DataT = unknown> extends Layer<Required<LinksLayerOwnPro
     }
   }
 
-  public draw (): void {
+  public draw (opts: LayerDrawOptions): void {
     const positionInfo = this.props.positionSource.getPointPositionTexture()
     const { model } = this.state
     if (!positionInfo || !model || positionInfo.pointCount === 0) return
@@ -241,7 +241,7 @@ export class LinksLayer<DataT = unknown> extends Layer<Required<LinksLayerOwnPro
       positionsTexture: positionInfo.texture,
     }
     model.shaderInputs.setProps({ linksLayer: moduleProps })
-    model.draw(this.context.renderPass)
+    model.draw(opts.renderPass, this.getModelDrawOptions(model, opts))
   }
 
   private _getModel (): Model {

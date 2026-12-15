@@ -1,5 +1,5 @@
 import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
-import type { Kernel } from '@luma.gl/graph'
+import type { Kernel } from '@luma.gl/graph/api'
 import type { GraphConfigInterface } from '@/graph/config'
 import { COLLISION_ROTATIONS, collisionRotationSeed } from '@/graph/modules/ForceCollision/collision-grid'
 import { getFinestGridSize, getNearFieldSlotCount } from '@/graph/modules/Shared/cell-slots'

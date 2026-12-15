@@ -61,6 +61,7 @@ const createDeck = async (
   let deck!: Deck<OrthographicView>
   await new Promise<void>((resolve) => {
     deck = new Deck({
+      deviceProps: { type: 'webgl' },
       parent: container,
       width: WIDTH,
       height: HEIGHT,

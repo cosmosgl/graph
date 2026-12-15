@@ -1,6 +1,6 @@
 import type { GraphSimulation } from '@cosmos.gl/graph'
 import type { RenderPass } from '@luma.gl/core'
-import type { Model } from '@luma.gl/engine'
+import type { Model, ModelDrawOptions } from '@luma.gl/engine'
 import type { ShaderModule } from '@luma.gl/shaders'
 
 export type PositionSource = Pick<GraphSimulation, 'getPointPositionBuffer'>
@@ -10,13 +10,15 @@ export const pointsLayerUniforms = {
   uniformTypes: { sizeUnits: 'i32' },
 } as const satisfies ShaderModule<{ sizeUnits: number }>
 
-export function drawPoints (model: Model, source: PositionSource, sizeUnits: number, pass: RenderPass): void {
+export function drawPoints (
+  model: Model, source: PositionSource, sizeUnits: number, pass: RenderPass, options: ModelDrawOptions | undefined
+): void {
   const positions = source.getPointPositionBuffer()
   if (!positions?.pointCount) return
   // A simulation step can swap the current storage buffer between two Deck passes.
   model.setBindings({ pointPositions: positions.buffer })
   model.shaderInputs.setProps({ pointsLayer: { sizeUnits } })
-  model.draw(pass)
+  model.draw(pass, options)
 }
 
 // Both custom layers encode Deck's object index and honor its current auto-highlight.
