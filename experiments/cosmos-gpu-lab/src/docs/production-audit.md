@@ -404,8 +404,8 @@ const afterRender = await read()
 
 WebGL2 can consume the position upload flag before processing the queued array. The
 [private candidate](https://github.com/cosmosgl/graph/blob/70e1e8304fa627651e547b535cf60aa1b7615b9f/experiments/graph-webgpu/src/graph.ts#L213)
-re-uploaded processed positions and kept the setter pending. The Lab assertion still expects
-that intermediate position. Shared WebGPU keeps the live position instead.
+re-uploaded processed positions and kept the setter pending. The Lab checks that shared
+WebGPU preserves the live position through `create()` and applies the queued array at `render()`.
 
 Other channels can behave differently. On a rendered one-point Lab Graph,
 `setPointRingColors(Float32Array.of(1, 0, 0, 1))` followed by `create()` applied the

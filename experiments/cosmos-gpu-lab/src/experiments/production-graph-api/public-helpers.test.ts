@@ -44,19 +44,22 @@ for (const engine of ['webgl', 'webgpu'] as const) {
         expect(graph.graph.pointPositions).toBeUndefined()
         graph.render(0, 0)
         expect(graph.graph.pointPositions).toBe(initial)
-        // The reference spends its upload flag in create() before its first
-        // data resolve. The candidate completes the pending upload on render().
+        // WebGL spends its upload flag in create() before resolving data.
+        // WebGPU leaves the upload pending until render().
         expect(Array.from(await graph.getPointPositionsAsync())).toEqual(engine === 'webgl' ? [] : [...initial])
         graph.setPointPositions(initial)
         graph.render(0, 0)
-        graph.setPointPosition(0, 1020, 1030)
+        const live = [1020, 1030] as const
+        graph.setPointPosition(0, ...live)
         graph.create()
-        expect(Array.from(await graph.getPointPositionsAsync())).toEqual([1020, 1030])
+        expect(Array.from(await graph.getPointPositionsAsync())).toEqual(live)
         const next = Float32Array.of(1100, 1200)
         graph.setPointPositions(next)
         graph.create()
         expect(graph.graph.pointPositions).toBe(initial)
-        expect(Array.from(await graph.getPointPositionsAsync())).toEqual([...initial])
+        // Only WebGL re-uploads the processed array. WebGPU must preserve the
+        // live edit until render() applies the queued replacement.
+        expect(Array.from(await graph.getPointPositionsAsync())).toEqual(engine === 'webgl' ? [...initial] : live)
         graph.render(0, 0)
         expect(graph.graph.pointPositions).toBe(next)
         expect(Array.from(await graph.getPointPositionsAsync())).toEqual(engine === 'webgl' ? [...initial] : [...next])
