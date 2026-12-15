@@ -11,11 +11,12 @@ to recover. [Production audit](src/docs/production-audit.md)
   `enableSimulation: true` before the rebuild succeeds. After rejection, retrying the same config
   skips startup because the flag is already `true`. An injected texture allocation failure reproduced
   this in WebGL `Graph` and `GraphSimulation`. The WebGPU probes used an injected storage-buffer
-  limit. [WebGL Graph](../../src/index.ts#L2211) · [WebGL GraphSimulation](../../src/simulation.ts#L1095) ·
-  [WebGPU GraphSimulation](../../src/webgpu/simulation.ts#L181)
+  limit. [WebGL Graph](https://github.com/cosmosgl/graph/blob/96acb2538968909852a8a89e74407c9e6c9965b6/src/index.ts#L2211-L2225) ·
+  [WebGL GraphSimulation](https://github.com/cosmosgl/graph/blob/96acb2538968909852a8a89e74407c9e6c9965b6/src/simulation.ts#L1095-L1106) ·
+  [WebGPU GraphSimulation](https://github.com/cosmosgl/graph/blob/96acb2538968909852a8a89e74407c9e6c9965b6/experiments/graph-webgpu/src/simulation.ts#L181-L207)
 - **A rejected `spaceSize` change can leave the renderer out of sync.** In the WebGPU `Graph` probe,
   the CPU model and GPU positions advanced before the renderer upload failed. The renderer retained
-  its old links. WebGL verification remains open for this case. [WebGPU Graph](https://github.com/cosmosgl/cosmos/blob/a6980529d61c9aa78792db33cb960082c3ad1281/src/webgpu/graph.ts#L811-L831)
+  its old links. WebGL verification remains open for this case. [WebGPU Graph](https://github.com/cosmosgl/graph/blob/a6980529d61c9aa78792db33cb960082c3ad1281/src/webgpu/graph.ts#L811-L831)
 
 The eventual fix should keep the last working config, simulation, and renderer state on rejection.
 Preserve pending inputs so callers can correct the failing data and retry. Publish the new state

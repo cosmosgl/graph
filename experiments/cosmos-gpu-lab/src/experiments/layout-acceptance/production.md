@@ -7,7 +7,7 @@ scope: Production-style 32-sample, varied-spring and adaptive-sampling controls;
 
 ## From reference settings to Cosmos defaults
 
-This archived study compared two WebGPU prototypes. The packaged force comparison uses both built Graph packages. [Original study and replay](https://github.com/cosmosgl/cosmos/blob/64e92c799a94bfb7b795325b8c8690bea48fdbae/experiments/cosmos-gpu-lab/src/experiments/layout-acceptance/production.md#reproduce-and-continue) · [Packaged force comparisons](#/production-forces?section=try-hubs)
+This archived study compared two WebGPU prototypes. The packaged force comparison uses both built Graph packages. [Original study and replay](https://github.com/cosmosgl/graph/blob/64e92c799a94bfb7b795325b8c8690bea48fdbae/experiments/cosmos-gpu-lab/src/experiments/layout-acceptance/production.md#reproduce-and-continue) · [Packaged force comparisons](#/production-forces?section=try-hubs)
 
 The prototype supported **32 starting samples, production
 spring-distance variation `[1, 1.2]`, occupancy-driven sampling and selected
@@ -145,7 +145,7 @@ buffer identities and the independent complete-tick CPU gate remain checked.
 
 ## Reproduce and continue
 
-The [source for the settings study](https://github.com/cosmosgl/cosmos/commit/64e92c799a94bfb7b795325b8c8690bea48fdbae) retains the preset ladder, checkpoint replay and GPU tests. From the repository root, prepare a separate checkout.
+The [source for the settings study](https://github.com/cosmosgl/graph/commit/64e92c799a94bfb7b795325b8c8690bea48fdbae) retains the preset ladder, checkpoint replay and GPU tests. From the repository root, prepare a separate checkout.
 
 ```sh
 git worktree add --detach ../cosmos-layout-settings 64e92c799a94bfb7b795325b8c8690bea48fdbae

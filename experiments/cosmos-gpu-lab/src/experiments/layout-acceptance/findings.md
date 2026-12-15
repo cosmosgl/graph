@@ -10,7 +10,7 @@ scope: Historical fixed-setting 8,192-point matrix with eight near-field samples
 The [production-style settings follow-up](#/layout-acceptance?section=doc-production) adds
 32-sample and varied-spring controls, adaptive sampling, state-preserving cutoff
 crossings and selected 5,000-tick runs. This page records the earlier fixed-setting
-matrix. [Original fixed-setting study and replay](https://github.com/cosmosgl/cosmos/blob/3d46201073857139162f200766827a9c7335afaf/experiments/cosmos-gpu-lab/src/experiments/layout-acceptance/findings.md#reproduce)
+matrix. [Original fixed-setting study and replay](https://github.com/cosmosgl/graph/blob/3d46201073857139162f200766827a9c7335afaf/experiments/cosmos-gpu-lab/src/experiments/layout-acceptance/findings.md#reproduce)
 
 This archived study combined **hub prefetch** (degree ≥1,024) and
 **cached grid IDs with a 32-index sort**. Both lanes use the same strict force
@@ -135,7 +135,7 @@ sampling, larger/multi-hub graphs, remaining forces and other GPUs remain open.
 
 ## Reproduce
 
-The source attached to the [fixed-setting results](https://github.com/cosmosgl/cosmos/commit/3d46201073857139162f200766827a9c7335afaf) includes the original live study and GPU tests. From the repository root, prepare a separate checkout for replay.
+The source attached to the [fixed-setting results](https://github.com/cosmosgl/graph/commit/3d46201073857139162f200766827a9c7335afaf) includes the original live study and GPU tests. From the repository root, prepare a separate checkout for replay.
 
 ```sh
 git worktree add --detach ../cosmos-layout-fixed 3d46201073857139162f200766827a9c7335afaf

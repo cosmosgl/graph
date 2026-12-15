@@ -46,7 +46,7 @@ Keep the current vertex renderer. Adaptive tessellation, visibility culling and 
 
 No production shaders, configuration or picking policy changed. This screen does not establish power usage, GPU utilization, mobile performance, motion invalidation or end-to-end Graph frame cost.
 
-[Original findings and replay](https://github.com/cosmosgl/cosmos/blob/466da466b3d83b36f6d4295939822e724dd87d35/experiments/cosmos-gpu-lab/src/experiments/ribbon-generation/findings.md#reproduce)
+[Original findings and replay](https://github.com/cosmosgl/graph/blob/466da466b3d83b36f6d4295939822e724dd87d35/experiments/cosmos-gpu-lab/src/experiments/ribbon-generation/findings.md#reproduce)
 
 ## Reproduce
 
