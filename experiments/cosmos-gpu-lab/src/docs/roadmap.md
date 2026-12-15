@@ -35,8 +35,10 @@ for the caller and which graphs would pay the extra cost. Apply the
 [visual and layout tolerances](#replay-the-same-scene-and-gesture) and require the expected
 pick and selection IDs.
 
-Choose regression tests by the distinct failures they catch. Keep comparisons that only explain
-implementation differences in the Lab. Record deliberate differences beside the feature comparison.
+Choose regression tests by the distinct failures they catch. When simplifying an implementation,
+review its tests for obsolete assumptions and overlapping coverage. Preserve distinct behavioral
+and performance guarantees. Keep comparisons that only explain implementation differences in
+the Lab. Record deliberate differences beside the feature comparison.
 
 ## Implementation and performance principles
 
