@@ -258,6 +258,23 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
   preserves visible geometry without binding the engine to one WebGL driver's pixel arithmetic. [Point
   edge results](#/production-points?section=doc-results) · [Moving link cap
   sweep](#/production-lines?section=doc-results)
+- **Device-specific rasterization.** Keep the Apple and SwiftShader corrections for the opt-in
+  preview. Revisit both before WebGPU becomes the default. Compare representative draw times and
+  check point drawing, image sampling, thin links and patterned links at 1× and 2×. Apply the
+  [visual tolerances](#/roadmap?section=replay-the-same-scene-and-gesture) and require the expected
+  pick IDs. Prefer native WebGPU unless a supported workflow depends on the correction.
+  Standalone Graph uses a separate shader to pick points under the pointer.
+  The following observations come from local builds with rasterization corrections disabled.
+  - **Apple.** On Apple GPUs, WebGPU applies a point-coordinate correction based on Apple M3
+    measurements. On M3, ordinary interpolation changed host point picks and image samples at
+    some boundaries, even with snapped sprite bounds. Draw times varied with point size and
+    occlusion settings, with no consistent speedup. Keep the regression test for
+    [tile-aligned circles](#/production-points?section=doc-results).
+  - **SwiftShader.** The ordinary WebGPU suite passed without the corrections. In boundary tests,
+    removing point rounding changed host point picks. Removing the [vertical link cap
+    correction](#/production-lines?section=doc-results-endpoint-rounding-beyond-the-four-link-fixture)
+    changed hover and click targets. Without the patterned-link derivative correction, some short
+    links and individual dots disappeared while others became visible.
 - **Hidden point fragments can be skipped on the owned canvas.** Dense opaque points can establish depth
   before color and edge work, and suitably covered solid link fragments can be skipped. This saves
   fragment shading while preserving alpha and paint order. The optimization uses the canvas's own depth
