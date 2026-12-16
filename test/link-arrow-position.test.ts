@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { luma, type Framebuffer } from '@luma.gl/core'
-import { webgl2Adapter } from '@luma.gl/webgl'
+import { webgl2Adapter } from '@luma.gl/core/webgl'
 
 import { Graph, LinkArrowPosition, LinkStyle, PointShape, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphData } from '@/graph/modules/GraphData'

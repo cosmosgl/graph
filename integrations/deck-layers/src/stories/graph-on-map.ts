@@ -198,6 +198,7 @@ export const graphOnMap = async (): Promise<{ div: HTMLDivElement; destroy: () =
   }
 
   const deck = new Deck({
+    deviceProps: { type: 'webgl' },
     parent: div,
     views: new MapView({ repeat: false }),
     initialViewState: { longitude: 20, latitude: 22, zoom: 1.4, minZoom: 0.5, maxZoom: 8 },

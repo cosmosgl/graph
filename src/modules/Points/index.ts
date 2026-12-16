@@ -1,6 +1,6 @@
 import { Framebuffer, Buffer, Texture, UniformStore, RenderPass, type RenderPipelineParameters, type BufferLayout } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 // import { scaleLinear } from 'd3-scale'
 // import { extent } from 'd3-array'
 import { CoreModule, BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
@@ -25,7 +25,7 @@ import fillGridWithSampledPointsVert from '@/graph/modules/Points/fill-sampled-p
 import updatePositionFrag from '@/graph/modules/Points/update-position.frag?raw'
 import interpolatePositionFrag from '@/graph/modules/Points/interpolate-position.frag?raw'
 import { createIndexesForBuffer, updateAttributeBuffer, updateAttributeBuffers } from '@/graph/modules/Shared/buffer'
-import { getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
+import { createTextureWithData, getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
 import trackPositionsFrag from '@/graph/modules/Points/track-positions.frag?raw'
 import dragPointFrag from '@/graph/modules/Points/drag-point.frag?raw'
 import updateVert from '@/graph/modules/Shared/quad.vert?raw'
@@ -699,8 +699,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: pointsTextureSize,
         format: 'rgba32float',
       })
-      this.searchTexture.copyImageData({
-        data: targetState,
+      this.searchTexture.writeData(targetState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -712,8 +711,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         colorAttachments: [this.searchTexture],
       })
     } else {
-      this.searchTexture.copyImageData({
-        data: targetState,
+      this.searchTexture.writeData(targetState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -1413,8 +1411,7 @@ export class Points extends CoreModule implements PointTrackerHost {
           format: 'rgba32float',
         })
       }
-      this.pointColorsTexture.copyImageData({
-        data: colorTextureData,
+      this.pointColorsTexture.writeData(colorTextureData, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -1474,8 +1471,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       }
     }
 
-    const copyData = {
-      data: state,
+    const layout = {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -1491,9 +1487,9 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: pointsTextureSize,
         format: 'rgba32float',
       })
-      this.pointStatusTexture.copyImageData(copyData)
+      this.pointStatusTexture.writeData(state, layout)
     } else {
-      this.pointStatusTexture.copyImageData(copyData)
+      this.pointStatusTexture.writeData(state, layout)
     }
     if (!hasHighlighting && !hasOutlining) this.releaseStatusState()
   }
@@ -1522,16 +1518,14 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: pointsTextureSize,
         format: 'rgba32float',
       })
-      this.pinnedStatusTexture.copyImageData({
-        data: initialState,
+      this.pinnedStatusTexture.writeData(initialState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
         y: 0,
       })
     } else {
-      this.pinnedStatusTexture.copyImageData({
-        data: initialState,
+      this.pinnedStatusTexture.writeData(initialState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -1588,8 +1582,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         this.exitTexture.destroy()
       }
       this.exitTexture = device.createTexture({ width: 1, height: 1, format: 'rg32float' })
-      this.exitTexture.copyImageData({
-        data: new Float32Array(2),
+      this.exitTexture.writeData(new Float32Array(2), {
         bytesPerRow: getBytesPerRow('rg32float', 1),
         mipLevel: 0,
         x: 0,
@@ -1621,8 +1614,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         format: 'rg32float',
       })
     }
-    this.exitTexture.copyImageData({
-      data: state,
+    this.exitTexture.writeData(state, {
       bytesPerRow: getBytesPerRow('rg32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -1933,19 +1925,17 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.imageCount = 0
       this.imageAtlasCoordsTextureSize = 0
       // Create dummy textures so bindings are always available
-      this.imageAtlasCoordsTexture ||= device.createTexture({
-        data: new Float32Array(4).fill(0),
+      this.imageAtlasCoordsTexture ||= createTextureWithData(device, {
         width: 1,
         height: 1,
         format: 'rgba32float',
-      })
+      }, new Float32Array(4))
 
-      this.imageAtlasTexture ||= device.createTexture({
-        data: new Uint8Array(4).fill(0),
+      this.imageAtlasTexture ||= createTextureWithData(device, {
         width: 1,
         height: 1,
         format: 'rgba8unorm',
-      })
+      }, new Uint8Array(4))
 
       return true
     }
@@ -1969,8 +1959,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       height: atlasSize,
       format: 'rgba8unorm',
     })
-    this.imageAtlasTexture.copyImageData({
-      data: atlasData,
+    this.imageAtlasTexture.writeData(atlasData, {
       bytesPerRow: getBytesPerRow('rgba8unorm', atlasSize),
       rowsPerImage: atlasSize,
       mipLevel: 0,
@@ -1987,8 +1976,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       height: atlasCoordsSize,
       format: 'rgba32float',
     })
-    this.imageAtlasCoordsTexture.copyImageData({
-      data: atlasCoords,
+    this.imageAtlasCoordsTexture.writeData(atlasCoords, {
       bytesPerRow: getBytesPerRow('rgba32float', atlasCoordsSize),
       rowsPerImage: atlasCoordsSize,
       mipLevel: 0,
@@ -2437,8 +2425,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       texel[1] = toFiniteCoordinate(texel[1] as number, this.store.infiniteInputEdge)
       texel[2] = index // drag-point.frag matches the drag target on the blue channel
       for (const texture of textures) {
-        texture.copyImageData({
-          data: texel,
+        texture.writeData(texel, {
           x: index % pointsTextureSize,
           y: Math.floor(index / pointsTextureSize),
           width: 1,
@@ -2471,8 +2458,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       return
     }
 
-    this.pinnedStatusTexture.copyImageData({
-      data: new Float32Array([pinned ? 1 : 0, 0, 0, 0]),
+    this.pinnedStatusTexture.writeData(new Float32Array([pinned ? 1 : 0, 0, 0, 0]), {
       x: index % pointsTextureSize,
       y: Math.floor(index / pointsTextureSize),
       width: 1,
@@ -2708,16 +2694,14 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: textureSize,
         format: 'rgba32float',
       })
-      this.polygonPathTexture.copyImageData({
-        data: textureData,
+      this.polygonPathTexture.writeData(textureData, {
         bytesPerRow: getBytesPerRow('rgba32float', textureSize),
         mipLevel: 0,
         x: 0,
         y: 0,
       })
     } else {
-      this.polygonPathTexture.copyImageData({
-        data: textureData,
+      this.polygonPathTexture.writeData(textureData, {
         bytesPerRow: getBytesPerRow('rgba32float', textureSize),
         mipLevel: 0,
         x: 0,
@@ -3228,8 +3212,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       height: pointsTextureSize,
       format: 'rgba32float',
     })
-    this.velocityTexture.copyImageData({
-      data: new Float32Array(pointsTextureSize * pointsTextureSize * 4),
+    this.velocityTexture.writeData(new Float32Array(pointsTextureSize * pointsTextureSize * 4), {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3268,8 +3251,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         colorAttachments: [this.sourcePositionTexture],
       })
     }
-    this.sourcePositionTexture.copyImageData({
-      data: emptyData,
+    this.sourcePositionTexture.writeData(emptyData, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3295,8 +3277,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         colorAttachments: [this.targetPositionTexture],
       })
     }
-    this.targetPositionTexture.copyImageData({
-      data: emptyData,
+    this.targetPositionTexture.writeData(emptyData, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3518,8 +3499,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         format: 'rgba32float',
       })
     }
-    this.sizeTexture.copyImageData({
-      data: footprints,
+    this.sizeTexture.writeData(footprints, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3761,8 +3741,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
   /** CPU→GPU upload of position data into an existing RGBA32F texture. */
   private writePositionTexture (tex: Texture, data: Float32Array, pointsTextureSize: number): void {
-    tex.copyImageData({
-      data,
+    tex.writeData(data, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,

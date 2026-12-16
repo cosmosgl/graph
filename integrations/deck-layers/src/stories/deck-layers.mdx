@@ -10,6 +10,8 @@ thousands of points stay interactive and every cosmos.gl rendering option is at 
 
 ## Install
 
+For the stable npm release, use Deck and luma.gl 9.3.
+
 ```bash
 npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.gl/core@~9.3.0 @luma.gl/engine@~9.3.0 @luma.gl/shadertools@~9.3.0 @luma.gl/webgl@~9.3.0
 ```
@@ -17,6 +19,9 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 Install matching versions of the two: they are released together. Name deck.gl and luma.gl at
 `~9.3.0` even if your app has them already: deck.gl 9.3 takes luma.gl with a caret that resolves
 to 9.4 today, and the layer needs one luma.gl copy inside `~9.3.0`.
+
+The current WebGL 2 build for `3.7.0-webgpu` uses `@deck.gl/core@10.0.0-beta.1`
+and luma.gl `10.0.6`. Set `deviceProps: { type: 'webgl' }` on Deck.
 
 ## Your first graph
 
@@ -30,6 +35,7 @@ const nodes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
 const edges = [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }]
 
 new Deck({
+  deviceProps: { type: 'webgl' },
   views: new OrthographicView({ flipY: false }), // cosmos's space has y up
   initialViewState: { target: [2048, 2048, 0], zoom: -2 }, // the layout space is 4096 wide
   controller: true,

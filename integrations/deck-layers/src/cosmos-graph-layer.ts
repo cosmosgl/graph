@@ -1,4 +1,4 @@
-import { COORDINATE_SYSTEM, Layer } from '@deck.gl/core'
+import { Layer } from '@deck.gl/core'
 import type {
   Accessor,
   AccessorContext,
@@ -7,6 +7,7 @@ import type {
   DefaultProps,
   GetPickingInfoParams,
   LayerContext,
+  LayerDrawOptions,
   LayerProps,
   PickingInfo,
   UpdateParameters,
@@ -293,7 +294,7 @@ const defaultProps: DefaultProps<CosmosGraphLayerProps> = {
   onGraphCreated: { type: 'function', value: null, optional: true },
   onGraphDataLoaded: { type: 'function', value: null, optional: true },
   // cosmos draws its space coordinates as world coordinates; `modelMatrix` places the space
-  coordinateSystem: COORDINATE_SYSTEM.CARTESIAN,
+  coordinateSystem: 'cartesian',
 }
 
 /** The slice of a deck gesture event the drag handlers need. */
@@ -635,10 +636,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     }
   }
 
-  public draw (opts: {
-    shaderModuleProps?: { picking?: { isActive?: number | boolean } };
-    parameters?: { blendColor?: number[] };
-  }): void {
+  public draw ({ renderPass, shaderModuleProps, renderPassParameters }: LayerDrawOptions): void {
     const { graph, isReady } = this.state
     if (!graph || !isReady) return
 
@@ -646,19 +644,19 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     const view = this._viewTransform(graph, viewport)
     if (!view) return
     graph.setViewTransform(view, [viewport.width, viewport.height])
-    if (opts.shaderModuleProps?.picking?.isActive) {
+    if (shaderModuleProps?.picking?.isActive) {
       // deck's pick pass: cosmos draws its picking colors with the alpha deck uses to tell
       // layers apart (the pass's blend constant), links offset past the points so one layer
       // carries both index spaces — getPickingInfo splits them again
-      graph.drawToRenderPass(this.context.renderPass, {
+      graph.drawToRenderPass(renderPass, {
         picking: {
-          alpha: opts.parameters?.blendColor?.[3] ?? 1,
+          alpha: renderPassParameters?.blendConstant?.[3] ?? 1,
           linkIndexOffset: graph.graph.pointsNumber ?? 0,
         },
       })
       return
     }
-    graph.drawToRenderPass(this.context.renderPass)
+    graph.drawToRenderPass(renderPass)
   }
 
   public getPickingInfo ({ info }: GetPickingInfoParams): CosmosGraphPickingInfo {

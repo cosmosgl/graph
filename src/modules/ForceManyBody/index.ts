@@ -517,8 +517,7 @@ export class ForceManyBody extends CoreModule {
         usage: Texture.SAMPLE | Texture.COPY_DST,
       })
     }
-    this.randomValuesTexture!.copyImageData({
-      data: randomValuesState,
+    this.randomValuesTexture!.writeData(randomValuesState, {
       bytesPerRow: getBytesPerRow('rgba32float', store.pointsTextureSize),
       mipLevel: 0,
       x: 0,
