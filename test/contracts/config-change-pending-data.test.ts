@@ -140,6 +140,71 @@ describe('rebuilding Graph configuration', () => {
     })
   })
 
+  it.each(['disable', 're-enable and pause'])('respects %s from onTransitionEnd during simulation enable', async action => {
+    const host = document.createElement('div')
+    host.style.cssText = 'width:200px;height:200px'
+    document.body.append(host)
+    const events: string[] = []
+    const paused = action === 're-enable and pause'
+    const tick = vi.fn()
+    const graph: Graph<boolean> = createContractGraph(host, {
+      ...config,
+      simulationGravity: 0,
+      simulationCenter: 0,
+      simulationRepulsion: 0,
+      simulationCollision: 0,
+      simulationAttractor: 0,
+      simulationCluster: 0,
+      simulationLinkSpring: 1,
+      simulationLinkDistance: 40,
+      simulationLinkDistRandomVariationRange: [1, 1],
+      simulationFriction: 1,
+      onTransitionEnd: interrupted => {
+        events.push(interrupted ? 'interrupt' : 'end')
+        if (!interrupted || events.length !== 1) return
+        graph.setConfigPartial({ enableSimulation: false })
+        if (paused) {
+          graph.setConfigPartial({ enableSimulation: true })
+          graph.pause()
+          graph.setPointColors(colors)
+        }
+      },
+      onSimulationStart: () => events.push('start'),
+      onSimulationPause: () => events.push('pause'),
+      onSimulationTick: tick,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(924, 1024, 1124, 1024), true)
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.render(0, 0)
+      let time = performance.now()
+      vi.spyOn(performance, 'now').mockImplementation(() => time)
+      graph.setPointPositions(Float32Array.of(964, 1024, 1164, 1024), true)
+      graph.render(0, 1000)
+      time += 500
+      graph.renderOneFrame()
+      const midpoint = await graph.getPointPositionsAsync()
+      expect(midpoint).toEqual(Float32Array.of(944, 1024, 1144, 1024))
+
+      graph.setConfigPartial(paused ? { enableSimulation: true, spaceSize: 4096 } : { enableSimulation: true })
+      if (paused) expect(graph.getPointColors()).toEqual(colors)
+      expect(graph.config.enableSimulation).toBe(paused)
+      expect(graph.isSimulationRunning).toBe(false)
+      expect(events).toEqual(paused ? ['interrupt', 'start', 'pause'] : ['interrupt'])
+      graph.renderOneFrame()
+      expect(tick).not.toHaveBeenCalled()
+      expect(await graph.getPointPositionsAsync()).toEqual(midpoint)
+      if (paused) {
+        graph.unpause()
+        graph.renderOneFrame()
+        expect(tick).toHaveBeenCalledOnce()
+        const moved = await graph.getPointPositionsAsync()
+        expect(Math.abs(moved[2]! - moved[0]!)).toBeLessThan(100)
+      }
+    } finally { vi.restoreAllMocks(); graph.destroy(); host.remove() }
+  })
+
   it.each(['transition end', 'simulation start'])('stops queued updates after destruction during %s', async stage => {
     const host = document.createElement('div')
     document.body.append(host)

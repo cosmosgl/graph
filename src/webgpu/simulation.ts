@@ -178,6 +178,9 @@ export class GraphSimulation {
   public get progress (): number { return this.isDestroyed ? 0 : this.store.simulationProgress }
   public get isSimulationRunning (): boolean { return this.isReady && this.store.isSimulationRunning }
 
+  /** @internal Setters still awaiting a layout rebuild. */
+  public get hasPendingData (): boolean { return this.pendingUpdates !== 0 }
+
   /** @internal A pure topology replacement can keep the renderer's point records. */
   public get hasOnlyLinkTopologyUpdate (): boolean {
     return this.pendingUpdates === DataUpload.Topology
@@ -213,12 +216,16 @@ export class GraphSimulation {
       if (!this.config.enableSimulation) this.state?.releaseForces()
     }
     if (enabling) {
+      const revision = ++this.store.simulationEnableRevision
       this.pendingUpdates |= DataUpload.Samples | DataUpload.Topology | DataUpload.Attractors | DataUpload.Sizes
       rebuildLayout(1)
       if (this.isDestroyed) return
-      this.store.simulationProgress = 0
-      this.store.isSimulationRunning = true
-      this.config.onSimulationStart?.()
+      if (this.config.enableSimulation && revision === this.store.simulationEnableRevision) {
+        this.store.alpha = 1
+        this.store.simulationProgress = 0
+        this.store.isSimulationRunning = true
+        this.config.onSimulationStart?.()
+      }
     } else if (spaceChanged) {
       rebuildLayout(this.store.isSimulationRunning ? this.store.alpha : 0)
     }

@@ -278,6 +278,12 @@ export class GraphSimulation implements PositionTextureSource {
     return this.store.isSimulationRunning
   }
 
+  /** @internal Setters still awaiting a layout rebuild. */
+  public get hasPendingData (): boolean {
+    return this.isPointPositionsUpdateNeeded || this.isPointSizeUpdateNeeded || this.isPointClusterUpdateNeeded ||
+      this.isForceManyBodyUpdateNeeded || this.isForceLinkUpdateNeeded || this.isForceCenterUpdateNeeded || this.isForceAttractorUpdateNeeded
+  }
+
   /** Whether a non-blocking cluster-centroid copy is still awaiting the GPU. @internal */
   public get hasPendingCentroidReadback (): boolean {
     return this.clusters?.hasPendingCentroidReadback ?? false

@@ -475,6 +475,15 @@ class GraphImplementation implements PositionTextureSource {
     return engine.simulation
   }
 
+  /** A nested enable has already applied everything except edits made since its rebuild. */
+  private get hasPendingData (): boolean {
+    return this.simulation.hasPendingData || this.isPointRingColorUpdateNeeded || this.isPointColorUpdateNeeded ||
+      this.isPointSizeUpdateNeeded || this.isPointStrokeColorUpdateNeeded || this.isPointStrokeWidthUpdateNeeded ||
+      this.isPointShapeUpdateNeeded || this.isPointImageIndicesUpdateNeeded || this.isPointImageSizesUpdateNeeded ||
+      this.isPointRenderOrderUpdateNeeded || this.isLinksUpdateNeeded || this.isLinkColorUpdateNeeded ||
+      this.isLinkWidthUpdateNeeded || this.isLinkArrowUpdateNeeded || this.isLinkStyleUpdateNeeded
+  }
+
   private get hasActiveLinkStyleTransition (): boolean {
     return webgpuLinkTransitions.some(([, property]) => this.transition.isActiveFor(property))
   }
@@ -818,7 +827,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setPointRenderOrder(order))) return
     this.graph.inputPointRenderOrder = order ?? undefined
-    if (this.engine.backend === 'webgpu') this.isPointRenderOrderUpdateNeeded = true
+    this.isPointRenderOrderUpdateNeeded = true
   }
 
   /**
@@ -2726,6 +2735,7 @@ class GraphImplementation implements PositionTextureSource {
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface, suppliedConfig: GraphConfig): void {
     const { engine } = this
+    const enabling = !prevConfig.enableSimulation && this.config.enableSimulation
     const dragEligibilityChanged = prevConfig.enableDrag !== this.config.enableDrag
     const wasLinkHoveringEnabled = this.store.isLinkHoveringEnabled
     const backgroundColorChanged = prevConfig.backgroundColor !== this.config.backgroundColor || Array.isArray(suppliedConfig.backgroundColor)
@@ -2739,13 +2749,17 @@ class GraphImplementation implements PositionTextureSource {
       // Record invalidation before a config change can synchronously rebuild the layout.
       this.webgpuRenderer?.recordPackedStyleConfigChanges(prevConfig)
       engine.simulation.applyConfigChanges(prevConfig, alpha => {
-        if (engine.simulation.hasPendingPositionUpdate || this.isPointColorUpdateNeeded || this.isPointSizeUpdateNeeded ||
-            this.hasPendingWebGPUStrokeTransition() || this.isLinkColorUpdateNeeded || this.isLinkWidthUpdateNeeded ||
-            (!prevConfig.enableSimulation && this.config.enableSimulation)) {
+        const revision = this.store.simulationEnableRevision
+        if (enabling || engine.simulation.hasPendingPositionUpdate || this.isPointColorUpdateNeeded || this.isPointSizeUpdateNeeded ||
+            this.hasPendingWebGPUStrokeTransition() || this.isLinkColorUpdateNeeded || this.isLinkWidthUpdateNeeded) {
           this.webgpuPositionTransition?.clear()
           this.transition.end(true)
         }
-        if (!this._isDestroyed) this.applyWebGPULayout(engine.simulation, alpha)
+        if (this._isDestroyed) return
+        const replaced = revision !== this.store.simulationEnableRevision
+        if (replaced && !this.hasPendingData) return
+        // Cancelling a pan during upload can also re-enter Graph. Reheat only at the guarded start.
+        this.applyWebGPULayout(engine.simulation, enabling || replaced ? undefined : alpha)
       })
       if (this._isDestroyed) return
       // A resubmitted color tuple can have new channels under the same reference.
@@ -2791,6 +2805,8 @@ class GraphImplementation implements PositionTextureSource {
       return
     }
 
+    // A combined change needs the new space for the enable's layout upload.
+    if (enabling && prevConfig.spaceSize !== this.config.spaceSize) this.store.adjustSpaceSize(this.config.spaceSize)
     this.applyEnableSimulationConfigChange(prevConfig)
     if (this._isDestroyed) return
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
@@ -2890,9 +2906,10 @@ class GraphImplementation implements PositionTextureSource {
       }
     }
     if (prevConfig.spaceSize !== this.config.spaceSize) {
-      this.store.adjustSpaceSize(this.config.spaceSize)
+      if (!enabling) this.store.adjustSpaceSize(this.config.spaceSize)
       this.syncScreenSize(true)
-      this.update(this.store.isSimulationRunning ? this.store.alpha : 0)
+      if (!enabling) this.update(this.store.isSimulationRunning ? this.store.alpha : 0)
+      else if (this.hasPendingData) this.update()
       if (this._isDestroyed) return
     }
     this.updateFPSMonitor()
@@ -2947,16 +2964,21 @@ class GraphImplementation implements PositionTextureSource {
     if (prevConfig.enableSimulation === this.config.enableSimulation) return
 
     if (this.config.enableSimulation) {
+      const revision = ++this.store.simulationEnableRevision
       // Avoids running simulation against mid-interpolation positions.
       this.transition.end(true)
       // onTransitionEnd may have destroyed the graph.
       if (this._isDestroyed) return
+      if (!this.config.enableSimulation || revision !== this.store.simulationEnableRevision) {
+        // Apply pending data without restarting a simulation changed by the callback.
+        if (this.hasPendingData) this.update()
+        return
+      }
       this.webglSimulation.ensureSimulationModules()
       this.webglSimulation.markForcesDirty()
-      // The rebuild: resolves pending inputs, sizes the textures, builds the
-      // simulation's resources and binds the programs, then reheats
-      this.update(1)
-      if (this._isDestroyed) return
+      this.update()
+      if (this._isDestroyed || !this.config.enableSimulation || revision !== this.store.simulationEnableRevision) return
+      this.store.alpha = 1
       this.store.simulationProgress = 0
       this.store.isSimulationRunning = true
       this._shouldForceHoverDetection = true
@@ -3303,7 +3325,7 @@ class GraphImplementation implements PositionTextureSource {
   *
   * @param simulationAlpha - Optional alpha value to set. If not provided, keeps current alpha.
   */
-  private update (simulationAlpha = this.store.alpha, { animate = false } = {}): void {
+  private update (simulationAlpha?: number, { animate = false } = {}): void {
     // Only render() starts a transition, so only render() may upload in animate mode. Any
     // other rebuild applies every pending channel at once: a running cycle ends (the same
     // interrupt start() gives a cycle that new data pre-empts, onTransitionEnd(true)
@@ -3325,7 +3347,7 @@ class GraphImplementation implements PositionTextureSource {
     this.webglSimulation.updateTextureSizes()
     this.create()
     this.initPrograms()
-    this.store.alpha = simulationAlpha
+    if (simulationAlpha !== undefined) this.store.alpha = simulationAlpha
   }
 
   /**
