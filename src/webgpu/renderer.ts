@@ -278,6 +278,10 @@ export class GraphRenderer {
     return this.frameFence !== undefined
   }
 
+  public get hasPendingStyleUpdates (): boolean {
+    return this.hasPackedPointStyleInvalidation || this.pendingPackedDefaults !== 0
+  }
+
   public get styleTransitionSource (): object | undefined {
     return this.previous
   }

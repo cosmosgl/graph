@@ -2274,7 +2274,7 @@ it.each(['a redraw', 'a color update', 'a link width update'])('preserves the pe
   } finally { destroy() }
 })
 
-it.each(['a fast click', 'hover alone'])('delivers a pending point hover with %s', async action => {
+it.each(['a fast click', 'an unchanged render'])('delivers a pending point hover with %s', async action => {
   const entered = vi.fn()
   const clicked = vi.fn()
   const started = vi.fn()
@@ -2298,6 +2298,9 @@ it.each(['a fast click', 'hover alone'])('delivers a pending point hover with %s
         canvasPointer(canvas, 'pointerup', 140, 60)
         mouse('mouseup', 140, 60)
         click = mouse('click', 140, 60)
+      } else {
+        graph.render()
+        graph.renderOneFrame()
       }
       pending.release()
 
@@ -2307,10 +2310,47 @@ it.each(['a fast click', 'hover alone'])('delivers a pending point hover with %s
       if (click) {
         await expect.poll(() => clicked).toHaveBeenCalledExactlyOnceWith(1, [140, 100], click)
         expect(clicked.mock.calls[0]?.[2]).toBe(click)
-      } else expect(clicked).not.toHaveBeenCalled()
+      } else {
+        expect(pending.pick).toHaveBeenCalledOnce()
+        expect(clicked).not.toHaveBeenCalled()
+      }
       expect(started).not.toHaveBeenCalled()
     } finally { pending.restore() }
   } finally { destroy() }
+})
+
+it('retries a rejected hover on an unchanged render and caches the successful pick', async () => {
+  const entered = vi.fn()
+  const { graph, host, destroy } = dragScene({ onPointMouseOver: entered })
+  const pick = vi.spyOn(GraphRenderer.prototype, 'pick')
+  const report = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+  try {
+    host.style.pointerEvents = 'none'
+    await graph.ready
+    graph.renderOneFrame()
+    const canvas = host.querySelector('canvas')!
+    canvasPointer(canvas, 'pointerenter', 60, 60)
+    await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([0])
+
+    const error = new Error('Hover read failed')
+    pick.mockRejectedValueOnce(error)
+    const move = movePointer(canvas, 140, 60)
+    await expect.poll(() => report).toHaveBeenCalledWith(error)
+    expect(pick).toHaveBeenCalledTimes(2)
+
+    graph.render()
+    graph.renderOneFrame()
+    await expect.poll(() => entered.mock.calls.map(([index]) => index)).toEqual([0, 1])
+    expect(entered.mock.calls[1]?.[2]).toBe(move)
+
+    graph.render()
+    graph.renderOneFrame()
+    expect(pick).toHaveBeenCalledTimes(3)
+  } finally {
+    report.mockRestore()
+    pick.mockRestore()
+    destroy()
+  }
 })
 
 it.each(['pointer up first', 'hover resolves first'])('delivers the newest queued hover after a short press, %s', async timing => {

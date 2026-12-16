@@ -53,10 +53,6 @@ export function applyWebGPUDataUpdates ({
   if (canReusePoints && !linkTopologyOnly && !otherLinkEdits) {
     if (changes.linkColors) linkStyle = changes.linkWidths ? 'both' : 'colors'
     else if (changes.linkWidths) linkStyle = 'widths'
-    else if (!simulation.hasPendingData) {
-      if (alpha !== undefined) simulation.store.alpha = alpha
-      return undefined
-    }
   }
   const pointStylesOnly = canUpdateChannels && pointStyleChanged &&
     (!changes.pointImageSizes || pointChannels.sizes) && !otherLinkEdits && !changes.linkColors && !changes.linkWidths

@@ -475,7 +475,7 @@ class GraphImplementation implements PositionTextureSource {
     return engine.simulation
   }
 
-  /** A nested enable has already applied everything except edits made since its rebuild. */
+  /** Queued setters on Graph or its simulation, including edits from callbacks. */
   private get hasPendingData (): boolean {
     return this.simulation.hasPendingData || this.isPointRingColorUpdateNeeded || this.isPointColorUpdateNeeded ||
       this.isPointSizeUpdateNeeded || this.isPointStrokeColorUpdateNeeded || this.isPointStrokeWidthUpdateNeeded ||
@@ -2627,6 +2627,12 @@ class GraphImplementation implements PositionTextureSource {
     const renderer = this.webgpuRenderer
     // A config callback can destroy the Graph before the rebuild.
     if (!renderer) return
+    // A redraw keeps pending hover reads valid, including their original pointer event.
+    if (render && !this.hasPendingData && !renderer.hasPendingStyleUpdates) {
+      if (alpha !== undefined) this.store.alpha = alpha
+      this.requestWebGPURedraw()
+      return
+    }
     const changes = {
       pointColors: this.isPointColorUpdateNeeded,
       pointSizes: this.isPointSizeUpdateNeeded,
@@ -2720,6 +2726,10 @@ class GraphImplementation implements PositionTextureSource {
     }
     if (this._isDestroyed) return
     this.webgpuHoverRevision++
+    this.requestWebGPURedraw()
+  }
+
+  private requestWebGPURedraw (): void {
     if (this._isHeadless) return
     this.hasPendingWebGPUClear = !this.graph.pointsNumber
     if (this.hasPendingWebGPUClear && !this.config.enableRenderLoop) {
@@ -4109,7 +4119,6 @@ class GraphImplementation implements PositionTextureSource {
         layoutRevision !== this.queryRevision || hoverRevision !== this.webgpuHoverRevision) return
 
     this.hasPendingWebGPUHover = true
-    request.submitted = true
     // A queued request samples the link styles in effect when its GPU read starts.
     const linkRevision = this.webgpuLinkHoverRevision
     request.linkRevision = linkRevision
@@ -4119,6 +4128,7 @@ class GraphImplementation implements PositionTextureSource {
       request.linkProgress = this.getWebGPULinkHoverProgress(pickView)
       // Graph checks the dependencies of this sample, including changes made after readback.
       const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled)
+      request.submitted = true
       // A physics tick asks for another sample. Pointer, view, and explicit layout changes supersede this one.
       if (hit === undefined || this._isDestroyed || device.isLost ||
           layoutRevision !== this.queryRevision || hoverRevision !== this.webgpuHoverRevision) return
