@@ -10,6 +10,8 @@ Versions are released in lockstep with `@cosmos.gl/graph` — install matching v
 
 ## Install
 
+For the stable npm release, use Deck and luma.gl 9.3.
+
 ```bash
 npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.gl/core@~9.3.0 @luma.gl/engine@~9.3.0 @luma.gl/shadertools@~9.3.0 @luma.gl/webgl@~9.3.0
 ```
@@ -17,6 +19,11 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 `@cosmos.gl/graph`, `@deck.gl/core` and `@luma.gl/*` are peer dependencies: the whole
 point is that cosmos, deck and the layer share **one** luma.gl device, which requires
 one luma.gl installation. deck.gl `~9.3` pairs with luma.gl `~9.3`.
+
+The current WebGL 2 build for `3.7.0-webgpu` uses `@deck.gl/core@10.0.0-beta.1`
+and luma.gl `10.0.6`. Set `deviceProps: { type: 'webgl' }` on Deck.
+See the [migration guide](../../migration-notes.md#migrating-a-webgl-app-to-the-luma-10-preview)
+for updated imports.
 
 ## CosmosGraphLayer
 
@@ -30,6 +37,7 @@ import { Deck, OrthographicView } from '@deck.gl/core'
 import { CosmosGraphLayer } from '@cosmos.gl/deck-layers'
 
 new Deck({
+  deviceProps: { type: 'webgl' },
   views: new OrthographicView({ flipY: false }), // cosmos's space has y up
   initialViewState: { target: [2048, 2048, 0], zoom: -2 },
   controller: true,
@@ -159,7 +167,7 @@ accessors, over whatever it held, once the device check has passed.
 ```js
 let deck
 const devicePromise = new Promise((resolve) => {
-  deck = new Deck({ /* … */, onDeviceInitialized: resolve, layers: [] })
+  deck = new Deck({ deviceProps: { type: 'webgl' }, onDeviceInitialized: resolve, layers: [] })
 })
 
 // headless, on deck's device, never destroyed by cosmos; the application loads it

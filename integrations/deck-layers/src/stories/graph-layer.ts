@@ -87,6 +87,7 @@ export const graphLayer = async (): Promise<{ div: HTMLDivElement; destroy: () =
   }
 
   const deck = new Deck({
+    deviceProps: { type: 'webgl' },
     parent: div,
     views: new OrthographicView({ flipY: false }), // cosmos's space has y up
     initialViewState: { target: [spaceSize / 2, spaceSize / 2, 0], zoom: 1, minZoom: -5, maxZoom: 2 },

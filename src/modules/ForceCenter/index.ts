@@ -39,8 +39,7 @@ export class ForceCenter extends CoreModule {
       format: 'rgba32float',
       usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
     })
-    this.centermassTexture.copyImageData({
-      data: new Float32Array(4).fill(0),
+    this.centermassTexture.writeData(new Float32Array(4).fill(0), {
       bytesPerRow: getBytesPerRow('rgba32float', 1),
       mipLevel: 0,
       x: 0,

@@ -1,6 +1,6 @@
 import { color as d3Color } from 'd3-color'
 import { Device, Framebuffer } from '@luma.gl/core'
-import { WebGLDevice } from '@luma.gl/webgl'
+import type { WebGLDevice } from '@luma.gl/core/webgl'
 import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify'
 
 import { MAX_POINT_SIZE } from '@/graph/modules/Store'
