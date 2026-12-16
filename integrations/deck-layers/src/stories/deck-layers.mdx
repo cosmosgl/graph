@@ -135,14 +135,22 @@ Try it: Recolor in [Graph layer](../?path=/story/examples-integrations--graph-la
 A new `points` or `links` array reloads the graph. Keep the surviving layout by handing each
 point its last position through `getPointPosition`; points without one seed randomly. A data
 change does not reheat the simulation, so give it some energy afterwards.
-Take the snapshot before replacing `nodes`. Discard it if the data changes while you wait.
+Use unique, stable point IDs. Start with `graph` and `pointIndexById` from the first
+`onGraphDataLoaded` callback. If requests overlap, only the latest one should replace the layer.
 
 ```js
-const previousNodes = nodes
-const positions = await graph.getPointPositionsAsync()
+let loadedIndex = pointIndexById
+let latestRequest = 0
 
-if (nodes === previousNodes && positions.length === previousNodes.length * 2) {
-  const oldIndex = new Map(previousNodes.map((p, i) => [p.id, i]))
+async function replaceData(nextNodes, nextEdges) {
+  const request = ++latestRequest
+  const oldIndex = loadedIndex
+  const positions = await graph.getPointPositionsAsync()
+  if (request !== latestRequest) return
+  // Deck may have loaded a pending layer while we waited. Read its positions instead.
+  if (loadedIndex !== oldIndex) return replaceData(nextNodes, nextEdges)
+  if (positions.length !== oldIndex.size * 2) return
+
   const layer = new CosmosGraphLayer({
     id: 'graph',
     points: nextNodes,
@@ -152,7 +160,10 @@ if (nodes === previousNodes && positions.length === previousNodes.length * 2) {
       const i = oldIndex.get(p.id)
       return i === undefined ? undefined : [positions[i * 2], positions[i * 2 + 1]]
     },
-    onGraphDataLoaded: ({ graph }) => graph.start(0.5),
+    onGraphDataLoaded: ({ graph, pointIndexById }) => {
+      loadedIndex = pointIndexById
+      graph.start(0.5)
+    },
   })
   deck.setProps({ layers: [layer] })
 }
