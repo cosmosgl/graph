@@ -369,6 +369,12 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
   Graph cannot undo caller mutations to borrowed arrays. A CPU query can see an in-place edit
   even when the GPU still displays old records. These cases do not establish general rollback
   or recovery from asynchronous GPU errors. [Deferred config rebuilds](#deferred-findings)
+- **Mixed WebGPU uploads can partially apply.** On `4bc90ec0`, replacing link `[0, 1]` with
+  `[1, 2]` and changing point sizes in one `render()` exposed a mismatch after an injected
+  point-style write failure. The new link drew and received clicks while
+  `getConnectedPointIndices(0)` returned `[0, 1]`. Retrying `render()` restored agreement.
+  Defer atomic replacement for preview. Reversing the writes shifts the risk to points,
+  and staging a second link buffer would cost 32 MB per million links.
 - **Style and topology edits can keep existing GPU records.** WebGPU patches supported point channels
   and link widths or rebuilds link records and adjacency on eligible topology changes. It avoids
   reuploading point paint and copying live positions, which makes repeated edits less expensive. The
