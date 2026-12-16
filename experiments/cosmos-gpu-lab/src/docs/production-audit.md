@@ -229,6 +229,14 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
   Drawing, rings and pointer picking follow that footprint. Device texture and buffer limits still
   apply. [Packaged point rendering](#/production-points?section=doc-results) · [Image edge
   replay](#/production-graph-api?section=try-curved-link-image-crossing)
+- **Keep WebGPU’s 64 CSS pixel link-width cap for the opt-in preview.** At 1× and 2× DPR, a
+  plain link requested at 96 CSS pixels drew at 64. Removing the cap from drawing and picking
+  restored the full width. In local Chromium builds on Apple M3 at 2× DPR, ordinary draw times
+  were comparable. With `scaleLinksOnZoom: true` at 1,024× zoom, median draw time through GPU
+  completion rose from 5.97 to 30.65 ms on a 50,000-point, 200,000-link graph centered on a hub.
+  A 96 px curve between endpoints 64 px apart also overlapped itself on uncapped WebGPU and
+  WebGL2, producing fully opaque streaks at 50% opacity. Revisit the width policy
+  [after preview](#/roadmap?section=parked-investigations) if an application needs wider links.
 - **Hover, clicks and press arbitration complete after GPU readback.** WebGPU coalesces hover requests
   while a pick is in flight and rechecks the latest scene, including a stationary cursor over moving
   points. A background-only repaint preserves a submitted pick. A canceled pick skips callbacks,
