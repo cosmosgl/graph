@@ -4,7 +4,7 @@ import { Meta } from "@storybook/blocks";
 
 ### <a name="graph_constructor" href="#graph_constructor">#</a> new <b>Graph</b>(<i>div</i>, [<i>config</i>], [<i>devicePromise</i>])
 
-Creates a new Graph instance for visualizing network graphs. WebGL2 is the default. Select WebGPU with `new Graph(div, { webgpu: true })`. The backend is fixed at construction. If WebGPU is requested but unavailable, [`graph.ready`](#ready) rejects.
+Creates a new Graph instance for visualizing network graphs. WebGL2 is the default. Select WebGPU with `new Graph(div, { webgpu: true })`. The backend is fixed at construction. If WebGPU is requested but unavailable, [`graph.ready`](#ready) rejects. To fall back, create a new Graph without `webgpu: true`.
 
 **Parameters:**
 * **`div`** (HTMLDivElement, `null` or `undefined`): The container element for the graph canvas. Pass `null` or `undefined` for a headless Graph.
@@ -125,7 +125,7 @@ This method sets the colors for points in a cosmos.gl graph.
     - **`b`**: Blue value (0.0-1.0)
     - **`a`**: Alpha value (0.0-1.0, where 0 is fully transparent and 1 is fully opaque)
 
-Each group of four values (`r`, `g`, `b`, `a`) represents the color of a single point in the graph. The order of the colors in the array corresponds to the order of the points in the graph's data.
+Each group of four values (`r`, `g`, `b`, `a`) represents one point in index order. A `NaN` channel uses the matching channel of `pointDefaultColor`, or `0` for an absent point. An array with the wrong length uses these defaults for every channel.
 
 On the next `render()`, point colors animate from their previous values to the new ones using `transitionDuration` and `transitionEasing`. See [Transitions](../?path=/docs/configuration--docs#transitions) in the configuration docs.
 
@@ -144,7 +144,7 @@ graph.render();
 
 This method retrieves the current colors of the graph points that were previously set using `setPointColors`.
 
-**Returns:** A Float32Array representing the colors of points in the format `[r1, g1, b1, a1, r2, g2, b2, a2, ..., rN, gN, bN, aN]`, where each color is in RGBA format. Each set of four values (`r`, `g`, `b`, `a`) represents the color of a single point. Returns an empty Float32Array if no point colors are set.
+**Returns:** A Float32Array representing the colors of points in the format `[r1, g1, b1, a1, r2, g2, b2, a2, ..., rN, gN, bN, aN]`, where each color is in RGBA format. Each set of four values (`r`, `g`, `b`, `a`) represents the color of a single point. Returns an empty Float32Array if there are no points.
 
 The returned array contains the processed point colors used for rendering, including any default values that were applied during processing.
 
@@ -154,7 +154,7 @@ This method sets the sizes for the graph points.
 
 * **`pointSizes`** (Float32Array): A Float32Array representing the sizes of points in the format `[size1, size2, ..., sizeN]`, where each `size` value corresponds to the size of the point at the same index in the graph's data.
 
-Each size value in the array specifies the size of a point using the same order as the points in the graph data. 
+A `NaN` size uses `pointDefaultSize`, or `0` for an absent point. An array with the wrong length uses these defaults for every point.
 
 On the next `render()`, point sizes animate from their previous values to the new ones using `transitionDuration` and `transitionEasing`. See [Transitions](../?path=/docs/configuration--docs#transitions) in the configuration docs.
 
@@ -170,7 +170,7 @@ This example sets the size of the first point to 10, the second point to 20, and
 
 This method retrieves the current sizes of the graph points that were previously set using `setPointSizes`.
 
-**Returns:** A Float32Array representing the sizes of points in the format `[size1, size2, ..., sizeN]`, where each `size` value corresponds to the size of the point at the same index in the graph's data. Returns an empty Float32Array if no point sizes are set.
+**Returns:** A Float32Array representing the sizes of points in the format `[size1, size2, ..., sizeN]`, where each `size` value corresponds to the size of the point at the same index in the graph's data. Returns an empty Float32Array if there are no points.
 
 The returned array contains the processed point sizes used for rendering, including any default values that were applied during processing. While point sizes transition, it holds the target sizes; `getPointRadiusByIndex` moves with the animation.
 
@@ -411,7 +411,7 @@ The returned array contains the resolved link widths used for rendering, includi
 
 ### <a name="get_link_width_by_index" href="#get_link_width_by_index">#</a> graph.<b>getLinkWidthByIndex</b>(<i>index</i>)
 
-This method retrieves the width of the link at <i>index</i> as it is drawn. While link widths transition after `setLinkWidths`, the value moves with the animation; otherwise it is the width `getLinkWidths` holds.
+This method retrieves the logical width of the link at <i>index</i>. It follows the animation during a transition, while `getLinkWidths()` returns the targets. Neither getter includes scaling, hover or focus adjustments, or WebGPU’s 64 CSS pixel cap on links without arrows.
 
 * **`index`** (Number): The index of the link.
 
@@ -575,7 +575,7 @@ graph.render(undefined, 0); // snap this update only
 
 ### <a name="zoom_to_point_by_index" href="#zoom_to_point_by_index">#</a> graph.<b>zoomToPointByIndex</b>(<i>index</i>, [<i>duration</i>], [<i>scale</i>], [<i>canZoomOut</i>], [<i>enableSimulation</i>])
 
-This method centers the view on the specified point (by its <i>index</i>) and zooms in with a given animation <i>duration</i> and <i>scale</i> value.
+This method centers the view on the specified point (by its <i>index</i>) and zooms in with a given animation <i>duration</i> and <i>scale</i> value. On WebGPU, zooming starts after the GPU returns the point’s position.
 
 * **`index`** (Number): The index of the point to zoom into.
 * **`duration`** (Number, optional): The animation duration in milliseconds. Default is 700.
@@ -659,14 +659,14 @@ Both modes exclude points with a zero resolved target size. In `'touch'` mode, t
 
 ### <a name="async_area_selection" href="#async_area_selection">#</a> graph.<b>findPointsInRectAsync</b>(<i>rect</i>) and graph.<b>findPointsInPolygonAsync</b>(<i>polygonPath</i>)
 
-Use these methods on either backend after [`render()`](#render). For a headless Graph, set the viewport and camera with `setViewTransform()` first.
+On either backend, await [`graph.ready`](#ready) and apply the data with [`render()`](#render) before querying. For a headless Graph, set the viewport and camera with `setViewTransform()` first.
 
 ```ts
 const ids = await graph.findPointsInRectAsync([[24, 32], [120, 96]])
 if (ids !== null) graph.setConfigPartial({ highlightedPointIndices: ids })
 ```
 
-Each query uses the selection rules above and captures the positions and view at the time of the call. The promise resolves to the selected indices (`[]` for no hits), or `null` if a position or link replacement invalidated the query, the graph was destroyed, the device was lost, or the WebGL2 copy timed out. Other GPU errors can reject the promise. Independent queries can finish out of order.
+Each query captures the positions and view at the time of the call. The promise resolves to the selected indices (`[]` for no hits). Ignore `null` results, which can occur before initialization, after `setPointPositions()` or `setLinks()` invalidates the query, on destruction or device loss, or on a WebGL2 copy timeout. Other GPU errors can reject the promise. Queries can finish out of order, so during a drag apply only the latest request’s result.
 
 ### <a name="get_neighboring_point_indices" href="#get_neighboring_point_indices">#</a> graph.<b>getNeighboringPointIndices</b>(<i>pointIndices</i>)
 
@@ -872,7 +872,7 @@ This method converts a flat array of point positions into an array of tuple pair
 
 ### <a name="get_point_positions_async" href="#get_point_positions_async">#</a> graph.<b>getPointPositionsAsync</b>([<i>out</i>])
 
-Returns a promise for a `Float32Array` of point positions in `[x0, y0, x1, y1, …]` order on either backend. A sufficiently large `out` array is reused. The result can be empty if the point count changes during the read.
+Returns a promise for a `Float32Array` of point positions in `[x0, y0, x1, y1, …]` order on either backend. A sufficiently large `out` array is reused. If the point count changes during the read, the result can be empty. If you replace the layout without changing the count, the read can still return the earlier snapshot.
 
 ### <a name="get_point_positions" href="#get_point_positions">#</a> graph.<b>getPointPositions</b>()
 
@@ -892,7 +892,7 @@ On WebGL, reading positions back from the GPU blocks until the GPU finishes its 
 
 ### <a name="ready" href="#ready">#</a> graph.<b>ready</b>
 
-A `Promise<void>` that resolves when the graph has completed initialization and is ready to use. Queued calls replay before `ready` resolves. If the graph is destroyed during startup, `ready` can resolve without replay.
+A `Promise<void>` that resolves after initialization and rejects if initialization fails. Data setters and `render()` called during startup replay in order before `ready` resolves. Reads and selections do not queue. Await `graph.ready` before requesting them. If the graph is destroyed during startup, `ready` can resolve without replay.
 
 **Example:**
 ```javascript
@@ -907,7 +907,7 @@ const positions = await graph.getPointPositionsAsync()
 
 ### <a name="is_ready" href="#is_ready">#</a> graph.<b>isReady</b>
 
-A boolean property that indicates whether the graph has completed initialization (`true`) or is still initializing (`false`). Use it to check readiness without awaiting a promise.
+A boolean property that is `true` after initialization and `false` during startup, after initialization fails or after destruction.
 
 **Example:**
 ```javascript

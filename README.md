@@ -33,15 +33,18 @@ npm install @cosmos.gl/graph
 
 Once `3.7.0-webgpu` is published, install it with `npm install @cosmos.gl/graph@webgpu`.
 WebGL 2 remains the default. To opt in to WebGPU, use `new Graph(div, { ...config, webgpu: true })`.
-See the [Migration Guide](https://github.com/cosmosgl/graph/blob/experiment/cosmos-gpu-lab/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37) for updated dependencies and APIs.
+If initialization fails, `graph.ready` rejects. To fall back, create a new WebGL 2 Graph.
+On WebGPU, use `await graph.getPointPositionsAsync()` and async area selections. See the
+[Migration Guide](https://github.com/cosmosgl/graph/blob/93fe1b346a8394673ba9f98804e8b902200a0762/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37) for updated dependencies and APIs.
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
 
 ```ts
-import { Graph } from '@cosmos.gl/graph'
+import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 
 const div = document.querySelector('div')
-const config = {
+if (!div) throw new Error('Missing graph container')
+const config: GraphConfig = {
   simulationFriction: 0.1, // keeps the graph inert
   simulationGravity: 0, // disables the gravity force
   simulationRepulsion: 0.5, // increases repulsion between points
@@ -51,7 +54,7 @@ const config = {
   fitViewPadding: 0.3, // centers the graph with a padding of ~30% of screen
   rescalePositions: false, // rescale positions, useful when coordinates are too small
   enableDrag: true, // enable dragging points
-  onClick: (pointIndex) => { console.log('Clicked point index: ', pointIndex) },
+  onPointClick: (pointIndex) => { console.log('Clicked point index: ', pointIndex) },
   /* ... */
 }
 
@@ -85,7 +88,7 @@ graph.render()
 cosmos.gl v3.0 brings a new rendering engine, async initialization, and several new features:
 
 - **luma.gl (WebGL 2)** — rendering ported from regl to [luma.gl](https://luma.gl/), with support for sharing a custom `Device` across multiple graphs via `new Graph(div, config, devicePromise)`.
-- **Async initialization** — the constructor returns immediately; all public methods queue until the device is ready. Use `graph.ready` / `graph.isReady` to know when the graph is usable.
+- **Async initialization** — data setters and `render()` queue during startup. Await `graph.ready` before reading positions or selecting points.
 - **Simulation control** — rendering is now separate from simulation. The simulation starts automatically by default; use `start()`, `stop()`, `pause()`, and `unpause()` to control it independently.
 - **Link sampling** — sample visible links on screen with `getSampledLinks()` and `getSampledLinkPositionsMap()` for rendering labels or overlays along links.
 - **Touch and pen support** — tap, drag, and pinch-to-zoom on phones and tablets. Long-press (~500 ms) triggers context menu callbacks. `onMouseMove` and all click callbacks fire from touch input.

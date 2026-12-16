@@ -11,7 +11,8 @@
  * Each draw workload and the force phase have 12 warm-up and 60 measured frames.
  * Both renderers check for GPU completion using the same posted-task loop.
  * Draw and step times include that wait. Force benchmark FPS includes
- * browser pacing and GPU waits after stepping and drawing.
+ * browser pacing and GPU waits after stepping and drawing. FPS is shown
+ * without a winner because the display refresh rate can limit both runs.
  * Before timing, each pass samples 20 empty waits. Close draw or step times are
  * reported without a winner when either run pair falls within the sum of
  * the two renderers' worst 95th-percentile empty waits, with a 0.1 ms minimum.
@@ -174,12 +175,10 @@ function renderResults (panel: HTMLDivElement, results: Results): void {
     stepSavings = `${percentage} less time`
   }
 
-  let fpsLeader: Renderer | undefined
-  if (glFps !== gpuFps) fpsLeader = glFps > gpuFps ? webgl : webgpu
   const rows = panel.querySelectorAll<HTMLTableRowElement>('tr[data-metric]')
   const metrics = [
     { values: [glStep, gpuStep], unit: 'ms', leader: stepLeader },
-    { values: [glFps, gpuFps], unit: 'FPS', leader: fpsLeader },
+    { values: [glFps, gpuFps], unit: 'FPS' },
     ...drawWorkloads.map(({ id }) => {
       const glDraw = displayed(webgl, run => run.draw[id])
       const gpuDraw = displayed(webgpu, run => run.draw[id])

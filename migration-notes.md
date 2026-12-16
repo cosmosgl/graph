@@ -27,8 +27,12 @@ before calling WebGL-only methods. Use `deck.pickObjectAsync()` for WebGPU picki
 
 ## Switching a graph to WebGPU
 
-Pass `{ webgpu: true }` at construction and await `graph.ready`. It rejects if WebGPU
-is unavailable or a borrowed device uses the wrong backend.
+WebGL 2 is the default. Pass `{ webgpu: true }` at construction to opt in.
+If WebGPU is unavailable or a borrowed device uses the wrong backend, `graph.ready`
+rejects. To fall back, create a new Graph without `webgpu: true` on a WebGL 2 device.
+
+Data setters and `render()` queue during startup. Await `graph.ready` before reading
+positions or selecting points. WebGPU requires the async methods below.
 
 | WebGL synchronous call | Fresh result on either engine |
 | --- | --- |
@@ -36,8 +40,8 @@ is unavailable or a borrowed device uses the wrong backend.
 | `graph.findPointsInRect(rect)` | `await graph.findPointsInRectAsync(rect)` |
 | `graph.findPointsInPolygon(vertices)` | `await graph.findPointsInPolygonAsync(vertices)` |
 
-Area queries can finish out of order. An invalidated query returns `null`, while
-a selection with no hits returns `[]`.
+Area queries can finish out of order. Apply only the latest request’s result.
+Ignore `null` (unavailable or invalidated). An empty array means no hits.
 
 WebGPU's synchronous label, tracker and cluster getters return the latest completed
 sample. For fresh positions, await `graph.getTrackedPointPositionsMapAsync()`,
@@ -366,7 +370,9 @@ You can track transition lifecycle via:
 
 #### Async Initialization
 
-Initialization is now fully asynchronous — the constructor returns immediately. You don't need to change your setup code since all public methods (`setConfig`, `setPointPositions`, `setLinks`, etc.) automatically queue until the device is ready. But if you need to read data back (like `getPointPositions()`), wait for initialization to complete first:
+The constructor returns immediately. Calls such as `setConfig()`, `setPointPositions()`,
+`setLinks()` and `render()` queue during initialization. Wait for `graph.ready` before
+reading positions or selecting points.
 
 ```ts
 const graph = new Graph(div, config)
@@ -377,7 +383,7 @@ graph.render()                     // safe to call immediately, will be queued
 await graph.ready
 const currentPositions = graph.getPointPositions()
 
-// Or check synchronously:
+// Or check readiness synchronously
 if (graph.isReady) {
   const currentPositions = graph.getPointPositions()
 }

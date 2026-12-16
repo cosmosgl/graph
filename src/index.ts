@@ -953,7 +953,8 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Gets a link's width by its index, as drawn: while link widths transition, it moves with them.
+   * Gets a link's logical width during a transition or at rest, before scaling,
+   * rendering limits and hover or focus adjustments.
    *
    * @param {number} index - The index of the link.
    * @returns {number | undefined} The width, or `undefined` for an index outside the links.

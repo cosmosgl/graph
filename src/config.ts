@@ -53,10 +53,10 @@ export interface GraphConfigInterface {
   enableSimulation: boolean;
   /**
    * If set to `false`, cosmos.gl never schedules its own `requestAnimationFrame`
-   * loop. The host application drives the graph instead: call `step()` to advance
-   * the simulation and `renderOneFrame()` to draw. Use this when embedding cosmos.gl
-   * in an application with its own frame scheduler (deck.gl, map renderers, game
-   * engines, notebooks).
+   * loop. On a mounted graph, call `renderOneFrame()` to advance a running
+   * simulation and draw, or `step()` to advance without drawing. Use this when
+   * embedding cosmos.gl in an application with its own frame scheduler (deck.gl,
+   * map renderers, game engines, notebooks).
    * Can be toggled at runtime using `setConfig` or `setConfigPartial`.
    * Default value: `true`
    */
@@ -111,8 +111,8 @@ export interface GraphConfigInterface {
   spaceSize: number;
 
   /**
-   * The default color to use for points when no point colors are provided,
-   * or if the color value in the array is `undefined` or `null`.
+   * The default color for present points when no matching point-color array is provided,
+   * or for each `NaN` channel in that array.
    * This can be either a hex color string (e.g., '#b3b3b3') or an array of RGBA values
    * in the format `[red, green, blue, alpha]` where each value is a number between 0 and 1.
    * Default value: '#b3b3b3'
@@ -143,15 +143,15 @@ export interface GraphConfigInterface {
   pointGreyoutOpacity?: number;
 
   /**
-   * The default size value to use for points when no point sizes are provided or
-   * if the size value in the array is `undefined` or `null`.
+   * The default size for present points when no matching point-size array is provided,
+   * or for a `NaN` entry in that array.
    * Default value: `4`
   */
   pointDefaultSize: number;
 
   /**
-   * The default shape to use for points when no point shapes are provided via `setPointShapes()`,
-   * or if the shape value in the array is `undefined`, `null`, or invalid.
+   * The default shape when no matching array is provided via `setPointShapes()`,
+   * or for an invalid entry such as `NaN`.
    * Accepts a `PointShape` enum value (e.g., `PointShape.Circle`), a plain number (e.g., `2`), or a numeric string (e.g., `"2"`).
    * Default value: `PointShape.Circle`
    */
@@ -369,8 +369,8 @@ export interface GraphConfigInterface {
   linkDefaultWidth: number;
 
   /**
-   * The default style (stroke pattern) to use for links when no link styles are provided via `setLinkStyles()`,
-   * or if the style value in the array is `undefined`, `null`, or invalid.
+   * The default style (stroke pattern) when no matching array is provided via `setLinkStyles()`,
+   * or for an invalid entry such as `NaN`.
    * Accepts a `LinkStyle` enum value (e.g., `LinkStyle.Solid`), a plain number (e.g., `1`), or a numeric string (e.g., `"1"`).
    * `0` = Solid, `1` = Dashed, `2` = Dotted.
    * Default value: `LinkStyle.Solid`
@@ -415,7 +415,9 @@ export interface GraphConfigInterface {
    */
   hoveredLinkWidthIncrease: number;
   /**
-   * Scale factor for the link width.
+   * Scale factor for the link width. After scaling and zoom, WebGPU caps links
+   * at 64 CSS pixels without arrows or 128 including the arrowhead.
+   * Hover and focus increases apply afterward.
    * Default value: `1`
    */
   linkWidthScale: number;

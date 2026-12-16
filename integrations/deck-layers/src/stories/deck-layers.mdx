@@ -20,7 +20,8 @@ Install matching versions of the two: they are released together. Name deck.gl a
 `~9.3.0` even if your app has them already: deck.gl 9.3 takes luma.gl with a caret that resolves
 to 9.4 today, and the layer needs one luma.gl copy inside `~9.3.0`.
 
-The upcoming `3.7.0-webgpu` release uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
+The `3.7.0-webgpu` preview uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
+Once published, install both cosmos.gl packages with the `webgpu` tag.
 
 ```bash
 npm install @cosmos.gl/deck-layers@webgpu @cosmos.gl/graph@webgpu @deck.gl/core@10.0.0-beta.1
@@ -134,19 +135,27 @@ Try it: Recolor in [Graph layer](../?path=/story/examples-integrations--graph-la
 A new `points` or `links` array reloads the graph. Keep the surviving layout by handing each
 point its last position through `getPointPosition`; points without one seed randomly. A data
 change does not reheat the simulation, so give it some energy afterwards.
-On WebGPU, replace `graph.getPointPositionsArray()` with `await graph.getPointPositionsAsync()`.
+Take the snapshot before replacing `nodes`. Discard it if the data changes while you wait.
 
 ```js
-const positions = graph.getPointPositionsArray() // before the change
-const lastPosition = new Map(nodes.map((p, i) => [p.id, [positions[i * 2], positions[i * 2 + 1]]]))
+const previousNodes = nodes
+const positions = await graph.getPointPositionsAsync()
 
-new CosmosGraphLayer({
-  // …
-  points: nextNodes,
-  links: nextEdges,
-  getPointPosition: (p) => lastPosition.get(p.id),
-})
-graph.start(0.5)
+if (nodes === previousNodes && positions.length === previousNodes.length * 2) {
+  const oldIndex = new Map(previousNodes.map((p, i) => [p.id, i]))
+  const layer = new CosmosGraphLayer({
+    id: 'graph',
+    points: nextNodes,
+    links: nextEdges,
+    getPointId: (p) => p.id,
+    getPointPosition: (p) => {
+      const i = oldIndex.get(p.id)
+      return i === undefined ? undefined : [positions[i * 2], positions[i * 2 + 1]]
+    },
+    onGraphDataLoaded: ({ graph }) => graph.start(0.5),
+  })
+  deck.setProps({ layers: [layer] })
+}
 ```
 
 Try it: Add cluster and Remove cluster in [Graph layer](../?path=/story/examples-integrations--graph-layer).
@@ -184,7 +193,9 @@ after each load and maps your data to them: `pointIndexById`, and `links`, the a
 the graph holds in its order (links that name no point are dropped). Send such arrays from
 there, and again on every reload.
 
-Check `graph.backend` before using backend-specific methods in either callback.
+`onGraphCreated` runs before `graph.ready` resolves. Use `onGraphDataLoaded` to read
+positions after the layer loads its data. Check `graph.backend` before using
+backend-specific methods in either callback.
 
 ```js
 let graph
@@ -199,9 +210,10 @@ new CosmosGraphLayer({
   },
 })
 
-graph.pause()
-graph.start(0.3)              // reheat: 0 is still, 1 is full energy
-graph.setPinnedPoint(3, true) // hold point 3 where it is
+// From your controls after the first load
+const pause = () => graph.pause()
+const reheat = () => graph.start(0.3)          // 0 is still, 1 is full energy
+const pin = () => graph.setPinnedPoint(3, true) // hold point 3 where it is
 ```
 
 Try it: [Graph on a map](../?path=/story/examples-integrations--graph-on-map) sets shapes,
@@ -233,8 +245,9 @@ const labels = () => new TextLayer({
 })
 ```
 
-A point that is not there is left out. To read every point at once, use
-`graph.getPointPositionsArray()` on WebGL2 or `await graph.getPointPositionsAsync()` on either backend.
+A point that is not there is left out. On WebGPU the map holds the last completed sample
+and can be empty at first. For a fresh snapshot, await `graph.getTrackedPointPositionsMapAsync()`
+or use `await graph.getPointPositionsAsync()` for all points on either backend.
 
 Try it: the hub labels in [Graph layer](../?path=/story/examples-integrations--graph-layer).
 
@@ -284,13 +297,17 @@ Match the Graph backend to the device that Deck selected.
 ```js
 const device = await devicePromise // from Deck's onDeviceInitialized
 const graph = new Graph(null, { ...config, webgpu: device.type === 'webgpu' }, devicePromise)
+await graph.ready
 graph.setPointPositions(positions)
 graph.setLinks(links)
 graph.render()
 
-new CosmosGraphLayer({ id: 'graph', graph })
+deck.setProps({ layers: [new CosmosGraphLayer({ id: 'graph', graph })] })
 
-graph.destroy() // before deck.finalize(): the device is deck's
+function dispose() {
+  graph.destroy() // before deck.finalize(): the device is deck's
+  deck.finalize()
+}
 ```
 
 Try it: [Mini graphs](../?path=/story/examples-integrations--mini-graphs).
@@ -338,7 +355,7 @@ so this scales like `CosmosGraphLayer` does. Create the simulation on deck's dev
 On a WebGPU Graph, call `graph.getPointPositionBuffer()` on every draw, including picking.
 It returns a descriptor (`positions`) or `undefined`. When available, bind `positions.buffer`.
 The simulation owns the buffer and can replace it after a step.
-See the [WebGPU preview API](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/migration-notes.md#switching-a-graph-to-webgpu) for the record layout.
+See the [WebGPU preview API](https://github.com/cosmosgl/graph/blob/93fe1b346a8394673ba9f98804e8b902200a0762/migration-notes.md#switching-a-graph-to-webgpu) for the record layout.
 
 Try it: [Custom deck layers](../?path=/story/examples-integrations--custom-deck-layers).
 
@@ -356,4 +373,4 @@ Try it: [Custom deck layers](../?path=/story/examples-integrations--custom-deck-
   the layer asks for one. The box is in space coordinates — map it through `modelMatrix` (and,
   on a map, unproject it) before fitting a viewport to it.
 - **The package README** has the full ownership table and the `PositionTextureSource` contract:
-  [Deck Layers preview README](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/integrations/deck-layers/README.md#driving-the-graph).
+  [Deck Layers preview README](https://github.com/cosmosgl/graph/blob/93fe1b346a8394673ba9f98804e8b902200a0762/integrations/deck-layers/README.md#driving-the-graph).
