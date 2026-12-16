@@ -10,6 +10,8 @@ Versions are released in lockstep with `@cosmos.gl/graph` — install matching v
 
 ## Install
 
+The stable cosmos.gl **3.6.x** line uses **deck.gl 9.3.x** and **luma.gl 9.3.x**.
+
 ```bash
 npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.gl/core@~9.3.0 @luma.gl/engine@~9.3.0 @luma.gl/shadertools@~9.3.0 @luma.gl/webgl@~9.3.0
 ```
@@ -17,6 +19,22 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 `@cosmos.gl/graph`, `@deck.gl/core` and `@luma.gl/*` are peer dependencies: the whole
 point is that cosmos, deck and the layer share **one** luma.gl device, which requires
 one luma.gl installation. deck.gl `~9.3` pairs with luma.gl `~9.3`.
+
+The `3.7.0-webgpu` preview uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
+Once published, install both cosmos.gl packages with the `webgpu` tag.
+
+```bash
+npm install @cosmos.gl/deck-layers@webgpu @cosmos.gl/graph@webgpu @deck.gl/core@10.0.0-beta.1
+```
+
+For the luma.gl 10 peers and updated imports, see the
+[luma 10 preview migration guide](https://github.com/cosmosgl/graph/blob/v3.7.0-webgpu/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37).
+
+The layer follows Deck's device. Standalone Deck 10 beta prefers WebGPU when available.
+Use `deviceProps: { type: 'webgl' }` for WebGL 2. To require WebGPU,
+import `webgpuAdapter` from `@luma.gl/core/webgpu` and set
+`deviceProps: { type: 'webgpu', adapters: [webgpuAdapter] }` on Deck.
+Use `deck.pickObjectAsync()` for programmatic WebGPU picking.
 
 ## CosmosGraphLayer
 
@@ -96,6 +114,7 @@ new CosmosGraphLayer({
   grab, moved with the pointer, released per `unpinOnDragEnd`; `dragReheatAlpha` restarts the
   simulation at a low alpha so the graph responds around the moving point. View panning is
   suppressed only while a point is grabbed. Works on a map as well.
+  Removing the layer or replacing its graph mid-drag restores the original pin state.
 - **Not yet**: a headless `Graph` applies data changes at once, so `transitions` and the
   transition keys of `config` have no effect; a host-driven transition clock is the next step.
 
@@ -109,6 +128,9 @@ The layer's `Graph` is yours to call — `onGraphCreated` hands it over, and
 | `setPointShapes`, `setLinkArrows`, `setLinkStyles`, `setLinkStrength`, `setPointClusters`, `setClusterPositions`, `setPinnedPoint(s)`, `start` / `pause` / `unpause`, `trackPointPositionsByIndices`, position reads, `setPointPosition` / `setPointPositionsByIndices` | `setPointPositions`, `setLinks`: loaded again whenever `points` or `links` change. `setPointColors`, `setPointSizes`, `setLinkColors`, `setLinkWidths`: the layer's while you give the matching accessor or attribute, yours otherwise |
 | — | `config`: applied again whenever it changes, and `Graph.setConfig` resets what a new config leaves out, so set config through the prop |
 
+`onGraphCreated` runs before `graph.ready` resolves. Use `onGraphDataLoaded` to read
+positions after the layer loads its data. Check `graph.backend` before using
+backend-specific methods in either callback.
 The layer also steps the graph each frame while it runs (`pause()` it to step it yourself,
 then `deck.redraw()` after each `step()`).
 
@@ -149,6 +171,7 @@ create it before the layer exists, keep it across layer removals, or drive it fr
 elsewhere in the app. It must run on deck's device. The layer steps it from deck's timeline
 and draws it, but never configures or destroys it. `config` and `onGraphCreated` apply only
 to a graph the layer creates.
+Match the Graph backend to the device that Deck selected.
 
 `points` decides who loads the data. Leave it out and the layer draws whatever the graph
 holds and writes nothing into it — not even the styling accessors: load and style the graph
@@ -157,13 +180,23 @@ the layer. Give the layer `points` (and `links`) and it loads them into the grap
 accessors, over whatever it held, once the device check has passed.
 
 ```js
-let deck
-const devicePromise = new Promise((resolve) => {
-  deck = new Deck({ /* … */, onDeviceInitialized: resolve, layers: [] })
+import { Deck, OrthographicView } from '@deck.gl/core'
+import { Graph } from '@cosmos.gl/graph'
+import { CosmosGraphLayer } from '@cosmos.gl/deck-layers'
+
+let onDeviceInitialized
+const devicePromise = new Promise((resolve) => { onDeviceInitialized = resolve })
+const deck = new Deck({
+  views: new OrthographicView({ flipY: false }),
+  initialViewState: { target: [2048, 2048, 0], zoom: -2 },
+  onDeviceInitialized,
+  layers: [],
 })
 
-// headless, on deck's device, never destroyed by cosmos; the application loads it
-const graph = new Graph(null, config, devicePromise)
+// The app owns the headless Graph on Deck's device.
+const device = await devicePromise
+const graph = new Graph(null, { ...config, webgpu: device.type === 'webgpu' }, devicePromise)
+await graph.ready
 graph.setPointPositions(positions)
 graph.setPointColors(colors) // cosmos's 0..1
 graph.setLinks(links)
@@ -179,9 +212,11 @@ graph.pause()
 graph.step()
 deck.redraw()
 
-// Teardown order matters: the device belongs to deck.
-graph.destroy()
-deck.finalize()
+// When the app is done, release the graph before Deck's device.
+function dispose() {
+  graph.destroy()
+  deck.finalize()
+}
 ```
 
 Several layers can draw one graph, say a main view and a minimap: it steps once per frame
@@ -192,7 +227,7 @@ data never reheats: call `graph.start()` after `render()` when the simulation ha
 
 To draw the layout some other way — your own deck layers with deck's picking and attribute
 pipeline, a Three.js material, a MapLibre custom layer — type your input against
-`PositionTextureSource` from `@cosmos.gl/graph`. `Graph` and `GraphSimulation` both implement
+`PositionTextureSource` from `@cosmos.gl/graph`. On WebGL2, `Graph` and `GraphSimulation` both implement
 it. `getPointPositionTexture()` returns a `PointPositionTexture`: point `i` lives at texel
 `(i % textureSize, floor(i / textureSize))` as `[x, y, i, unused]`, an absent point reads as
 NaN, and the handle changes as the simulation ping-pongs, so re-fetch it whenever `version`
@@ -208,6 +243,11 @@ device, drawn by two deck layers of its own (`PointsLayer`, `LinksLayer` in the
 story's sources) that `texelFetch` the texture by instance index — with binary attributes,
 `highlightColor`, hover and a drag that pins the grabbed point. They are example code, not package exports: copy them and make them yours.
 
+On a WebGPU Graph, call `graph.getPointPositionBuffer()` on every draw, including picking.
+It returns a descriptor (`positions`) or `undefined`. When available, bind `positions.buffer`.
+The simulation owns the buffer and can replace it after a step.
+See the [WebGPU preview API](https://github.com/cosmosgl/graph/blob/v3.7.0-webgpu/migration-notes.md#switching-a-graph-to-webgpu) for the record layout.
+
 ## The universal fallback: CPU readback
 
 When you need stock deck layers (attribute transitions, extensions, text at positions),
@@ -216,7 +256,8 @@ recipe works with any rendering host, at the cost of a per-snapshot GPU→CPU co
 Practical up to tens of thousands of points; throttle the snapshots.
 
 ```js
-const simulation = new GraphSimulation(config) // its own hidden device
+const simulation = new GraphSimulation(config) // its own hidden WebGL 2 device
+await simulation.ready
 // per animation frame: simulation.step()
 // every ~100 ms: await simulation.getPointPositionsAsync(positions), then update
 // a ScatterplotLayer/LineLayer with `data: {length, attributes}` and an updateTrigger
@@ -224,8 +265,7 @@ const simulation = new GraphSimulation(config) // its own hidden device
 
 ## Constraints
 
-- **WebGL 2 only** — cosmos.gl is WebGL-only; the layer throws an actionable error on a
-  WebGPU device.
+- **WebGL 2 only** in cosmos.gl 3.6.x. The 3.7 preview supports WebGL 2 and WebGPU.
 - **One luma.gl installation** — a `Device` shared across duplicate luma.gl copies is
   not a supported boundary; keep the peer versions aligned.
 - **A flat, y-up view** — `OrthographicView({ flipY: false })`, or a map at pitch 0 and

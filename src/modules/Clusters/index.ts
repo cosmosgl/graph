@@ -160,8 +160,7 @@ export class Clusters extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.clusterTexture.copyImageData({
-        data: clusterState,
+      this.clusterTexture.writeData(clusterState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -169,8 +168,7 @@ export class Clusters extends CoreModule {
       })
     } else {
       // Size hasn't changed, just update the data
-      this.clusterTexture.copyImageData({
-        data: clusterState,
+      this.clusterTexture.writeData(clusterState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -191,8 +189,7 @@ export class Clusters extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.clusterPositionsTexture.copyImageData({
-        data: clusterPositions,
+      this.clusterPositionsTexture.writeData(clusterPositions, {
         bytesPerRow: getBytesPerRow('rgba32float', this.clustersTextureSize),
         mipLevel: 0,
         x: 0,
@@ -200,8 +197,7 @@ export class Clusters extends CoreModule {
       })
     } else {
       // Update data
-      this.clusterPositionsTexture.copyImageData({
-        data: clusterPositions,
+      this.clusterPositionsTexture.writeData(clusterPositions, {
         bytesPerRow: getBytesPerRow('rgba32float', this.clustersTextureSize),
         mipLevel: 0,
         x: 0,
@@ -222,8 +218,7 @@ export class Clusters extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.clusterForceCoefficientTexture.copyImageData({
-        data: clusterForceCoefficient,
+      this.clusterForceCoefficientTexture.writeData(clusterForceCoefficient, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -231,8 +226,7 @@ export class Clusters extends CoreModule {
       })
     } else {
       // Update data
-      this.clusterForceCoefficientTexture.copyImageData({
-        data: clusterForceCoefficient,
+      this.clusterForceCoefficientTexture.writeData(clusterForceCoefficient, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -257,8 +251,7 @@ export class Clusters extends CoreModule {
         format: 'rgba32float',
         usage: Texture.SAMPLE | Texture.RENDER | Texture.COPY_DST,
       })
-      this.centermassTexture.copyImageData({
-        data: new Float32Array(clustersTextureDataSize).fill(0),
+      this.centermassTexture.writeData(new Float32Array(clustersTextureDataSize).fill(0), {
         bytesPerRow: getBytesPerRow('rgba32float', this.clustersTextureSize),
         mipLevel: 0,
         x: 0,
@@ -272,8 +265,7 @@ export class Clusters extends CoreModule {
       })
     } else {
       // Clear the centermass texture (fill with zeros)
-      this.centermassTexture.copyImageData({
-        data: new Float32Array(clustersTextureDataSize).fill(0),
+      this.centermassTexture.writeData(new Float32Array(clustersTextureDataSize).fill(0), {
         bytesPerRow: getBytesPerRow('rgba32float', this.clustersTextureSize),
         mipLevel: 0,
         x: 0,

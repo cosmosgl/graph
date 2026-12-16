@@ -1,5 +1,5 @@
 import { drag } from 'd3-drag'
-import { Store } from '@/graph/modules/Store'
+import { Store, type Hovered } from '@/graph/modules/Store'
 import { type GraphConfigInterface } from '@/graph/config'
 import { Transition, TransitionProperty } from '@/graph/modules/Transition'
 
@@ -18,11 +18,12 @@ export class Drag {
         this.transition.isActiveFor(TransitionProperty.Positions) ||
         this.transition.isActiveFor(TransitionProperty.PointSizes)
       ) return undefined
-      return this.store.hoveredPoint && !this.store.isSpaceKeyPressed ? { x: event.x, y: event.y } : undefined
+      return this.getSubject() && !this.store.isSpaceKeyPressed ? { x: event.x, y: event.y } : undefined
     })
     .on('start', (e) => {
-      if (this.store.hoveredPoint) {
-        this.store.draggingPointIndex = this.store.hoveredPoint.index
+      const subject = this.getSubject()
+      if (subject) {
+        this.store.draggingPointIndex = subject.index
         this.isActive = true
         this.config.onDragStart?.(e)
       }
@@ -36,7 +37,10 @@ export class Drag {
       this.config.onDragEnd?.(e)
     })
 
-  public constructor (store: Store, config: GraphConfigInterface, transition: Transition) {
+  public constructor (
+    store: Store, config: GraphConfigInterface, transition: Transition,
+    private readonly getSubject: () => Hovered | undefined = (): Hovered | undefined => store.hoveredPoint
+  ) {
     this.store = store
     this.config = config
     this.transition = transition

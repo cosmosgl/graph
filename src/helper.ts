@@ -1,6 +1,6 @@
 import { color as d3Color } from 'd3-color'
 import { Device, Framebuffer } from '@luma.gl/core'
-import { WebGLDevice } from '@luma.gl/webgl'
+import type { WebGLDevice } from '@luma.gl/core/webgl'
 import DOMPurify, { type Config as DOMPurifyConfig } from 'dompurify'
 
 import { MAX_POINT_SIZE } from '@/graph/modules/Store'
@@ -75,7 +75,7 @@ export function rgbToBrightness (r: number, g: number, b: number): number {
  *
  * Current status: Deprecated but still functional. Keeping for now until full migration can be planned.
  *
- * @note Cosmos currently supports WebGL only; support for other device types will be added later.
+ * @note This helper supports WebGL only.
  */
 export function readPixels (device: Device, fbo: Framebuffer, sourceX = 0, sourceY = 0, sourceWidth?: number, sourceHeight?: number): Float32Array {
   // Let luma.gl auto-allocate based on texture format
@@ -135,7 +135,6 @@ export function getMaxPointSize (device: Device, pixelRatio: number): number {
     return (range?.[1] ?? MAX_POINT_SIZE) / pixelRatio
   }
   case 'webgpu':
-    // Will be implemented when WebGPU support is added
     return MAX_POINT_SIZE / pixelRatio
   default:
     return MAX_POINT_SIZE / pixelRatio

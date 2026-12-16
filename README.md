@@ -8,7 +8,7 @@
 </p>
 <p align="center" style="font-size: 1.2rem;">GPU-accelerated Force Graph</p>
 
-**cosmos.gl** is a high-performance WebGL Force Graph algorithm and rendering engine. All the computations and drawing occur on the GPU in fragment and vertex shaders, avoiding expensive memory operations. It enables the real-time simulation of network graphs consisting of hundreds of thousands of points and links on modern hardware.
+**cosmos.gl** is a high-performance WebGL 2 and WebGPU Force Graph algorithm and rendering engine. All the computations and drawing occur on the GPU in shaders, avoiding expensive memory operations. It enables the real-time simulation of network graphs consisting of hundreds of thousands of points and links on modern hardware.
 
 This engine powers 🪐 [Cosmograph](https://cosmograph.app) — a toolset for exploring complex networks and AI embeddings.
 
@@ -23,21 +23,28 @@ This engine powers 🪐 [Cosmograph](https://cosmograph.app) — a toolset for e
 
 ### Quick Start
 
-Install the package:
+Install the stable npm release:
 
 ```bash
 npm install @cosmos.gl/graph
 ```
 
-> **Note:** [luma.gl](https://luma.gl) (`@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools`, `@luma.gl/webgl`, compatible range `~9.3.0`) is a peer dependency. npm 7+ installs it automatically; with Yarn, or pnpm configurations that skip auto-installing peers, add the four packages explicitly at `~9.3.0` — a bare install gets a newer luma.gl. Keeping luma.gl as a peer lets cosmos.gl share one luma.gl installation — and one GPU `Device` — with hosts like deck.gl.
+> **Note:** For cosmos.gl 3.6.x, [luma.gl](https://luma.gl) (`@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/shadertools`, `@luma.gl/webgl`, compatible range `~9.3.0`) is a peer dependency. npm 7+ installs it automatically; with Yarn, or pnpm configurations that skip auto-installing peers, add the four packages explicitly at `~9.3.0` — a bare install gets a newer luma.gl. Keeping luma.gl as a peer lets cosmos.gl share one luma.gl installation — and one GPU `Device` — with hosts like deck.gl.
+
+The `3.7.0-webgpu` preview uses luma.gl 10.0.6. Once published, install it with `npm install @cosmos.gl/graph@webgpu`.
+WebGL 2 remains the default. To opt in to WebGPU, use `new Graph(div, { ...config, webgpu: true })`.
+If initialization fails, `graph.ready` rejects. To fall back, create a new WebGL 2 Graph.
+On WebGPU, use `await graph.getPointPositionsAsync()` and async area selections. See the
+[Migration Guide](https://github.com/cosmosgl/graph/blob/v3.7.0-webgpu/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37) for updated dependencies and APIs.
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
 
 ```ts
-import { Graph } from '@cosmos.gl/graph'
+import { Graph, type GraphConfig } from '@cosmos.gl/graph'
 
 const div = document.querySelector('div')
-const config = {
+if (!div) throw new Error('Missing graph container')
+const config: GraphConfig = {
   simulationFriction: 0.1, // keeps the graph inert
   simulationGravity: 0, // disables the gravity force
   simulationRepulsion: 0.5, // increases repulsion between points
@@ -47,7 +54,7 @@ const config = {
   fitViewPadding: 0.3, // centers the graph with a padding of ~30% of screen
   rescalePositions: false, // rescale positions, useful when coordinates are too small
   enableDrag: true, // enable dragging points
-  onClick: (pointIndex) => { console.log('Clicked point index: ', pointIndex) },
+  onPointClick: (pointIndex) => { console.log('Clicked point index: ', pointIndex) },
   /* ... */
 }
 
@@ -81,7 +88,7 @@ graph.render()
 cosmos.gl v3.0 brings a new rendering engine, async initialization, and several new features:
 
 - **luma.gl (WebGL 2)** — rendering ported from regl to [luma.gl](https://luma.gl/), with support for sharing a custom `Device` across multiple graphs via `new Graph(div, config, devicePromise)`.
-- **Async initialization** — the constructor returns immediately; all public methods queue until the device is ready. Use `graph.ready` / `graph.isReady` to know when the graph is usable.
+- **Async initialization** — data setters and `render()` queue during startup. Await `graph.ready` before reading positions or selecting points.
 - **Simulation control** — rendering is now separate from simulation. The simulation starts automatically by default; use `start()`, `stop()`, `pause()`, and `unpause()` to control it independently.
 - **Link sampling** — sample visible links on screen with `getSampledLinks()` and `getSampledLinkPositionsMap()` for rendering labels or overlays along links.
 - **Touch and pen support** — tap, drag, and pinch-to-zoom on phones and tablets. Long-press (~500 ms) triggers context menu callbacks. `onMouseMove` and all click callbacks fire from touch input.
@@ -143,7 +150,7 @@ Check the [Migration Guide](./migration-notes.md) for upgrading from v1.
 - 🧑‍💻 [Quick Start](https://cosmosgl.github.io/graph/?path=/docs/welcome-to-cosmos-gl--docs)
 - 🛠 [Configuration](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs)
 - ⚙️ [API Reference](https://cosmosgl.github.io/graph/?path=/docs/api-reference--docs)
-- 🚀 [Migration Guide](https://github.com/cosmosgl/graph/blob/main/migration-notes.md)
+- 🚀 [Migration Guide](https://github.com/cosmosgl/graph/blob/v3.7.0-webgpu/migration-notes.md)
 
 ---
 

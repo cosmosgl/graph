@@ -66,8 +66,7 @@ export class ForceAttractor extends CoreModule {
         usage: Texture.SAMPLE | Texture.COPY_DST,
       })
     }
-    this.attractorTexture.copyImageData({
-      data: attractorState,
+    this.attractorTexture.writeData(attractorState, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,

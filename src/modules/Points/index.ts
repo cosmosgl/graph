@@ -1,9 +1,10 @@
 import { Framebuffer, Buffer, Texture, UniformStore, RenderPass, type RenderPipelineParameters, type BufferLayout } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 // import { scaleLinear } from 'd3-scale'
 // import { extent } from 'd3-array'
 import { CoreModule, BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
+import { getFriction } from '@/graph/config'
 import type { Mat4Array, Hovered } from '@/graph/modules/Store'
 import { defaultConfigValues, EXIT_DEFAULT_SIZE, EXIT_DEFAULT_COLOR_CHANNEL, EDGE_RAMP_PX, POINT_RING_SCALE } from '@/graph/variables'
 import drawPointsFrag from '@/graph/modules/Points/draw-points.frag?raw'
@@ -25,14 +26,14 @@ import fillGridWithSampledPointsVert from '@/graph/modules/Points/fill-sampled-p
 import updatePositionFrag from '@/graph/modules/Points/update-position.frag?raw'
 import interpolatePositionFrag from '@/graph/modules/Points/interpolate-position.frag?raw'
 import { createIndexesForBuffer, updateAttributeBuffer, updateAttributeBuffers } from '@/graph/modules/Shared/buffer'
-import { getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
+import { createTextureWithData, getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
 import trackPositionsFrag from '@/graph/modules/Points/track-positions.frag?raw'
 import dragPointFrag from '@/graph/modules/Points/drag-point.frag?raw'
 import updateVert from '@/graph/modules/Shared/quad.vert?raw'
 import { readPixels, isPointAbsent, getRgbaColor } from '@/graph/helper'
 import { ensureVec2, ensureVec4, glslFloatLiteral } from '@/graph/modules/Shared/uniform-utils'
 import { createAtlasDataFromImageData } from '@/graph/modules/Points/atlas-utils'
-import { buildPositionTextureData, buildSourcePositionTextureData, toFiniteCoordinate } from '@/graph/modules/Points/position-utils'
+import { buildPositionTextureData, buildSourcePositionTextureData, positionScales, toFiniteCoordinate } from '@/graph/modules/Points/position-utils'
 import { PickingReadback } from '@/graph/modules/Points/picking-readback'
 import { PointTrackerImpl, type PointTrackerHost } from '@/graph/modules/Points/point-tracker'
 import { PICKING_RESOLUTION_SCALE, PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
@@ -85,17 +86,6 @@ const POINT_SHADER_DEFINES = {
   EDGE_RAMP_PX: glslFloatLiteral(EDGE_RAMP_PX),
   POINT_RING_SCALE: glslFloatLiteral(POINT_RING_SCALE),
 } as unknown as Record<string, boolean>
-
-/**
- * `simulationFriction` as update-position.frag receives it: a non-finite value runs at the
- * default. The shader keeps positions finite by dropping a non-finite velocity, which it reads
- * from a texture; friction is applied after that test, and a NaN or infinite friction makes
- * every step non-finite (even a resting point's: `0 × Infinity` is NaN), so it would turn
- * every position non-finite for good.
- */
-function getFriction (friction: number): number {
-  return Number.isFinite(friction) ? friction : defaultConfigValues.simulationFriction
-}
 
 /** Stroke defaults handed to the point vertex shader every frame (see `Points.getStrokeUniforms`). */
 interface StrokeUniforms {
@@ -155,6 +145,12 @@ type DrawUniforms = {
 
 type DrawVertexValues = Omit<DrawUniforms['drawVertexUniforms'], 'skipHighlighted' | 'skipGreyed'>
 type DrawFragmentValues = Omit<DrawUniforms['drawFragmentUniforms'], 'pickingAlpha' | 'pickingIndexOffset'>
+
+/** The backing scale and size cap in CSS pixels for one WebGL draw. */
+export interface WebGLDrawScale {
+  pixelRatio: number;
+  maxPointSize: number;
+}
 
 export class Points extends CoreModule implements PointTrackerHost {
   public transition: Transition | undefined
@@ -571,6 +567,11 @@ export class Points extends CoreModule implements PointTrackerHost {
     for (const tracker of this.trackers) tracker.cancelReadback()
   }
 
+  /** @internal Membership from the last position upload. */
+  public hasAppliedPoint (index: number): boolean {
+    return this.previousExitData?.[index] === 0
+  }
+
   public updatePositions (): boolean {
     this.resetSampledReadback()
     const { device, store, data, config: { rescalePositions, enableSimulation } } = this
@@ -687,8 +688,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: pointsTextureSize,
         format: 'rgba32float',
       })
-      this.searchTexture.copyImageData({
-        data: targetState,
+      this.searchTexture.writeData(targetState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -700,8 +700,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         colorAttachments: [this.searchTexture],
       })
     } else {
-      this.searchTexture.copyImageData({
-        data: targetState,
+      this.searchTexture.writeData(targetState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -1401,8 +1400,7 @@ export class Points extends CoreModule implements PointTrackerHost {
           format: 'rgba32float',
         })
       }
-      this.pointColorsTexture.copyImageData({
-        data: colorTextureData,
+      this.pointColorsTexture.writeData(colorTextureData, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -1462,8 +1460,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       }
     }
 
-    const copyData = {
-      data: state,
+    const layout = {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -1479,9 +1476,9 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: pointsTextureSize,
         format: 'rgba32float',
       })
-      this.pointStatusTexture.copyImageData(copyData)
+      this.pointStatusTexture.writeData(state, layout)
     } else {
-      this.pointStatusTexture.copyImageData(copyData)
+      this.pointStatusTexture.writeData(state, layout)
     }
     if (!hasHighlighting && !hasOutlining) this.releaseStatusState()
   }
@@ -1510,16 +1507,14 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: pointsTextureSize,
         format: 'rgba32float',
       })
-      this.pinnedStatusTexture.copyImageData({
-        data: initialState,
+      this.pinnedStatusTexture.writeData(initialState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
         y: 0,
       })
     } else {
-      this.pinnedStatusTexture.copyImageData({
-        data: initialState,
+      this.pinnedStatusTexture.writeData(initialState, {
         bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
         mipLevel: 0,
         x: 0,
@@ -1576,8 +1571,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         this.exitTexture.destroy()
       }
       this.exitTexture = device.createTexture({ width: 1, height: 1, format: 'rg32float' })
-      this.exitTexture.copyImageData({
-        data: new Float32Array(2),
+      this.exitTexture.writeData(new Float32Array(2), {
         bytesPerRow: getBytesPerRow('rg32float', 1),
         mipLevel: 0,
         x: 0,
@@ -1609,8 +1603,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         format: 'rg32float',
       })
     }
-    this.exitTexture.copyImageData({
-      data: state,
+    this.exitTexture.writeData(state, {
       bytesPerRow: getBytesPerRow('rg32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -1651,11 +1644,10 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   public updateRingColor (): void {
-    const count = this.data.pointsNumber
-    const colors = this.data.inputPointRingColors
+    this.data.updatePointRingColor()
+    const colors = this.data.pointRingColors
     // Config-only rings use uniforms: no per-point buffer or attribute is needed.
-    // A mismatched channel falls back everywhere, just like an omitted channel.
-    if (!count || colors?.length !== count * 4) {
+    if (!colors) {
       if (this.ringColorBuffer && !this.ringColorBuffer.destroyed) {
         this.ringColorBuffer.destroy()
       }
@@ -1920,19 +1912,17 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.imageCount = 0
       this.imageAtlasCoordsTextureSize = 0
       // Create dummy textures so bindings are always available
-      this.imageAtlasCoordsTexture ||= device.createTexture({
-        data: new Float32Array(4).fill(0),
+      this.imageAtlasCoordsTexture ||= createTextureWithData(device, {
         width: 1,
         height: 1,
         format: 'rgba32float',
-      })
+      }, new Float32Array(4))
 
-      this.imageAtlasTexture ||= device.createTexture({
-        data: new Uint8Array(4).fill(0),
+      this.imageAtlasTexture ||= createTextureWithData(device, {
         width: 1,
         height: 1,
         format: 'rgba8unorm',
-      })
+      }, new Uint8Array(4))
 
       return true
     }
@@ -1956,8 +1946,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       height: atlasSize,
       format: 'rgba8unorm',
     })
-    this.imageAtlasTexture.copyImageData({
-      data: atlasData,
+    this.imageAtlasTexture.writeData(atlasData, {
       bytesPerRow: getBytesPerRow('rgba8unorm', atlasSize),
       rowsPerImage: atlasSize,
       mipLevel: 0,
@@ -1974,8 +1963,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       height: atlasCoordsSize,
       format: 'rgba32float',
     })
-    this.imageAtlasCoordsTexture.copyImageData({
-      data: atlasCoords,
+    this.imageAtlasCoordsTexture.writeData(atlasCoords, {
       bytesPerRow: getBytesPerRow('rgba32float', atlasCoordsSize),
       rowsPerImage: atlasCoordsSize,
       mipLevel: 0,
@@ -2090,7 +2078,7 @@ export class Points extends CoreModule implements PointTrackerHost {
    * and no blending — the sibling of the engine's own index pass, in the encoding deck.gl
    * and most hosts decode. Runs over the visible draw's buffers and textures. @internal
    */
-  public drawPicking (renderPass: RenderPass, alpha: number, indexOffset = 0): void {
+  public drawPicking (renderPass: RenderPass, scale: WebGLDrawScale, alpha: number, indexOffset = 0): void {
     const { data, store } = this
     this.ensureDrawVariant()
     if (!this.targetColorBuffer) this.updateColor()
@@ -2133,7 +2121,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.drawPickingCommand.setAttributes(this.getDrawCommandAttributes())
     this.drawPickingCommand.setVertexCount(data.pointsNumber)
 
-    const { vertex, fragment } = this.getDrawUniforms()
+    const { vertex, fragment } = this.getDrawUniforms(scale)
     const pickingFragment = { ...fragment, renderMode: 3, pickingAlpha: alpha, pickingIndexOffset: indexOffset }
     this.drawPickingCommand.setBindings(this.getDrawTextureBindings())
     // The visible draw's layering: greyed points first, highlighted on top, so the host
@@ -2150,7 +2138,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     }
   }
 
-  public draw (renderPass: RenderPass): void {
+  public draw (renderPass: RenderPass, scale: WebGLDrawScale): void {
     const { data, config, store } = this
     this.ensureDrawVariant()
     if (!this.targetColorBuffer) this.updateColor()
@@ -2186,7 +2174,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     // Update vertex count dynamically
     this.drawCommand.setVertexCount(data.pointsNumber)
 
-    const { vertex: baseVertexUniforms, fragment: baseFragmentUniforms } = this.getDrawUniforms()
+    const { vertex: baseVertexUniforms, fragment: baseFragmentUniforms } = this.getDrawUniforms(scale)
     const textureBindings = this.getDrawTextureBindings()
 
     const hasHighlighting = config.highlightedPointIndices !== undefined
@@ -2294,9 +2282,11 @@ export class Points extends CoreModule implements PointTrackerHost {
       hostIndex < (this.data.pointsNumber ?? 0)
       ? hostIndex
       : undefined
-    if (pointerHovered !== undefined) this.drawPointRing(renderPass, pointerHovered, store.hoveredPointRingColor)
-    if (hostHovered !== undefined && hostHovered !== pointerHovered) this.drawPointRing(renderPass, hostHovered, store.hoveredPointRingColor)
-    if (store.focusedPoint) this.drawPointRing(renderPass, store.focusedPoint.index, store.focusedPointRingColor)
+    if (pointerHovered !== undefined) this.drawPointRing(renderPass, pointerHovered, store.hoveredPointRingColor, scale)
+    if (hostHovered !== undefined && hostHovered !== pointerHovered) {
+      this.drawPointRing(renderPass, hostHovered, store.hoveredPointRingColor, scale)
+    }
+    if (store.focusedPoint) this.drawPointRing(renderPass, store.focusedPoint.index, store.focusedPointRingColor, scale)
   }
 
   /**
@@ -2383,10 +2373,10 @@ export class Points extends CoreModule implements PointTrackerHost {
    * A position transition is the one writer that does not read `current`: every
    * frame it redraws it from the source and target textures. While one runs, the
    * texel goes into those two as well, so the blend keeps the point where it was
-   * put and every other point finishes its animation. A queued transition counts
-   * too: `render()` builds its textures before the cycle becomes active, and
-   * callbacks run in between. A write made before that `render()` is replaced
-   * when it rebuilds both textures.
+   * put and every other point finishes its animation. Queued and prepared
+   * transitions count too, since `render()` builds their textures before
+   * interruption callbacks and cycle activation. A write made before that
+   * `render()` is replaced when it rebuilds both textures.
    *
    * Absent points (NaN input position) are skipped — a sparse write must not
    * resurrect a removed point. Out-of-range indices are skipped too, and so are
@@ -2401,7 +2391,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
     const textures = [this.currentPositionTexture]
     const isPositionTransitionAhead = this.transition?.isActiveFor(TransitionProperty.Positions) ||
-      this.transition?.isPendingFor(TransitionProperty.Positions)
+      this.transition?.isPendingFor(TransitionProperty.Positions) || this.transition?.isPreparingFor(TransitionProperty.Positions)
     if (isPositionTransitionAhead) {
       for (const texture of [this.sourcePositionTexture, this.targetPositionTexture]) {
         if (texture && !texture.destroyed) textures.push(texture)
@@ -2424,8 +2414,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       texel[1] = toFiniteCoordinate(texel[1] as number, this.store.infiniteInputEdge)
       texel[2] = index // drag-point.frag matches the drag target on the blue channel
       for (const texture of textures) {
-        texture.copyImageData({
-          data: texel,
+        texture.writeData(texel, {
           x: index % pointsTextureSize,
           y: Math.floor(index / pointsTextureSize),
           width: 1,
@@ -2458,8 +2447,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       return
     }
 
-    this.pinnedStatusTexture.copyImageData({
-      data: new Float32Array([pinned ? 1 : 0, 0, 0, 0]),
+    this.pinnedStatusTexture.writeData(new Float32Array([pinned ? 1 : 0, 0, 0, 0]), {
       x: index % pointsTextureSize,
       y: Math.floor(index / pointsTextureSize),
       width: 1,
@@ -2483,11 +2471,22 @@ export class Points extends CoreModule implements PointTrackerHost {
    * overlapping reads can't corrupt each other.
    */
   public async readPositionPixelsAsync (): Promise<Float32Array | undefined> {
-    const { device, store: { pointsTextureSize }, data: { pointsNumber } } = this
-    if (!pointsTextureSize) return undefined
-    if (!this.currentPositionFbo || this.currentPositionFbo.destroyed) return undefined
+    const { currentPositionFbo, store: { pointsTextureSize }, data: { pointsNumber } } = this
+    if (!pointsTextureSize || !currentPositionFbo) return undefined
+    return await this.readFramebufferPixelsAsync(currentPositionFbo, () => (
+      this.store.pointsTextureSize === pointsTextureSize && this.data.pointsNumber === pointsNumber &&
+      !!this.currentPositionFbo && !this.currentPositionFbo.destroyed
+    ), true)
+  }
 
-    const byteLength = pointsTextureSize * pointsTextureSize * 4 * 4 // RGBA × float32
+  /** Copies a float target before yielding so a later draw can safely reuse it. @internal */
+  public async readFramebufferPixelsAsync (
+    framebuffer: Framebuffer, isCurrent: () => boolean, allowBlockingOnTimeout = false
+  ): Promise<Float32Array | undefined> {
+    const { device } = this
+    if (framebuffer.destroyed || device.isLost || !isCurrent()) return undefined
+    const { width, height } = framebuffer
+    const byteLength = width * height * 4 * Float32Array.BYTES_PER_ELEMENT
     const stagingBuffer = device.createBuffer({
       byteLength,
       usage: Buffer.COPY_DST | Buffer.MAP_READ,
@@ -2497,24 +2496,23 @@ export class Points extends CoreModule implements PointTrackerHost {
       commandEncoder.copyTextureToBuffer({
         // The WebGL backend reads framebuffer sources via PIXEL_PACK_BUFFER;
         // the option type only names Texture, hence the cast.
-        sourceTexture: this.currentPositionFbo as unknown as Texture,
-        width: pointsTextureSize,
-        height: pointsTextureSize,
+        sourceTexture: framebuffer as unknown as Texture,
+        width,
+        height,
         destinationBuffer: stagingBuffer,
       })
       device.submit(commandEncoder.finish())
       // The WebGL `readAsync` below is a blocking `getBufferSubData`: reading
       // right away would wait for every queued command the copy depends on.
       // Let the GPU pass the copy first, so the read returns at once.
-      await this.waitForGpu()
-      // A real async gap lets data updates land mid-flight
-      if (this.store.pointsTextureSize !== pointsTextureSize || this.data.pointsNumber !== pointsNumber) return undefined
-      if (!this.currentPositionFbo || this.currentPositionFbo.destroyed) return undefined
+      const signaled = await this.waitForGpu()
+      if ((!signaled && !allowBlockingOnTimeout) || !isCurrent() || device.isLost) return undefined
       const bytes = await stagingBuffer.readAsync()
-      return new Float32Array(bytes.buffer, bytes.byteOffset, byteLength / 4)
-    } finally {
-      stagingBuffer.destroy()
-    }
+      return isCurrent() && !device.isLost ? new Float32Array(bytes.buffer, bytes.byteOffset, byteLength / 4) : undefined
+    } catch (error) {
+      if (!isCurrent() || device.isLost) return undefined
+      throw error
+    } finally { stagingBuffer.destroy() }
   }
 
   public findPointsInRect (): boolean {
@@ -2647,16 +2645,14 @@ export class Points extends CoreModule implements PointTrackerHost {
         height: textureSize,
         format: 'rgba32float',
       })
-      this.polygonPathTexture.copyImageData({
-        data: textureData,
+      this.polygonPathTexture.writeData(textureData, {
         bytesPerRow: getBytesPerRow('rgba32float', textureSize),
         mipLevel: 0,
         x: 0,
         y: 0,
       })
     } else {
-      this.polygonPathTexture.copyImageData({
-        data: textureData,
+      this.polygonPathTexture.writeData(textureData, {
         bytesPerRow: getBytesPerRow('rgba32float', textureSize),
         mipLevel: 0,
         x: 0,
@@ -3166,8 +3162,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       height: pointsTextureSize,
       format: 'rgba32float',
     })
-    this.velocityTexture.copyImageData({
-      data: new Float32Array(pointsTextureSize * pointsTextureSize * 4),
+    this.velocityTexture.writeData(new Float32Array(pointsTextureSize * pointsTextureSize * 4), {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3206,8 +3201,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         colorAttachments: [this.sourcePositionTexture],
       })
     }
-    this.sourcePositionTexture.copyImageData({
-      data: emptyData,
+    this.sourcePositionTexture.writeData(emptyData, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3233,8 +3227,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         colorAttachments: [this.targetPositionTexture],
       })
     }
-    this.targetPositionTexture.copyImageData({
-      data: emptyData,
+    this.targetPositionTexture.writeData(emptyData, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3455,8 +3448,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         format: 'rgba32float',
       })
     }
-    this.sizeTexture.copyImageData({
-      data: footprints,
+    this.sizeTexture.writeData(footprints, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3475,7 +3467,7 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   /** Draws one ring around point `index`, in `color` — the hover and focus rings alike. */
-  private drawPointRing (renderPass: RenderPass, index: number, color: number[]): void {
+  private drawPointRing (renderPass: RenderPass, index: number, color: number[], scale: WebGLDrawScale): void {
     const { config, store } = this
     if (!this.drawHighlightedCommand || !this.drawHighlightedUniformStore) return
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return
@@ -3491,7 +3483,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         screenSize: ensureVec2(store.screenSize, [0, 0]),
         scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0,
         pointIndex: index,
-        maxPointSize: store.maxPointSize,
+        maxPointSize: scale.maxPointSize,
         color: ensureVec4(color, [0, 0, 0, 1]),
         universalPointOpacity: config.pointOpacity,
         // -1 is a sentinel value for the shader: when greyoutOpacity is -1, the shader skips opacity override (i.e. "not set")
@@ -3504,7 +3496,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         animateSizes: this.shouldAnimatePointSizes ? 1 : 0,
         pointDefaultSize: config.pointDefaultSize,
         width: 0.85,
-        pixelRatio: config.pixelRatio,
+        pixelRatio: scale.pixelRatio,
       },
     })
     // Update texture bindings dynamically
@@ -3678,17 +3670,15 @@ export class Points extends CoreModule implements PointTrackerHost {
   /**
    * Resolves once the GPU has executed everything submitted so far, without
    * blocking the CPU: luma's WebGL fence polls `clientWaitSync` with a zero
-   * timeout. Bounded, because a lost context reports a failure status the poll
-   * never treats as signaled — then fall through to the blocking read rather
-   * than hang and leak the caller's staging buffer.
+   * timeout. The result distinguishes completion from the bounded wait.
    */
-  private async waitForGpu (timeoutMs = 1000): Promise<void> {
+  private async waitForGpu (timeoutMs = 1000): Promise<boolean> {
     const fence = this.device.createFence()
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      await Promise.race([
-        fence.signaled,
-        new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs) }),
+      return await Promise.race([
+        fence.signaled.then(() => true),
+        new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs) }),
       ])
     } finally {
       clearTimeout(timer)
@@ -3698,8 +3688,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
   /** CPU→GPU upload of position data into an existing RGBA32F texture. */
   private writePositionTexture (tex: Texture, data: Float32Array, pointsTextureSize: number): void {
-    tex.copyImageData({
-      data,
+    tex.writeData(data, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -3808,96 +3797,17 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   private rescaleInitialNodePositions (): void {
-    if (!this.data.pointPositions) return
+    const positions = this.data.pointPositions
+    if (!positions) return
+    const { x, y } = positionScales(positions, this.store.referenceLength, this.store.worldOrigin)
+    this.scaleX = x
+    this.scaleY = y
+    if (!x || !y) return
 
-    const points = this.data.pointPositions
-    const pointsNumber = points.length / 2
-
-    // The rescale's rules, named. They are a point count and three lengths in world units,
-    // fractions of the resolved `spaceSize` (`Store.referenceLength`: the config's when it is
-    // a usable size, as every length that follows the key) — at the default 16,777 points,
-    // 4,096, 410 and 4,915 units — and they centre the result on the world origin, which the
-    // same resolution placed. The expressions are kept as they were so every layout is unchanged.
-    const spaceSize = this.store.referenceLength
-    /** A layout already wider than this is used as given. */
-    const rescaleCutoff = spaceSize
-    /** Above this many points a layout is dense: spread out rather than gathered. */
-    const densePointCount = spaceSize * spaceSize * 0.001
-    /** The side a sparse layout is gathered to. */
-    const sparseTarget = spaceSize * 0.1
-    /** The side a dense layout is spread to: 1.2 × the space, or √n once that is larger. */
-    const denseTarget = spaceSize * Math.max(1.2, Math.sqrt(pointsNumber) / spaceSize)
-    /** The layout is centred on the world origin, where gravity pulls. */
-    const [centerX, centerY] = this.store.worldOrigin
-    let minX = Infinity
-    let maxX = -Infinity
-    let minY = Infinity
-    let maxY = -Infinity
-    for (let i = 0; i < points.length; i += 2) {
-      const x = points[i] as number
-      const y = points[i + 1] as number
-      // Skip absent (NaN) points: `Math.min/max(…, NaN)` is `NaN`, which would
-      // poison the extent and rescale every point to NaN (vanishing the graph).
-      if (isPointAbsent(points, i / 2)) continue
-      minX = Math.min(minX, x)
-      maxX = Math.max(maxX, x)
-      minY = Math.min(minY, y)
-      maxY = Math.max(maxY, y)
-    }
-
-    // No finite points to rescale (all absent): no scale exists for this data —
-    // clear any previous dataset's closures so getScaleX/getScaleY don't report a
-    // stale mapping (same contract as the range > spaceSize branch below).
-    if (!Number.isFinite(minX)) {
-      this.scaleX = undefined
-      this.scaleY = undefined
-      return
-    }
-
-    const w = maxX - minX
-    const h = maxY - minY
-    const range = Math.max(w, h)
-
-    // Degenerate bounding box (a single point, or all points coincident): there
-    // is nothing to scale, and dividing by `range === 0` would produce `NaN`
-    // positions, making the points vanish. Center them in the space instead,
-    // preserving any relative offsets.
-    if (range === 0) {
-      this.scaleX = (x: number): number => x - minX + centerX
-      this.scaleY = (y: number): number => y - minY + centerY
-      for (let i = 0; i < pointsNumber; i++) {
-        if (isPointAbsent(points, i)) continue // leave absent points NaN
-        this.data.pointPositions[i * 2] = this.scaleX(points[i * 2] as number)
-        this.data.pointPositions[i * 2 + 1] = this.scaleY(points[i * 2 + 1] as number)
-      }
-      return
-    }
-
-    if (range > rescaleCutoff) {
-      this.scaleX = undefined
-      this.scaleY = undefined
-      return
-    }
-
-    const targetSide = pointsNumber > densePointCount ? denseTarget : sparseTarget
-
-    // Calculate uniform scale factor to fit data within the target side
-    const scaleFactor = targetSide / range
-    // Shift to centre the scaled data on the world origin, and pad the shorter axis so
-    // both axes are centered within the square bounding box. The centring term is
-    // parenthesised: rounding commutes with doubling, so it is the same bits as the
-    // `(2 · centre − side) / 2` it replaced, and default layouts stay bit-identical.
-    const offsetX = ((range - w) / 2) * scaleFactor + (centerX - targetSide / 2)
-    const offsetY = ((range - h) / 2) * scaleFactor + (centerY - targetSide / 2)
-
-    this.scaleX = (x: number): number => (x - minX) * scaleFactor + offsetX
-    this.scaleY = (y: number): number => (y - minY) * scaleFactor + offsetY
-
-    // Apply scaling to point positions
-    for (let i = 0; i < pointsNumber; i++) {
-      if (isPointAbsent(points, i)) continue // leave absent points NaN
-      this.data.pointPositions[i * 2] = this.scaleX(points[i * 2] as number)
-      this.data.pointPositions[i * 2 + 1] = this.scaleY(points[i * 2 + 1] as number)
+    for (let i = 0; i < positions.length / 2; i++) {
+      if (isPointAbsent(positions, i)) continue
+      positions[i * 2] = x(positions[i * 2]!)
+      positions[i * 2 + 1] = y(positions[i * 2 + 1]!)
     }
   }
 
@@ -3916,13 +3826,13 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   /** The uniforms every points draw shares — the visible passes and the host picking pass. */
-  private getDrawUniforms (): {
+  private getDrawUniforms (scale: WebGLDrawScale): {
     vertex: DrawVertexValues;
     fragment: DrawFragmentValues;
     } {
     const { data, config, store } = this
     const vertex: DrawVertexValues = {
-      ratio: config.pixelRatio,
+      ratio: scale.pixelRatio,
       transformationMatrix: store.transformationMatrix4x4,
       pointsTextureSize: store.pointsTextureSize ?? 0,
       sizeScale: config.pointSizeScale,
@@ -3931,7 +3841,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       greyoutColor: ensureVec4(store.greyoutPointColor, [-1, -1, -1, -1]),
       backgroundColor: ensureVec4(store.backgroundColor, [0, 0, 0, 1]),
       scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0, // Convert boolean to float
-      maxPointSize: store.maxPointSize,
+      maxPointSize: scale.maxPointSize,
       isDarkenGreyout: (store.isDarkenGreyout ?? false) ? 1 : 0, // Convert boolean to float
       hasImages: (this.imageCount > 0) ? 1 : 0, // Convert boolean to float
       imageCount: this.imageCount,

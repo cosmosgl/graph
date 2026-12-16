@@ -1,8 +1,8 @@
 import { Device, Framebuffer, luma, type Texture } from '@luma.gl/core'
-import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/webgl'
+import { webgl2Adapter, WebGLStateTracker } from '@luma.gl/core/webgl'
 
 import { applyConfig, validateConfig, createDefaultConfig, GraphConfigInterface, type GraphSimulationConfig } from '@/graph/config'
-import { getMaxPointSize, readPixels, isPointAbsent } from '@/graph/helper'
+import { getMaxPointSize, readPixels } from '@/graph/helper'
 import { ForceAttractor } from '@/graph/modules/ForceAttractor'
 import { ForceCenter } from '@/graph/modules/ForceCenter'
 import { ForceCollision } from '@/graph/modules/ForceCollision'
@@ -49,13 +49,14 @@ export interface PointPositionTexture {
 
 export interface PositionsReadOptions {
   /**
-   * Return the latest positions the GPU has already handed back instead of waiting for it to
+   * WebGPU returns the latest completed sample with either setting. It may be empty.
+   * On WebGL, request the latest positions the GPU has handed back without waiting for it to
    * catch up. While points move, they trail the drawn frame. Under a `Graph`'s own render
    * loop that is one frame: while a copy is on its way, the loop holds its next frame until the
    * GPU has finished the previous one. A host that drives frames itself (`enableRenderLoop:
    * false`, a headless graph, a standalone simulation) may queue frames ahead of the copy, and
    * the positions then trail by a frame or more.
-   * For tracked positions and cluster centroids, a cold cache still requires a synchronous
+   * For tracked positions and cluster centroids on WebGL, a cold cache still requires a synchronous
    * read. This includes the first read, cluster membership changes, and reads after several
    * unread simulation steps. Sampled point reads return an empty result until a copy completes.
    */
@@ -216,13 +217,12 @@ export class GraphSimulation implements PositionTextureSource {
       if (this._isDestroyed) {
         // Only destroy the device if this instance owns it
         if (this.shouldDestroyDevice) {
-          // luma's device.destroy() leaves the canvas context's Resize/Intersection
-          // observers connected — stop them explicitly or they outlive the simulation.
-          device.canvasContext?.destroy()
           device.destroy()
         }
         return device
       }
+      if (device.type !== 'webgl') throw new Error('Cosmos requires a WebGL 2 device.')
+      if (device.isLost) throw new Error('Cannot initialize Cosmos on a lost WebGL 2 device.')
       this._device = device
 
       this.store.setWebGLMaxTextureSize(device.limits.maxTextureDimension2D)
@@ -278,6 +278,12 @@ export class GraphSimulation implements PositionTextureSource {
     return this.store.isSimulationRunning
   }
 
+  /** @internal Setters still awaiting a layout rebuild. */
+  public get hasPendingData (): boolean {
+    return this.isPointPositionsUpdateNeeded || this.isPointSizeUpdateNeeded || this.isPointClusterUpdateNeeded ||
+      this.isForceManyBodyUpdateNeeded || this.isForceLinkUpdateNeeded || this.isForceCenterUpdateNeeded || this.isForceAttractorUpdateNeeded
+  }
+
   /** Whether a non-blocking cluster-centroid copy is still awaiting the GPU. @internal */
   public get hasPendingCentroidReadback (): boolean {
     return this.clusters?.hasPendingCentroidReadback ?? false
@@ -331,10 +337,6 @@ export class GraphSimulation implements PositionTextureSource {
     this.applyEnableSimulationConfigChange(prevConfig)
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
       this.restartOccupancyMeasurement()
-    }
-    if (prevConfig.pointDefaultSize !== this.config.pointDefaultSize) {
-      this.data.updatePointSize()
-      this.points?.updateSize()
     }
     // The collision grid's cell size is derived from the collision radius and
     // padding; in derived-radius mode the radius comes from point sizes.
@@ -542,6 +544,12 @@ export class GraphSimulation implements PositionTextureSource {
     if (this.ensureDevice(() => this.start(alpha))) return
     if (!this.config.enableSimulation) return
     if (!this.data.pointsNumber) return
+    // A start from onTransitionEnd takes over the enable before its force rebuild.
+    if (!this.forceGravity) {
+      this.ensureSimulationModules()
+      this.markForcesDirty()
+    }
+    this.store.simulationEnableRevision++
     const wasRunning = this.store.isSimulationRunning
     this.store.isSimulationRunning = true
     this.store.simulationProgress = 0
@@ -754,9 +762,6 @@ export class GraphSimulation implements PositionTextureSource {
       })
       clearPass.end()
       this._device.submit()
-      // luma's device.destroy() leaves the canvas context's Resize/Intersection
-      // observers connected — stop them explicitly or they outlive the simulation.
-      this._device.canvasContext?.destroy()
       this._device.destroy()
     }
   }
@@ -937,6 +942,8 @@ export class GraphSimulation implements PositionTextureSource {
    * @internal
    */
   public destroySimulationModules (): void {
+    // onSimulationEnd can re-enable simulation during disable. A full destroy still releases everything.
+    if (!this._isDestroyed && this.config.enableSimulation) return
     this.forceGravity?.destroy()
     this.forceGravity = undefined
     this.forceCenter?.destroy()
@@ -1183,7 +1190,7 @@ export class GraphSimulation implements PositionTextureSource {
     const pointsNumber = this.data.pointsNumber ?? 0
     const positions = out && out.length >= pointsNumber * 2 ? out : new Float32Array(pointsNumber * 2)
     for (let i = 0; i < pointsNumber; i += 1) {
-      if (this.data.pointPositions && isPointAbsent(this.data.pointPositions, i)) {
+      if (!this.points?.hasAppliedPoint(i)) {
         positions[i * 2] = NaN
         positions[i * 2 + 1] = NaN
         continue

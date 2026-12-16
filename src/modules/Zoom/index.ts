@@ -1,3 +1,5 @@
+import { select } from 'd3-selection'
+import 'd3-transition'
 import { zoom, ZoomTransform, zoomIdentity, D3ZoomEvent } from 'd3-zoom'
 import { mat3 } from 'gl-matrix'
 import { Store } from '@/graph/modules/Store'
@@ -31,25 +33,33 @@ export class Zoom {
         if ('touches' in event && event.touches.length > 1) return false
       }
       // Mirrors d3-zoom's default filter.
-      return (!event.ctrlKey || event.type === 'wheel') && ((event as MouseEvent).button ?? 0) === 0
+      if ((event.ctrlKey && event.type !== 'wheel') || ((event as MouseEvent).button ?? 0) !== 0) return false
+      // D3 can interrupt an animation before it reports this event through its zoom callbacks.
+      this.recordUserInput(event)
+      return true
     })
     .on('start', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+      if (this.isHostTransformInProgress) return
       this.isRunning = true
       // User-driven zooms (scroll, pinch) clear any programmatic override
       // so they fall back to the config value.
       const userDriven = !!e.sourceEvent
       if (userDriven) {
         this.shouldEnableSimulationDuringZoomOverride = undefined
+        this.recordUserInput(e.sourceEvent)
       }
       this.config.onZoomStart?.(e, userDriven)
     })
     .on('zoom', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
       this.applyEventTransform(e.transform)
+      if (this.isHostTransformInProgress) return
 
       const userDriven = !!e.sourceEvent
+      if (userDriven) this.recordUserInput(e.sourceEvent)
       this.config.onZoom?.(e, userDriven)
     })
     .on('end', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
+      if (this.isHostTransformInProgress) return
       this.isRunning = false
 
       const userDriven = !!e.sourceEvent
@@ -61,18 +71,49 @@ export class Zoom {
    * Stale value after transition ends is harmless since `isRunning` is `false` at that point.
    * Cleared on user-driven zoom start. */
   public shouldEnableSimulationDuringZoomOverride: boolean | undefined = undefined
+  private isHostTransformInProgress = false
+  private readonly seenUserInput = new WeakSet<Event>()
 
-  public constructor (store: Store, config: GraphConfigInterface) {
+  public constructor (store: Store, config: GraphConfigInterface, private readonly onUserInput: () => void) {
     this.store = store
     this.config = config
+  }
+
+  public get isApplyingHostTransform (): boolean { return this.isHostTransformInProgress }
+
+  /** @internal Preserve the order of native camera input even when D3 receives it later. */
+  public recordUserInput (event: Event): void {
+    if (event.type === 'wheel' && (event as WheelEvent).deltaY === 0) return
+    // A gesture may emit start, zoom and later animation ticks with the same native event.
+    if (this.seenUserInput.has(event)) return
+    this.seenUserInput.add(event)
+    this.onUserInput()
+  }
+
+  /** Applies a silent host view and rebases D3's gesture anchors. */
+  public applyHostTransform (transform: { k: number; x: number; y: number }, canvas?: HTMLCanvasElement): void {
+    const view = zoomIdentity.translate(transform.x, transform.y).scale(transform.k)
+    if (!canvas) {
+      this.applyEventTransform(view)
+      return
+    }
+
+    const selection = select<HTMLCanvasElement, undefined>(canvas)
+    // A previously started animation ends before the silent host write.
+    selection.interrupt()
+    this.isHostTransformInProgress = true
+    try {
+      selection.call(this.behavior.transform, view)
+    } finally {
+      this.isHostTransformInProgress = false
+    }
   }
 
   /**
    * Makes `transform` the current view: stores it as `eventTransform` (read by
    * picking, radius scaling, and space↔screen conversion) and bakes it together
    * with the screen size into `store.transform`, the matrix every draw shader
-   * projects with. The d3-zoom `'zoom'` handler routes through here; hosts that
-   * drive the view themselves (`Graph.setViewTransform`) call it directly.
+   * projects with. The d3-zoom `'zoom'` handler and headless hosts use this path.
    */
   public applyEventTransform (transform: ZoomTransform): void {
     this.eventTransform = transform
