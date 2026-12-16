@@ -1558,24 +1558,32 @@ describe('WebGPU Graph', () => {
   it.each(['topology', 'width', 'color and width'])('refreshes point records after a config change and a link %s edit', async linkEdit => {
     const { graph, host, cleanup } = mountedGraph({
       enableSimulation: false,
-      renderLinks: false,
       backgroundColor: '#000000',
       pointDefaultColor: '#ff0000',
+      linkDefaultColor: '#00ff00',
+      linkDefaultWidth: 3,
+      linkBlending: false,
     })
     try {
       await graph.ready
+      graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2096, 2112))
+      graph.render(undefined, 0)
       graph.renderOneFrame()
       const read = canvasPixelReader(host)
       const [x, y] = graph.spaceToScreenPosition([2000, 2048])
-      expect(read(x, y)).toEqual([255, 0, 0, 255])
+      // Probe the new vertical link or the widened edge of the horizontal link.
+      const linkPixel = graph.spaceToScreenPosition(linkEdit === 'topology' ? [2096, 2080] : [2048, 2051])
+      expect(read(x - 3, y)).toEqual([255, 0, 0, 255])
+      expect(read(...linkPixel)).toEqual([0, 0, 0, 255])
 
       graph.setConfigPartial({ pointDefaultShape: PointShape.None })
-      if (linkEdit === 'topology') graph.setLinks(Float32Array.of(1, 0))
+      if (linkEdit === 'topology') graph.setLinks(Float32Array.of(1, 2))
       else graph.setLinkWidths(Float32Array.of(8))
       if (linkEdit === 'color and width') graph.setLinkColors(Float32Array.of(1, 0, 1, 1))
       graph.render(undefined, 0)
       graph.renderOneFrame()
-      expect(read(x, y)).toEqual([0, 0, 0, 255])
+      expect(read(x - 3, y)).toEqual([0, 0, 0, 255])
+      expect(read(...linkPixel)).toEqual(linkEdit === 'color and width' ? [255, 0, 255, 255] : [0, 255, 0, 255])
     } finally { cleanup() }
   })
 
