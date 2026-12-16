@@ -1141,6 +1141,7 @@ export function applyConfig (
   validateConfig(source)
   const overrides: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(source)) {
+    if (key === 'webgpu') continue
     if (value !== undefined) { // skip explicit undefined; handled below if useDefaultsForUndefined
       overrides[key] = value
     } else if (useDefaultsForUndefined) { // explicit undefined → reset to default

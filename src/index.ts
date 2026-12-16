@@ -4284,10 +4284,14 @@ export type GraphOptions<WebGPU extends boolean = false> = GraphConfig & (
 
 type WebGLGraphInstance = GraphImplementation & { readonly backend: 'webgl'; readonly simulation: GraphSimulation }
 type WebGPUGraphInstance = Omit<
-  GraphImplementation, 'getPointPositions' | 'getPointPositionsArray' | 'getPointPositionTexture' | 'findPointsInRect' | 'findPointsInPolygon'
+  GraphImplementation,
+  'simulation' | 'getPointPositions' | 'getPointPositionsArray' | 'getPointPositionTexture' | 'findPointsInRect' | 'findPointsInPolygon'
 > & {
   readonly backend: 'webgpu';
-  readonly simulation: WebGPUSimulation;
+  readonly simulation: Omit<WebGPUSimulation,
+    'applyValidatedData' | 'applyPointStyleChannels' | 'applyLinkStyleUpdate' | 'markPositionsChanged' |
+    'hasOnlyLinkTopologyUpdate' | 'hasPendingData' | 'hasPendingPositionUpdate' | 'hasAppliedPoint' | 'applyConfigChanges'
+  >;
   readonly getClusterPositionsAsync: () => Promise<number[]>;
 }
 

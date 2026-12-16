@@ -75,6 +75,33 @@ it('runs independent WebGL and WebGPU canvases with the same public constructor'
   }
 })
 
+it('keeps backend selection out of config when reusing constructor options', async () => {
+  const options = { webgpu: true, pointDefaultSize: 7 } as const
+  const graph = new Graph(null, options)
+  let copy: Graph | undefined
+  try {
+    await graph.ready
+    graph.setConfig({ pointDefaultSize: 3 })
+    graph.setConfigPartial(options)
+    copy = new Graph(null, graph.config)
+    await copy.ready
+    expect(copy.backend).toBe('webgl')
+    expect(graph.config).not.toHaveProperty('webgpu')
+    expect(copy.config.pointDefaultSize).toBe(7)
+
+    graph.setConfig({})
+    expect(graph.config).not.toHaveProperty('webgpu')
+    graph.setConfig(options)
+    expect(graph.config).not.toHaveProperty('webgpu')
+    expect(graph.config.pointDefaultSize).toBe(7)
+    expect(graph.backend).toBe('webgpu')
+    expect(options).toEqual({ webgpu: true, pointDefaultSize: 7 })
+  } finally {
+    copy?.destroy()
+    graph.destroy()
+  }
+})
+
 it('selects headless WebGPU and leaves a borrowed device usable after Graph destruction', async () => {
   const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })
   const useWebGPU: boolean = device.type === 'webgpu'
@@ -85,6 +112,10 @@ it('selects headless WebGPU and leaves a borrowed device usable after Graph dest
     expect(graph instanceof Graph).toBe(true)
     if (graph.backend !== 'webgpu') throw new Error('The constructor selected the wrong backend')
     expectTypeOf(graph).toEqualTypeOf<Graph<true>>()
+    expectTypeOf<Extract<keyof typeof graph.simulation,
+      'applyValidatedData' | 'applyPointStyleChannels' | 'applyLinkStyleUpdate' | 'markPositionsChanged' |
+      'hasOnlyLinkTopologyUpdate' | 'hasPendingData' | 'hasPendingPositionUpdate' | 'hasAppliedPoint' | 'applyConfigChanges'
+    >>().toBeNever()
     const positions = Float32Array.of(2048, 2048, 2055, 2056)
     graph.setPointPositions(positions)
     graph.render()
