@@ -9,7 +9,8 @@ built to render hundreds of thousands of points and links interactively. It rend
 This file orients an AI agent (or a new contributor) to the codebase. For project governance and the
 contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`, and `GOVERNANCE.md`.
 
-Follow the [performance and API responsibilities](experiments/cosmos-gpu-lab/src/docs/roadmap.md#implementation-and-performance-principles) across all features, backends and integrations.
+Apply [Performance First](CHARTER.md#section-0-guiding-principles-optional) across backends and
+integrations. Document what callers must provide, how long inputs must stay valid and when edits take effect.
 
 ## Codebase map (`src/`)
 
@@ -87,22 +88,37 @@ Requires Node ≥ 22, pnpm ≥ 10 (the repo is a pnpm workspace: the root is the
 - `pnpm run build` — production build (Vite, ES + UMD).
 - `pnpm run watch` — rebuild on change.
 - `pnpm run lint` — ESLint over `src` (`lint-staged` runs on commit).
-- `pnpm test` — the vitest browser suite (WebGL 2 and WebGPU in headless Chromium): engine host-embedding
-  contracts and the deck-layers runtime tests (data loading and style channels, the view handed
-  to cosmos, config, simulation stepping, picking, hover and drag).
-  `pnpm run test:watch` watches both backends. Shared contracts in `test/contracts/` run on both.
-  Use `test/graph-contract.ts` to select the backend through the public constructor. Keep native checks
-  in `test/webgl/` and `test/webgpu/` and pure logic in `test/unit/`. Without a WebGPU-capable GPU,
-  use `COSMOS_TEST_SWIFTSHADER=1 pnpm test` as in CI.
 - `pnpm run typecheck` — `tsc --noEmit` over everything we author, stories and `test/` included
   (the base `tsconfig.json` drives declaration emit, so it is scoped to what ships and excludes
   `src/stories`; `tsconfig.typecheck.json` widens the program). **Ensure the project lints,
   typechecks, and builds before opening a PR.**
 
-## Contributing
+## Testing
 
-For WebGPU migration work, follow the [Lab approval and history rules](experiments/cosmos-gpu-lab/AGENTS.md#webgpu-migration-work).
-New branches and pull requests each require separate explicit maintainer approval.
+Use native WebGPU by default for local development. Run targeted tests as you work. For shared
+changes, run the relevant contracts on both WebGL2 and WebGPU by omitting `--project`. Before
+completing significant changes, run the full Graph and Deck suite in Chromium with native WebGPU.
+
+```sh
+pnpm test test/webgpu/input.test.ts
+pnpm test test/contracts/pointer-picking.test.ts
+pnpm test --project webgpu
+pnpm test
+```
+
+Leave full SwiftShader verification to CI. Run SwiftShader locally only to investigate CI failures
+or adapter-specific issues, or to meet explicit qualification requirements.
+
+```sh
+COSMOS_TEST_SWIFTSHADER=1 pnpm test test/webgpu/input.test.ts
+COSMOS_TEST_SWIFTSHADER=1 pnpm test
+```
+
+Test shared behavior in `test/contracts/`. Use `test/graph-contract.ts` to select the backend through
+the public constructor. Keep backend-specific checks in `test/webgl/` and `test/webgpu/` and pure
+logic in `test/unit/` (runs once). `pnpm run test:watch` watches both backends.
+
+## Contributing
 
 Per `CONTRIBUTING.md`: fork, branch from `main`, code, make sure lint, typecheck and build pass, add a Storybook
 example if you changed behavior/config/public API, then open a PR. Contributions are MIT-licensed.

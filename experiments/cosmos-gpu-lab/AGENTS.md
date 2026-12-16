@@ -1,10 +1,13 @@
 # GPU Lab research guide
 
-The Lab helps readers evaluate Cosmos's readiness for WebGPU. Follow the root contributor guide
-and use the [Lab README](README.md) for setup. Each experiment defines its acceptance criteria
-in its comparison contract. For migration work, follow the [roadmap](src/docs/roadmap.md#what-remains).
+The Lab lives on `experiment/cosmos-gpu-lab`. See the [Lab README](README.md) for setup.
+Each experiment defines its acceptance criteria in its comparison contract. For migration work,
+follow the [roadmap](src/docs/roadmap.md#what-remains) and its
+[implementation and performance principles](src/docs/roadmap.md#implementation-and-performance-principles).
 
 ## WebGPU migration work
+
+These rules apply to all WebGPU migration work, including Graph and Deck changes outside this directory.
 
 Use the existing migration branches. Obtain separate explicit maintainer approval before
 creating a local or remote branch or opening a pull request, including a draft for CI.
@@ -20,9 +23,7 @@ that also affect the public Graph or Deck packages before cutover.
 
 ## Commands and registration
 
-- From the repository root, use `pnpm --filter @cosmos.gl/gpu-lab` followed by `lint`, `typecheck`,
-  `build` or `test:gpu [test-file]`. Build the production WebGL control with `pnpm run build`
-  before running the full migration suite. See [WebGPU migration checks](README.md#webgpu-migration-checks).
+- From the repository root, use `pnpm --filter @cosmos.gl/gpu-lab` followed by `lint`, `typecheck` or `build`.
 - Use public luma.gl APIs for GPU work, including diagnostics and tests. Lab `typecheck` runs
   `scripts/check-luma-api.mjs` on TypeScript in `src/experiments/` and `src/gpu/` to catch native GPU access.
 - Register each experiment's comparison contract in `src/runtime/validation.ts`. Add its assessment
@@ -31,6 +32,24 @@ that also affect the public Graph or Deck packages before cutover.
   Update `src/app/readiness/` when evidence changes a verdict. A case without an entry displays “Not assessed.”
 
 ## WebGPU migration tests
+
+Follow the [root testing workflow](../../AGENTS.md#testing) for Graph and Deck. CI runs only
+that suite. During development, run targeted native Lab tests from the repository root.
+
+```sh
+pnpm --filter @cosmos.gl/gpu-lab test:gpu src/experiments/integrated-webgpu/runtime.test.ts
+```
+
+Reserve full Lab runs for migration verification and qualification. Build Graph first for the
+production WebGL control. Follow the [migration checks](README.md#webgpu-migration-checks)
+and experiment recipes for required adapters and opt-in checks.
+
+```sh
+pnpm run build
+pnpm --filter @cosmos.gl/gpu-lab test:gpu
+# When SwiftShader is required
+LAB_SWIFTSHADER=1 pnpm --filter @cosmos.gl/gpu-lab test:gpu
+```
 
 Every Lab test must check a requirement in the current migration scope and be able to catch a specific
 failure in the candidate or the code it uses. Assert an observable result against expected behavior
