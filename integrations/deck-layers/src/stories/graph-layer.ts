@@ -48,12 +48,12 @@ export const graphLayer = async (): Promise<{ div: HTMLDivElement; destroy: () =
   let links: StoryLink[] = []
   let clusterCount = 0
   let schemeIndex = 0
-  let graph: Graph | undefined
+  let graph: Graph<boolean> | undefined
   // The hubs are tracked for their labels: a point's index is its place in `points`
   const hubIndices = (): number[] => points.flatMap((point, index) => (point.id.startsWith('hub') ? [index] : []))
   const lastPositions = new Map<string, [number, number]>()
   const snapshotPositions = (): void => {
-    if (!graph) return
+    if (graph?.backend !== 'webgl') return
     const positions = graph.getPointPositionsArray()
     points.forEach((point, index) => {
       lastPositions.set(point.id, [positions[index * 2] as number, positions[index * 2 + 1] as number])
