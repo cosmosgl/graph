@@ -120,18 +120,13 @@ export class ForceManyBody {
   }
 
   private fillSamples (jitter: Float32Array): void {
-    // The reference consumes two samples for every slot of its square position texture
-    // before assigning the spring rest lengths. Keep seeded layouts reproducible,
-    // including for non-square point counts and for a later re-enable of repulsion.
-    const textureSlots = Math.ceil(Math.sqrt(this.count)) ** 2
     const sample = this.store.getRandomFloatGenerator(-1, 1)
-    for (let i = 0; i < textureSlots; i++) {
-      const x = sample() * 0.00001
-      const y = sample() * 0.00001
-      if (i < this.count) {
-        jitter[2 * i] = x
-        jitter[2 * i + 1] = y
-      }
+    for (let i = 0; i < jitter.length; i++) {
+      jitter[i] = sample() * 0.00001
     }
+
+    // Preserve WebGL's seeded sequence for subsequent forces.
+    const samples = 2 * Math.ceil(Math.sqrt(this.count)) ** 2
+    for (let i = jitter.length; i < samples; i++) sample()
   }
 }
