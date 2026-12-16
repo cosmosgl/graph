@@ -20,10 +20,10 @@ Install matching versions of the two: they are released together. Name deck.gl a
 `~9.3.0` even if your app has them already: deck.gl 9.3 takes luma.gl with a caret that resolves
 to 9.4 today, and the layer needs one luma.gl copy inside `~9.3.0`.
 
-The cosmos.gl **3.7 preview** uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
+The upcoming `3.7.0-webgpu` release uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
 
 ```bash
-npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-beta.1
+npm install @cosmos.gl/deck-layers@webgpu @cosmos.gl/graph@webgpu @deck.gl/core@10.0.0-beta.1
 ```
 
 In 3.7, `CosmosGraphLayer` creates its Graph on Deck's WebGL 2 or WebGPU device.

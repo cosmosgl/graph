@@ -1,18 +1,19 @@
-**Release target.** Publish Graph and Deck Layers as `3.7.0-luma10.0` under the npm `luma10` tag.
+**Release target.** Publish Graph and Deck Layers together as `3.7.0-webgpu` under the npm `webgpu` tag.
+The luma.gl 10.0.6 upgrade is an intermediate step. Publish only after the WebGPU port is included and verified.
 The preview Graph package will load both engines. `new Graph(container)` will default to WebGL2,
 and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with either Deck device.
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
-**Current status.** Keep [PR #310](https://github.com/cosmosgl/graph/pull/310) at the
-`preview/luma10` comparison checkpoint `c0abd696`. The shared Graph and Deck passed earlier
+**Current status.** The `preview/luma10` branch for [PR #310](https://github.com/cosmosgl/graph/pull/310)
+targets `3.7.0-webgpu` and currently runs WebGL 2 only. The shared Graph and Deck passed earlier
 qualification at `24654137`. The Lab has since corrected first-draw styles and cluster reads and made other
 fixes and independent optimizations. Those changes have not been selected or qualified as a
 release. [Earlier results](#/production-audit?section=preview-release-gates)
 
 ## What remains
 
-1. **Select the preview runtime.** Start with `c0abd696` and the fixes approved for the
+1. **Select the preview runtime.** Add the Lab's WebGPU port and the fixes approved for the
    [preview scope](#webgl-changes-against-main). The following two behaviors are required.
    The [comparison and regressions](#/production-audit?section=live-style-defaults-and-empty-clusters)
    show what changed in the Lab.
@@ -32,7 +33,7 @@ release. [Earlier results](#/production-audit?section=preview-release-gates)
    the Lab first. Fix behavior there and handle packaging-only changes on `preview/luma10`.
    Repeat native Chromium and hosted SwiftShader checks, CI and Pages on the final revision.
    [Verify its exact release archives](#verify-the-installed-packages).
-4. **Publish the verified archives** with `--tag luma10` and check both `luma10` and `latest`
+4. **Publish the verified archives** with `--tag webgpu` and check both `webgpu` and `latest`
    for each package. [Stable qualification](#stable-release-qualification) is separate.
 
 **Open decisions.** Maintainers still need to select the minimum changes for those requirements
@@ -304,7 +305,7 @@ point less retention in each community. [Layout checks](#/production-forces?sect
 
 ### Verify the installed packages
 
-Pack Graph and Deck Layers as `3.7.0-luma10.0` from the final preview SHA. Install those exact
+Pack Graph and Deck Layers as `3.7.0-webgpu` from the final preview SHA. Install those exact
 tarballs in a clean app with strict peers, one compatible luma core and the supported
 [TypeScript profiles](#dependency-compatibility). Record hashes, browser, adapter, capacity
 and the version and SHA-256 of the published WebGL/luma 9 baseline.

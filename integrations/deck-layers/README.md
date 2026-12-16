@@ -20,10 +20,10 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 point is that cosmos, deck and the layer share **one** luma.gl device, which requires
 one luma.gl installation. deck.gl `~9.3` pairs with luma.gl `~9.3`.
 
-The cosmos.gl **3.7 preview** uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
+The upcoming `3.7.0-webgpu` release uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
 
 ```bash
-npm install @cosmos.gl/deck-layers@luma10 @cosmos.gl/graph@luma10 @deck.gl/core@10.0.0-beta.1
+npm install @cosmos.gl/deck-layers@webgpu @cosmos.gl/graph@webgpu @deck.gl/core@10.0.0-beta.1
 ```
 
 For the luma.gl 10 peers and updated imports, see the

@@ -1,7 +1,7 @@
 # Opt-in WebGPU in the luma 10 preview
 
 The luma 10 preview lets applications try WebGPU while existing `Graph(container)`
-calls keep using WebGL 2. Both engines ship in the same `3.7.0-luma10.0` package.
+calls keep using WebGL 2. Both engines will ship in the same `3.7.0-webgpu` package.
 `new Graph(container, { webgpu: true })` selects WebGPU for that instance. Its
 `ready` promise reports startup failures, including a borrowed device of the
 wrong backend. Construct a new Graph to switch engines.
