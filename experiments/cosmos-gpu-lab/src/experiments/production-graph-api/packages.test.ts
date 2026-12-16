@@ -16,6 +16,6 @@ it.each(['webgl', 'webgpu'] as const)('preserves pinned and absent slots when th
     expect(after[2]).toBeLessThan(2112)
     expect(after[2]).toBeGreaterThan(2048)
     expect(after[3]).toBe(2048)
-    expect(after.slice(4).every(Number.isNaN)).toBe(true)
+    expect([...after.slice(4)]).toEqual([NaN, NaN])
   } finally { graph.destroy(); frame.remove() }
 })

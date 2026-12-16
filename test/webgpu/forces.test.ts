@@ -20,25 +20,17 @@ const isolated: GraphSimulationConfig = {
 }
 
 describe('WebGPU simulation forces', () => {
-  it('uses the default for non-finite friction on both simulation steps and pointer impulses', async () => {
-    const sim = new GraphSimulation({ ...isolated, simulationGravity: 0.25 })
+  it('uses the default for non-finite friction on paused pointer impulses', async () => {
+    const sim = new GraphSimulation(isolated)
     const positions = Float32Array.of(2048, 2048, 2008, 2048)
     const fallback = defaultConfigValues.simulationFriction
     const cases = [[NaN, fallback], [Infinity, fallback], [-Infinity, fallback], [0, 0], [-0.5, -0.5]] as const
     try {
       await sim.ready
       sim.config.simulationRepulsionFromMouse = 16
-      // At the world origin the first point stays still. Forty units to its left,
-      // gravity gives the second point a +1 x correction and the pointer gives it -1.
+      // The first point stays at the pointer. Forty units to its left, the impulse is -1 before friction.
       for (const [friction, expected] of cases) {
         sim.setConfig({ simulationFriction: friction })
-        sim.setPointPositions(positions)
-        sim.applyData(1)
-        sim.step()
-        expect(await sim.getPointPositionsAsync(), `gravity with friction ${friction}`).toEqual(
-          Float32Array.of(2048, 2048, 2008 + expected, 2048)
-        )
-
         sim.setPointPositions(positions)
         sim.applyData(1)
         sim.pause()

@@ -149,18 +149,7 @@ describe('WebGPU Graph', () => {
     const positions = new Promise<Float32Array>(resolve => { finishRead = resolve })
     try {
       await graph.ready
-      let scheduled: FrameRequestCallback | undefined
-      let requestId = 0
-      vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
-        scheduled = callback
-        return ++requestId
-      })
-      const refresh = (): void => {
-        if (!scheduled) throw new Error('Expected an automatic frame')
-        const callback = scheduled
-        scheduled = undefined
-        callback(performance.now())
-      }
+      const { refresh } = controlAutomaticFrames()
       graph.setConfigPartial({ enableRenderLoop: true })
       graph.unpause()
       graph.trackPointPositionsByIndices([0])

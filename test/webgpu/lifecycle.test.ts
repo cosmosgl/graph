@@ -48,6 +48,7 @@ describe('WebGPU graph lifecycle', () => {
   })
 
   it('replays mixed pre-ready simulation operations in order', async () => {
+    const tickSpaceSizes: number[] = []
     const simulation = new GraphSimulation({
       simulationGravity: 1,
       simulationFriction: 1,
@@ -55,6 +56,7 @@ describe('WebGPU graph lifecycle', () => {
       simulationRepulsion: 0,
       rescalePositions: false,
       spaceSize: 100,
+      onSimulationTick: (): void => { tickSpaceSizes.push(simulation.config.spaceSize) },
     })
     try {
       simulation.setPointPositions(new Float32Array([0, 0]))
@@ -67,6 +69,7 @@ describe('WebGPU graph lifecycle', () => {
       simulation.setConfig({ spaceSize: 200 })
       simulation.step()
       await simulation.ready
+      expect(tickSpaceSizes).toEqual([100, 200])
       expect(await simulation.getPointPositionsAsync()).toEqual(new Float32Array([37, 100]))
     } finally { simulation.destroy() }
   })
@@ -298,12 +301,21 @@ describe('WebGPU graph lifecycle', () => {
       expect(old.getPointPositionBuffer()).toBeUndefined()
       expect(host.querySelector('canvas')).toBeNull()
       next = create()
-      next.setPointPositions(new Float32Array([40, 25]))
+      next.setPointPositions(Float32Array.of(2048, 2048))
+      next.setPointColors(Float32Array.of(1, 0, 0, 1))
+      next.setPointSizes(Float32Array.of(12))
       next.render()
       await next.ready
-      expect(host.querySelector('canvas')).not.toBeNull()
-      expect(await next.getPointPositionsAsync()).toEqual(new Float32Array([40, 25]))
+      next.pause()
+      const nextCanvas = host.querySelector('canvas')!
+      expect(nextCanvas).not.toBeNull()
       expect(next.simulation.device).not.toBe(device)
+      const frames = observeCanvasFrames(next.simulation.device!, nextCanvas, pixel => pixel(nextCanvas.width / 2, nextCanvas.height / 2))
+      try {
+        next.renderOneFrame()
+        expect(frames.samples[0]).toEqual([255, 0, 0, 255])
+      } finally { frames.restore() }
+      expect(await next.getPointPositionsAsync()).toEqual(Float32Array.of(2048, 2048))
     } finally {
       observe.mockRestore()
       next?.destroy()
