@@ -4,6 +4,38 @@ import { page } from 'vitest/browser'
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
 import { observeCanvasFrames, waitForFrames } from '../canvas-frames'
 import { createContractGraph } from '../graph-contract'
+import { createContractDevice } from '../host-target'
+
+it('applies a mounted pixel ratio change to the borrowed canvas before a host pass', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:120px;height:80px'
+  document.body.append(host)
+  const { device, destroy } = await createContractDevice({
+    createCanvasContext: { canvas: document.createElement('canvas'), autoResize: true },
+  })
+  const graph = createContractGraph(host, { pixelRatio: 1, enableRenderLoop: false, enableSimulation: false }, Promise.resolve(device))
+  try {
+    await graph.ready
+    const context = device.canvasContext!
+    await expect.poll(() => context.getCSSSize()).toEqual([120, 80])
+    graph.setPointPositions(Float32Array.of(2048, 2048))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+
+    graph.setConfigPartial({ pixelRatio: 2 })
+    // The app can open a pass on this canvas before Graph draws its next frame.
+    const frame = context.getCurrentFramebuffer()!
+    expect([frame.width, frame.height]).toEqual([240, 160])
+    host.style.width = '150px'
+    await expect.poll(() => context.getCSSSize()).toEqual([150, 80])
+    const resized = context.getCurrentFramebuffer()!
+    expect([resized.width, resized.height]).toEqual([300, 160])
+  } finally {
+    graph.destroy()
+    destroy()
+    host.remove()
+  }
+})
 
 it.each([1, 2])('draws points and links before and after a mounted canvas resize at DPR %i', async pixelRatio => {
   const host = document.createElement('div')

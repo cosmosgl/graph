@@ -2773,6 +2773,9 @@ class GraphImplementation implements PositionTextureSource {
       if (refreshed?.linkArrows) this.isLinkArrowUpdateNeeded = false
       if (refreshed?.points) this.webgpuHoverRevision++
       if (refreshed?.links || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuLinkHoverRevision++
+      if (!this._isHeadless && !engine.simulation.ownsDevice && prevConfig.pixelRatio !== this.config.pixelRatio) {
+        this.device?.canvasContext?.setProps({ useDevicePixels: this.config.pixelRatio })
+      }
       if (!this._isHeadless && (linkHoveringChanged || dragEligibilityChanged ||
           prevConfig.hoveredPointCursor !== this.config.hoveredPointCursor ||
           prevConfig.hoveredLinkCursor !== this.config.hoveredLinkCursor)) this.updateCanvasCursor()
