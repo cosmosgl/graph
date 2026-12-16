@@ -61,10 +61,11 @@ async function expectBorrowedDeviceUsable (device: Device): Promise<void> {
 
 function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => number[] {
   const canvas = host.querySelector('canvas')!
-  const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!
+  const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
   return (x, y) => {
-    copy.drawImage(canvas, 0, 0)
-    return Array.from(copy.getImageData(x, y, 1, 1).data)
+    copy.clearRect(0, 0, 1, 1)
+    copy.drawImage(canvas, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1)
+    return Array.from(copy.getImageData(0, 0, 1, 1).data)
   }
 }
 
@@ -2105,16 +2106,11 @@ describe('WebGPU Graph', () => {
       const device = graph.getPointPositionBuffer()!.device
       Object.defineProperty(device.limits, 'maxStorageBufferBindingSize', { configurable: true, value: 4 * 96 })
       graph.render(undefined, 0)
-      const canvas = host.querySelector('canvas')!
-      const copy = document.createElement('canvas')
-      copy.width = canvas.width
-      copy.height = canvas.height
-      const ctx = copy.getContext('2d', { willReadFrequently: true })!
+      const read = canvasPixelReader(host)
       const [x, y] = graph.spaceToScreenPosition([2000, 2048])
       const pixel = (delta: number): number[] => {
         graph.renderOneFrame()
-        ctx.drawImage(canvas, 0, 0)
-        return Array.from(ctx.getImageData(x + delta, y, 1, 1).data)
+        return read(x + delta, y)
       }
       const edge = (delta: number): Promise<number[] | null> => graph.findPointsInRectAsync([[x + delta, y], [x + delta + 1, y + 1]])
       graph.setPointSizes(Float32Array.from({ length: count }, (_, i) => i + 1))
@@ -2233,17 +2229,12 @@ describe('WebGPU Graph', () => {
       graph.setPointSizes(Float32Array.of(24, NaN, NaN))
       graph.setPointColors(Float32Array.of(NaN, 0.25, 0, 1, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN))
       graph.render(undefined, 0)
-      const canvas = host.querySelector('canvas')!
-      const copy = document.createElement('canvas')
-      copy.width = canvas.width
-      copy.height = canvas.height
-      const context = copy.getContext('2d', { willReadFrequently: true })!
+      const read = canvasPixelReader(host)
       const [x, y] = graph.spaceToScreenPosition([2000, 2048])
       // Eight pixels from the center is inside the explicit size and outside a half-sized point.
       const sample = (): number[] => {
         graph.renderOneFrame()
-        context.drawImage(canvas, 0, 0)
-        return Array.from(context.getImageData(x + 8, y, 1, 1).data)
+        return read(x + 8, y)
       }
       let now = performance.now()
       const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
