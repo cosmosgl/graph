@@ -1,5 +1,12 @@
 # Migration Guide
 
+## Migrating to v3.6.2
+
+`graph.graph.links` and `graph.graph.inputLinks` can now also return a
+`Uint32Array`. If TypeScript reports `TS2322`, let it infer the type
+(`const links = graph.graph.links`) or widen the annotation to
+`Float32Array | Uint32Array | undefined`.
+
 ## Migrating `@cosmos.gl/deck-layers` 3.5.0 → 3.5.1
 
 ### `CosmosGraphLayer` Draws With cosmos.gl's Renderer
