@@ -106,6 +106,11 @@ defaults and tests interrupted compact point styles. WebGPU can still draw the p
 shapes until `graph.render()` publishes matching records. In that interval, area selection
 can use updated simulation footprints while host picking follows displayed shapes.
 
+**WebGL2 follow-up outside the WebGPU preview.** Growing from two points to three through
+`graph.simulation.setPointPositions()` and `applyData()` can leave vertex buffers too small
+for the point draw. On ANGLE Metal, the draw still fails after `graph.render()` in both
+the Lab and published Cosmos 3.6.1.
+
 **Empty clusters.** The fresh-read comparison used published WebGL 3.6.1, preview
 `c0abd696` and the subsequent Lab fixes. The explicit membership probe enabled simulation
 and stepped once. A missing cluster ID differs from an unconfigured channel.

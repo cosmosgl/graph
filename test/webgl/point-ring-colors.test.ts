@@ -40,7 +40,8 @@ const createScene = async (ringColors?: Float32Array, animated = false): Promise
   const texture = device.createTexture({ format: 'rgba8unorm', width: 200, height: 200 })
   const framebuffer = device.createFramebuffer({ width: 200, height: 200, colorAttachments: [texture] })
   const pixelAt = (spaceSize: number, x: number, y = 99, picking = false): number[] => {
-    graph.setViewTransform({ k: 1, x: 100 - (1000 + (200 - spaceSize) / 2), y: 100 - ((spaceSize - 1000) + (200 - spaceSize) / 2) }, [200, 200])
+    // Align the sampled pixel with the interior of the narrow ring.
+    graph.setViewTransform({ k: 1, x: spaceSize / 2 - 1000 - 0.25, y: 1000 - spaceSize / 2 }, [200, 200])
     const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
     graph.drawToRenderPass(pass, picking ? { picking: { alpha: 1 } } : undefined)
     pass.end()
