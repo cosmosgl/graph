@@ -218,9 +218,9 @@ studies. For the current constructor, use the [shared Graph release status](#/pr
   `[0, 0]` when `linkVisibilityDistanceRange` has the wrong length. WebGPU writes the declared
   `[50, 150]` CSS pixel pair into the two uniform fields, so links fade over the same distance as
   when the option is omitted.
-- **Pointer hit testing continues during size transitions.** WebGL holds the last pick during a
-  point-size transition. WebGPU uses the last drawn size, so a growing, shrinking or retargeted point
-  can still receive a fresh hover or click. Area `touch` selection still uses the target size, which
+- **Both backends pause fresh hover sampling during point-size transitions.** WebGPU still uses
+  the displayed point sizes to pick targets for clicks and context menus.
+  Area `touch` selection still uses the target size, which
   preserves the submitted geometry contract. `center` mode still checks the point center. [Size
   transition and selection probes](#/production-graph-api?section=try-point-style-updates)
 - **Points and images can exceed WebGL's sprite diameter cap.** WebGPU builds the footprint from
@@ -475,10 +475,11 @@ different dependencies. See [stable qualification](#/roadmap?section=stable-rele
 The separate candidate exposed the following differences. Where shared Graph evidence is
 available it is identified below. The other observations are historical.
 
-- **Canvas click without prior hover.** In Lab `359d0968`, clicking a point before moving the
-  pointer fired the background callback on WebGL2 and the point callback on WebGPU. WebGL2 uses
-  the last resolved hover. WebGPU picks at the click coordinates. The shared contract covers
-  a pointer move followed by a click.
+- **Canvas click without prior hover.** In Lab `359d0968`, a standalone `click` event on a point
+  fired the background callback on WebGL2 and the point callback on WebGPU. WebGL2 uses the
+  cached target. In a `pointerdown` → `pointerup` → `click` sequence, WebGL2 normally refreshes
+  that target synchronously on primary `pointerdown`. WebGPU picks at the click coordinates.
+  The shared contract covers a pointer move followed by a click.
 - **Hidden links and canvas picking.** In the shared Graph probe at `359d0968`,
   `renderLinks: false` hid the link on both backends. On a mounted canvas with a link-click
   handler, move to the hidden midpoint and click after hover resolves. WebGL2 fires

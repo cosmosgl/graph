@@ -175,7 +175,7 @@ fn shadePoint(input: Sprite) -> vec4f {
       color = mix(color,input.stroke.rgb,(1.0 - smoothstep(-0.5,0.5,band)) * input.stroke.a);
     }
   }
-  var imageAlpha = 0.0;
+  var imageCovered = false;
   if (input.sizes.y > 0.0 && all(abs(offset) <= vec2f(input.sizes.y * 0.5))) {
     let index = u32(p.imageIndex);
     let width = textureDimensions(atlasCoords).x;
@@ -187,11 +187,11 @@ fn shadePoint(input: Sprite) -> vec4f {
       let imageRgb = select(image.rgb, mix(image.rgb,params.greyoutTarget,0.65),input.greyed != 0u);
       color = mix(color, imageRgb, image.a);
       alpha = max(alpha, image.a);
-      imageAlpha = image.a;
+      imageCovered = true;
     }
   }
   if (params.modes.x > 0.0) {
-    if (alpha <= 0.0 || (imageAlpha <= 0.0 && coverage < 0.5)) { discard; }
+    if (!imageCovered && (alpha <= 0.0 || coverage < 0.5)) { discard; }
     return encodedId(input.index,params.point.z);
   }
   alpha *= select(params.pointRings.x, params.pointRings.y, input.greyed != 0u && params.pointRings.y >= 0.0);

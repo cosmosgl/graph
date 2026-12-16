@@ -230,6 +230,9 @@ describe('host picking', () => {
     }, Promise.resolve(device))
     graph.setPointPositions(new Float32Array([1000, 1000, 1050, 1000]))
     graph.setLinks(new Float32Array([0, 1]))
+    graph.setImageData([new ImageData(1, 1)])
+    graph.setPointImageIndices(Float32Array.of(-1, 0))
+    graph.setPointImageSizes(Float32Array.of(0, 32))
     graph.render()
     await graph.ready
     const target = createHostTarget(device, 200, 200)
@@ -250,6 +253,8 @@ describe('host picking', () => {
       // Point 0 at the centre, point 1 fifty pixels right: index + 1 in R, the host's alpha
       expect(at(100, 100)).toEqual([1, 0, 0, 7])
       expect(at(150, 100)).toEqual([2, 0, 0, 7])
+      // Outside the circle, point 1's transparent image still picks over the link.
+      expect(at(137, 100)).toEqual([2, 0, 0, 7])
       // The link between them: linkIndexOffset + 0 + 1
       expect(at(125, 100)).toEqual([3, 0, 0, 7])
       // Hard edges: just outside the 20 px point, and off the link, nothing
