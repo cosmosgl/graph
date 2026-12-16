@@ -544,6 +544,12 @@ export class GraphSimulation implements PositionTextureSource {
     if (this.ensureDevice(() => this.start(alpha))) return
     if (!this.config.enableSimulation) return
     if (!this.data.pointsNumber) return
+    // A start from onTransitionEnd takes over the enable before its force rebuild.
+    if (!this.forceGravity) {
+      this.ensureSimulationModules()
+      this.markForcesDirty()
+    }
+    this.store.simulationEnableRevision++
     const wasRunning = this.store.isSimulationRunning
     this.store.isSimulationRunning = true
     this.store.simulationProgress = 0

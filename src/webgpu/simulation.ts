@@ -516,6 +516,7 @@ export class GraphSimulation {
 
   public start (alpha = 1): void {
     if (this.defer(() => this.start(alpha)) || !this.config.enableSimulation || !this.state) return
+    this.store.simulationEnableRevision++
     const wasRunning = this.store.isSimulationRunning
     this.store.isSimulationRunning = true
     this.store.simulationProgress = 0

@@ -69,7 +69,7 @@ export class Store {
   public searchArea = [[0, 0], [0, 0]]
   public isSimulationRunning = false
   public simulationProgress = 0
-  /** Only the latest enable may start simulation. onTransitionEnd can disable and re-enable it. @internal */
+  /** An explicit start or nested enable supersedes an in-progress simulation enable. @internal */
   public simulationEnableRevision = 0
   public maxPointSize = MAX_POINT_SIZE
   public hoveredPoint: Hovered | undefined = undefined

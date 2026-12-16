@@ -125,6 +125,37 @@ describe('Graph simulation and position transitions', () => {
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 
+  it.each(['start', 'start and pause'])('respects %s in onTransitionEnd during simulation enable', async action => {
+    const pause = action === 'start and pause'
+    const events: string[] = []
+    const tick = vi.fn()
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: false,
+      onTransitionEnd: interrupted => {
+        if (!interrupted) return
+        if (pause) {
+          graph.start()
+          graph.pause()
+        } else graph.start(0.25)
+      },
+      onSimulationStart: () => events.push('start'),
+      onSimulationPause: () => events.push('pause'),
+      onSimulationTick: tick,
+    })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(1990, 2048, 2106, 2048, NaN, NaN), true)
+      graph.render(undefined, 1000)
+      graph.setConfigPartial({ enableSimulation: true })
+      expect(events).toEqual(pause ? ['start', 'pause'] : ['start'])
+      expect(graph.isSimulationRunning).toBe(!pause)
+      if (pause) graph.unpause()
+      graph.renderOneFrame()
+      expect(tick.mock.calls[0]?.[0]).toBeCloseTo(pause ? 1 : 0.25)
+      expect((await graph.getPointPositionsAsync())[2]).toBeLessThan(2096)
+    } finally { cleanup() }
+  })
+
   it.each([false, true])('finishes position updates without a manual frame, headless: %s', async headless => {
     const host = document.createElement('div')
     host.style.cssText = 'width:320px;height:200px'
