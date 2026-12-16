@@ -210,7 +210,7 @@ export class GraphSimulation {
     if (previous.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) this.state?.restartOccupancyMeasurement()
     if (previous.enableSimulation && !this.config.enableSimulation) {
       this.stop()
-      this.state?.releaseForces()
+      if (!this.config.enableSimulation) this.state?.releaseForces()
     }
     if (enabling) {
       this.pendingUpdates |= DataUpload.Samples | DataUpload.Topology | DataUpload.Attractors | DataUpload.Sizes

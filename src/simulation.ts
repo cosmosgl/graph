@@ -930,6 +930,8 @@ export class GraphSimulation implements PositionTextureSource {
    * @internal
    */
   public destroySimulationModules (): void {
+    // onSimulationEnd can re-enable simulation during disable. A full destroy still releases everything.
+    if (!this._isDestroyed && this.config.enableSimulation) return
     this.forceGravity?.destroy()
     this.forceGravity = undefined
     this.forceCenter?.destroy()

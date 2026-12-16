@@ -128,6 +128,38 @@ describe('Graph simulation forces', () => {
     })
   })
 
+  it('preserves spring motion when onSimulationEnd synchronously re-enables simulation', async () => {
+    await withSimulation({ ...isolatedSpring, simulationLinkDistance: 40 }, async graph => {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(1948, 2048, 2148, 2048), true)
+      graph.setLinks(Float32Array.of(0, 1))
+      graph.render(1, 0)
+      const separation = async (): Promise<number> => {
+        const positions = await graph.getPointPositionsAsync()
+        return Math.abs(positions[2]! - positions[0]!)
+      }
+      expect(await separation()).toBe(200)
+
+      const events: string[] = []
+      let restart = true
+      graph.setConfigPartial({
+        onSimulationStart: () => events.push('start'),
+        onSimulationEnd: () => {
+          events.push('end')
+          if (!restart) return
+          restart = false
+          graph.setConfigPartial({ enableSimulation: true })
+        },
+      })
+      graph.setConfigPartial({ enableSimulation: false })
+      expect(graph.config.enableSimulation).toBe(true)
+      expect(graph.isSimulationRunning).toBe(true)
+      expect(events).toEqual(['end', 'start'])
+      graph.step()
+      expect(await separation()).toBeLessThan(100)
+    })
+  })
+
   it('pulls linked points together and applies updated link weights to live positions', async () => {
     await withSimulation(isolatedSpring, async graph => {
       graph.setPointPositions(Float32Array.of(1000, 1000, 1010, 1000, 1100, 1000))
