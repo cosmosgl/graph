@@ -424,6 +424,7 @@ export class GraphRenderer {
     const pointShapeChanged = !!(this.pendingPackedDefaults & StyleDefaultChange.PointShape)
     const pointsMatch = this.pointCount === this.data.pointsNumber
     let pointPriorityChanged = false
+    let linkHighlightsChanged = false
     if (!this.pointCount || !pointsMatch) {
       // Selection follows the live simulation. Leave the drawing update pending for Graph.render().
       if (pointShapeChanged) {
@@ -432,25 +433,31 @@ export class GraphRenderer {
       }
       if (!this.pointCount || !this.data.pointsNumber) return { points: false, links: false }
     } else {
-      const outlinedPoints = previous.outlinedPointIndices !== config.outlinedPointIndices || Array.isArray(supplied.outlinedPointIndices)
-        ? this.changedOutlines(config.outlinedPointIndices)
-        : undefined
-      if (pointChannels.colors || pointChannels.sizes || pointShapeChanged || outlinedPoints) {
-        const channels = { ...pointChannels, shapes: pointShapeChanged, ringColors: !!outlinedPoints }
-        const refresh = (): void => this.refreshPointStyleDefaults(channels, outlinedPoints, continueTransition)
-        if (pointShapeChanged) withPointShapeRefresh(refresh)
-        else refresh()
+      try {
+        const outlinedPoints = previous.outlinedPointIndices !== config.outlinedPointIndices || Array.isArray(supplied.outlinedPointIndices)
+          ? this.changedOutlines(config.outlinedPointIndices)
+          : undefined
+        if (pointChannels.colors || pointChannels.sizes || pointShapeChanged || outlinedPoints) {
+          const channels = { ...pointChannels, shapes: pointShapeChanged, ringColors: !!outlinedPoints }
+          const refresh = (): void => this.refreshPointStyleDefaults(channels, outlinedPoints, continueTransition)
+          if (pointShapeChanged) withPointShapeRefresh(refresh)
+          else refresh()
+        }
+        // A failed order write can leave the applied selection active after the config was cleared.
+        const refreshHighlights = config.highlightedPointIndices === undefined
+          ? this.highlightMask?.isActive
+          : previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)
+        pointPriorityChanged = !!refreshHighlights && this.updatePointHighlights()
+        // A color default change refreshes the fill immediately, including during a size transition.
+        if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
+        linkHighlightsChanged = (previous.highlightedLinkIndices !== config.highlightedLinkIndices || 'highlightedLinkIndices' in supplied) &&
+          this.lines.updateHighlights(config.highlightedLinkIndices)
+      } catch (error) {
+        // Config edits have no queued data setter to retry these uploads on render().
+        this.invalidatePackedPointStyles()
+        throw error
       }
-      // A failed order write can leave the applied selection active after the config was cleared.
-      const refreshHighlights = config.highlightedPointIndices === undefined
-        ? this.highlightMask?.isActive
-        : previous.highlightedPointIndices !== config.highlightedPointIndices || Array.isArray(supplied.highlightedPointIndices)
-      pointPriorityChanged = !!refreshHighlights && this.updatePointHighlights()
-      // A color default change refreshes the fill immediately, including during a size transition.
-      if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
     }
-    const linkHighlightsChanged = pointsMatch && (previous.highlightedLinkIndices !== config.highlightedLinkIndices || 'highlightedLinkIndices' in supplied) &&
-      this.lines.updateHighlights(config.highlightedLinkIndices)
     const highlightVisibilityChanged = linkHighlightsChanged && config.renderLinks &&
       (!config.linkBlending || Math.fround(config.linkGreyoutOpacity) <= 0)
     const linkDefaultsChanged = this.lines.count > 0 && (linkDefaultColorChanged || previous.linkDefaultWidth !== config.linkDefaultWidth)

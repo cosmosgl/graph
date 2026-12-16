@@ -47,12 +47,16 @@ export function applyWebGPUDataUpdates ({
   const pointStyleChanged = pointChannels.colors || pointChannels.sizes || pointChannels.strokeColors ||
     pointChannels.strokeWidths || pointChannels.ringColors || pointChannels.shapes
   const otherLinkEdits = changes.linkArrows || changes.linkStyles || invalidation.links
-  const canUpdateLinksOnly = canUpdateChannels && !pointStyleChanged && !changes.pointImageSizes
-  const linkTopologyOnly = canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate
+  const canReusePoints = canUpdateChannels && !pointStyleChanged && !changes.pointImageSizes
+  const linkTopologyOnly = canReusePoints && simulation.hasOnlyLinkTopologyUpdate
   let linkStyle: LinkStyleUpdate | undefined
-  if (canUpdateLinksOnly && !linkTopologyOnly && !otherLinkEdits) {
+  if (canReusePoints && !linkTopologyOnly && !otherLinkEdits) {
     if (changes.linkColors) linkStyle = changes.linkWidths ? 'both' : 'colors'
     else if (changes.linkWidths) linkStyle = 'widths'
+    else if (!simulation.hasPendingData) {
+      if (alpha !== undefined) simulation.store.alpha = alpha
+      return undefined
+    }
   }
   const pointStylesOnly = canUpdateChannels && pointStyleChanged &&
     (!changes.pointImageSizes || pointChannels.sizes) && !otherLinkEdits && !changes.linkColors && !changes.linkWidths

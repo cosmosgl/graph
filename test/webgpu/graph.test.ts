@@ -383,16 +383,51 @@ describe('WebGPU Graph', () => {
     } finally { read.release([]); cleanup(); vi.restoreAllMocks() }
   })
 
-  it('retains the link buffer through color-only, size-only and interrupted point edits', async () => {
+  it('requests a redraw and applies alpha without reprocessing unchanged data', async () => {
     const { graph, cleanup } = mountedGraph()
     try {
       await graph.ready
+      const { refresh, isScheduled } = controlAutomaticFrames()
+      graph.setConfigPartial({ enableRenderLoop: true })
+      refresh()
+      expect(isScheduled()).toBe(false)
+
+      const positions = graph.getPointPositionBuffer()!
+      const resolve = vi.spyOn(graph.graph, 'update')
+      const links = vi.spyOn(Lines.prototype, 'update')
+      const invalidate = vi.spyOn(GraphRenderer.prototype, 'invalidateAreaFootprints')
+      const uploads = observeBufferUploads(graph)
+      graph.render()
+      expect(isScheduled()).toBe(true)
+      expect(graph.simulation.store.alpha).toBe(1)
+      graph.render(0.5)
+      expect(graph.simulation.store.alpha).toBe(0.5)
+      graph.render(undefined, 0)
+      expect(graph.simulation.store.alpha).toBe(0.5)
+      graph.render(0)
+      graph.render()
+      graph.render()
+      expect(graph.simulation.store.alpha).toBe(0)
+      expect(graph.getPointPositionBuffer()?.version).toBe(positions.version)
+      expect(resolve).not.toHaveBeenCalled()
+      expect(links).not.toHaveBeenCalled()
+      expect(invalidate).not.toHaveBeenCalled()
+      expect(graph.simulation.device!.createBuffer).not.toHaveBeenCalled()
+      for (const id of [
+        positions.buffer.id, 'cosmos-point-style', 'cosmos-point-style-edits', 'cosmos-point-order',
+        'cosmos-link-style', 'cosmos-link-colors', 'cosmos-link-widths',
+      ]) expect(uploads.bytes(id), id).toBe(0)
+    } finally { cleanup(); vi.restoreAllMocks() }
+  })
+
+  it('retains the link buffer through color-only, size-only and interrupted point edits', async () => {
+    const { graph, cleanup } = mountedGraph()
+    try {
       const update = vi.spyOn(Lines.prototype, 'update')
+      await graph.ready
       const freeze = vi.spyOn(StyleTransition.prototype, 'freeze')
       let clock = performance.now()
       vi.spyOn(performance, 'now').mockImplementation(() => clock)
-      // A full render observes the real link target that subsequent edits must preserve.
-      graph.render(undefined, 0)
       const lines = update.mock.contexts[0] as Lines
       const target = lines.buffer!
       const device = graph.simulation.device!
@@ -911,6 +946,61 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it.each(['collision', 'point style'])('recovers an inherited size on render after a failed %s allocation', async upload => {
+    const { graph, host, cleanup } = mountedGraph({ pointDefaultColor: '#f00', backgroundColor: '#000' })
+    try {
+      await graph.ready
+      graph.setPointSizes(Float32Array.of(NaN, 8, 10))
+      graph.render()
+      const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+      const read = canvasPixelReader(host)
+      const failure = new Error('Size upload failed')
+      const allocate = vi.spyOn(graph.simulation.device!, 'createBuffer').mockImplementationOnce(() => { throw failure })
+      expect(() => graph.setConfigPartial({ pointDefaultSize: 36, simulationCollision: upload === 'collision' ? 1 : 0 })).toThrow(failure)
+      allocate.mockRestore()
+      graph.renderOneFrame()
+      expect(read(x, y - 12)).toEqual([0, 0, 0, 255])
+      graph.render()
+      graph.renderOneFrame()
+      expect(read(x, y - 12)).toEqual([255, 0, 0, 255])
+    } finally { vi.restoreAllMocks(); cleanup() }
+  })
+
+  it('recovers drawing and picking order on render after a failed highlight write', async () => {
+    const clicks: number[] = []
+    const { graph, host, cleanup } = mountedGraph({ enableSimulation: false, onPointClick: id => { clicks.push(id) } })
+    try {
+      await graph.ready
+      graph.setPointPositions(Float32Array.of(2048, 2048, 2048, 2048))
+      graph.setPointColors(Float32Array.of(1, 0, 0, 1, 0, 1, 0, 1))
+      graph.render()
+      const [x, y] = graph.spaceToScreenPosition([2048, 2048])
+      const read = canvasPixelReader(host)
+      const failure = new Error('Order upload failed')
+      const prototype: Buffer = Object.getPrototypeOf(graph.getPointPositionBuffer()!.buffer)
+      const write = vi.spyOn(prototype, 'write').mockImplementationOnce(function (this: Buffer) {
+        expect(this.id).toBe('cosmos-point-order')
+        throw failure
+      })
+      expect(() => graph.setConfigPartial({ highlightedPointIndices: [0] })).toThrow(failure)
+      write.mockRestore()
+      graph.renderOneFrame()
+      expect(read(x, y)).toEqual([0, 255, 0, 255])
+
+      graph.render()
+      graph.renderOneFrame()
+      expect(read(x, y)).toEqual([255, 0, 0, 255])
+      const canvas = host.querySelector('canvas')!
+      const { left, top } = canvas.getBoundingClientRect()
+      canvas.dispatchEvent(new MouseEvent('click', { clientX: left + x, clientY: top + y, bubbles: true }))
+      await expect.poll(() => clicks).toEqual([0])
+
+      const uploads = observeBufferUploads(graph)
+      graph.render()
+      expect(uploads.bytes('cosmos-point-order')).toBe(0)
+    } finally { vi.restoreAllMocks(); cleanup() }
+  })
+
   it.each(['compact', 'dense'])('keeps %s highlights after a reused style write fails following an order write', async table => {
     const { graph, host, cleanup } = mountedGraph({
       enableSimulation: false,
@@ -1278,6 +1368,15 @@ describe('WebGPU Graph', () => {
         for (const id of ['cosmos-link-style', 'cosmos-point-style', 'cosmos-point-style-edits', 'cosmos-point-order']) {
           expect(uploads.bytes(id), id).toBe(0)
         }
+
+        // Retrying the same defaults must not lose a simultaneous background change.
+        const next = { linkDefaultArrows: false, backgroundColor: '#fff' }
+        update.mockImplementationOnce(() => { throw new Error('Rejected link records') })
+        expect(() => graph.setConfigPartial(next)).toThrow('Rejected link records')
+        graph.setConfigPartial(next)
+        graph.render()
+        graph.renderOneFrame()
+        expect(read(0, 0)).toEqual([255, 255, 255, 255])
       } finally {
         uploads.restore()
         resolveLayout.mockRestore()

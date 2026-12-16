@@ -231,7 +231,13 @@ export class GraphSimulation {
     }
     if (this.config.enableSimulation && (previous.pointDefaultSize !== this.config.pointDefaultSize ||
         !!previous.simulationCollision !== !!this.config.simulationCollision)) {
-      this.state?.refreshCollisionSizes(this.config)
+      try {
+        this.state?.refreshCollisionSizes(this.config)
+      } catch (error) {
+        // The config is live, but the host has not refreshed its packed styles yet.
+        this.host?.onDataApplied?.(false, false, false)
+        throw error
+      }
     }
   }
 

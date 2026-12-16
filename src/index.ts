@@ -2770,6 +2770,7 @@ class GraphImplementation implements PositionTextureSource {
       if (pointSizeChanged) this.graph.refreshPointImageSizes()
       const linkHoveringEnabled = this.store.isLinkHoveringEnabled
       const linkHoveringChanged = wasLinkHoveringEnabled !== linkHoveringEnabled
+      if (backgroundColorChanged) this.updateBackgroundColor()
       const refreshed = this.webgpuRenderer?.applyConfigChanges(
         prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
         { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined },
@@ -2794,7 +2795,6 @@ class GraphImplementation implements PositionTextureSource {
       if (!this._isHeadless && (linkHoveringChanged || dragEligibilityChanged ||
           prevConfig.hoveredPointCursor !== this.config.hoveredPointCursor ||
           prevConfig.hoveredLinkCursor !== this.config.hoveredLinkCursor)) this.updateCanvasCursor()
-      if (backgroundColorChanged) this.updateBackgroundColor()
       if (!this._isHeadless && (dragEligibilityChanged ||
           prevConfig.enableZoom !== this.config.enableZoom)) this.updateCanvasTouchAction()
       this.updateFPSMonitor()
