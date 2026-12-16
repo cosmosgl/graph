@@ -329,7 +329,7 @@ export class GraphSimulation {
 
   /** @internal Apply point paint and footprints without walking link data. A direct simulation setter can still require a full update. */
   public applyPointStyleChannels (
-    { colors, sizes, strokeColors, strokeWidths, ringColors }: PointChannels, alpha?: number, beforeCommit?: () => void
+    { colors, sizes, strokeColors, strokeWidths, ringColors, shapes }: PointChannels, alpha?: number, beforeCommit?: () => void
   ): boolean {
     if (this.pendingUpdates && !(sizes && this.pendingUpdates === DataUpload.Sizes)) return false
     withPendingData(this.data, () => {
@@ -337,6 +337,7 @@ export class GraphSimulation {
       if (strokeColors) this.data.updatePointStrokeColor()
       if (strokeWidths) this.data.updatePointStrokeWidth()
       if (ringColors) this.data.updatePointRingColor()
+      if (shapes) this.data.updatePointShape()
       if (sizes) {
         this.data.updatePointSize()
         this.data.updatePointImageSizes()

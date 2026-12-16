@@ -633,6 +633,46 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it.each(['compact', 'dense'])('keeps links and draw order resident on explicit %s point shape edits', async table => {
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000',
+      pointDefaultColor: '#f00',
+      pointDefaultSize: 64,
+      linkDefaultColor: '#0f0',
+      linkDefaultWidth: 6,
+      linkBlending: false,
+    })
+    try {
+      await graph.ready
+      // Four points let the compact table retain one shape exception.
+      graph.setPointPositions(Float32Array.of(2000, 2048, 2096, 2048, 2000, 2120, 2096, 2120))
+      const dense = table === 'dense'
+      if (dense) graph.setPointSizes(Float32Array.of(64, 24, 16, 12))
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
+      const read = canvasPixelReader(host)
+      const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+      expect(read(x, y)).toEqual([255, 0, 0, 255])
+      expect(read(x + 24, y + 24)).toEqual([0, 0, 0, 255])
+
+      const uploads = observeBufferUploads(graph)
+      try {
+        graph.setPointShapes(Float32Array.of(PointShape.Square, NaN, NaN, NaN))
+        graph.render(undefined, 0)
+        graph.renderOneFrame()
+        expect(read(x + 24, y + 24)).toEqual([255, 0, 0, 255])
+        expect(read(...graph.spaceToScreenPosition([2048, 2048]))).toEqual([0, 255, 0, 255])
+        for (const id of ['cosmos-link-style', 'cosmos-link-colors', 'cosmos-link-widths', 'cosmos-point-order']) {
+          expect.soft(uploads.bytes(id), id).toBe(0)
+        }
+        const floatBytes = Float32Array.BYTES_PER_ELEMENT
+        expect(uploads.bytes('cosmos-point-style')).toBe(dense ? 0 : 2 * pointStride * floatBytes)
+        expect(uploads.bytes('cosmos-point-style-edits')).toBe(dense ? (pointStyleEditHeaderFields + 4) * floatBytes : 0)
+      } finally { uploads.restore() }
+    } finally { cleanup() }
+  })
+
   it.each(['default-only', 'dense'])('limits %s point shape default refreshes to the point style records', async table => {
     const { graph, host, cleanup } = mountedGraph({
       enableSimulation: false,

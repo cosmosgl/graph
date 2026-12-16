@@ -35,15 +35,17 @@ export function applyWebGPUDataUpdates ({
   simulation, renderer, changes, styleAnimation, animatePositions, positionTransition, alpha, isRender, onStylesPrepared,
 }: DataUpdateOptions): PreparedPositionTransition | undefined {
   const invalidation = renderer.takePackedStyleInvalidation()
-  const canUpdateChannels = isRender && !invalidation.points && !changes.pointRenderOrder && !changes.pointShapes && !changes.pointImageIndices
+  const canUpdateChannels = isRender && !invalidation.points && !changes.pointRenderOrder && !changes.pointImageIndices
   const pointChannels = {
     colors: changes.pointColors,
     sizes: changes.pointSizes,
     strokeColors: changes.pointStrokeColors,
     strokeWidths: changes.pointStrokeWidths,
     ringColors: changes.pointRingColors,
+    shapes: changes.pointShapes,
   }
-  const pointStyleChanged = pointChannels.colors || pointChannels.sizes || pointChannels.strokeColors || pointChannels.strokeWidths || pointChannels.ringColors
+  const pointStyleChanged = pointChannels.colors || pointChannels.sizes || pointChannels.strokeColors ||
+    pointChannels.strokeWidths || pointChannels.ringColors || pointChannels.shapes
   const otherLinkEdits = changes.linkArrows || changes.linkStyles || invalidation.links
   const canUpdateLinksOnly = canUpdateChannels && !pointStyleChanged && !changes.pointImageSizes
   const linkTopologyOnly = canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate
@@ -78,7 +80,7 @@ export function applyWebGPUDataUpdates ({
         if (simulation.applyLinkStyleUpdate(linkStyle, alpha, uploadLinkStyles)) return
       }
       if (pointStylesOnly && simulation.applyPointStyleChannels(pointChannels, alpha, () => uploadStyles(true))) {
-        if (pointChannels.sizes) renderer.invalidateAreaFootprints()
+        if (pointChannels.sizes || pointChannels.shapes) renderer.invalidateAreaFootprints()
         return
       }
       simulation.applyValidatedData(alpha, (scales, packedPositions) => {
