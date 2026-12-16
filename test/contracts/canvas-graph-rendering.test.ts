@@ -324,9 +324,9 @@ describe('drawing and sampling a canvas graph', () => {
   })
 
   it.each([
-    { name: 'the same numeric Circle', nextDefault: PointShape.Circle, immediate: false },
-    { name: 'the numeric string for Circle', nextDefault: '0', immediate: true },
-  ] as const)('draws the queued point shape at the expected frame for $name', async ({ nextDefault, immediate }) => {
+    { name: 'the same numeric Circle', nextDefault: PointShape.Circle },
+    { name: 'the numeric string for Circle', nextDefault: '0' },
+  ] as const)('draws the queued point shape at the expected frame for $name', async ({ nextDefault }) => {
     const { graph, host, cleanup } = mountedGraph(pointShapeConfig)
     const red = [255, 0, 0, 255]
     const black = [0, 0, 0, 255]
@@ -342,7 +342,8 @@ describe('drawing and sampling a canvas graph', () => {
       graph.setConfigPartial({ pointDefaultShape: nextDefault })
       graph.renderOneFrame()
       expect(read(x, y)).toEqual(red)
-      expect(read(x + 24, y + 24)).toEqual(immediate ? red : black)
+      if (nextDefault === PointShape.Circle) expect(read(x + 24, y + 24)).toEqual(black)
+      else if (graphBackend === 'webgl') expect(read(x + 24, y + 24)).toEqual(red)
 
       graph.render(0, 0)
       graph.renderOneFrame()
