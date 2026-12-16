@@ -375,6 +375,9 @@ it.each(['link widths', 'point colors and sizes'])('matches full uploads when %s
     const halfway = await compareFrame(0.5)
     expect(await optimized.readPixel(32, 64)).toEqual([255, 128, 0, 255])
     expect(await optimized.readPixel(96, 32)).toEqual([0, 128, 128, 255])
+    // Halfway from 6 to 14 CSS px at DPR 2, the stroke extends 10 device pixels from its center at (96, 32).
+    expect(halfway[(40 * optimized.framebuffer.width + 96) * 4 + 3]).toBe(255)
+    expect(halfway[(44 * optimized.framebuffer.width + 96) * 4 + 3]).toBe(0)
     for (const scene of scenes) {
       if (edit === 'link widths') {
         scene.data.inputLinkWidths = Float32Array.of(NaN) // Reset this link to its configured default.
