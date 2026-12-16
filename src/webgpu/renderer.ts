@@ -413,12 +413,13 @@ export class GraphRenderer {
     this.pendingPackedDefaults |= defaults
   }
 
-  /** Report refreshed channels and which pointer picks can change. */
+  /** Report live pick changes independently of the link defaults that finish uploading. */
   public applyConfigChanges (
     previous: GraphConfigInterface, supplied: GraphConfig, pointChannels: PointChannels,
     linkPicking: { enabled: boolean; hasHoveredLink: boolean },
-    withPointShapeRefresh: (refresh: () => void) => void, continueTransition = false
-  ): { points: boolean; links: boolean; linkStyle?: boolean; linkArrows?: boolean } {
+    withPointShapeRefresh: (refresh: () => void) => void,
+    invalidateHover: (points: boolean, links: boolean) => void, continueTransition = false
+  ): number {
     if (pointChannels.sizes) this.invalidateAreaFootprints()
     const hoverVisibilityChanged = this.updateConfigColors()
     const { config } = this
@@ -435,7 +436,7 @@ export class GraphRenderer {
         this.data.updatePointShape()
         this.invalidateAreaFootprints()
       }
-      if (!this.pointCount || !this.data.pointsNumber) return { points: false, links: false }
+      if (!this.pointCount || !this.data.pointsNumber) return 0
     } else {
       try {
         const outlinedPoints = previous.outlinedPointIndices !== config.outlinedPointIndices || Array.isArray(supplied.outlinedPointIndices)
@@ -468,16 +469,19 @@ export class GraphRenderer {
     const modelLinkCount = this.data.linksNumber ?? 0
     const canRefreshLinks = this.lines.count === modelLinkCount || Math.min(this.lines.count, modelLinkCount) > 0
     const linkChanges = canRefreshLinks ? this.pendingPackedDefaults & packedLinkDefaults : 0
-    if (linkChanges) this.refreshLinkStyleDefaults(linkChanges, continueTransition)
-    const linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged ||
-      (this.lines.count > 0 && !!(linkChanges & StyleDefaultChange.LinkArrows))
-    return {
-      linkStyle: !!(linkChanges & StyleDefaultChange.LinkStyle),
-      linkArrows: !!(linkChanges & StyleDefaultChange.LinkArrows),
-      points: pointsMatch && (pointPriorityChanged || !!pointChannels.sizes ||
-        previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom),
-      links: linkPicking.enabled && this.lines.count > 0 && (linkPickingChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
-        Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key])),
+    let linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged
+    try {
+      if (linkChanges) this.refreshLinkStyleDefaults(linkChanges, continueTransition)
+      linkPickingChanged ||= !!(linkChanges & StyleDefaultChange.LinkArrows)
+      return linkChanges
+    } finally {
+      // Point order and live link settings can already differ even if the link upload failed.
+      invalidateHover(
+        pointsMatch && (pointPriorityChanged || !!pointChannels.sizes ||
+          previous.pointSizeScale !== config.pointSizeScale || previous.scalePointsOnZoom !== config.scalePointsOnZoom),
+        linkPicking.enabled && this.lines.count > 0 && (linkPickingChanged || (linkPicking.hasHoveredLink && hoverVisibilityChanged) ||
+          Array.isArray(supplied.linkVisibilityDistanceRange) || linkPickConfigKeys.some(key => previous[key] !== config[key]))
+      )
     }
   }
 

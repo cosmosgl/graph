@@ -2,6 +2,7 @@ import { select } from 'd3-selection'
 import { expect, it, vi, type MockInstance } from 'vitest'
 import { page } from 'vitest/browser'
 import { Graph, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
+import { Lines } from '@/graph/webgpu/modules/Lines'
 import { GraphRenderer } from '@/graph/webgpu/renderer'
 import { createContractDevice } from '../host-target'
 
@@ -969,6 +970,34 @@ it('discards an in-flight hover and checks the new point scale on the next manua
     expect(entered).not.toHaveBeenCalled()
   } finally {
     pending.restore()
+    destroy()
+  }
+})
+
+it('resamples a stationary pointer after a highlight succeeds but a link upload fails', async () => {
+  const entered = vi.fn()
+  const { host, graph, destroy } = clickScene({ onPointMouseOver: entered })
+  const upload = vi.spyOn(Lines.prototype, 'update')
+  try {
+    host.style.pointerEvents = 'none'
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(140, 80, 140, 80, 40, 80))
+    graph.setLinks(Float32Array.of(0, 2))
+    graph.render(0, 0)
+    graph.renderOneFrame()
+    movePointer(host.querySelector('canvas')!, 140, 80)
+    await expect.poll(() => entered.mock.calls.map(([id]) => id)).toEqual([1])
+
+    const config = { highlightedPointIndices: [0], linkDefaultArrows: true }
+    const failure = new Error('Rejected link records')
+    upload.mockImplementationOnce(() => { throw failure })
+    expect(() => graph.setConfigPartial(config)).toThrow(failure)
+    graph.setConfigPartial(config)
+    graph.render()
+    graph.renderOneFrame()
+    await expect.poll(() => entered.mock.calls.map(([id]) => id)).toEqual([1, 0])
+  } finally {
+    upload.mockRestore()
     destroy()
   }
 })

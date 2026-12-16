@@ -2781,7 +2781,7 @@ class GraphImplementation implements PositionTextureSource {
       const linkHoveringEnabled = this.store.isLinkHoveringEnabled
       const linkHoveringChanged = wasLinkHoveringEnabled !== linkHoveringEnabled
       if (backgroundColorChanged) this.updateBackgroundColor()
-      const refreshed = this.webgpuRenderer?.applyConfigChanges(
+      const linkChanges = this.webgpuRenderer?.applyConfigChanges(
         prevConfig, suppliedConfig, { colors: pointColorChanged, sizes: pointSizeChanged },
         { enabled: linkHoveringEnabled, hasHoveredLink: this.store.hoveredLinkIndex !== undefined },
         refresh => {
@@ -2793,12 +2793,14 @@ class GraphImplementation implements PositionTextureSource {
             throw error
           }
         },
+        (points, links) => {
+          if (points) this.webgpuHoverRevision++
+          if (links || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuLinkHoverRevision++
+        },
         this.hasActiveWebGPUStyleTransition || this.isPreparingWebGPUStyles
-      )
-      if (refreshed?.linkStyle) this.isLinkStyleUpdateNeeded = false
-      if (refreshed?.linkArrows) this.isLinkArrowUpdateNeeded = false
-      if (refreshed?.points) this.webgpuHoverRevision++
-      if (refreshed?.links || (this.graph.linksNumber && linkHoveringChanged)) this.webgpuLinkHoverRevision++
+      ) ?? 0
+      if (linkChanges & StyleDefaultChange.LinkStyle) this.isLinkStyleUpdateNeeded = false
+      if (linkChanges & StyleDefaultChange.LinkArrows) this.isLinkArrowUpdateNeeded = false
       if (!this._isHeadless && !engine.simulation.ownsDevice && prevConfig.pixelRatio !== this.config.pixelRatio) {
         this.device?.canvasContext?.setProps({ useDevicePixels: this.config.pixelRatio })
       }
