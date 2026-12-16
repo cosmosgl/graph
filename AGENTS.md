@@ -1,18 +1,23 @@
 # AGENTS.md — agent/contributor guide for cosmos.gl
 
 `@cosmos.gl/graph` (cosmos.gl) is a GPU-accelerated force-graph **layout and rendering engine** for the
-browser: WebGL 2 (via luma.gl), with the force simulation and the drawing both running in GLSL shaders,
+browser: WebGL 2 by default or WebGPU with `{ webgpu: true }` (via luma.gl), with the force
+simulation and the drawing both running in shaders,
 built to render hundreds of thousands of points and links interactively. It renders node–link graphs
-(points + links) and pure point/scatter layouts (points, no links). TypeScript + GLSL; no backend.
+(points + links) and pure point/scatter layouts (points, no links). TypeScript + GLSL/WGSL; no backend.
 
 This file orients an AI agent (or a new contributor) to the codebase. For project governance and the
 contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`, and `GOVERNANCE.md`.
+
+Apply [Performance First](CHARTER.md#section-0-guiding-principles-optional) across backends and
+integrations. Document what callers must provide, how long inputs must stay valid and when edits take effect.
 
 ## Codebase map (`src/`)
 
 - `index.ts` — public API: the `Graph` class and its data-ingest methods (`setPointPositions`,
   `setLinks`, `setPointColors` / `setPointSizes` / `setPointShapes`, `setLinkColors` / `setLinkWidths`,
   `setConfig`, …). JSDoc documents the exact typed-array layout each method expects.
+- `webgpu/` — the WebGPU simulation, renderer, feature modules and WGSL shaders.
 - `config.ts` — `GraphConfigInterface`: every configuration option (point/link styling, the
   `simulation*` forces, zoom/interaction, sampling distances). `GraphConfig` is its `Partial`.
 - `variables.ts` — `defaultConfigValues`: the default value for every config key (typed to stay
@@ -21,7 +26,7 @@ contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`,
   `inputPoint*` / `inputLink*` fields enumerate every per-element channel the engine consumes, plus
   validation and default-fill.
 - `modules/` — per-force and per-render modules (ForceManyBody, ForceLink, ForceGravity, ForceCenter,
-  ForceMouse, Clusters, Points, Lines, Zoom, Drag, Store), each with its GLSL shaders.
+  ForceMouse, Clusters, Points, Lines, Zoom, Drag, Store), with GLSL shaders for WebGL 2.
   In those shaders **every data-texture read uses `texelFetch`** — `texelFetch(tex, ivec2(index), 0)`
   where an index is at hand, `texelFetch(tex, ivec2(gl_FragCoord.xy), 0)` in a full-screen pass that
   writes one output per element. Never address a data texture with a normalized coordinate:
@@ -40,6 +45,7 @@ contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`,
   tag vocabulary and the sidebar order, and both must stay inline literals for Storybook to index them.
   Stories that belong to an integration package live with it (`integrations/*/src/stories/`) and are
   globbed by the same root Storybook into the same flat sidebar.
+  Follow the [Storybook example UI guidance](CONTRIBUTING.md#storybook-example-ui) when adding or updating an example.
 - `helper.ts` — utilities (e.g. `getRgbaColor`: parse a CSS/hex color into a normalized RGBA tuple).
 
 `integrations/deck-layers/` — the `@cosmos.gl/deck-layers` workspace package: a deck.gl layer that runs
@@ -82,13 +88,35 @@ Requires Node ≥ 22, pnpm ≥ 10 (the repo is a pnpm workspace: the root is the
 - `pnpm run build` — production build (Vite, ES + UMD).
 - `pnpm run watch` — rebuild on change.
 - `pnpm run lint` — ESLint over `src` (`lint-staged` runs on commit).
-- `pnpm test` — the vitest browser suite (real WebGL 2 in headless Chromium): engine host-embedding
-  contracts and the deck-layers runtime tests (data loading and style channels, the view handed
-  to cosmos, config, simulation stepping, picking, hover and drag).
 - `pnpm run typecheck` — `tsc --noEmit` over everything we author, stories and `test/` included
   (the base `tsconfig.json` drives declaration emit, so it is scoped to what ships and excludes
   `src/stories`; `tsconfig.typecheck.json` widens the program). **Ensure the project lints,
   typechecks, and builds before opening a PR.**
+
+## Testing
+
+Use native WebGPU by default for local development. Run targeted tests as you work. For shared
+changes, run the relevant contracts on both WebGL2 and WebGPU by omitting `--project`. Before
+completing significant changes, run the full Graph and Deck suite in Chromium with native WebGPU.
+
+```sh
+pnpm test test/webgpu/input.test.ts
+pnpm test test/contracts/pointer-picking.test.ts
+pnpm test --project webgpu
+pnpm test
+```
+
+Leave full SwiftShader verification to CI. Run SwiftShader locally only to investigate CI failures
+or adapter-specific issues, or to meet explicit qualification requirements.
+
+```sh
+COSMOS_TEST_SWIFTSHADER=1 pnpm test test/webgpu/input.test.ts
+COSMOS_TEST_SWIFTSHADER=1 pnpm test
+```
+
+Test shared behavior in `test/contracts/`. Use `test/graph-contract.ts` to select the backend through
+the public constructor. Keep backend-specific checks in `test/webgl/` and `test/webgpu/` and pure
+logic in `test/unit/` (runs once). `pnpm run test:watch` watches both backends.
 
 ## Contributing
 

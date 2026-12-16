@@ -1,0 +1,4341 @@
+{
+  "device": "Apple M3",
+  "browser": "Chrome 158.0.8127.37",
+  "workload": "youtube-1000000",
+  "tick": 16,
+  "pointCount": 1000000,
+  "linkCount": 2852734,
+  "camera": {
+    "center": [
+      480.5,
+      270.5
+    ],
+    "zoom": 0.25
+  },
+  "hashes": {
+    "positions": "ef132c7b068d2a540359df44c602149229d4378e5a262398a8876132f74ec139",
+    "links": "b05bb32cadec429c718757a11a82c2cfbdfa44ec71492deb3703210ad6923617",
+    "weights": "d8b9687177469d71a3650dc45e2acd5ff85164f752d2b21134f3eea717339950",
+    "pins": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source": "1b4f834c6acf374905934cc4fd65ded5ef8116fd73016db5e15ee8177da0f8b5"
+  },
+  "positionHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+  "packages": {
+    "webgl": {
+      "label": "reference",
+      "sha256": "74a216a70550c0a990b2e113e7638086ec4099ef172e0704dc5b3d7692c8813e"
+    },
+    "webgpu": {
+      "label": "candidate c418e90a",
+      "sha256": "2bb220463b12f7a8b495df33cb169946fef131ffb0f5a1d744055be9c20e1969"
+    }
+  },
+  "protocol": {
+    "workload": "youtube-1000000",
+    "tick": 16,
+    "warmup": 4,
+    "count": 12,
+    "cssWidth": 961,
+    "cssHeight": 541,
+    "ratios": [
+      1,
+      2
+    ],
+    "widths": [
+      0.5,
+      1,
+      2
+    ],
+    "orders": [
+      [
+        "webgl",
+        "webgpu"
+      ],
+      [
+        "webgpu",
+        "webgl"
+      ]
+    ],
+    "schedule": [
+      {
+        "block": 1,
+        "dpr": 1,
+        "engine": "webgl",
+        "linkWidthScale": 0.5
+      },
+      {
+        "block": 1,
+        "dpr": 1,
+        "engine": "webgl",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 1,
+        "dpr": 1,
+        "engine": "webgl",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 1,
+        "dpr": 1,
+        "engine": "webgpu",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 1,
+        "dpr": 1,
+        "engine": "webgpu",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 1,
+        "dpr": 1,
+        "engine": "webgpu",
+        "linkWidthScale": 0.5
+      },
+      {
+        "block": 1,
+        "dpr": 2,
+        "engine": "webgl",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 1,
+        "dpr": 2,
+        "engine": "webgl",
+        "linkWidthScale": 0.5
+      },
+      {
+        "block": 1,
+        "dpr": 2,
+        "engine": "webgl",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 1,
+        "dpr": 2,
+        "engine": "webgpu",
+        "linkWidthScale": 0.5
+      },
+      {
+        "block": 1,
+        "dpr": 2,
+        "engine": "webgpu",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 1,
+        "dpr": 2,
+        "engine": "webgpu",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 2,
+        "dpr": 2,
+        "engine": "webgpu",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 2,
+        "dpr": 2,
+        "engine": "webgpu",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 2,
+        "dpr": 2,
+        "engine": "webgpu",
+        "linkWidthScale": 0.5
+      },
+      {
+        "block": 2,
+        "dpr": 2,
+        "engine": "webgl",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 2,
+        "dpr": 2,
+        "engine": "webgl",
+        "linkWidthScale": 0.5
+      },
+      {
+        "block": 2,
+        "dpr": 2,
+        "engine": "webgl",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 2,
+        "dpr": 1,
+        "engine": "webgpu",
+        "linkWidthScale": 0.5
+      },
+      {
+        "block": 2,
+        "dpr": 1,
+        "engine": "webgpu",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 2,
+        "dpr": 1,
+        "engine": "webgpu",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 2,
+        "dpr": 1,
+        "engine": "webgl",
+        "linkWidthScale": 2
+      },
+      {
+        "block": 2,
+        "dpr": 1,
+        "engine": "webgl",
+        "linkWidthScale": 1
+      },
+      {
+        "block": 2,
+        "dpr": 1,
+        "engine": "webgl",
+        "linkWidthScale": 0.5
+      }
+    ],
+    "scissorSize": 16,
+    "cpu": "Apple M3"
+  },
+  "cases": [
+    {
+      "dpr": 1,
+      "widthScale": 0.5,
+      "ribbonWidthDevicePx": 2,
+      "thinAlpha": 0.5,
+      "estimatedRibbonPixels": 689429085.7980105,
+      "lowerRibbonPixels": 686970433.9568362,
+      "upperRibbonPixels": 691880240.4894478,
+      "meanOverdraw": 1326.077629775689
+    },
+    {
+      "dpr": 1,
+      "widthScale": 1,
+      "ribbonWidthDevicePx": 2,
+      "thinAlpha": 1,
+      "estimatedRibbonPixels": 689429085.7980105,
+      "lowerRibbonPixels": 686970433.9568362,
+      "upperRibbonPixels": 691880240.4894478,
+      "meanOverdraw": 1326.077629775689
+    },
+    {
+      "dpr": 1,
+      "widthScale": 2,
+      "ribbonWidthDevicePx": 3,
+      "thinAlpha": 1,
+      "estimatedRibbonPixels": 1034143628.6970158,
+      "lowerRibbonPixels": 1028607462.3491154,
+      "upperRibbonPixels": 1039651960.1018672,
+      "meanOverdraw": 1989.1164446635335
+    },
+    {
+      "dpr": 2,
+      "widthScale": 0.5,
+      "ribbonWidthDevicePx": 2,
+      "thinAlpha": 1,
+      "estimatedRibbonPixels": 1378858171.596021,
+      "lowerRibbonPixels": 1376401029.686302,
+      "upperRibbonPixels": 1381312084.5651908,
+      "meanOverdraw": 663.0388148878445
+    },
+    {
+      "dpr": 2,
+      "widthScale": 1,
+      "ribbonWidthDevicePx": 3,
+      "thinAlpha": 1,
+      "estimatedRibbonPixels": 2068287257.3940315,
+      "lowerRibbonPixels": 2062758044.688033,
+      "upperRibbonPixels": 2073805180.1255565,
+      "meanOverdraw": 994.5582223317667
+    },
+    {
+      "dpr": 2,
+      "widthScale": 2,
+      "ribbonWidthDevicePx": 5,
+      "thinAlpha": 1,
+      "estimatedRibbonPixels": 3447145428.990052,
+      "lowerRibbonPixels": 3431772712.513042,
+      "upperRibbonPixels": 3462454951.110609,
+      "meanOverdraw": 1657.5970372196111
+    }
+  ],
+  "runs": [
+    {
+      "engine": "webgl",
+      "block": 1,
+      "dpr": 1,
+      "widthScale": 0.5,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 137.39999997615814,
+        "p95": 177.79999995231628
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.40000009536743164
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            137.10000014305115,
+            136.79999995231628,
+            137.59999990463257,
+            138.40000009536743,
+            139.90000009536743,
+            137,
+            136.19999980926514,
+            139.10000014305115,
+            137.20000004768372,
+            136.59999990463257,
+            144.29999995231628,
+            177.79999995231628
+          ],
+          "submitMs": [
+            0.40000009536743164,
+            0.39999985694885254,
+            0.2999999523162842,
+            0.40000009536743164,
+            0.2999999523162842,
+            0.39999985694885254,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.20000004768371582,
+            0.19999980926513672,
+            0.40000009536743164,
+            0.20000004768371582
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.5,
+            0.7000000476837158,
+            0.7000000476837158,
+            0.5999999046325684
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-1-dpr1-width0.5-1795722244596-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-1-dpr1-width0.5-1795722244596-links.png",
+            "sha256": "8dcee988706658542441b747635b0c9786b4188738d838da1cf2061fe7b0b64f",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 104868357,
+            "meanRgbAboveClear": 67.23610648950473
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 1,
+      "dpr": 1,
+      "widthScale": 0.5,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 93.75000011920929,
+        "p95": 105.39999985694885
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.19999980926513672,
+        "p95": 0.2999999523162842
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            94.70000004768372,
+            93.39999985694885,
+            93.5,
+            93,
+            95,
+            94.59999990463257,
+            93.80000019073486,
+            105.39999985694885,
+            93.5,
+            94.70000004768372,
+            93.70000004768372,
+            93.20000004768372
+          ],
+          "submitMs": [
+            0.20000004768371582,
+            0.19999980926513672,
+            0.19999980926513672,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.09999990463256836,
+            0.10000014305114746,
+            0.09999990463256836,
+            0.20000004768371582,
+            0.20000004768371582,
+            0.09999990463256836,
+            0.09999990463256836
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.10000014305114746,
+            0.09999990463256836,
+            0,
+            0.09999990463256836
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-1-dpr1-width0.5-1795722272508-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-1-dpr1-width0.5-1795722272508-links.png",
+            "sha256": "ac8ea6543def395b4549d097f2ffe1bb80bf8818a13d1dfee70f777ed88b9ccb",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 104868360,
+            "meanRgbAboveClear": 67.23610841294784
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 2,
+      "dpr": 1,
+      "widthScale": 0.5,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 137.59999990463257,
+        "p95": 141.09999990463257
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.5
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            136.70000004768372,
+            137.79999995231628,
+            137.20000004768372,
+            138.70000004768372,
+            141.09999990463257,
+            137.79999995231628,
+            135.90000009536743,
+            138.59999990463257,
+            135.60000014305115,
+            138.29999995231628,
+            137.20000004768372,
+            137.39999985694885
+          ],
+          "submitMs": [
+            0.2999999523162842,
+            0.2999999523162842,
+            0.5,
+            0.40000009536743164,
+            0.39999985694885254,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.2999999523162842,
+            0.3000001907348633,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.09999990463256836
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.6000001430511475,
+            0.7000000476837158,
+            0.5999999046325684,
+            0.7000000476837158
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-2-dpr1-width0.5-1795722423379-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-2-dpr1-width0.5-1795722423379-links.png",
+            "sha256": "8dcee988706658542441b747635b0c9786b4188738d838da1cf2061fe7b0b64f",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 104868357,
+            "meanRgbAboveClear": 67.23610648950473
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 2,
+      "dpr": 1,
+      "widthScale": 0.5,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 95,
+        "p95": 118.09999990463257
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.19999992847442627,
+        "p95": 0.5999999046325684
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            93.89999985694885,
+            94.70000004768372,
+            95,
+            95,
+            94.09999990463257,
+            95.29999995231628,
+            94.90000009536743,
+            95,
+            96.5,
+            118.09999990463257,
+            95.10000014305115,
+            95.69999980926514
+          ],
+          "submitMs": [
+            0.20000004768371582,
+            0.39999985694885254,
+            0.19999980926513672,
+            0.19999980926513672,
+            0.19999980926513672,
+            0.20000004768371582,
+            0,
+            0.09999990463256836,
+            0.09999990463256836,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.5999999046325684
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.09999990463256836,
+            0,
+            0.09999990463256836,
+            0
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-2-dpr1-width0.5-1795722396997-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-2-dpr1-width0.5-1795722396997-links.png",
+            "sha256": "ac8ea6543def395b4549d097f2ffe1bb80bf8818a13d1dfee70f777ed88b9ccb",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 104868360,
+            "meanRgbAboveClear": 67.23610841294784
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 1,
+      "dpr": 1,
+      "widthScale": 1,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 136.60000002384186,
+        "p95": 158.10000014305115
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.20000004768371582,
+        "p95": 0.5
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            136.60000014305115,
+            135.59999990463257,
+            150.09999990463257,
+            136.40000009536743,
+            137.79999995231628,
+            135.70000004768372,
+            136.59999990463257,
+            135.5,
+            136.60000014305115,
+            138.09999990463257,
+            158.10000014305115,
+            135.79999995231628
+          ],
+          "submitMs": [
+            0.20000004768371582,
+            0.19999980926513672,
+            0.40000009536743164,
+            0.5,
+            0.20000004768371582,
+            0.20000004768371582,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.3000001907348633,
+            0.09999990463256836,
+            0.40000009536743164,
+            0.09999990463256836
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.6999998092651367,
+            0.6000001430511475,
+            0.5999999046325684,
+            0.6000001430511475
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-1-dpr1-width1-1795722251740-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-1-dpr1-width1-1795722251740-links.png",
+            "sha256": "5578b65490017f31765dda674196afac2fdabc147b0dde4a07e49d3be06b38c8",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 105916107,
+            "meanRgbAboveClear": 67.90786899813618
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 1,
+      "dpr": 1,
+      "widthScale": 1,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 95.15000009536743,
+        "p95": 100
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.3000001907348633,
+        "p95": 0.8999998569488525
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            94.79999995231628,
+            95.5,
+            96,
+            96.39999985694885,
+            100,
+            94.90000009536743,
+            93.79999995231628,
+            95.79999995231628,
+            95.40000009536743,
+            93,
+            93.70000004768372,
+            94.5
+          ],
+          "submitMs": [
+            0.09999990463256836,
+            0.3000001907348633,
+            0.7000000476837158,
+            0.8999998569488525,
+            0.5,
+            0.3000001907348633,
+            0.40000009536743164,
+            0.40000009536743164,
+            0.3000001907348633,
+            0.09999990463256836,
+            0.20000004768371582,
+            0.09999990463256836
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.10000014305114746,
+            0.09999990463256836,
+            0,
+            0.09999990463256836
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-1-dpr1-width1-1795722263791-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-1-dpr1-width1-1795722263791-links.png",
+            "sha256": "0301907c54c2ebb7b18311d12602c82bd0189cad24e8b52d3b7f0c07c9ee5417",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 105916089,
+            "meanRgbAboveClear": 67.90785745747748
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 2,
+      "dpr": 1,
+      "widthScale": 1,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 136.75,
+        "p95": 180.40000009536743
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.3500000238418579,
+        "p95": 0.5
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            136.70000004768372,
+            135.09999990463257,
+            136.79999995231628,
+            137.70000004768372,
+            139.79999995231628,
+            137.69999980926514,
+            135.90000009536743,
+            135.70000004768372,
+            135.39999985694885,
+            136,
+            161,
+            180.40000009536743
+          ],
+          "submitMs": [
+            0.39999985694885254,
+            0.2999999523162842,
+            0.40000009536743164,
+            0.2999999523162842,
+            0.5,
+            0.19999980926513672,
+            0.40000009536743164,
+            0.09999990463256836,
+            0.20000004768371582,
+            0.40000009536743164,
+            0.40000009536743164,
+            0.3000001907348633
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.5999999046325684,
+            0.7000000476837158,
+            0.5999999046325684,
+            0.6000001430511475
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-2-dpr1-width1-1795722417144-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-2-dpr1-width1-1795722417144-links.png",
+            "sha256": "5578b65490017f31765dda674196afac2fdabc147b0dde4a07e49d3be06b38c8",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 105916107,
+            "meanRgbAboveClear": 67.90786899813618
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 2,
+      "dpr": 1,
+      "widthScale": 1,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 94.85000002384186,
+        "p95": 96.09999990463257
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.40000009536743164
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            95.90000009536743,
+            94.90000009536743,
+            95.79999995231628,
+            96.09999990463257,
+            95.79999995231628,
+            94.10000014305115,
+            93.5,
+            94.29999995231628,
+            95.5,
+            94.79999995231628,
+            94,
+            94.59999990463257
+          ],
+          "submitMs": [
+            0.3000001907348633,
+            0.40000009536743164,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.09999990463256836,
+            0.19999980926513672,
+            0.09999990463256836,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.20000004768371582
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.20000004768371582,
+            0.09999990463256836,
+            0,
+            0.10000014305114746
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-2-dpr1-width1-1795722406300-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-2-dpr1-width1-1795722406300-links.png",
+            "sha256": "0301907c54c2ebb7b18311d12602c82bd0189cad24e8b52d3b7f0c07c9ee5417",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 105916089,
+            "meanRgbAboveClear": 67.90785745747748
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 1,
+      "dpr": 1,
+      "widthScale": 2,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 160.35000002384186,
+        "p95": 198.89999985694885
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.30000007152557373,
+        "p95": 0.40000009536743164
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            160.70000004768372,
+            162.29999995231628,
+            160.10000014305115,
+            160.29999995231628,
+            193.40000009536743,
+            160.09999990463257,
+            158.70000004768372,
+            158.89999985694885,
+            160.40000009536743,
+            162.70000004768372,
+            198.89999985694885,
+            160
+          ],
+          "submitMs": [
+            0.40000009536743164,
+            0.40000009536743164,
+            0.40000009536743164,
+            0.39999985694885254,
+            0.2999999523162842,
+            0.39999985694885254,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.3000001907348633,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.20000004768371582
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.6000001430511475,
+            0.7000000476837158,
+            0.6999998092651367,
+            0.6000001430511475
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-1-dpr1-width2-1795722257800-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-1-dpr1-width2-1795722257800-links.png",
+            "sha256": "9436c4fb60376210da2d3a2782b96ca66b0e6d527fa35308e07c67bf4f13701a",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 106043178,
+            "meanRgbAboveClear": 67.98934027824528
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 1,
+      "dpr": 1,
+      "widthScale": 2,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 100.20000004768372,
+        "p95": 102.29999995231628
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.34999990463256836,
+        "p95": 0.8000001907348633
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            98.89999985694885,
+            102.29999995231628,
+            99.10000014305115,
+            101.89999985694885,
+            100,
+            100.79999995231628,
+            101.40000009536743,
+            101.5,
+            97.79999995231628,
+            99.70000004768372,
+            100.40000009536743,
+            99
+          ],
+          "submitMs": [
+            0.2999999523162842,
+            0.40000009536743164,
+            0.20000004768371582,
+            0.39999985694885254,
+            0.40000009536743164,
+            0.7999999523162842,
+            0.8000001907348633,
+            0.7000000476837158,
+            0.2999999523162842,
+            0.10000014305114746,
+            0.10000014305114746,
+            0
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0,
+            0.20000004768371582,
+            0,
+            0.09999990463256836
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-1-dpr1-width2-1795722268091-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-1-dpr1-width2-1795722268091-links.png",
+            "sha256": "9436c4fb60376210da2d3a2782b96ca66b0e6d527fa35308e07c67bf4f13701a",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 106043178,
+            "meanRgbAboveClear": 67.98934027824528
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 2,
+      "dpr": 1,
+      "widthScale": 2,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 160.69999992847443,
+        "p95": 191.89999985694885
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.40000009536743164
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            160.90000009536743,
+            160.40000009536743,
+            181.09999990463257,
+            160.10000014305115,
+            159.39999985694885,
+            159.40000009536743,
+            160.59999990463257,
+            159.70000004768372,
+            173.70000004768372,
+            160.79999995231628,
+            167.40000009536743,
+            191.89999985694885
+          ],
+          "submitMs": [
+            0.2999999523162842,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.3000001907348633,
+            0.2999999523162842,
+            0.40000009536743164,
+            0.20000004768371582,
+            0.10000014305114746,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.40000009536743164,
+            0.2999999523162842
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.7999999523162842,
+            0.6000001430511475,
+            0.7999999523162842,
+            0.5
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-2-dpr1-width2-1795722410740-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-2-dpr1-width2-1795722410740-links.png",
+            "sha256": "9436c4fb60376210da2d3a2782b96ca66b0e6d527fa35308e07c67bf4f13701a",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 106043178,
+            "meanRgbAboveClear": 67.98934027824528
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 2,
+      "dpr": 1,
+      "widthScale": 2,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 100.39999997615814,
+        "p95": 137.29999995231628
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.7000000476837158
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            98.60000014305115,
+            101.09999990463257,
+            99.5,
+            137.29999995231628,
+            99.29999995231628,
+            100.5,
+            100.29999995231628,
+            99,
+            102.79999995231628,
+            107.10000014305115,
+            104.29999995231628,
+            100.20000004768372
+          ],
+          "submitMs": [
+            0.20000004768371582,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.40000009536743164,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.20000004768371582,
+            0.7000000476837158,
+            0.2999999523162842,
+            0.19999980926513672,
+            0.2999999523162842
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.20000004768371582,
+            0,
+            0,
+            0.09999990463256836
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-2-dpr1-width2-1795722401714-clear.png",
+            "sha256": "353f915ced9e882ab7f70c5d5061935a3c49b46f2f09b65d5c1e24e02841970c",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-2-dpr1-width2-1795722401714-links.png",
+            "sha256": "9436c4fb60376210da2d3a2782b96ca66b0e6d527fa35308e07c67bf4f13701a",
+            "width": 961,
+            "height": 541,
+            "differentFromClear": 519901,
+            "rgbExcessSum": 106043178,
+            "meanRgbAboveClear": 67.98934027824528
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 1,
+      "dpr": 2,
+      "widthScale": 0.5,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 284.09999990463257,
+        "p95": 298.40000009536743
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.5
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            283.39999985694885,
+            281.2999999523163,
+            281.7999999523163,
+            298.40000009536743,
+            281.39999985694885,
+            281.69999980926514,
+            289.30000019073486,
+            285,
+            284.7999999523163,
+            282.59999990463257,
+            297.40000009536743,
+            297.59999990463257
+          ],
+          "submitMs": [
+            0.5,
+            0.2999999523162842,
+            0.39999985694885254,
+            0.40000009536743164,
+            0.2999999523162842,
+            0.19999980926513672,
+            0.20000004768371582,
+            0.2999999523162842,
+            0.5,
+            0.39999985694885254,
+            0.2999999523162842,
+            0.2999999523162842
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.5,
+            0.7000000476837158,
+            0.7000000476837158,
+            0.5
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-1-dpr2-width0.5-1795722287940-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-1-dpr2-width0.5-1795722287940-links.png",
+            "sha256": "16a7debac814498b6ac3b406b62339f577dac25de32edd191c0373eca55b6f09",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 422485326,
+            "meanRgbAboveClear": 67.71887436261903
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 1,
+      "dpr": 2,
+      "widthScale": 0.5,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 217.54999995231628,
+        "p95": 231.5
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.44999992847442627,
+        "p95": 1.2999999523162842
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            216,
+            218.70000004768372,
+            216.59999990463257,
+            231.5,
+            221.10000014305115,
+            218.40000009536743,
+            222.79999995231628,
+            215.40000009536743,
+            216,
+            216.69999980926514,
+            214.90000009536743,
+            219.90000009536743
+          ],
+          "submitMs": [
+            0.39999985694885254,
+            1.2999999523162842,
+            0.5999999046325684,
+            0.6000001430511475,
+            0.5,
+            0.6000001430511475,
+            0.5,
+            0.20000004768371582,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.20000004768371582
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0,
+            0.10000014305114746,
+            0.09999990463256836,
+            0
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-1-dpr2-width0.5-1795722311706-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-1-dpr2-width0.5-1795722311706-links.png",
+            "sha256": "8b9ab34fe3e757e39e46a50d98b373dc09d84667d9890977cfcf7f488e0ae650",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 422485449,
+            "meanRgbAboveClear": 67.71889407791099
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 2,
+      "dpr": 2,
+      "widthScale": 0.5,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 283.89999997615814,
+        "p95": 338
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.5499999523162842,
+        "p95": 0.7000000476837158
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            283.89999985694885,
+            296.90000009536743,
+            287.5,
+            285.7000000476837,
+            287.39999985694885,
+            338,
+            283.90000009536743,
+            283.59999990463257,
+            283.69999980926514,
+            282,
+            282.7000000476837,
+            281.5
+          ],
+          "submitMs": [
+            0.5999999046325684,
+            0.5,
+            0.7000000476837158,
+            0.7000000476837158,
+            0.6999998092651367,
+            0.7000000476837158,
+            0.5,
+            0.5,
+            0.5999999046325684,
+            0.40000009536743164,
+            0.5,
+            0.40000009536743164
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.8000001907348633,
+            0.5999999046325684,
+            0.7000000476837158,
+            0.5999999046325684
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-2-dpr2-width0.5-1795722377025-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-2-dpr2-width0.5-1795722377025-links.png",
+            "sha256": "16a7debac814498b6ac3b406b62339f577dac25de32edd191c0373eca55b6f09",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 422485326,
+            "meanRgbAboveClear": 67.71887436261903
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 2,
+      "dpr": 2,
+      "widthScale": 0.5,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 221.75,
+        "p95": 230.70000004768372
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.6000001430511475
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            215.20000004768372,
+            214.29999995231628,
+            217.5,
+            222.79999995231628,
+            214.20000004768372,
+            218.40000009536743,
+            230.70000004768372,
+            223.09999990463257,
+            220.70000004768372,
+            228.29999995231628,
+            226.40000009536743,
+            224.29999995231628
+          ],
+          "submitMs": [
+            0.40000009536743164,
+            0.40000009536743164,
+            0.3000001907348633,
+            0.20000004768371582,
+            0.2999999523162842,
+            0.6000001430511475,
+            0.09999990463256836,
+            0.19999980926513672,
+            0.20000004768371582,
+            0.39999985694885254,
+            0.2999999523162842,
+            0.19999980926513672
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0,
+            0.09999990463256836,
+            0,
+            0.10000014305114746
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-2-dpr2-width0.5-1795722354636-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-2-dpr2-width0.5-1795722354636-links.png",
+            "sha256": "8b9ab34fe3e757e39e46a50d98b373dc09d84667d9890977cfcf7f488e0ae650",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 422485449,
+            "meanRgbAboveClear": 67.71889407791099
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 1,
+      "dpr": 2,
+      "widthScale": 1,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 327.0499999523163,
+        "p95": 329.59999990463257
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.40000009536743164,
+        "p95": 0.6000001430511475
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            326.90000009536743,
+            326.5,
+            329.59999990463257,
+            327.40000009536743,
+            328.09999990463257,
+            327.10000014305115,
+            326.7999999523163,
+            327.09999990463257,
+            326.89999985694885,
+            327.2000000476837,
+            326.7000000476837,
+            327
+          ],
+          "submitMs": [
+            0.40000009536743164,
+            0.20000004768371582,
+            0.5,
+            0.6000001430511475,
+            0.40000009536743164,
+            0.40000009536743164,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.3000001907348633,
+            0.40000009536743164,
+            0.40000009536743164
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.5999999046325684,
+            0.7000000476837158,
+            0.7000000476837158,
+            0.5999999046325684
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "controls": {
+        "links": {
+          "n": 12,
+          "p50": 328.25,
+          "p95": 381.19999980926514,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              381.19999980926514,
+              333.5,
+              327,
+              326.5,
+              340.5,
+              326.90000009536743,
+              326.40000009536743,
+              344.7000000476837,
+              338.5,
+              329.5,
+              326.09999990463257,
+              327
+            ],
+            "submitMs": [
+              0.2999999523162842,
+              0.20000004768371582,
+              0.3000001907348633,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.40000009536743164,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.40000009536743164,
+              0,
+              0.09999990463256836,
+              0.2999999523162842
+            ]
+          }
+        },
+        "scissored": {
+          "n": 12,
+          "p50": 37.89999997615814,
+          "p95": 39.799999952316284,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              38.59999990463257,
+              39.799999952316284,
+              37.80000019073486,
+              37.60000014305115,
+              37.700000047683716,
+              37.89999985694885,
+              38.799999952316284,
+              38.09999990463257,
+              38.299999952316284,
+              37.200000047683716,
+              37.90000009536743,
+              37.89999985694885
+            ],
+            "submitMs": [
+              0.2999999523162842,
+              0.40000009536743164,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.40000009536743164,
+              0.5,
+              0.20000004768371582,
+              0.2999999523162842,
+              0.5,
+              0.20000004768371582,
+              0.40000009536743164,
+              0.2999999523162842
+            ]
+          }
+        },
+        "clear": {
+          "n": 12,
+          "p50": 1.2000000476837158,
+          "p95": 1.6000001430511475,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              1.6000001430511475,
+              1.2000000476837158,
+              1.2999999523162842,
+              1.1999998092651367,
+              1,
+              1.2000000476837158,
+              1.2000000476837158,
+              1.2999999523162842,
+              0.7999999523162842,
+              1.3999998569488525,
+              0.8000001907348633,
+              1.4000000953674316
+            ],
+            "submitMs": [
+              0.20000004768371582,
+              0.20000004768371582,
+              0,
+              0.09999990463256836,
+              0.10000014305114746,
+              0,
+              0.10000014305114746,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.09999990463256836,
+              0,
+              0.10000014305114746
+            ]
+          }
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-1-dpr2-width1-1795722296356-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-1-dpr2-width1-1795722296356-links.png",
+            "sha256": "7c189ffe1824874279453216070d61fc4326e6d9e9590694b54324d5d59cf375",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 423930093,
+            "meanRgbAboveClear": 67.95045162444389
+          },
+          "scissored": {
+            "file": "webgl-1-dpr2-width1-1795722296356-scissored.png",
+            "sha256": "6a0c406c7fef05ecee52102b2df2b58b09f6b2cbe1a78712a1f4652620369e87",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 256,
+            "rgbExcessSum": 52224,
+            "meanRgbAboveClear": 0.008370824445423263,
+            "outsideChanged": 0,
+            "insideMismatch": 0
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 1,
+      "dpr": 2,
+      "widthScale": 1,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 222.75,
+        "p95": 234.90000009536743
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.2999999523162842,
+        "p95": 0.5
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            222.30000019073486,
+            223.29999995231628,
+            222.79999995231628,
+            222.90000009536743,
+            234.90000009536743,
+            224,
+            222.70000004768372,
+            222.59999990463257,
+            222.29999995231628,
+            232.20000004768372,
+            222.60000014305115,
+            222.5
+          ],
+          "submitMs": [
+            0.3000001907348633,
+            0.5,
+            0.20000004768371582,
+            0.40000009536743164,
+            0.20000004768371582,
+            0.40000009536743164,
+            0.40000009536743164,
+            0.20000004768371582,
+            0.10000014305114746,
+            0.20000004768371582,
+            0.2999999523162842,
+            0.2999999523162842
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.09999990463256836,
+            0.10000014305114746,
+            0,
+            0
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "controls": {
+        "links": {
+          "n": 12,
+          "p50": 223.14999997615814,
+          "p95": 241.5,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              222.70000004768372,
+              237.5,
+              223.09999990463257,
+              223.09999990463257,
+              222.40000009536743,
+              233.70000004768372,
+              223.20000004768372,
+              222.59999990463257,
+              222.70000004768372,
+              241.5,
+              232.79999995231628,
+              224.60000014305115
+            ],
+            "submitMs": [
+              0.20000004768371582,
+              0.20000004768371582,
+              0.2999999523162842,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.10000014305114746,
+              0.10000014305114746,
+              0.10000014305114746,
+              0.2999999523162842
+            ]
+          }
+        },
+        "scissored": {
+          "n": 12,
+          "p50": 14.800000071525574,
+          "p95": 16.799999952316284,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              14.599999904632568,
+              15,
+              15,
+              14.800000190734863,
+              14.599999904632568,
+              15.399999856948853,
+              14.5,
+              14.799999952316284,
+              14.799999952316284,
+              14.600000143051147,
+              15.200000047683716,
+              16.799999952316284
+            ],
+            "submitMs": [
+              0.09999990463256836,
+              0.2999999523162842,
+              0.2999999523162842,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.09999990463256836,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.6999998092651367
+            ]
+          }
+        },
+        "clear": {
+          "n": 12,
+          "p50": 0.8500000238418579,
+          "p95": 1.7000000476837158,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              0.5999999046325684,
+              0.9000000953674316,
+              0.7999999523162842,
+              0.5999999046325684,
+              0.9000000953674316,
+              0.9000000953674316,
+              0.5999999046325684,
+              0.9000000953674316,
+              0.7000000476837158,
+              0.6999998092651367,
+              1.2000000476837158,
+              1.7000000476837158
+            ],
+            "submitMs": [
+              0.09999990463256836,
+              0.10000014305114746,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.10000014305114746,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.10000014305114746,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.39999985694885254
+            ]
+          }
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-1-dpr2-width1-1795722318546-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-1-dpr2-width1-1795722318546-links.png",
+            "sha256": "96add8fb147dd051f4dbd8790937508a40f9c05ce1da0924e92eee3329e5c1fb",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 423930117,
+            "meanRgbAboveClear": 67.95045547133012
+          },
+          "scissored": {
+            "file": "webgpu-1-dpr2-width1-1795722318546-scissored.png",
+            "sha256": "6a0c406c7fef05ecee52102b2df2b58b09f6b2cbe1a78712a1f4652620369e87",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 256,
+            "rgbExcessSum": 52224,
+            "meanRgbAboveClear": 0.008370824445423263,
+            "outsideChanged": 0,
+            "insideMismatch": 0
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 2,
+      "dpr": 2,
+      "widthScale": 1,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 327.34999990463257,
+        "p95": 346.40000009536743
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.34999990463256836,
+        "p95": 0.5
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            326.7000000476837,
+            326.69999980926514,
+            346.40000009536743,
+            327.59999990463257,
+            326.30000019073486,
+            338.90000009536743,
+            327.09999990463257,
+            326.40000009536743,
+            336.89999985694885,
+            346.10000014305115,
+            326.89999985694885,
+            337.10000014305115
+          ],
+          "submitMs": [
+            0.40000009536743164,
+            0.2999999523162842,
+            0.40000009536743164,
+            0.5,
+            0.40000009536743164,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.2999999523162842,
+            0.39999985694885254,
+            0.20000004768371582,
+            0.5,
+            0.2999999523162842
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.6999998092651367,
+            0.6000001430511475,
+            0.7000000476837158,
+            0.5999999046325684
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "controls": {
+        "links": {
+          "n": 12,
+          "p50": 326.5,
+          "p95": 345.2000000476837,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              326.39999985694885,
+              326.40000009536743,
+              326.5,
+              339.5,
+              326.2000000476837,
+              326.5,
+              345.2000000476837,
+              326,
+              326.7000000476837,
+              326.90000009536743,
+              325.7999999523163,
+              336.90000009536743
+            ],
+            "submitMs": [
+              0.5,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.3000001907348633,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.40000009536743164,
+              0.09999990463256836,
+              0.20000004768371582
+            ]
+          }
+        },
+        "scissored": {
+          "n": 12,
+          "p50": 37.5,
+          "p95": 38.39999985694885,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              37.299999952316284,
+              37.5,
+              37.40000009536743,
+              38.39999985694885,
+              37,
+              37.700000047683716,
+              38.09999990463257,
+              37.700000047683716,
+              37.299999952316284,
+              37.89999985694885,
+              37.299999952316284,
+              37.5
+            ],
+            "submitMs": [
+              0.2999999523162842,
+              0.20000004768371582,
+              0.10000014305114746,
+              0.39999985694885254,
+              0.20000004768371582,
+              0.10000014305114746,
+              0.40000009536743164,
+              0.20000004768371582,
+              0.20000004768371582,
+              0.39999985694885254,
+              0.20000004768371582,
+              0.2999999523162842
+            ]
+          }
+        },
+        "clear": {
+          "n": 12,
+          "p50": 1.2999999523162842,
+          "p95": 1.5,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              1,
+              1.4000000953674316,
+              0.7999999523162842,
+              1.5,
+              1.2000000476837158,
+              1.2999999523162842,
+              1.2999999523162842,
+              1.5,
+              0.9000000953674316,
+              1.4000000953674316,
+              1.5,
+              1.0999999046325684
+            ],
+            "submitMs": [
+              0.10000014305114746,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.10000014305114746,
+              0.20000004768371582,
+              0.10000014305114746,
+              0.20000004768371582,
+              0.10000014305114746,
+              0.09999990463256836
+            ]
+          }
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-2-dpr2-width1-1795722361522-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-2-dpr2-width1-1795722361522-links.png",
+            "sha256": "7c189ffe1824874279453216070d61fc4326e6d9e9590694b54324d5d59cf375",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 423930093,
+            "meanRgbAboveClear": 67.95045162444389
+          },
+          "scissored": {
+            "file": "webgl-2-dpr2-width1-1795722361522-scissored.png",
+            "sha256": "6a0c406c7fef05ecee52102b2df2b58b09f6b2cbe1a78712a1f4652620369e87",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 256,
+            "rgbExcessSum": 52224,
+            "meanRgbAboveClear": 0.008370824445423263,
+            "outsideChanged": 0,
+            "insideMismatch": 0
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 2,
+      "dpr": 2,
+      "widthScale": 1,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 226.19999992847443,
+        "p95": 243.20000004768372
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.34999990463256836,
+        "p95": 0.5999999046325684
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            228.40000009536743,
+            223.20000004768372,
+            223.29999995231628,
+            243.20000004768372,
+            230.59999990463257,
+            223.20000004768372,
+            224.70000004768372,
+            230.79999995231628,
+            224.09999990463257,
+            225.5,
+            227.70000004768372,
+            226.89999985694885
+          ],
+          "submitMs": [
+            0.40000009536743164,
+            0.40000009536743164,
+            0.5999999046325684,
+            0.20000004768371582,
+            0.5,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.20000004768371582,
+            0.20000004768371582,
+            0.40000009536743164,
+            0.39999985694885254,
+            0.19999980926513672
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.10000014305114746,
+            0.09999990463256836,
+            0.10000014305114746,
+            0.09999990463256836
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "controls": {
+        "links": {
+          "n": 12,
+          "p50": 223.60000002384186,
+          "p95": 237.20000004768372,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              223.70000004768372,
+              222.90000009536743,
+              223.5,
+              222.79999995231628,
+              234.89999985694885,
+              224.29999995231628,
+              222.29999995231628,
+              224.59999990463257,
+              237.20000004768372,
+              231,
+              222.70000004768372,
+              223
+            ],
+            "submitMs": [
+              0.20000004768371582,
+              0.20000004768371582,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.09999990463256836,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.10000014305114746,
+              0.2999999523162842,
+              0.09999990463256836,
+              0.20000004768371582
+            ]
+          }
+        },
+        "scissored": {
+          "n": 12,
+          "p50": 14.850000023841858,
+          "p95": 15.299999952316284,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              14.899999856948853,
+              14.800000190734863,
+              14.799999952316284,
+              15.100000143051147,
+              15.299999952316284,
+              14.799999952316284,
+              14.900000095367432,
+              15.099999904632568,
+              14.5,
+              15,
+              14.599999904632568,
+              14.699999809265137
+            ],
+            "submitMs": [
+              0.20000004768371582,
+              0.10000014305114746,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.20000004768371582,
+              0,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.10000014305114746,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.09999990463256836
+            ]
+          }
+        },
+        "clear": {
+          "n": 12,
+          "p50": 0.8500000238418579,
+          "p95": 1.2000000476837158,
+          "samples": {
+            "tick": [
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16,
+              16
+            ],
+            "round": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "ms": [
+              1,
+              0.8999998569488525,
+              0.5999999046325684,
+              1,
+              1.1000001430511475,
+              0.7000000476837158,
+              0.7000000476837158,
+              1.1000001430511475,
+              0.5999999046325684,
+              1.2000000476837158,
+              0.7999999523162842,
+              0.8000001907348633
+            ],
+            "submitMs": [
+              0.20000004768371582,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.3000001907348633,
+              0.09999990463256836,
+              0,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.20000004768371582,
+              0.09999990463256836,
+              0.20000004768371582
+            ]
+          }
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-2-dpr2-width1-1795722343580-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-2-dpr2-width1-1795722343580-links.png",
+            "sha256": "96add8fb147dd051f4dbd8790937508a40f9c05ce1da0924e92eee3329e5c1fb",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 423930117,
+            "meanRgbAboveClear": 67.95045547133012
+          },
+          "scissored": {
+            "file": "webgpu-2-dpr2-width1-1795722343580-scissored.png",
+            "sha256": "6a0c406c7fef05ecee52102b2df2b58b09f6b2cbe1a78712a1f4652620369e87",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 256,
+            "rgbExcessSum": 52224,
+            "meanRgbAboveClear": 0.008370824445423263,
+            "outsideChanged": 0,
+            "insideMismatch": 0
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 1,
+      "dpr": 2,
+      "widthScale": 2,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 412.950000166893,
+        "p95": 470
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.3999999761581421,
+        "p95": 0.6000001430511475
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            413.10000014305115,
+            412.7000000476837,
+            445.09999990463257,
+            412.60000014305115,
+            470,
+            412.59999990463257,
+            419.2999999523163,
+            412.80000019073486,
+            412.19999980926514,
+            437.60000014305115,
+            412.7999999523163,
+            426.60000014305115
+          ],
+          "submitMs": [
+            0.3000001907348633,
+            0.40000009536743164,
+            0.40000009536743164,
+            0.3000001907348633,
+            0.39999985694885254,
+            0.39999985694885254,
+            0.5,
+            0.20000004768371582,
+            0.19999980926513672,
+            0.5,
+            0.40000009536743164,
+            0.6000001430511475
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.6000001430511475,
+            0.7000000476837158,
+            0.6999998092651367,
+            0.6000001430511475
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-1-dpr2-width2-1795722276853-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-1-dpr2-width2-1795722276853-links.png",
+            "sha256": "9fe311efade0b4be720c2fdea75d12566fc7613e9c888c7cbc6787ed4ab6dcec",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 424186146,
+            "meanRgbAboveClear": 67.99149357281482
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 1,
+      "dpr": 2,
+      "widthScale": 2,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 242.5,
+        "p95": 266.2999999523163
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.30000007152557373,
+        "p95": 1.2999999523162842
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            245.69999980926514,
+            243.89999985694885,
+            240.60000014305115,
+            241.79999995231628,
+            257.2999999523163,
+            250.19999980926514,
+            243.20000004768372,
+            241,
+            266.2999999523163,
+            241.60000014305115,
+            240.79999995231628,
+            241
+          ],
+          "submitMs": [
+            0.39999985694885254,
+            1.2999999523162842,
+            0.20000004768371582,
+            0.20000004768371582,
+            0.5,
+            0.7999999523162842,
+            0.3000001907348633,
+            0.2999999523162842,
+            0.20000004768371582,
+            0.3000001907348633,
+            0.20000004768371582,
+            0.20000004768371582
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.09999990463256836,
+            0,
+            0.09999990463256836,
+            0.10000014305114746
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-1-dpr2-width2-1795722329319-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-1-dpr2-width2-1795722329319-links.png",
+            "sha256": "5ca6d44625f9e49f7d10d8b32b76ad123d10a9f2458ae71da95b2a656a6d75f3",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 424186143,
+            "meanRgbAboveClear": 67.99149309195404
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgl",
+      "block": 2,
+      "dpr": 2,
+      "widthScale": 2,
+      "luma": "9.3.6",
+      "adapter": {
+        "type": "webgl",
+        "gpu": "apple",
+        "gpuType": "integrated",
+        "gpuBackend": "metal",
+        "vendor": "Google Inc. (Apple)",
+        "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)",
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "shadingLanguage": "glsl",
+        "shadingLanguageVersion": 300
+      },
+      "summary": {
+        "n": 12,
+        "p50": 412.85000002384186,
+        "p95": 454
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.5,
+        "p95": 0.6000001430511475
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            412.7000000476837,
+            412.40000009536743,
+            436.7999999523163,
+            412.30000019073486,
+            427.2999999523163,
+            412.39999985694885,
+            412.7000000476837,
+            413,
+            417.2999999523163,
+            454,
+            412.7000000476837,
+            423
+          ],
+          "submitMs": [
+            0.5,
+            0.5,
+            0.40000009536743164,
+            0.6000001430511475,
+            0.39999985694885254,
+            0.20000004768371582,
+            0.5,
+            0.2999999523162842,
+            0.39999985694885254,
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.7000000476837158,
+            0.7000000476837158,
+            0.6999998092651367,
+            0.7000000476837158
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgl-2-dpr2-width2-1795722385898-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgl-2-dpr2-width2-1795722385898-links.png",
+            "sha256": "9fe311efade0b4be720c2fdea75d12566fc7613e9c888c7cbc6787ed4ab6dcec",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 424186146,
+            "meanRgbAboveClear": 67.99149357281482
+          }
+        }
+      }
+    },
+    {
+      "engine": "webgpu",
+      "block": 2,
+      "dpr": 2,
+      "widthScale": 2,
+      "luma": "10.0.0-alpha.14",
+      "adapter": {
+        "type": "webgpu",
+        "vendor": "apple",
+        "renderer": "",
+        "version": "",
+        "gpu": "apple",
+        "gpuType": "unknown",
+        "gpuBackend": "unknown",
+        "gpuArchitecture": "metal-3",
+        "fallback": false,
+        "featureLevel": "core",
+        "subgroupMinSize": 32,
+        "subgroupMaxSize": 32,
+        "shadingLanguage": "wgsl",
+        "shadingLanguageVersion": 100
+      },
+      "summary": {
+        "n": 12,
+        "p50": 243.70000004768372,
+        "p95": 267.5
+      },
+      "submit": {
+        "n": 12,
+        "p50": 0.3000001907348633,
+        "p95": 1.2999999523162842
+      },
+      "samples": {
+        "links": {
+          "tick": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "round": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "ms": [
+            242.70000004768372,
+            243.40000009536743,
+            240.60000014305115,
+            267.5,
+            250.69999980926514,
+            247.20000004768372,
+            258.7999999523163,
+            265.10000014305115,
+            243.39999985694885,
+            243.20000004768372,
+            243.60000014305115,
+            243.79999995231628
+          ],
+          "submitMs": [
+            0.40000009536743164,
+            1.2999999523162842,
+            0.2999999523162842,
+            0.19999980926513672,
+            0.2999999523162842,
+            0.3000001907348633,
+            0.2999999523162842,
+            0.3000001907348633,
+            0.20000004768371582,
+            0.3000001907348633,
+            0.7999999523162842,
+            0.7999999523162842
+          ]
+        },
+        "emptyFence": {
+          "tick": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "ms": [
+            0.09999990463256836,
+            0,
+            0,
+            0.09999990463256836
+          ],
+          "submitMs": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "validation": {
+        "beforeHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "afterHash": "12db1c45642aa09981f57c73de157db4d99da16a01c5fb35b790c4a32786522a",
+        "tickCount": 0,
+        "paint": {
+          "clear": {
+            "file": "webgpu-2-dpr2-width2-1795722336497-clear.png",
+            "sha256": "6051f25006aefdaf7f0bf24c6e90fc373ae34fa54f4f7e4bfba83954693fa886",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 0,
+            "rgbExcessSum": 0,
+            "meanRgbAboveClear": 0
+          },
+          "links": {
+            "file": "webgpu-2-dpr2-width2-1795722336497-links.png",
+            "sha256": "5ca6d44625f9e49f7d10d8b32b76ad123d10a9f2458ae71da95b2a656a6d75f3",
+            "width": 1922,
+            "height": 1082,
+            "differentFromClear": 2079604,
+            "rgbExcessSum": 424186143,
+            "meanRgbAboveClear": 67.99149309195404
+          }
+        }
+      }
+    }
+  ],
+  "visibleCenterlines": 1919286,
+  "clippedCenterlineCssPx": 344714542.89900523,
+  "capture": "captures/graph-link-width-m3-20261127/result.json",
+  "harnessRevision": "644e34337bea3b59576543bb3e842d5260c67a4f",
+  "harnessArchiveSha256": "46ce246f9f5e921291a7f89fa58dfe11558ca76f46fa4b44861591ee7d230bbc",
+  "runnerSha256": "201b9c16c5940d28ee2e7d38b2509990ef74d63f6a66aecca3fe793581cd8612",
+  "hostSha256": "c35889beb51b8ce2d495e4fa6546b141e2083d32297c724e10844485efcb7a74",
+  "started": "2026-11-26T19:44:04.593Z",
+  "finished": "2026-11-26T19:47:09.617Z"
+}

@@ -12,7 +12,7 @@
     "target": "es2019",
     "module": "esnext",
     "moduleResolution": "bundler",
-    "lib": ["es2019", "es2017", "es7", "es6", "dom"],
+    "lib": ["es2022", "dom", "dom.iterable"],
     "declaration": true,
     "outDir": "dist",
 

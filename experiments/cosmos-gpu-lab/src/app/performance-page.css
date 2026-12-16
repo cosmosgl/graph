@@ -1,0 +1,46 @@
+.reading-document:has(> .performance-report) { max-width: 1024px; }
+.performance-report {
+  --perf-webgl: var(--text-secondary);
+  --perf-webgpu: var(--accent);
+  container-type: inline-size;
+}
+.performance-report .prose { max-width: none; }
+.performance-report .prose h2 { margin: 1.8rem 0 0.4rem; font-size: var(--type-section); }
+.performance-report .prose > h2:first-child { margin-top: 0; }
+.performance-report .prose > p { max-width: 88ch; margin: 0.4rem 0 0.8rem; }
+.performance-report [data-doc-example] { margin: 0; }
+.performance-report [data-doc-example="downloads"] { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+
+.perf-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem 1.75rem;
+  padding-block: 0.65rem;
+  border-block: 1px solid var(--control-border);
+}
+.performance-report .perf-overview a { min-width: 0; text-decoration: none; }
+.perf-overview a:hover strong, .perf-overview a:focus-visible strong { text-decoration: underline; }
+.perf-overview strong { display: block; }
+.perf-overview-condition, .perf-overview small {
+  display: block;
+  font-size: var(--type-meta);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.perf-overview-condition { margin-bottom: 0.25rem; }
+.perf-overview-reading {
+  display: grid;
+  grid-template-columns: 6.2em minmax(0, 1fr) 6.8em;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-primary);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.perf-overview-reading > :last-child { text-align: right; }
+.perf-overview-bar { display: block; height: 5px; background: var(--perf-webgpu); }
+.perf-overview-reading[data-series="webgl"] .perf-overview-bar { background: var(--perf-webgl); }
+.perf-overview-reading[data-series="first"] .perf-overview-bar { background: color-mix(in srgb, var(--perf-webgpu) 65%, transparent); }
+@container (max-width: 780px) { .perf-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 480px) { .perf-overview { grid-template-columns: minmax(0, 1fr); gap: 0.65rem; } }

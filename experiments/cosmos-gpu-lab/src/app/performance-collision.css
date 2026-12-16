@@ -1,0 +1,87 @@
+.collision-step-chart {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.collision-step-chart figcaption {
+  margin-bottom: 0.3rem;
+  font-size: var(--type-meta);
+  color: var(--text-secondary);
+}
+.collision-bar-axis, .collision-bar-row {
+  display: grid;
+  grid-template-columns: 6.2em minmax(0, 1fr) 4.4em;
+  column-gap: 0.65rem;
+  align-items: center;
+  font-size: var(--type-meta);
+}
+.collision-bar-axis > div {
+  position: relative;
+  grid-column: 2;
+  min-height: 1.5em;
+  color: var(--text-secondary);
+}
+.collision-bar-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.collision-bar-group { padding-block: 0.4rem; border-top: 1px solid var(--control-border); }
+.collision-bar-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.7rem;
+  margin-bottom: 0.15rem;
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+}
+.collision-bar-heading strong { color: var(--text-primary); font-size: var(--type-body); font-weight: 500; }
+.collision-bar-track {
+  display: flex;
+  align-items: center;
+  height: 1.5em;
+  background: linear-gradient(to right, var(--control-border) 1px, transparent 1px) left / calc(100% / 3) 100% repeat-x;
+  box-shadow: inset -1px 0 var(--control-border);
+}
+.collision-bar-fill { display: block; height: 6px; background: var(--perf-webgl); }
+[data-doc-example="collision"] [data-engine="webgpu"] .collision-bar-fill { background: var(--perf-webgpu); }
+.performance-report .collision-step-comparison h3 { margin: 1rem 0 0; }
+.performance-report .collision-step-comparison p { margin: 0.1rem 0 0.5rem; color: var(--text-secondary); font-size: var(--type-meta); }
+.collision-mode-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 0.8rem 1.5rem;
+}
+.performance-report .collision-mode-panels table {
+  table-layout: fixed;
+  width: 100%;
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.collision-mode-panels caption { padding-bottom: 0.2rem; text-align: left; font-size: var(--type-body); font-weight: 500; }
+.performance-report .collision-mode-panels :is(th, td) {
+  border: 0;
+  padding: 0.08rem 0.3rem;
+  text-align: left;
+  vertical-align: middle;
+  font-weight: 400;
+  background: transparent;
+}
+.collision-mode-panels thead th:first-child { width: 3.6rem; }
+.collision-mode-panels thead th:nth-child(2) { width: 4.35rem; }
+.performance-report .collision-mode-panels thead th,
+.performance-report .collision-mode-panels th[scope="row"] { color: var(--text-secondary); }
+.performance-report .collision-mode-panels th[scope="rowgroup"] { font-weight: 500; }
+.collision-mode-panels tbody { border-top: 1px solid var(--control-border); }
+.collision-mode-panels tbody:last-child { background: var(--control-bg); }
+.collision-step-reading { display: grid; grid-template-columns: minmax(0, 1fr) 5.8ch; align-items: center; gap: 0.3rem; }
+.collision-step-reading > :last-child { text-align: right; white-space: nowrap; }
+.collision-mini-track {
+  display: block;
+  height: 5px;
+  background: linear-gradient(var(--control-border), var(--control-border)) center / 100% 1px no-repeat;
+}
+.collision-mini-track .collision-bar-fill { height: 100%; }
+
+@container (max-width: 420px) {
+  .collision-step-reading { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 1px; }
+  .collision-step-reading > :last-child { text-align: left; }
+  .collision-mini-track { height: 4px; }
+}

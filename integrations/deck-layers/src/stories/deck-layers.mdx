@@ -10,6 +10,8 @@ thousands of points stay interactive and every cosmos.gl rendering option is at 
 
 ## Install
 
+The stable cosmos.gl **3.6.x** line uses **deck.gl 9.3.x** and **luma.gl 9.3.x**.
+
 ```bash
 npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.gl/core@~9.3.0 @luma.gl/engine@~9.3.0 @luma.gl/shadertools@~9.3.0 @luma.gl/webgl@~9.3.0
 ```
@@ -17,6 +19,29 @@ npm install @cosmos.gl/deck-layers @cosmos.gl/graph @deck.gl/core@~9.3.0 @luma.g
 Install matching versions of the two: they are released together. Name deck.gl and luma.gl at
 `~9.3.0` even if your app has them already: deck.gl 9.3 takes luma.gl with a caret that resolves
 to 9.4 today, and the layer needs one luma.gl copy inside `~9.3.0`.
+
+The `3.7.0-webgpu` preview uses **deck.gl 10.0.0-beta.1** and **luma.gl 10.0.6**.
+Once published, install both cosmos.gl packages with the `webgpu` tag.
+
+```bash
+npm install @cosmos.gl/deck-layers@webgpu @cosmos.gl/graph@webgpu @deck.gl/core@10.0.0-beta.1
+```
+
+In 3.7, `CosmosGraphLayer` creates its Graph on Deck's WebGL 2 or WebGPU device.
+Standalone Deck 10 beta prefers WebGPU when available. Set `deviceProps: { type: 'webgl' }`
+for WebGL 2. To require WebGPU, set the device on Deck.
+
+```js
+import { Deck } from '@deck.gl/core'
+import { webgpuAdapter } from '@luma.gl/core/webgpu'
+
+new Deck({
+  // …your usual Deck options
+  deviceProps: { type: 'webgpu', adapters: [webgpuAdapter] },
+})
+```
+
+Use `deck.pickObjectAsync()` for programmatic picking on WebGPU.
 
 ## Your first graph
 
@@ -110,18 +135,38 @@ Try it: Recolor in [Graph layer](../?path=/story/examples-integrations--graph-la
 A new `points` or `links` array reloads the graph. Keep the surviving layout by handing each
 point its last position through `getPointPosition`; points without one seed randomly. A data
 change does not reheat the simulation, so give it some energy afterwards.
+Use unique, stable point IDs. Start with `graph` and `pointIndexById` from the first
+`onGraphDataLoaded` callback. If requests overlap, only the latest one should replace the layer.
 
 ```js
-const positions = graph.getPointPositionsArray() // before the change
-const lastPosition = new Map(nodes.map((p, i) => [p.id, [positions[i * 2], positions[i * 2 + 1]]]))
+let loadedIndex = pointIndexById
+let latestRequest = 0
 
-new CosmosGraphLayer({
-  // …
-  points: nextNodes,
-  links: nextEdges,
-  getPointPosition: (p) => lastPosition.get(p.id),
-})
-graph.start(0.5)
+async function replaceData(nextNodes, nextEdges) {
+  const request = ++latestRequest
+  const oldIndex = loadedIndex
+  const positions = await graph.getPointPositionsAsync()
+  if (request !== latestRequest) return
+  // Deck may have loaded a pending layer while we waited. Read its positions instead.
+  if (loadedIndex !== oldIndex) return replaceData(nextNodes, nextEdges)
+  if (positions.length !== oldIndex.size * 2) return
+
+  const layer = new CosmosGraphLayer({
+    id: 'graph',
+    points: nextNodes,
+    links: nextEdges,
+    getPointId: (p) => p.id,
+    getPointPosition: (p) => {
+      const i = oldIndex.get(p.id)
+      return i === undefined ? undefined : [positions[i * 2], positions[i * 2 + 1]]
+    },
+    onGraphDataLoaded: ({ graph, pointIndexById }) => {
+      loadedIndex = pointIndexById
+      graph.start(0.5)
+    },
+  })
+  deck.setProps({ layers: [layer] })
+}
 ```
 
 Try it: Add cluster and Remove cluster in [Graph layer](../?path=/story/examples-integrations--graph-layer).
@@ -159,6 +204,10 @@ after each load and maps your data to them: `pointIndexById`, and `links`, the a
 the graph holds in its order (links that name no point are dropped). Send such arrays from
 there, and again on every reload.
 
+`onGraphCreated` runs before `graph.ready` resolves. Use `onGraphDataLoaded` to read
+positions after the layer loads its data. Check `graph.backend` before using
+backend-specific methods in either callback.
+
 ```js
 let graph
 
@@ -172,9 +221,10 @@ new CosmosGraphLayer({
   },
 })
 
-graph.pause()
-graph.start(0.3)              // reheat: 0 is still, 1 is full energy
-graph.setPinnedPoint(3, true) // hold point 3 where it is
+// From your controls after the first load
+const pause = () => graph.pause()
+const reheat = () => graph.start(0.3)          // 0 is still, 1 is full energy
+const pin = () => graph.setPinnedPoint(3, true) // hold point 3 where it is
 ```
 
 Try it: [Graph on a map](../?path=/story/examples-integrations--graph-on-map) sets shapes,
@@ -206,8 +256,9 @@ const labels = () => new TextLayer({
 })
 ```
 
-A point that is not there is left out. To read every point at once, use
-`graph.getPointPositionsArray()`.
+A point that is not there is left out. On WebGPU the map holds the last completed sample
+and can be empty at first. For a fresh snapshot, await `graph.getTrackedPointPositionsMapAsync()`
+or use `await graph.getPointPositionsAsync()` for all points on either backend.
 
 Try it: the hub labels in [Graph layer](../?path=/story/examples-integrations--graph-layer).
 
@@ -252,16 +303,22 @@ and never writes into it or destroys it. Several layers can draw one graph; it s
 frame however many draw it. Loading new data does not reheat it: call `start()` after
 `render()`. `links` on such a layer is ignored, with a warning: load them into the graph. To
 step it yourself, `pause()` it, then `deck.redraw()` after each `step()`.
+Match the Graph backend to the device that Deck selected.
 
 ```js
-const graph = new Graph(null, config, devicePromise) // from deck's onDeviceInitialized
+const device = await devicePromise // from Deck's onDeviceInitialized
+const graph = new Graph(null, { ...config, webgpu: device.type === 'webgpu' }, devicePromise)
+await graph.ready
 graph.setPointPositions(positions)
 graph.setLinks(links)
 graph.render()
 
-new CosmosGraphLayer({ id: 'graph', graph })
+deck.setProps({ layers: [new CosmosGraphLayer({ id: 'graph', graph })] })
 
-graph.destroy() // before deck.finalize(): the device is deck's
+function dispose() {
+  graph.destroy() // before deck.finalize(): the device is deck's
+  deck.finalize()
+}
 ```
 
 Try it: [Mini graphs](../?path=/story/examples-integrations--mini-graphs).
@@ -300,17 +357,22 @@ Try it: [Graph on a map](../?path=/story/examples-integrations--graph-on-map).
 ## Custom deck layers
 
 To draw the layout with deck layers of your own — for deck's attribute pipeline, its
-transitions and extensions — sample the live position texture:
+transitions and extensions — sample the live position texture with `getPointPositionTexture()` on WebGL2:
 `PositionTextureSource` from `@cosmos.gl/graph`, implemented by `Graph` and `GraphSimulation`.
 The *Custom deck layers* story does exactly that over a standalone `GraphSimulation`; its two
 layers are in the story's panes, as a starting point for yours. Positions stay on the GPU,
 so this scales like `CosmosGraphLayer` does. Create the simulation on deck's device.
 
+On a WebGPU Graph, call `graph.getPointPositionBuffer()` on every draw, including picking.
+It returns a descriptor (`positions`) or `undefined`. When available, bind `positions.buffer`.
+The simulation owns the buffer and can replace it after a step.
+See the [WebGPU preview API](https://github.com/cosmosgl/graph/blob/93fe1b346a8394673ba9f98804e8b902200a0762/migration-notes.md#switching-a-graph-to-webgpu) for the record layout.
+
 Try it: [Custom deck layers](../?path=/story/examples-integrations--custom-deck-layers).
 
 ## Good to know
 
-- **WebGL 2 only**, and the layout is 2D under a flat, y-up view: `OrthographicView({ flipY: false })`,
+- **WebGL 2 or WebGPU in 3.7**, and the layout is 2D under a flat, y-up view: `OrthographicView({ flipY: false })`,
   or a map at pitch 0 and bearing 0.
 - **Transitions** have no effect yet: a headless `Graph` applies a change at once.
 - **Framing**: the layout is not confined to `spaceSize` — a large graph grows past the space's
@@ -322,4 +384,4 @@ Try it: [Custom deck layers](../?path=/story/examples-integrations--custom-deck-
   the layer asks for one. The box is in space coordinates — map it through `modelMatrix` (and,
   on a map, unproject it) before fitting a viewport to it.
 - **The package README** has the full ownership table and the `PositionTextureSource` contract:
-  [github.com/cosmosgl/graph/tree/main/integrations/deck-layers](https://github.com/cosmosgl/graph/tree/main/integrations/deck-layers).
+  [Deck Layers preview README](https://github.com/cosmosgl/graph/blob/93fe1b346a8394673ba9f98804e8b902200a0762/integrations/deck-layers/README.md#driving-the-graph).

@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 
 /**
  * Shared GLSL for the OKLab perceptual color space (Björn Ottosson, 2020,
