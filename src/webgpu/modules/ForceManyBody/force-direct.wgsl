@@ -40,30 +40,3 @@ fn direct(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   forces[i] = finishForce(sums, samples[i]);
 }
-var<workgroup> tile: array<vec4<f32>, 64>;
-@compute @workgroup_size(64)
-fn tiled(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
-  let i = gid.x;
-  let count = u32(params.count);
-  var p = vec4(0., 0., 0., 1.);
-  var randomDir = vec2(0.);
-  if (i < count) { p = positions[i]; randomDir = samples[i]; }
-  var sums = Sums(vec2(0.), vec2(0.));
-  // Even inactive / absent invocations load tiles and reach both barriers.
-  for (var base = 0u; base < count; base += 64u) {
-    let sourceIndex = base + lid.x;
-    tile[lid.x] = vec4(0., 0., 0., 1.);
-    if (sourceIndex < count) { tile[lid.x] = positions[sourceIndex]; }
-    workgroupBarrier();
-    if (i < count && p.w <= 0.5) {
-      for (var slot = 0u; slot < min(64u, count - base); slot++) {
-        if (i != base + slot) { sums = addPair(p.xy, tile[slot], randomDir, sums); }
-      }
-    }
-    workgroupBarrier();
-  }
-  if (i < count) {
-    forces[i] = vec4(0.);
-    if (p.w <= 0.5) { forces[i] = finishForce(sums, randomDir); }
-  }
-}

@@ -129,8 +129,6 @@ export class GraphSimulation {
   private publishedLinkTopologyRevision = 0
   // render()/applyData() resolves the setter inputs before consuming these channels.
   private pendingUpdates = 0
-  // create() can upload the previous model once without spending an unresolved setter.
-  private pendingCreates = 0
   private centroidPositions: readonly number[] = []
   private isCentroidReadPending = false
   private centroidVersion = -1
@@ -215,7 +213,7 @@ export class GraphSimulation {
       this.state?.releaseForces()
     }
     if (enabling) {
-      this.queueUpload(DataUpload.Samples | DataUpload.Topology | DataUpload.Attractors | DataUpload.Sizes)
+      this.pendingUpdates |= DataUpload.Samples | DataUpload.Topology | DataUpload.Attractors | DataUpload.Sizes
       rebuildLayout(1)
       if (this.isDestroyed) return
       this.store.simulationProgress = 0
@@ -234,55 +232,55 @@ export class GraphSimulation {
     if (this.defer(() => this.setPointPositions(xy, dontRescale))) return
     this.data.inputPointPositions = xy
     this.shouldSkipRescale = dontRescale
-    this.queueUpload(DataUpload.Positions | DataUpload.Samples | DataUpload.Topology | DataUpload.Sizes)
+    this.pendingUpdates |= DataUpload.Positions | DataUpload.Samples | DataUpload.Topology | DataUpload.Sizes
   }
 
   public setLinks (links: Float32Array): void {
     if (this.defer(() => this.setLinks(links))) return
     this.data.inputLinks = links
-    this.queueUpload(DataUpload.Topology)
+    this.pendingUpdates |= DataUpload.Topology
   }
 
   public setLinkStrength (weights: Float32Array): void {
     if (this.defer(() => this.setLinkStrength(weights))) return
     this.data.inputLinkStrength = weights
-    this.queueUpload(DataUpload.Topology)
+    this.pendingUpdates |= DataUpload.Topology
   }
 
   public setPointSizes (sizes: Float32Array): void {
     if (this.defer(() => this.setPointSizes(sizes))) return
     this.data.inputPointSizes = sizes
-    this.queueUpload(DataUpload.Sizes)
+    this.pendingUpdates |= DataUpload.Sizes
   }
 
   public setPointClusters (groups: (number | undefined)[]): void {
     if (this.defer(() => this.setPointClusters(groups))) return
     this.data.inputPointClusters = groups
-    this.queueUpload(DataUpload.Clusters)
+    this.pendingUpdates |= DataUpload.Clusters
   }
 
   public setClusterPositions (targets: (number | undefined)[]): void {
     if (this.defer(() => this.setClusterPositions(targets))) return
     this.data.inputClusterPositions = targets
-    this.queueUpload(DataUpload.Clusters)
+    this.pendingUpdates |= DataUpload.Clusters
   }
 
   public setPointClusterStrength (strength: Float32Array): void {
     if (this.defer(() => this.setPointClusterStrength(strength))) return
     this.data.inputClusterStrength = strength
-    this.queueUpload(DataUpload.Clusters)
+    this.pendingUpdates |= DataUpload.Clusters
   }
 
   public setPointAttractors (targets: Float32Array): void {
     if (this.defer(() => this.setPointAttractors(targets))) return
     this.data.inputPointAttractors = targets
-    this.queueUpload(DataUpload.Attractors)
+    this.pendingUpdates |= DataUpload.Attractors
   }
 
   public setPointAttractorStrength (strength: Float32Array): void {
     if (this.defer(() => this.setPointAttractorStrength(strength))) return
     this.data.inputPointAttractorStrength = strength
-    this.queueUpload(DataUpload.Attractors)
+    this.pendingUpdates |= DataUpload.Attractors
   }
 
   public setPinnedPoints (indices: number[] | null): void {
@@ -343,10 +341,7 @@ export class GraphSimulation {
         batch.commit()
       } catch (error) { batch.discard(); throw error }
     })
-    if (sizes) {
-      this.pendingUpdates &= ~DataUpload.Sizes
-      this.pendingCreates &= ~DataUpload.Sizes
-    }
+    if (sizes) this.pendingUpdates &= ~DataUpload.Sizes
     if (alpha !== undefined) this.store.alpha = alpha
     return true
   }
@@ -377,9 +372,8 @@ export class GraphSimulation {
     const nextCount = Math.floor((this.data.inputPointPositions?.length ?? 0) / 2)
     assertStorageSize(this.device!, nextCount * 16, 'Point position buffer')
     const updates = this.pendingUpdates
-    const creates = this.pendingCreates
     // An apply callback can queue the same channel again for the next layout.
-    this.pendingUpdates = this.pendingCreates = 0
+    this.pendingUpdates = 0
     try {
       withPendingData(this.data, () => {
         this.data.update()
@@ -387,24 +381,10 @@ export class GraphSimulation {
       })
     } catch (error) {
       this.pendingUpdates |= updates
-      this.pendingCreates |= creates
       throw error
     }
     if (!(this.pendingUpdates & DataUpload.Positions)) this.shouldSkipRescale = false
     if (alpha !== undefined) this.store.alpha = alpha
-  }
-
-  /** @internal Upload channels requested by setters from the already processed model. */
-  public uploadResolvedData (beforeCommit?: () => void): boolean {
-    if (!this.isReady || !this.pendingCreates) return false
-    this.uploadChannels(this.pendingCreates, beforeCommit)
-    // When create() ran after a setter, render() must still apply its unresolved
-    // input. An already uploaded position array must not rewind later GPU motion.
-    if ((this.pendingCreates & DataUpload.Positions) && this.data.pointPositions === this.data.inputPointPositions) {
-      this.pendingUpdates &= ~DataUpload.Positions
-    }
-    this.pendingCreates = 0
-    return true
   }
 
   public getPointPositionBuffer (): PointPositionBuffer | undefined {
@@ -599,11 +579,6 @@ export class GraphSimulation {
     this.programs = undefined
     this.store.isSimulationRunning = false
     this.releaseDevice()
-  }
-
-  private queueUpload (channels: DataUpload): void {
-    this.pendingUpdates |= channels
-    this.pendingCreates |= channels
   }
 
   private uploadChannels (

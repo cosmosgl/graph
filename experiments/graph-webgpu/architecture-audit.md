@@ -68,11 +68,10 @@ Keep a separate copy if the old contents matter.
   `positionsAsync()` requests a fresh snapshot. Graph checks layout and installed link revisions
   as it delivers [WebGPU clicks and context menus](../../test/webgpu/input.test.ts) in input order.
 
-**Direct `create()` remains unresolved.** The shared method checks for WebGL Points and Lines
-before uploading processed data or requesting a frame. WebGPU returns at that guard, even
-though its simulation still has an internal `uploadResolvedData()`. The
+**Direct `create()` remains unresolved.** WebGPU skips the WebGL upload and redraw. The
 [Lab regression](../cosmos-gpu-lab/src/experiments/production-graph-api/public-helpers.test.ts)
-expects the private candidate's reupload. See the [observed differences](../cosmos-gpu-lab/src/docs/production-audit.md#direct-calls-to-graphcreate).
+checks that live positions survive until `render()` applies the queued replacement.
+See the [observed differences](../cosmos-gpu-lab/src/docs/production-audit.md#direct-calls-to-graphcreate).
 
 ## Historical candidate comparison
 

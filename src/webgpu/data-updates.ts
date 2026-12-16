@@ -1,5 +1,5 @@
 import { PositionTransition, type PreparedPositionTransition } from './position-transition'
-import type { AnimatedLinkChannels, AnimatedPointChannels, GraphRenderer } from './renderer'
+import type { GraphRenderer, WebGPUStyleAnimation } from './renderer'
 import type { GraphSimulation, LinkStyleUpdate } from './simulation'
 
 export type WebGPUDataChanges = {
@@ -16,15 +16,6 @@ export type WebGPUDataChanges = {
   linkWidths: boolean;
   linkArrows: boolean;
   linkStyles: boolean;
-}
-
-export type WebGPUStyleAnimation = {
-  animatePointChannels?: AnimatedPointChannels;
-  animateLinkChannels?: AnimatedLinkChannels;
-  previousProgress: number;
-  continueTransition: boolean;
-  dropPointTransition: boolean;
-  dropLinkTransition: boolean;
 }
 
 type DataUpdateOptions = {
@@ -44,7 +35,7 @@ export function applyWebGPUDataUpdates ({
   simulation, renderer, changes, styleAnimation, animatePositions, positionTransition, alpha, isRender, onStylesPrepared,
 }: DataUpdateOptions): PreparedPositionTransition | undefined {
   const invalidation = renderer.takePackedStyleInvalidation()
-  const canUpdateChannels = isRender && !invalidation.points && !changes.pointRenderOrder
+  const canUpdateChannels = isRender && !invalidation.points && !changes.pointRenderOrder && !changes.pointShapes && !changes.pointImageIndices
   const pointChannels = {
     colors: changes.pointColors,
     sizes: changes.pointSizes,
@@ -53,16 +44,15 @@ export function applyWebGPUDataUpdates ({
     ringColors: changes.pointRingColors,
   }
   const pointStyleChanged = pointChannels.colors || pointChannels.sizes || pointChannels.strokeColors || pointChannels.strokeWidths || pointChannels.ringColors
-  const otherPointEdits = changes.pointShapes || changes.pointImageIndices
   const otherLinkEdits = changes.linkArrows || changes.linkStyles || invalidation.links
-  const canUpdateLinksOnly = canUpdateChannels && !pointStyleChanged && !otherPointEdits && !changes.pointImageSizes
+  const canUpdateLinksOnly = canUpdateChannels && !pointStyleChanged && !changes.pointImageSizes
   const linkTopologyOnly = canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate
   let linkStyle: LinkStyleUpdate | undefined
   if (canUpdateLinksOnly && !linkTopologyOnly && !otherLinkEdits) {
     if (changes.linkColors) linkStyle = changes.linkWidths ? 'both' : 'colors'
     else if (changes.linkWidths) linkStyle = 'widths'
   }
-  const pointStylesOnly = canUpdateChannels && pointStyleChanged && !otherPointEdits &&
+  const pointStylesOnly = canUpdateChannels && pointStyleChanged &&
     (!changes.pointImageSizes || pointChannels.sizes) && !otherLinkEdits && !changes.linkColors && !changes.linkWidths
 
   const { data } = simulation
@@ -70,29 +60,25 @@ export function applyWebGPUDataUpdates ({
   const linkCount = Math.floor((data.inputLinks?.length ?? 0) / 2)
   const from = animatePositions ? simulation.getPointPositionBuffer() : undefined
   const { animatePointChannels, animateLinkChannels, previousProgress } = styleAnimation
-  const animate = !!(animatePointChannels || animateLinkChannels)
   let position: PreparedPositionTransition | undefined
-  let pointSizesUpdated = false
   try {
     renderer.withStyleCapacityCheck(pointCount, linkCount, !!animatePointChannels && previousProgress < 1, prepare => {
-      const uploadStyles = (pointsOnly: boolean, linkStyle?: LinkStyleUpdate): void => {
+      const uploadStyles = (pointsOnly: boolean, channel?: LinkStyleUpdate): void => {
+        const linkUpdate = linkTopologyOnly || channel === 'both' ? 'records' : channel
         renderer.update({
           ...styleAnimation,
-          linkRecordsOnly: linkTopologyOnly || linkStyle === 'both',
-          linkWidthsOnly: linkStyle === 'widths',
-          linkColorsOnly: linkStyle === 'colors',
+          linkUpdate,
           pointChannels: pointsOnly ? pointChannels : undefined,
-          animate,
-        }, linkTopologyOnly || linkStyle ? undefined : prepare?.(pointsOnly))
+        }, linkUpdate ? undefined : prepare?.(pointsOnly))
         // The simulation may synchronously cancel a pan and reenter Graph after publishing.
-        if (animate) onStylesPrepared(renderer.styleTransitionSource)
+        if (animatePointChannels || animateLinkChannels) onStylesPrepared(renderer.styleTransitionSource)
       }
       if (linkStyle) {
         const uploadLinkStyles = (): void => { if (data.linksNumber) uploadStyles(false, linkStyle) }
         if (simulation.applyLinkStyleUpdate(linkStyle, alpha, uploadLinkStyles)) return
       }
       if (pointStylesOnly && simulation.applyPointStyleChannels(pointChannels, alpha, () => uploadStyles(true))) {
-        pointSizesUpdated = pointChannels.sizes
+        if (pointChannels.sizes) renderer.invalidateAreaFootprints()
         return
       }
       simulation.applyValidatedData(alpha, (scales, packedPositions) => {
@@ -102,7 +88,6 @@ export function applyWebGPUDataUpdates ({
         uploadStyles(false)
       }, linkTopologyOnly)
     })
-    if (pointSizesUpdated) renderer.invalidateAreaFootprints()
     return position
   } catch (error) {
     position?.discard()
