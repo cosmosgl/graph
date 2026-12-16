@@ -5,16 +5,16 @@ and `{ webgpu: true }` will select WebGPU. One `CosmosGraphLayer` will work with
 The `latest` tag continues to serve the stable WebGL/luma 9 line.
 [npm dist-tag behavior](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/#description)
 
-**Current status.** The `preview/luma10` branch for [PR #310](https://github.com/cosmosgl/graph/pull/310)
-targets `3.7.0-webgpu` and currently runs WebGL 2 only. The shared Graph and Deck passed earlier
-qualification at `24654137`. The Lab has since corrected first-draw styles and cluster reads and made other
-fixes and independent optimizations. Those changes have not been selected or qualified as a
-release. [Earlier results](#/production-audit?section=preview-release-gates)
+**Runtime freeze.** The Lab reference is `5d585a93`. At review, the local `preview/luma10`
+already included the port through `6fba7126`. [PR #310](https://github.com/cosmosgl/graph/pull/310)
+still pointed to the WebGL-only baseline `1ccadce4`. The freeze record in
+`experiments/cosmos-gpu-lab/webgpu-preview-plan.md` lists the commit sequence, source
+differences, verification results and remaining release checks.
 
 ## What remains
 
-1. **Select the preview runtime.** Add the Lab's WebGPU port and the fixes approved for the
-   [preview scope](#webgl-changes-against-main). The following two behaviors are required.
+1. **Review the selected runtime.** Compare the existing series with the frozen Lab and
+   the [preview scope](#webgl-changes-against-main). Preserve the following two behaviors.
    The [comparison and regressions](#/production-audit?section=live-style-defaults-and-empty-clusters)
    show what changed in the Lab.
    - On an ordinary config change, the first draw must use the changed `pointDefaultShape`,
@@ -24,9 +24,9 @@ release. [Earlier results](#/production-audit?section=preview-release-gates)
    - Two applied points with membership `[undefined, undefined]` must return `[NaN, NaN]`.
      With no points, return `[]` whether membership is kept or cleared. Preserve sparse IDs
      and invalidate stale reads.
-2. **Qualify that exact runtime in the Lab.** Record the Lab SHA. Include the selected fixes
-   and regressions, excluding [Lab-only changes](#leave-out-of-pr-310). Run typecheck, lint,
-   build, full native Chromium Graph and Deck suites, hosted SwiftShader CI and the
+2. **Qualify that exact runtime in the Lab.** Load the same hashed preview bundle for both
+   engines using the Lab integration manifest. Exercise the selected implementation without
+   importing [Lab-only changes](#leave-out-of-pr-310). Run the
    [published WebGL comparison](#replay-the-same-scene-and-gesture).
 3. **Qualify the final preview.** Record its SHA and compare Graph and Deck runtime sources,
    including shaders, with the qualified Lab revision. Qualify any runtime differences in
@@ -36,15 +36,9 @@ release. [Earlier results](#/production-audit?section=preview-release-gates)
 4. **Publish the verified archives** with `--tag webgpu` and check both `webgpu` and `latest`
    for each package. [Stable qualification](#stable-release-qualification) is separate.
 
-**Open decisions.** Maintainers still need to select the minimum changes for those requirements
-and decide which other Lab fixes, if any, belong in the preview. Review dependencies first.
-For example, the Lab renderer owns WebGPU selection and the upload callback carries an extra
-footprint-reuse flag. The preview keeps selection in Graph. A later interaction fix can depend
-on that changed callback without requiring the ownership change.
-
-Separately, should direct WebGPU `create()` re-upload processed data as the private candidate
-did, or keep live positions and request a redraw? The shared implementation currently skips
-both upload and redraw. [Observed positions and regression](#/production-audit?section=direct-calls-to-graph-create)
+**Direct WebGPU calls.** The preview documents and tests that `create()` keeps live positions
+and skips both upload and redraw. Use `render(undefined, 0)` to apply pending data without
+animation. [Observed positions and regression](#/production-audit?section=direct-calls-to-graph-create)
 
 ### Storybook backend comparison
 

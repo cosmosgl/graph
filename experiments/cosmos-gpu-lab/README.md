@@ -4,7 +4,9 @@ A Vite application for focused, documented experiments supporting the Cosmos Web
 experiment owns its demo, shaders, technical documentation, diagrams, Markdown findings and GPU-resource
 lifecycle.
 
-The [WebGPU migration roadmap](src/docs/roadmap.md) (`#/roadmap`) records the scope and remaining work for `3.7.0-webgpu`.
+The [runtime freeze and preview plan](webgpu-preview-plan.md) records the exact Lab revision,
+reviews the local `preview/luma10` commits and lists the remaining checks for `3.7.0-webgpu`.
+The [WebGPU migration roadmap](src/docs/roadmap.md) (`#/roadmap`) explains the preview scope.
 Each **Feature coverage** row summarizes the evidence and any remaining checks. WebGL behavior
 appears where it explains an observable difference. The links above **Porting guide** jump to feature coverage and parked
 investigations.

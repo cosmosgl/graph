@@ -439,7 +439,8 @@ checks an unchanged midpoint, which alone cannot show whether a frame was reques
 The [preview JSDoc](https://github.com/cosmosgl/graph/blob/c0abd696293ce5d711761b66000af0f568d04961/src/index.ts#L2178-L2194)
 promised an upload and redraw, but the guard requires WebGL Points and Lines. The revised
 reference describes this limitation and recommends `render()` for queued edits.
-The [contract decision](#/roadmap?section=what-remains) remains open.
+The [preview contract](#/roadmap?section=what-remains) preserves this behavior. Preview
+`c569882b` tests both headless positions and the idle mounted canvas.
 
 ## Production blockers and open qualification
 
