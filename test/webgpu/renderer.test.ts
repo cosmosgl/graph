@@ -217,17 +217,26 @@ it('keeps the displayed scene usable when replacing the image atlas fails', asyn
   const { data, view, device, renderer, framebuffer, readPixel } = scene
   const allocation = vi.spyOn(device, 'createTexture')
   try {
+    data.inputImageData = [new ImageData(Uint8ClampedArray.of(255, 0, 0, 255), 1, 1)]
+    data.inputPointImageIndices = Float32Array.of(-1, 0, -1)
+    data.update()
+    renderer.update()
     renderer.draw(view, framebuffer)
     const background = await readPixel(0, 0)
+    expect(await readPixel(160, 64)).toEqual([255, 0, 0, 255])
+
     config.backgroundColor = '#ff00ff'
-    data.inputImageData = [new ImageData(1, 1)]
+    data.inputImageData = [new ImageData(Uint8ClampedArray.of(0, 255, 0, 255), 1, 1)]
     allocation.mockImplementationOnce(() => { throw new Error('atlas allocation failed') })
     expect(() => renderer.update()).toThrow('atlas allocation failed')
     renderer.draw(view, framebuffer)
     expect(await readPixel(0, 0)).toEqual(background)
+    expect(await readPixel(160, 64)).toEqual([255, 0, 0, 255])
+
     renderer.update()
     renderer.draw(view, framebuffer)
     expect(await readPixel(0, 0)).toEqual([255, 0, 255, 255])
+    expect(await readPixel(160, 64)).toEqual([0, 255, 0, 255])
   } finally { allocation.mockRestore(); scene.destroy() }
 })
 

@@ -1188,7 +1188,14 @@ describe('WebGPU Graph', () => {
   })
 
   it('retries rejected link defaults while keeping a successful shape refresh', async () => {
-    const { graph, cleanup } = mountedGraph({ enableSimulation: false, linkDefaultStyle: LinkStyle.Solid, linkDefaultArrows: false })
+    const { graph, host, cleanup } = mountedGraph({
+      enableSimulation: false,
+      backgroundColor: '#000',
+      pointDefaultColor: '#f00',
+      pointDefaultSize: 64,
+      linkDefaultStyle: LinkStyle.Solid,
+      linkDefaultArrows: false,
+    })
     try {
       await graph.ready
       const defaults = { pointDefaultShape: PointShape.None, linkDefaultStyle: LinkStyle.Dashed, linkDefaultArrows: true }
@@ -1203,6 +1210,13 @@ describe('WebGPU Graph', () => {
         expect(graph.graph.pointShapes).toEqual(Float32Array.of(PointShape.Square, PointShape.None, PointShape.None))
         expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Solid))
         expect(graph.graph.linkArrows).toEqual([0])
+
+        graph.renderOneFrame()
+        const read = canvasPixelReader(host)
+        const [x0, y] = graph.spaceToScreenPosition([2000, 2048])
+        const [x1] = graph.spaceToScreenPosition([2096, 2048])
+        expect(read(x0 + 24, y + 24)).toEqual([255, 0, 0, 255])
+        expect(read(x1, y + 10)).toEqual([0, 0, 0, 255])
 
         uploads.clear()
         graph.setConfigPartial(defaults)
@@ -1585,6 +1599,7 @@ describe('WebGPU Graph', () => {
       const [x, y] = graph.spaceToScreenPosition([2048, 2048])
       const readStroke = (): number[] => Array.from({ length: 32 }, (_, i) => read(x - 16 + i, y)[1]!)
       expect(readStroke().every(green => green === 255)).toBe(true)
+      expect(read(x + 4, y + 3)[1]).toBe(0)
 
       graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed })
       graph.setLinkWidths(Float32Array.of(8))
@@ -1592,6 +1607,8 @@ describe('WebGPU Graph', () => {
       graph.renderOneFrame()
       expect(graph.getLinkWidths()).toEqual(Float32Array.of(8))
       expect(readStroke()).toEqual(expect.arrayContaining([0, 255]))
+      expect(read(x + 4, y + 3)[1]).toBe(255)
+      expect(read(x - 4, y + 3)[1]).toBe(0)
     } finally { cleanup() }
   })
 
