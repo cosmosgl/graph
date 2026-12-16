@@ -27,7 +27,7 @@ export type RepulsionQuality = 'auto' | 'precise' | 'fast'
 
 /**
  * The most near-field samples per cell, configured or measured: a cost cap, one render pass
- * over every point per tick each. At 64 each of the two slot arrays holds 32 layers, inside
+ * over every point per tick each on WebGL2. At 64 each of the two slot arrays holds 32 layers, inside
  * the 256 every WebGL 2 device guarantees; the memory of a configured count is not capped
  * (64 samples at the 512² grid take about 128 MiB, where the automatic count keeps to 32 MiB).
  */
@@ -53,10 +53,10 @@ export interface GraphConfigInterface {
   enableSimulation: boolean;
   /**
    * If set to `false`, cosmos.gl never schedules its own `requestAnimationFrame`
-   * loop. The host application drives the graph instead: call `step()` to advance
-   * the simulation and `renderOneFrame()` to draw. Use this when embedding cosmos.gl
-   * in an application with its own frame scheduler (deck.gl, map renderers, game
-   * engines, notebooks).
+   * loop. On a mounted graph, call `renderOneFrame()` to advance a running
+   * simulation and draw, or `step()` to advance without drawing. Use this when
+   * embedding cosmos.gl in an application with its own frame scheduler (deck.gl,
+   * map renderers, game engines, notebooks).
    * Can be toggled at runtime using `setConfig` or `setConfigPartial`.
    * Default value: `true`
    */
@@ -111,8 +111,8 @@ export interface GraphConfigInterface {
   spaceSize: number;
 
   /**
-   * The default color to use for points when no point colors are provided,
-   * or if the color value in the array is `undefined` or `null`.
+   * The default color for present points when no matching point-color array is provided,
+   * or for each `NaN` channel in that array.
    * This can be either a hex color string (e.g., '#b3b3b3') or an array of RGBA values
    * in the format `[red, green, blue, alpha]` where each value is a number between 0 and 1.
    * Default value: '#b3b3b3'
@@ -143,15 +143,15 @@ export interface GraphConfigInterface {
   pointGreyoutOpacity?: number;
 
   /**
-   * The default size value to use for points when no point sizes are provided or
-   * if the size value in the array is `undefined` or `null`.
+   * The default size for present points when no matching point-size array is provided,
+   * or for a `NaN` entry in that array.
    * Default value: `4`
   */
   pointDefaultSize: number;
 
   /**
-   * The default shape to use for points when no point shapes are provided via `setPointShapes()`,
-   * or if the shape value in the array is `undefined`, `null`, or invalid.
+   * The default shape when no matching array is provided via `setPointShapes()`,
+   * or for an invalid entry such as `NaN`.
    * Accepts a `PointShape` enum value (e.g., `PointShape.Circle`), a plain number (e.g., `2`), or a numeric string (e.g., `"2"`).
    * Default value: `PointShape.Circle`
    */
@@ -369,8 +369,8 @@ export interface GraphConfigInterface {
   linkDefaultWidth: number;
 
   /**
-   * The default style (stroke pattern) to use for links when no link styles are provided via `setLinkStyles()`,
-   * or if the style value in the array is `undefined`, `null`, or invalid.
+   * The default style (stroke pattern) when no matching array is provided via `setLinkStyles()`,
+   * or for an invalid entry such as `NaN`.
    * Accepts a `LinkStyle` enum value (e.g., `LinkStyle.Solid`), a plain number (e.g., `1`), or a numeric string (e.g., `"1"`).
    * `0` = Solid, `1` = Dashed, `2` = Dotted.
    * Default value: `LinkStyle.Solid`
@@ -415,7 +415,9 @@ export interface GraphConfigInterface {
    */
   hoveredLinkWidthIncrease: number;
   /**
-   * Scale factor for the link width.
+   * Scale factor for the link width. After scaling and zoom, WebGPU caps links
+   * at 64 CSS pixels without arrows or 128 including the arrowhead.
+   * Hover and focus increases apply afterward.
    * Default value: `1`
    */
   linkWidthScale: number;
@@ -521,15 +523,16 @@ export interface GraphConfigInterface {
    * Near-field repulsion samples per grid cell, an integer from 2 to 64. A cell holding at
    * most this many points is repelled exactly; a denser one is sampled anew every tick, which
    * can show as shimmer. Each sample is one render pass over all points per tick and one layer
-   * of the slot textures.
+   * of the slot textures on WebGL2. WebGPU loops over samples in a compute shader.
    *
    * Leave it unset and `Graph`'s own render loop measures how full the cells are every 30
    * steps and picks the smallest count that samples the cells of all but 1 % of the points
    * whole: 8 to 64 up to 16,384 points, 8 or 16 up to 100,000, and 8 above, where nothing is
-   * measured. A measurement can hold a frame on a busy GPU, and the next then waits a hundred
+   * measured. A WebGL2 measurement can hold a frame on a busy GPU, and the next then waits a hundred
    * times that hold. Until the first lands, and where none is taken (a deck.gl layer or
    * another host driving the frames, a graph given its device, `enableRenderLoop: false`, a
    * `GraphSimulation`), the count is 32 up to 16,384 points, 16 up to 65,536 and 8 above.
+   * WebGPU reads occupancy asynchronously.
    * Has no effect on graphs of 4,096 points or fewer, which repel every pair exactly.
    * Default value: `undefined`
    */
@@ -549,7 +552,7 @@ export interface GraphConfigInterface {
    * cells away from the point it acts on; `'fast'` allows one. One cell away is
    * accurate on evenly spread data, but on clustered data, while the simulation
    * is hot, it shows as a shimmer that moves whole lines of points; two cells
-   * away removes it and costs about a third more per step above 25,000 points,
+   * away removes it and costs about a third more per step on WebGL2 above 25,000 points,
    * a few percent below. `'auto'` is `'precise'` up to 25,000 points and `'fast'` above.
    * The shimmer scales with alpha, so a settled layout looks the same either way.
    * Default value: `'auto'`
@@ -618,7 +621,7 @@ export interface GraphConfigInterface {
    * `1` applies the full pairwise correction before the per-point radius cap;
    * deep overlaps can require multiple passes. Values up to `2` over-relax,
    * which settles jammed piles faster. At or below 4,096 points every
-   * pair is tested; above that a spatial hash with depth-peeled neighbour slots
+   * pair is tested; above that a spatial hash (with depth-peeled neighbour slots on WebGL2)
    * takes over — still pairwise, exhaustive while each queried hash bucket
    * holds at most 32 points (16 above 16,384 points, 8 above 65,536), and sampled
    * afresh every pass in denser buckets. Distant cells can share a bucket's
@@ -790,10 +793,9 @@ export interface GraphConfigInterface {
   ) => void;
 
   /**
-   * Callback function that will be called when mouse movement happens.
-   * If the mouse moves over a point, its index will be passed as the first argument,
-   * position as the second argument and the corresponding mouse event as the third argument:
-   * `(index: number | undefined, pointPosition: [number, number] | undefined, event: MouseEvent) => void`.
+   * Called when the primary mouse, pen, or touch pointer moves.
+   * Receives the last resolved hovered point's index and position, if available,
+   * followed by the original `PointerEvent` (a subtype of `MouseEvent`).
    * Default value: `undefined`
    */
   onMouseMove?: (
@@ -895,7 +897,7 @@ export interface GraphConfigInterface {
   onDragEnd?: (e: D3DragEvent<HTMLCanvasElement, undefined, Hovered>) => void;
 
   /**
-   * Show WebGL performance monitor.
+   * Show performance monitor (frame rate and CPU frame load only on WebGPU).
    * Default value: `false`
    */
   showFPSMonitor: boolean;
@@ -1103,6 +1105,11 @@ export function resetConfigToDefaults (target: GraphConfigInterface): void {
   Object.assign(target, createDefaultConfig())
 }
 
+/** Apply the default before a GPU step multiplies velocity by friction. Even a resting point would move to NaN with non-finite friction. */
+export function getFriction (friction: number): number {
+  return Number.isFinite(friction) ? friction : defaultConfigValues.simulationFriction
+}
+
 /**
  * Whether `samples` is a near-field sample count a configuration may fix: an integer from
  * MIN_REPULSION_SAMPLES to MAX_REPULSION_SAMPLES. The many-body force checks it again where
@@ -1148,6 +1155,7 @@ export function applyConfig (
   validateConfig(source)
   const overrides: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(source)) {
+    if (key === 'webgpu') continue
     if (value !== undefined) { // skip explicit undefined; handled below if useDefaultsForUndefined
       overrides[key] = value
     } else if (useDefaultsForUndefined) { // explicit undefined → reset to default

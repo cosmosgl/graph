@@ -1,0 +1,11 @@
+# Trying WebGPU with an existing graph
+
+WebGL 2 stays the default so an application can upgrade to luma.gl 10 and keep running on machines without WebGPU. Pass `{ webgpu: true }` when creating a Graph to try the same data on WebGPU. If `ready` rejects, the application decides whether to create a WebGL graph.
+
+Reading back GPU data can take another frame. Code that needs fresh positions or an area selection on either backend can await the result. In Deck, the host chooses the device and the application keeps ownership of any Graph it supplies.
+
+## Example
+
+[Performance → WebGL2 vs WebGPU](../../src/stories/performance/backend-comparison.ts) compares the same 50,000 points and restores the edited layout and camera after the comparison.
+
+[PR #310](https://github.com/cosmosgl/graph/pull/310)

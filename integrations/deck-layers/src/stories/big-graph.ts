@@ -40,7 +40,7 @@ export const bigGraph = async (): Promise<{ div: HTMLDivElement; destroy: () => 
   status.className = 'status'
   div.appendChild(status)
 
-  let graph: Graph | undefined
+  let graph: Graph<boolean> | undefined
   let isPaused = false
   const counts = `${pointCount.toLocaleString()} points · ${linkCount.toLocaleString()} links`
   const setStatus = (): void => {
@@ -49,7 +49,6 @@ export const bigGraph = async (): Promise<{ div: HTMLDivElement; destroy: () => 
   }
 
   const deck = new Deck({
-    deviceProps: { type: 'webgl' },
     parent: div,
     views: new OrthographicView({ flipY: false }), // cosmos's space has y up
     initialViewState: { target: [spaceSize / 2, spaceSize / 2, 0], zoom: -2.8, minZoom: -5, maxZoom: 2 },
