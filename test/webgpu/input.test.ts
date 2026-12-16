@@ -1567,6 +1567,7 @@ it('opens the context menu at the new position after a released drag replays', a
     onDragEnd: () => { earlier.release() },
   })
   try {
+    host.style.pointerEvents = 'none'
     await graph.ready
     const canvas = host.querySelector('canvas')!
     const mouse = canvasMouse(canvas)
