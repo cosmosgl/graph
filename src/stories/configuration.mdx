@@ -57,7 +57,7 @@ All configuration properties are optional. When creating a graph or calling `set
 | scaleLinksOnZoom | Increase/decrease link width when zooming | `false` |
 | linkBlending | Controls alpha blending for link rendering. `true`: source-over blending for transparency and soft AA edges. `false`: opaque hard edges (faster for dense graphs); greyed-out links are hidden entirely instead of dimmed. | `true` |
 | curvedLinks | If set to true, links are rendered as curved lines. Otherwise as straight lines | `false` |
-| curvedLinkSegments | Number of segments in a curved line | `19` |
+| curvedLinkSegments | Number of segments in a curved line, rounded up to a whole number with a minimum of 1 | `19` |
 | curvedLinkWeight | Weight affects the shape of the curve | `0.8` |
 | curvedLinkControlPointDistance | Defines the position of the control point of the curve on the normal from the centre of the line. If set to 1 then the control point is at a distance equal to the length of the line | `0.5` |
 | linkDefaultArrows | The default link arrow value that controls whether or not to display link arrows | `false` |

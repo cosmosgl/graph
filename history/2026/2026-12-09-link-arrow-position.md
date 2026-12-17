@@ -50,6 +50,9 @@ deep notches of a star. A ring can therefore cover part of the arrowhead.
 - Only enabled target arrows need the extra shader code or point-size texture.
   The spare texture channel holds the target shape. Switching
   back releases the texture and keeps the compiled models for reuse.
+- The line and its arrow share one segment count, rounded up when the
+  geometry is built. Otherwise a fractional count can make the arrow
+  search stop before the source and hide the entire link.
 - On a curve, the vertex shader estimates the target radius once from the
   direction of the final rendered segment. It uses circle intersections to
   find the tip and base in one walk back along the segments. This avoids

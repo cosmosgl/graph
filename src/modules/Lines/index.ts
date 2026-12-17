@@ -82,6 +82,7 @@ export class Lines extends CoreModule {
   /** `Points.drawnSizeVersion` as of the last draw, to notice that point sizes changed. */
   private drawnSizeVersion = -1
   private shouldAnimatePointSizes = false
+  private curveSegments = 1
   private curveLineGeometry: number[][] | undefined
   private curveLineBuffer: Buffer | undefined
   private linkIndexBuffer: Buffer | undefined
@@ -278,7 +279,7 @@ export class Lines extends CoreModule {
           screenSize: ensureVec2(store.screenSize, [0, 0]),
           curvedWeight: config.curvedLinkWeight,
           curvedLinkControlPointDistance: config.curvedLinkControlPointDistance,
-          curvedLinkSegments: config.curvedLinks ? config.curvedLinkSegments : 1,
+          curvedLinkSegments: this.curveSegments,
         },
       },
     })
@@ -681,7 +682,9 @@ export class Lines extends CoreModule {
     const { curvedLinks, curvedLinkSegments } = this.config
     // Curvature changes the rasterized link shapes
     this.isLinkIndexBufferStale = true
-    this.curveLineGeometry = getCurveLineGeometry(curvedLinks ? curvedLinkSegments : 1)
+    // Geometry, arrow placement and sampling must agree on the same whole segments.
+    this.curveSegments = curvedLinks && Number.isFinite(curvedLinkSegments) ? Math.max(1, Math.ceil(curvedLinkSegments)) : 1
+    this.curveLineGeometry = getCurveLineGeometry(this.curveSegments)
 
     // Flatten the 2D array to 1D
     const flatGeometry = new Float32Array(this.curveLineGeometry.length * 2)
@@ -723,7 +726,7 @@ export class Lines extends CoreModule {
           screenSize: ensureVec2(this.store.screenSize, [0, 0]),
           curvedWeight: this.config.curvedLinkWeight,
           curvedLinkControlPointDistance: this.config.curvedLinkControlPointDistance,
-          curvedLinkSegments: this.config.curvedLinks ? this.config.curvedLinkSegments : 1,
+          curvedLinkSegments: this.curveSegments,
         },
       })
       this.fillSampledLinksFboCommand.setBindings({
@@ -771,7 +774,7 @@ export class Lines extends CoreModule {
           screenSize: ensureVec2(this.store.screenSize, [0, 0]),
           curvedWeight: this.config.curvedLinkWeight,
           curvedLinkControlPointDistance: this.config.curvedLinkControlPointDistance,
-          curvedLinkSegments: this.config.curvedLinks ? this.config.curvedLinkSegments : 1,
+          curvedLinkSegments: this.curveSegments,
         },
       })
       this.fillSampledLinksFboCommand.setBindings({
@@ -1181,7 +1184,7 @@ export class Lines extends CoreModule {
         greyoutOpacity: config.linkGreyoutOpacity,
         curvedWeight: config.curvedLinkWeight,
         curvedLinkControlPointDistance: config.curvedLinkControlPointDistance,
-        curvedLinkSegments: config.curvedLinks ? config.curvedLinkSegments : 1,
+        curvedLinkSegments: this.curveSegments,
         scaleLinksOnZoom: config.scaleLinksOnZoom ? 1 : 0,
         maxPointSize: store.maxPointSize,
         renderMode,
