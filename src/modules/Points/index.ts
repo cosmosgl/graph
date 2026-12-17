@@ -377,6 +377,7 @@ export class Points extends CoreModule implements PointTrackerHost {
   /**
    * What decides the size a point is drawn at, per point: R = source size, G = target size
    * (both raw, `NaN` = use the default), B = image size (`0` when the point draws no image).
+   * A holds the shape id. Images keep the existing circular footprint.
    * The link shader resolves them by the draw-points.vert rule to end an arrowhead at its target
    * point. Built on demand by `getDrawnSizeTexture`, so a graph without such arrowheads never
    * allocates it.
@@ -1749,6 +1750,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
   public updateShape (): void {
     this.isSizeTextureStale = true
+    this.isDrawnSizeTextureStale = true
     const { device, data } = this
     if (data.pointsNumber === undefined || data.pointShapes === undefined) return
 
@@ -2549,7 +2551,10 @@ export class Points extends CoreModule implements PointTrackerHost {
     for (let i = 0; i < data.pointsNumber; i++) {
       sizes[i * 4] = sourceSizes[i] as number
       sizes[i * 4 + 1] = targetSizes[i] as number
-      sizes[i * 4 + 2] = data.pointDrawsImage(i) ? data.pointImageSizes?.[i] ?? 0 : 0
+      const hasImage = data.pointDrawsImage(i)
+      const shape = data.pointShapes?.[i] ?? PointShape.Circle
+      sizes[i * 4 + 2] = hasImage ? data.pointImageSizes?.[i] ?? 0 : 0
+      sizes[i * 4 + 3] = hasImage || shape === PointShape.None ? PointShape.Circle : shape
     }
 
     if (!this.drawnSizeTexture || this.drawnSizeTexture.destroyed ||

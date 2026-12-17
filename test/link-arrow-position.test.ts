@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { luma, type Framebuffer } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/webgl'
 
-import { Graph, LinkArrowPosition, LinkStyle, type GraphConfig } from '@cosmos.gl/graph'
+import { Graph, LinkArrowPosition, LinkStyle, PointShape, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphData } from '@/graph/modules/GraphData'
 import { defaultConfigValues } from '@/graph/variables'
 
@@ -180,10 +180,54 @@ describe('link arrow position', () => {
     }
   })
 
+  it('moves a target arrow inward when a circle becomes a square', async () => {
+    const { graph, linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', pointDefaultSize: 80 })
+    try {
+      const circle = nearest(linkPixels())
+      graph.setPointShapes(new Float32Array([PointShape.Circle, PointShape.Square]))
+
+      // A direct create() must leave the replacement pending.
+      graph.create()
+      const pending = nearest(linkPixels())
+
+      graph.render()
+      const square = nearest(linkPixels())
+
+      // At the same size, the circle's radius is 40 px and the square's side is 32 px from the centre.
+      expect(circle).toBeGreaterThan(36)
+      expect(circle).toBeLessThan(44)
+      expect(pending).toBeGreaterThan(36)
+      expect(square).toBeGreaterThan(27)
+      expect(square).toBeLessThan(circle - 4)
+    } finally {
+      destroy()
+    }
+  })
+
   it('ends a curved link where the curve meets the edge of the target point', async () => {
     const { linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', curvedLinks: true })
     try {
       expectTip(linkPixels(), 20)
+    } finally {
+      destroy()
+    }
+  })
+
+  it('keeps a curved link visible between the arms of a cross', async () => {
+    const { graph, linkPixels, destroy } = await createScene({
+      linkDefaultArrowPosition: 'target',
+      curvedLinks: true,
+      curvedLinkSegments: 2,
+      curvedLinkWeight: 0.8,
+      curvedLinkControlPointDistance: 1.1,
+      pointDefaultSize: 100,
+      pointDefaultShape: PointShape.Cross,
+    })
+    try {
+      graph.setPointPositions(new Float32Array([TARGET[0] + 40.5, TARGET[1] - 12.5, ...TARGET]))
+      graph.render()
+      // A full circle would hide this link. The cross leaves room between its arms.
+      expect(linkPixels().some(p => p.x > 18 && p.x < 30 && p.y > -25 && p.y < -18 && p.alpha > 127)).toBe(true)
     } finally {
       destroy()
     }
