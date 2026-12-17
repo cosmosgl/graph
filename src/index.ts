@@ -1979,7 +1979,6 @@ export class Graph implements PositionTextureSource {
     if (this.isPointColorUpdateNeeded) this.points.updateColor()
     if (this.isPointStrokeColorUpdateNeeded) this.points.updateStrokeColor()
     if (this.isPointStrokeWidthUpdateNeeded) this.points.updateStrokeWidth()
-    if (this.isPointShapeUpdateNeeded) this.points.updateShape()
     if (this.isPointImageIndicesUpdateNeeded) this.points.updateImageIndices()
     if (this.isPointImageSizesUpdateNeeded) this.points.updateImageSizes()
     // Unconditional: a no-op unless the resolved order or the point count changed
@@ -1994,7 +1993,6 @@ export class Graph implements PositionTextureSource {
     this.isPointColorUpdateNeeded = false
     this.isPointStrokeColorUpdateNeeded = false
     this.isPointStrokeWidthUpdateNeeded = false
-    this.isPointShapeUpdateNeeded = false
     this.isPointImageIndicesUpdateNeeded = false
     this.isPointImageSizesUpdateNeeded = false
     this.isLinksUpdateNeeded = false
@@ -2093,6 +2091,7 @@ export class Graph implements PositionTextureSource {
     if (prevConfig.pointDefaultShape !== this.config.pointDefaultShape) {
       this.graph.updatePointShape()
       this.points?.updateShape()
+      this._shouldForceHoverDetection = true
     }
     if (prevConfig.linkDefaultColor !== this.config.linkDefaultColor) {
       this.graph.invalidateLinkDefaultColor()
@@ -2491,11 +2490,15 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Resolve pending inputs before uploading arrow modes.
+   * Resolve pending inputs before uploading point shapes and arrow modes.
    * A direct create() must leave these replacements pending.
    */
   private updateGraphData (): void {
     this.graph.update()
+    if (this.isPointShapeUpdateNeeded && this.points && this.graph.pointsNumber) {
+      this.points.updateShape()
+      this.isPointShapeUpdateNeeded = false
+    }
     if (this.isLinkArrowUpdateNeeded && this.lines) {
       this.lines.updateArrow()
       this.isLinkArrowUpdateNeeded = false

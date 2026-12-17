@@ -467,10 +467,10 @@ export interface GraphConfigInterface {
    * Where the arrowhead of a link sits, for every link that has an arrow (`linkDefaultArrows`,
    * `setLinkArrows`) and no position of its own from `setLinkArrowPositions`.
    * `'midpoint'` centres the arrowhead on the link's midpoint.
-   * `'target'` puts the tip of the arrowhead on the edge of the target point's circle, and the
-   * link ends there: the tip follows the point's size at every zoom level, so the point never
-   * covers it. The circle is the one a point of that size fills, whatever the point's shape;
-   * for a point that draws an image it is the larger of the point and the image.
+   * `'target'` follows the point's shape, size and zoom. Curved links estimate the edge
+   * from their final segment, so short or sharply curved links can leave a gap or overlap the point.
+   * Strokes are inset. Outline, focus and hover rings draw over links without moving the tip.
+   * Points with images keep their circular footprint.
    * Default value: `'midpoint'`
    */
   linkDefaultArrowPosition: 'midpoint' | 'target';

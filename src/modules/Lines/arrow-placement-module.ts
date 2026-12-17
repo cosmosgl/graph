@@ -1,5 +1,6 @@
 import type { ShaderModule } from '@luma.gl/shadertools'
 import { conicParametricCurveModule } from '@/graph/modules/Lines/conic-curve-module'
+import { shapeGeometryModule } from '@/graph/modules/Shared/shape-geometry-module'
 import arrowPlacementGlsl from '@/graph/modules/Lines/arrow-placement.glsl?raw'
 
 /**
@@ -8,6 +9,6 @@ import arrowPlacementGlsl from '@/graph/modules/Lines/arrow-placement.glsl?raw'
  */
 export const arrowPlacementModule: ShaderModule = {
   name: 'arrowPlacement',
-  dependencies: [conicParametricCurveModule],
+  dependencies: [conicParametricCurveModule, shapeGeometryModule],
   vs: arrowPlacementGlsl,
 }

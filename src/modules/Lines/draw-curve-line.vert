@@ -196,15 +196,15 @@ float calculateArrowWidth(float arrowWidth) {
 #ifdef TARGET_ARROWS
 // Radius in units of the source-target distance, like arrowLength. Strokes
 // are inset and rings overlay the link, so neither moves the endpoint.
-float targetRadius(ivec2 texel, float exit, float distanceToTarget) {
-  // R/G = source and target sizes, B = image size.
+ArrowTarget arrowTarget(ivec2 texel, float exit, float distanceToTarget) {
+  // R/G = source and target sizes, B = image size, A = shape.
   vec4 sizes = texelFetch(pointSizesTexture, texel, 0);
   float size = transitionedSize(sizes.r, sizes.g, animatePointSizes, transitionProgress, exit, pointDefaultSize);
   float zoom = transformationMatrix[0][0];
   float diameter = pointSizePx(max(size, sizes.b) * pointSizeScale, pixelRatio, zoom, scalePointsOnZoom, maxPointSize);
   // A size of 0 draws nothing. A positive point is at least one device pixel.
   if (diameter > 0.0) diameter = max(diameter, 1.0);
-  return 0.5 * diameter / (pixelRatio * zoom * distanceToTarget);
+  return ArrowTarget(sizes.a, 0.5 * diameter / (pixelRatio * zoom * distanceToTarget));
 }
 #endif
 
@@ -324,9 +324,9 @@ void main() {
   if (arrow > 1.5) {
     // Sprite Y (gl_PointCoord) runs downwards, world Y runs upwards.
     vec2 direction = vec2(-xBasis.x, xBasis.y) / linkDist;
-    float radius = targetRadius(pointTexelB, exitB, linkDist);
+    ArrowTarget target = arrowTarget(pointTexelB, exitB, linkDist);
     vec2 extent = arrowExtent(
-      radius, direction, arrowLength,
+      target, direction, arrowLength,
       curvedLinkSegments, curvedWeight, curvedLinkControlPointDistance
     );
     vArrowTip = 1.0 - extent.x;

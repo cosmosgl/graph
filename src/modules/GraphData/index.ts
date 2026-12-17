@@ -28,7 +28,7 @@ export enum LinkStyle {
 export enum LinkArrowPosition {
   /** The arrowhead is centred on the link's midpoint. */
   Midpoint = 0,
-  /** The tip of the arrowhead touches the edge of the target point. */
+  /** The tip follows the target shape. Curved links estimate its edge from the final segment. */
   Target = 1
 }
 

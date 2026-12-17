@@ -58,17 +58,6 @@ out vec4 fragColor;
 // and the blended fringe pass (renderMode 2) at this final-alpha threshold
 const float OPAQUE_ALPHA_THRESHOLD = 0.999;
 
-// Shape constants
-const float CIRCLE = 0.0;
-const float SQUARE = 1.0;
-const float TRIANGLE = 2.0;
-const float DIAMOND = 3.0;
-const float PENTAGON = 4.0;
-const float HEXAGON = 5.0;
-const float STAR = 6.0;
-const float CROSS = 7.0;
-const float NONE = 8.0;
-
 // Distance functions for different shapes
 float circleDistance(vec2 p) {
     return dot(p, p);
@@ -105,7 +94,7 @@ float triangleDistance(vec2 p) {
     const float k = sqrt(3.0);   // ≈1.732; slope of 60° lines for an equilateral triangle
     const float r = TRIANGLE_HALF_EDGE; // half the edge length; each edge is 2r
     p.x = abs(p.x) - r;          // fold the X axis and shift: the base corner is at the origin
-    p.y += 0.55;                 // move the base (y = -0.55 in the core) to y = 0. The centred offset is
+    p.y += TRIANGLE_BASE;                 // move the base (y = -0.55 in the core) to y = 0. The centred offset is
                                  // r/k = 0.52; 0.55 keeps the apex at 1.01 rather than 1.04
 
     // Reflect across the corner's bisector: the slanted edge maps onto the x axis,
@@ -131,24 +120,18 @@ float diamondDistance(vec2 p) {
 
 float pentagonDistance(vec2 p) {
     // Regular pentagon signed-distance (Inigo Quilez)
-    const vec3 k = vec3(0.809016994, 0.587785252, 0.726542528); // cos 36°, sin 36°, tan 36°
-    const float r = PENTAGON_APOTHEM;                           // the flat edge is at y = r; equal to k.z by
-                                                                // coincidence of the chosen size, not by construction
-    p.x = abs(p.x);
-
-    // Reflect across the two tilted edges ─ only if point is outside
-    p -= 2.0 * min(dot(vec2(-k.x, k.y), p), 0.0) * vec2(-k.x, k.y);
-    p -= 2.0 * min(dot(vec2( k.x, k.y), p), 0.0) * vec2( k.x, k.y);
+    const float r = PENTAGON_APOTHEM;
+    p = foldPentagon(p);
 
     // distance to the flat edge as a segment: every corner folds onto x = ±r·tan 36°
-    p -= vec2(clamp(p.x, -r * k.z, r * k.z), r);
+    p -= vec2(clamp(p.x, -r * PENTAGON_TAN, r * PENTAGON_TAN), r);
 
     // Return signed distance (negative → inside, positive → outside)
     return length(p) * sign(p.y);
 }
 
 float hexagonDistance(vec2 p) {
-    const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+    const vec3 k = vec3(-HEXAGON_NORMAL.x, HEXAGON_NORMAL.y, 0.577350269);
     p = abs(p);
     p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
     p -= vec2(clamp(p.x, -k.z * HEXAGON_APOTHEM, k.z * HEXAGON_APOTHEM), HEXAGON_APOTHEM);
@@ -157,25 +140,10 @@ float hexagonDistance(vec2 p) {
 
 float starDistance(vec2 p) {
     // 5-point star signed-distance function (adapted from Inigo Quilez)
-    // r  – outer radius, rf – inner/outer radius ratio
-    const float r  = STAR_OUTER_RADIUS;
-    const float rf = STAR_INNER_RATIO;
-
-    // Pre-computed rotation vectors for the star arms (36° increments)
-    const vec2 k1 = vec2(0.809016994, -0.587785252);
-    const vec2 k2 = vec2(-k1.x, k1.y);
-
-    // Fold the plane into a single arm sector
-    p.x = abs(p.x);
-    p -= 2.0 * max(dot(k1, p), 0.0) * k1;
-    p -= 2.0 * max(dot(k2, p), 0.0) * k2;
-    p.x = abs(p.x);
-
-    // Translate so the top tip of the star lies on the X-axis
+    const float r = STAR_OUTER_RADIUS;
+    p = foldStar(p);
     p.y -= r;
-
-    // Vector describing the edge between an outer tip and its adjacent inner point
-    vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+    const vec2 ba = STAR_EDGE;
     // Project the point onto that edge and clamp the projection to the segment
     float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
 
