@@ -442,7 +442,7 @@ export interface GraphConfigInterface {
    */
   curvedLinks: boolean;
   /**
-   * Number of segments in a curved line.
+   * Number of segments in a curved line, rounded up to a whole number with a minimum of 1.
    * Default value: `19`.
    */
   curvedLinkSegments: number;

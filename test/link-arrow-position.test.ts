@@ -213,6 +213,23 @@ describe('link arrow position', () => {
     }
   })
 
+  it('draws the same curve and target arrow for 2.5 segments as for 3', async () => {
+    const { graph, linkPixels, destroy } = await createScene({
+      linkDefaultArrowPosition: 'target',
+      curvedLinks: true,
+      curvedLinkSegments: 2.5,
+      pointDefaultSize: 180,
+    })
+    try {
+      const pixels = linkPixels()
+      expectTip(pixels, 90)
+      graph.setConfigPartial({ curvedLinkSegments: 3 })
+      expect(linkPixels()).toEqual(pixels)
+    } finally {
+      destroy()
+    }
+  })
+
   it('keeps a curved link visible between the arms of a cross', async () => {
     const { graph, linkPixels, destroy } = await createScene({
       linkDefaultArrowPosition: 'target',
