@@ -32,7 +32,6 @@ type DrawCurveCommandAttributes = {
   arrow?: Buffer;
   linkIndices?: Buffer;
   linkStyle?: Buffer;
-  arrowPosition?: Buffer;
 }
 
 export class Lines extends CoreModule {
@@ -73,11 +72,6 @@ export class Lines extends CoreModule {
   private sourceWidthData: Float32Array | undefined
   private arrowBuffer: Buffer | undefined
   private linkStyleBuffer: Buffer | undefined
-  private arrowPositionBuffer: Buffer | undefined
-  /**
-   * Whether any link asks for its arrowhead at the target point. Only then does the draw need
-   * the per-point size texture, and only then do point sizes move the rasterized links.
-   */
   private hasArrowsAtTarget = false
   /** `Points.drawnSizeVersion` as of the last draw, to notice that point sizes changed. */
   private drawnSizeVersion = -1
@@ -195,10 +189,6 @@ export class Lines extends CoreModule {
       usage: Buffer.VERTEX | Buffer.COPY_DST,
     })
     this.linkStyleBuffer ||= device.createBuffer({
-      data: new Float32Array(linksNumber),
-      usage: Buffer.VERTEX | Buffer.COPY_DST,
-    })
-    this.arrowPositionBuffer ||= device.createBuffer({
       data: new Float32Array(linksNumber),
       usage: Buffer.VERTEX | Buffer.COPY_DST,
     })
@@ -380,7 +370,6 @@ export class Lines extends CoreModule {
     if (!this.targetWidthBuffer) this.updateWidth()
     if (!this.arrowBuffer) this.updateArrow()
     if (!this.linkStyleBuffer) this.updateStyle()
-    if (!this.arrowPositionBuffer) this.updateArrowPosition()
     if (!this.curveLineGeometry) this.updateCurveLineGeometry()
     if (!this.drawLineUniformStore || !this.linkStatusTexture) return
     if (!this.data.linksNumber) return
@@ -412,7 +401,6 @@ export class Lines extends CoreModule {
     if (!this.targetWidthBuffer) this.updateWidth()
     if (!this.arrowBuffer) this.updateArrow()
     if (!this.linkStyleBuffer) this.updateStyle()
-    if (!this.arrowPositionBuffer) this.updateArrowPosition()
     if (!this.curveLineGeometry) this.updateCurveLineGeometry()
     if (!this.drawCurveCommand || !this.drawLineUniformStore || !this.linkStatusTexture) return
 
@@ -651,18 +639,32 @@ export class Lines extends CoreModule {
   }
 
   public updateArrow (): void {
-    const { device, data } = this
-    // Arrow heads are part of the rasterized link footprint
+    const { data, config } = this
+    const count = data.linksNumber ?? 0
+    if (!count && !this.arrowBuffer) return
+    const flags = data.linkArrowOverrides
+    // Keep the existing float per link: 0 off, 1 midpoint, 2 target. The ordinary
+    // no-overrides case needs no per-link validation or extra position buffer.
+    const modes = new Float32Array(count)
+    let hasTarget = false
+    if (!flags && !data.linkArrowPositions) {
+      hasTarget = count > 0 && config.linkDefaultArrows && config.linkDefaultArrowPosition === 'target'
+      if (config.linkDefaultArrows) modes.fill(hasTarget ? 2 : 1)
+    } else if (flags || config.linkDefaultArrows) {
+      for (let i = 0; i < count; i++) {
+        if (flags && !flags[i]) continue
+        const target = data.getResolvedLinkArrowPosition(i) === LinkArrowPosition.Target
+        modes[i] = target ? 2 : 1
+        if (target) hasTarget = true
+      }
+    }
     this.isLinkIndexBufferStale = true
-    // linkArrows is number[] not Float32Array, so we need to convert it
-    // Ensure we have the right size even if linkArrows is undefined
-    const linksNumber = data.linksNumber ?? 0
-    const arrowData = data.linkArrows
-      ? new Float32Array(data.linkArrows)
-      : new Float32Array(linksNumber)
-
-    this.arrowBuffer = updateAttributeBuffer(device, this.arrowBuffer, arrowData)
-    this.setDrawCurveCommandAttributes({ arrow: this.arrowBuffer })
+    this.hasArrowsAtTarget = hasTarget
+    const buffer = updateAttributeBuffer(this.device, this.arrowBuffer, modes)
+    if (buffer !== this.arrowBuffer) {
+      this.arrowBuffer = buffer
+      this.setDrawCurveCommandAttributes({ arrow: buffer })
+    }
   }
 
   public updateStyle (): void {
@@ -673,19 +675,6 @@ export class Lines extends CoreModule {
 
     this.linkStyleBuffer = updateAttributeBuffer(device, this.linkStyleBuffer, data.linkStyles)
     this.setDrawCurveCommandAttributes({ linkStyle: this.linkStyleBuffer })
-  }
-
-  public updateArrowPosition (): void {
-    const { device, data } = this
-    // linkArrowPositions is undefined only when there are no links; the initial buffer
-    // from initPrograms keeps the attribute bound, so there is nothing to refresh.
-    if (data.linksNumber === undefined || data.linkArrowPositions === undefined) return
-    // Where the arrowhead sits is part of the rasterized link footprint
-    this.isLinkIndexBufferStale = true
-    this.hasArrowsAtTarget = data.linkArrowPositions.includes(LinkArrowPosition.Target)
-
-    this.arrowPositionBuffer = updateAttributeBuffer(device, this.arrowPositionBuffer, data.linkArrowPositions)
-    this.setDrawCurveCommandAttributes({ arrowPosition: this.arrowPositionBuffer })
   }
 
   public releaseStatusState (): void {
@@ -1172,10 +1161,6 @@ export class Lines extends CoreModule {
       this.linkStyleBuffer.destroy()
     }
     this.linkStyleBuffer = undefined
-    if (this.arrowPositionBuffer && !this.arrowPositionBuffer.destroyed) {
-      this.arrowPositionBuffer.destroy()
-    }
-    this.arrowPositionBuffer = undefined
     if (this.curveLineBuffer && !this.curveLineBuffer.destroyed) {
       this.curveLineBuffer.destroy()
     }
@@ -1226,7 +1211,6 @@ export class Lines extends CoreModule {
         { name: 'arrow', format: 'float32', stepMode: 'instance' },
         { name: 'linkIndices', format: 'float32', stepMode: 'instance' },
         { name: 'linkStyle', format: 'float32', stepMode: 'instance' },
-        { name: 'arrowPosition', format: 'float32', stepMode: 'instance' },
       ],
       // The exit-default color channel (variables.ts) reaches the shader as a #define,
       // like in the Points draw command.
@@ -1256,7 +1240,6 @@ export class Lines extends CoreModule {
     if (this.arrowBuffer) attributes.arrow = this.arrowBuffer
     if (this.linkIndexBuffer) attributes.linkIndices = this.linkIndexBuffer
     if (this.linkStyleBuffer) attributes.linkStyle = this.linkStyleBuffer
-    if (this.arrowPositionBuffer) attributes.arrowPosition = this.arrowPositionBuffer
     return attributes
   }
 

@@ -3,6 +3,8 @@ import { luma, type Device, type Framebuffer } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/webgl'
 
 import { Graph, LinkArrowPosition, LinkStyle, type GraphConfig } from '@cosmos.gl/graph'
+import { GraphData } from '@/graph/modules/GraphData'
+import { defaultConfigValues } from '@/graph/variables'
 
 const SIZE = 200
 const SPACE = 2048
@@ -85,10 +87,37 @@ const createScene = async (config: GraphConfig = {}): Promise<{
  */
 const nearest = (pixels: Pixel[]): number => Math.min(...pixels.filter(p => p.alpha > 25).map(p => Math.hypot(p.x, p.y)))
 
+/** A subpixel tip can miss the first pixel or two, especially without blending. */
+const expectTip = (pixels: Pixel[], radius: number, tolerance = 2): void => {
+  const distance = nearest(pixels)
+  expect(distance).toBeGreaterThan(radius - 1)
+  expect(distance).toBeLessThan(radius + tolerance)
+}
+
 /** How many pixels the link covers at least half, across the column at `x` (relative to the view centre). */
 const thicknessAt = (pixels: Pixel[], x: number): number => pixels.filter(p => p.x === x + 0.5 && p.alpha > 127).length
 
 describe('link arrow position', () => {
+  it('resolves and reuses numeric arrow flags until their input changes', () => {
+    const data = new GraphData({ ...defaultConfigValues, linkDefaultArrows: true })
+    data.inputLinks = new Float32Array([0, 1, 1, 0])
+    const flags = [true, false]
+    data.linkArrowsBoolean = flags
+    data.update()
+    const resolved = data.linkArrows
+    expect(resolved).toEqual([1, 0])
+    expect(data.linkArrows).toBe(resolved)
+
+    flags[0] = false
+    data.linkArrowsBoolean = flags
+    data.update()
+    expect(data.linkArrows).toEqual([0, 0])
+
+    data.linkArrowsBoolean = [false]
+    data.update()
+    expect(data.linkArrows).toEqual([1, 1])
+  })
+
   it('keeps the arrowhead on the midpoint by default, with the link running to the target centre', async () => {
     const { graph, linkPixels, destroy } = await createScene()
     try {
@@ -272,13 +301,37 @@ describe('link arrow position', () => {
     }
   })
 
-  it('takes a position per link, falling back to the default for invalid values', async () => {
+  it('resolves per-link arrow positions across input and default changes', async () => {
     const { graph, linkPixels, destroy } = await createScene()
     try {
-      graph.setLinkArrowPositions(new Float32Array([LinkArrowPosition.Target]))
+      const positions = new Float32Array([LinkArrowPosition.Midpoint])
+      graph.setLinkArrowPositions(positions)
       graph.render()
-      expect(nearest(linkPixels())).toBeGreaterThan(19)
 
+      // Resubmitting the same array must move the rendered arrow.
+      positions[0] = LinkArrowPosition.Target
+      graph.setLinkArrowPositions(positions)
+      graph.render()
+      expectTip(linkPixels(), 20)
+
+      // Edit an independent snapshot and submit it as the next input.
+      const next = graph.getLinkArrowPositions()
+      expect(next[0]).toBe(LinkArrowPosition.Target)
+      next[0] = LinkArrowPosition.Midpoint
+      expect(positions[0]).toBe(LinkArrowPosition.Target)
+      expect(graph.getLinkArrowPositions()[0]).toBe(LinkArrowPosition.Target)
+
+      graph.setLinkArrowPositions(next)
+      graph.setConfigPartial({ linkDefaultArrowPosition: 'target' })
+
+      // A direct create() must leave the replacement pending.
+      graph.create()
+      expectTip(linkPixels(), 20)
+      expect(graph.getLinkArrowPositions()[0]).toBe(LinkArrowPosition.Target)
+      graph.render()
+      expect(graph.getLinkArrowPositions()[0]).toBe(LinkArrowPosition.Midpoint)
+
+      graph.setConfigPartial({ linkDefaultArrowPosition: 'midpoint' })
       graph.setLinkArrowPositions(new Float32Array([7]))
       graph.render()
       expect(graph.getLinkArrowPositions()).toEqual(new Float32Array([LinkArrowPosition.Midpoint]))
@@ -286,7 +339,7 @@ describe('link arrow position', () => {
 
       graph.setConfigPartial({ linkDefaultArrowPosition: 'target' })
       expect(graph.getLinkArrowPositions()).toEqual(new Float32Array([LinkArrowPosition.Target]))
-      expect(nearest(linkPixels())).toBeGreaterThan(19)
+      expectTip(linkPixels(), 20)
     } finally {
       destroy()
     }
