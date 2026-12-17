@@ -149,7 +149,6 @@ export class Graph implements PositionTextureSource {
   private isLinkColorUpdateNeeded = false
   private isLinkWidthUpdateNeeded = false
   private isLinkArrowUpdateNeeded = false
-  private isLinkArrowPositionUpdateNeeded = false
   private isLinkStyleUpdateNeeded = false
   private isPointImageSizesUpdateNeeded = false
 
@@ -675,8 +674,8 @@ export class Graph implements PositionTextureSource {
     // Links related texture depends on links length, so we need to update it
     this.isLinkColorUpdateNeeded = true
     this.isLinkWidthUpdateNeeded = true
-    this.isLinkArrowUpdateNeeded = true
-    this.isLinkArrowPositionUpdateNeeded = true
+    // Arrow modes depend on the link count and overrides, never on the endpoints.
+    if (links.length !== this.graph.links?.length) this.isLinkArrowUpdateNeeded = true
     this.isLinkStyleUpdateNeeded = true
   }
 
@@ -775,11 +774,18 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Sets the arrows for the graph links.
+   * Sets whether each link draws an arrowhead.
    *
-   * @param {boolean[]} linkArrows - An array of booleans indicating whether each link should have an arrow,
-   * in the format [arrow1, arrow2, ..., arrown], where `n` is the index of the link.
-   * Example: `[true, false, true]` sets arrows on the first and third links, but not on the second link.
+   * The graph retains the array by reference and never writes to it. Keep it valid until the
+   * graph applies a replacement or you destroy the graph. Pending arrays take effect on
+   * `render()` or when a configuration change rebuilds the graph data.
+   *
+   * After editing in place, call `setLinkArrows()` again and immediately call `render()`.
+   * Getters or configuration updates may see edits sooner. For isolated changes, edit a copy of the flags.
+   *
+   * @param {boolean[]} linkArrows - One flag per link, in link order. For example,
+   * `[true, false, true]` enables arrows on the first and third links.
+   * A length mismatch uses `linkDefaultArrows` for every link.
    */
   public setLinkArrows (linkArrows: boolean[]): void {
     if (this._isDestroyed) return
@@ -789,32 +795,40 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Sets where the arrowhead sits on each graph link. Only links that have an arrow
-   * (`setLinkArrows`, `linkDefaultArrows`) draw one.
+   * Sets where each arrowhead sits. Only links with arrows enabled by `setLinkArrows()` or `linkDefaultArrows` draw one.
    *
-   * @param {Float32Array} linkArrowPositions - A Float32Array representing the arrowhead position of each link
-   * in the format [position1, position2, ..., positionn], where `n` is the index of the link.
-   * Each value is a `LinkArrowPosition` enum value: `0` = Midpoint, `1` = Target.
-   * Example: `new Float32Array([LinkArrowPosition.Midpoint, LinkArrowPosition.Target])` sets the first link's arrowhead on its midpoint and the second's at its target.
-   * Invalid values fall back to the `linkDefaultArrowPosition` config value.
+   * The graph retains the array by reference and never writes to it. Keep it valid until the
+   * graph applies a replacement or you destroy the graph. Pending arrays take effect on
+   * `render()` or when a configuration change rebuilds the graph data.
+   *
+   * After editing in place, call `setLinkArrowPositions()` again and immediately call `render()`.
+   * Getters or configuration updates may see edits sooner. To keep changes pending, edit an
+   * independent copy such as `linkArrowPositions.slice()`.
+   *
+   * @param {Float32Array} linkArrowPositions - One `LinkArrowPosition` per link, in link order
+   * (`0` = Midpoint, `1` = Target). For example, `new Float32Array([LinkArrowPosition.Midpoint, LinkArrowPosition.Target])`.
+   * Invalid entries use `linkDefaultArrowPosition`. A length mismatch uses the default for every link.
    */
   public setLinkArrowPositions (linkArrowPositions: Float32Array): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setLinkArrowPositions(linkArrowPositions))) return
     this.graph.inputLinkArrowPositions = linkArrowPositions
-    this.isLinkArrowPositionUpdateNeeded = true
+    this.isLinkArrowUpdateNeeded = true
   }
 
   /**
-   * Gets the current arrowhead positions of the graph links.
+   * Resolves arrowhead positions for all current links, including those with arrows disabled.
+   * Each call reads the applied array and the current `linkDefaultArrowPosition`, so edits
+   * to that array may be visible before `render()`.
    *
-   * @returns {Float32Array} A Float32Array representing the arrowhead position of each link in the format
-   * [position1, position2, ..., positionn], where `n` is the index of the link, as `LinkArrowPosition`
-   * values. Returns an empty Float32Array if there are no links.
+   * @returns {Float32Array} A new snapshot with one `LinkArrowPosition` per link, in link order,
+   * or an empty array if there are no links. Editing the snapshot leaves the graph and input array unchanged.
    */
   public getLinkArrowPositions (): Float32Array {
     if (this._isDestroyed) return new Float32Array()
-    return this.graph.linkArrowPositions ?? new Float32Array()
+    const positions = new Float32Array(this.graph.linksNumber ?? 0)
+    for (let i = 0; i < positions.length; i++) positions[i] = this.graph.getResolvedLinkArrowPosition(i)
+    return positions
   }
 
   /**
@@ -1073,7 +1087,7 @@ export class Graph implements PositionTextureSource {
     const { fitViewOnInit, fitViewDelay, fitViewPadding, fitViewDuration, fitViewByPointsInRect, fitViewByPointIndices, initialZoomLevel } = this.config
     if (!this.graph.pointsNumber && !this.graph.linksNumber) {
       // Nothing to upload, so update() won't run: resolve here so the getters see the empty graph
-      this.graph.update()
+      this.updateGraphData()
       this.points?.updateRingColor()
       this.points?.resetSampledReadback()
       this.points?.releaseStatusState()
@@ -1946,13 +1960,12 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Uploads the processed data to the GPU for every channel whose update flag is set
-   * (positions, colors, sizes, shapes, images, links, forces, clusters) and requests a redraw.
-   * An internal stage of the render pipeline: it does not ingest new input arrays, so data
-   * passed to `setPointPositions`, `setPointColors`, `setLinks`, etc. takes effect only on
-   * the next `render()`, or at once and without animation on a config change that rebuilds
-   * (`spaceSize`, `enableSimulation`). To apply new data while keeping the current alpha, call
-   * `render(undefined)` — or `render(undefined, 0)` to also snap instead of animating.
+   * Uploads already processed data to the GPU and requests a redraw. This internal stage
+   * of the render pipeline does not ingest pending input arrays. Call `render()` to apply them.
+   * A config change that rebuilds graph data, such as changing `spaceSize` or enabling
+   * simulation, also applies pending inputs immediately without animation.
+   * Use `render(undefined)` to keep the current simulation alpha or `render(undefined, 0)`
+   * to also disable animation for this update.
    */
   public create (): void {
     if (this._isDestroyed) return
@@ -1982,8 +1995,6 @@ export class Graph implements PositionTextureSource {
     if (this.isLinksUpdateNeeded) this.lines.updatePointsBuffer()
     if (this.isLinkColorUpdateNeeded) this.lines.updateColor()
     if (this.isLinkWidthUpdateNeeded) this.lines.updateWidth()
-    if (this.isLinkArrowUpdateNeeded) this.lines.updateArrow()
-    if (this.isLinkArrowPositionUpdateNeeded) this.lines.updateArrowPosition()
     if (this.isLinkStyleUpdateNeeded) this.lines.updateStyle()
 
     this.isPointRingColorUpdateNeeded = false
@@ -1996,8 +2007,6 @@ export class Graph implements PositionTextureSource {
     this.isLinksUpdateNeeded = false
     this.isLinkColorUpdateNeeded = false
     this.isLinkWidthUpdateNeeded = false
-    this.isLinkArrowUpdateNeeded = false
-    this.isLinkArrowPositionUpdateNeeded = false
     this.isLinkStyleUpdateNeeded = false
 
     // create() presents what it uploads — callers don't need a separate frame kick
@@ -2058,6 +2067,20 @@ export class Graph implements PositionTextureSource {
    * applies any necessary side effects (updating renderers, store, behaviors, etc.).
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface): void {
+    // Ordinary config changes read the applied references, which can reflect in-place edits.
+    // A rebuild applies pending replacements first, so let it pack the arrow attribute once.
+    const overrides = this.graph.linkArrowOverrides
+    const arrowsChanged = !overrides && prevConfig.linkDefaultArrows !== this.config.linkDefaultArrows
+    const placementChanged = (overrides || this.config.linkDefaultArrows) &&
+      prevConfig.linkDefaultArrowPosition !== this.config.linkDefaultArrowPosition
+    if (arrowsChanged || placementChanged) {
+      if (prevConfig.spaceSize !== this.config.spaceSize || (!prevConfig.enableSimulation && this.config.enableSimulation)) {
+        this.isLinkArrowUpdateNeeded = true
+      } else {
+        this.lines?.updateArrow()
+      }
+      this._shouldForceHoverDetection = true
+    }
     this.applyEnableSimulationConfigChange(prevConfig)
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
       this.simulation.restartOccupancyMeasurement()
@@ -2084,14 +2107,6 @@ export class Graph implements PositionTextureSource {
     }
     if (prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth) {
       if (this.lines) this.lines.isLinkIndexBufferStale = true
-    }
-    if (prevConfig.linkDefaultArrows !== this.config.linkDefaultArrows) {
-      this.graph.updateArrows()
-      this.lines?.updateArrow()
-    }
-    if (prevConfig.linkDefaultArrowPosition !== this.config.linkDefaultArrowPosition) {
-      this.graph.updateLinkArrowPositions()
-      this.lines?.updateArrowPosition()
     }
     if (prevConfig.linkDefaultStyle !== this.config.linkDefaultStyle) {
       this.graph.updateLinkStyles()
@@ -2475,11 +2490,23 @@ export class Graph implements PositionTextureSource {
     }
     // Every rebuild comes through here, from render() or from a config change, so the
     // pending inputs are resolved here, before the texture sizes and the uploads read them
-    this.graph.update()
+    this.updateGraphData()
     this.simulation.updateTextureSizes()
     this.create()
     this.initPrograms()
     this.store.alpha = simulationAlpha
+  }
+
+  /**
+   * Resolve pending inputs before uploading arrow modes.
+   * A direct create() must leave these replacements pending.
+   */
+  private updateGraphData (): void {
+    this.graph.update()
+    if (this.isLinkArrowUpdateNeeded && this.lines) {
+      this.lines.updateArrow()
+      this.isLinkArrowUpdateNeeded = false
+    }
   }
 
   /**

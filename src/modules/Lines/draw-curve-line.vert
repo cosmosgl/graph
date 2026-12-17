@@ -11,7 +11,6 @@ in float targetWidth;
 in float arrow;
 in float linkIndices;
 in float linkStyle;
-in float arrowPosition;
 
 uniform highp sampler2D positionsTexture;
 uniform highp sampler2D linkStatus;
@@ -135,7 +134,7 @@ uniform float animatePointSizes;
 out vec4 rgbaColor;
 out vec2 pos;
 out float arrowLength;
-out float useArrow;
+flat out float useArrow;
 out float smoothing;
 out float arrowWidthFactor;
 out float linkIndex;
@@ -145,14 +144,7 @@ flat out float vLinkDashSpan;
 flat out float vLinkDashWidth;
 flat out vec4 vEndpointColorA;
 flat out vec4 vEndpointColorB;
-// 1.0 when the arrowhead ends on the edge of the target point, 0.0 when it sits on the midpoint.
-flat out float vArrowAtTarget;
-// Where the tip of such an arrowhead is, as the curve parameter (pos.x). The link ends there.
 flat out float vArrowTip;
-
-// LinkArrowPosition enum value (must match `LinkArrowPosition` in modules/GraphData). Compared
-// with exact equality: the CPU sanitizer guarantees exact integers.
-const float LINK_ARROW_POSITION_TARGET = 1.0;
 
 float map(float value, float min1, float max1, float min2, float max2) {
   return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
@@ -378,11 +370,8 @@ void main() {
   // Cap the length to avoid overly long arrows on short links
   arrowLength = min(0.3, (0.866 * arrowWidthPx * 2.0) / linkDist);
 
-  // The tip, and the base one arrow length before it, as curve parameters.
-  vArrowAtTarget = 0.0;
   vArrowTip = 1.0;
-  if (arrow > 0.5 && arrowPosition == LINK_ARROW_POSITION_TARGET) {
-    vArrowAtTarget = 1.0;
+  if (arrow > 1.5) {
     float targetRadius = pointRadius(pointTexelB, exitB);
     if (curvedLinkSegments > 1.0) {
       vArrowTip = curveParameterAtDistance(a, b, controlPoint, curvedWeight, b, targetRadius, 1.0);
