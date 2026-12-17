@@ -421,51 +421,62 @@ This method retrieves the width of the link at <i>index</i> as it is drawn. Whil
 
 ### <a name="set_link_arrows" href="#set_link_arrows">#</a> graph.<b>setLinkArrows</b>(<i>linkArrows</i>)
 
-This method sets the arrows for the graph links.
+Sets whether each link draws an arrowhead.
 
-* **`linkArrows`** (Array): An array of booleans indicating whether each link should have an arrow.
+* **`linkArrows`** (`boolean[]`) holds one flag per link, in link order. If the length differs from the link count, every link uses `linkDefaultArrows`.
 
-The array should have the same length as the number of links in the graph.
+The graph retains your array by reference without modifying it. Keep it valid until the graph applies a replacement or you destroy the graph. Pending arrays take effect on `render()` or when a configuration change rebuilds the graph data.
 
-**Example:**
+After editing flags in place, call `setLinkArrows()` again and immediately call `render()`. Getters or configuration updates may see edits sooner. To keep edits separate from the current flags, edit a copy made with `flags.slice()`.
+
 ```javascript
-graph.setLinkArrows([true, false, true]);
-graph.render();
+const flags = [true, false, true] // Arrows on the first and third links
+graph.setLinkArrows(flags)
+graph.render()
 ```
-
-In this example, the `linkArrows` array contains three boolean values. The first value `true` sets an arrow on the first link, the second value `false` leaves the second link without an arrow, and the third value `true` sets an arrow on the third link.
 
 ### <a name="set_link_arrow_positions" href="#set_link_arrow_positions">#</a> graph.<b>setLinkArrowPositions</b>(<i>linkArrowPositions</i>)
 
-This method sets where the arrowhead sits on each graph link. Only links that have an arrow (`setLinkArrows`, or the `linkDefaultArrows` config value) draw one, so a graph can mix undirected links, links with the arrowhead on their midpoint and links with the arrowhead at their target point.
+Sets where each arrowhead sits. Use `setLinkArrows()` or `linkDefaultArrows` to control which links draw arrows.
 
-* **`linkArrowPositions`** (Float32Array): A Float32Array representing the arrowhead position of each link in the format `[position1, position2, ..., positionN]`, where each `position` value corresponds to the link at the same index in the graph's data. Each value should be one of the available `LinkArrowPosition` constants:
+* **`linkArrowPositions`** (`Float32Array`) holds one `LinkArrowPosition` per link, in link order. Invalid entries use `linkDefaultArrowPosition` (default `'midpoint'`). If the length differs from the link count, every link uses the default.
 
 | Position Value | Position Name | Where the arrowhead sits |
 |----------------|---------------|--------------------------|
 | 0 | Midpoint | Centred on the link's midpoint |
-| 1 | Target | Its tip on the edge of the target point's circle; the link ends there |
+| 1 | Target | At the target point's edge, estimated on curves |
 
-Invalid values will default to the `linkDefaultArrowPosition` config value (`'midpoint'` by default). With `Target`, the tip follows the size the target point is drawn at (per-point sizes, `pointSizeScale`, `scalePointsOnZoom`, a size transition). The circle is the one a point of that size fills, whatever the point's shape; for a point with an image it is the larger of the point and the image.
+A straight arrow pointing at a square ends on a side or at a corner. Curved links estimate the edge from the direction of their final segment. On short or sharply curved links, the tip can leave a gap or overlap the point.
 
-**Example:**
+Target arrows follow zoom, `pointSizeScale` and size transitions. An inset stroke leaves the outer edge in place. Outline, focus and hover rings draw over the link and can cover part of the arrowhead. Points with images and hidden points (`PointShape.None`) keep their circular footprint.
+
+The graph retains your array by reference without modifying it. Keep it valid until the graph applies a replacement or you destroy the graph. Pending arrays take effect on `render()` or when a configuration change rebuilds the graph data.
+
+After editing positions in place, call `setLinkArrowPositions()` again and immediately call `render()`. Getters or configuration updates may see in-place edits sooner. For isolated edits, use `positions.slice()`. A view made with `subarray()` shares the original storage.
+
 ```javascript
-import { Graph, LinkArrowPosition } from '@cosmos.gl/graph'
+import { LinkArrowPosition } from '@cosmos.gl/graph'
 
-graph.setLinkArrows([true, true, false]);
-graph.setLinkArrowPositions(new Float32Array([
-  LinkArrowPosition.Midpoint, // Arrowhead on the midpoint of the first link
-  LinkArrowPosition.Target,   // Arrowhead at the target point of the second link
-  LinkArrowPosition.Target    // No effect: the third link has no arrow
-]));
-graph.render();
+const positions = new Float32Array([
+  LinkArrowPosition.Midpoint,
+  LinkArrowPosition.Target,
+  LinkArrowPosition.Target // Remembered while the third arrow is disabled
+])
+graph.setLinkArrows([true, true, false])
+graph.setLinkArrowPositions(positions)
+graph.render()
+
+// Move the first arrow to its target using the same array.
+positions[0] = LinkArrowPosition.Target
+graph.setLinkArrowPositions(positions)
+graph.render()
 ```
 
 ### <a name="get_link_arrow_positions" href="#get_link_arrow_positions">#</a> graph.<b>getLinkArrowPositions</b>()
 
-This method retrieves the current arrowhead positions of the graph links: the values set using `setLinkArrowPositions`, with the `linkDefaultArrowPosition` config value where none was given.
+Each call resolves the applied positions against the current `linkDefaultArrowPosition`, including links with arrows disabled. In-place edits to the applied array may be visible before `render()`.
 
-**Returns:** A Float32Array representing the arrowhead position of each link in the format `[position1, position2, ..., positionN]`, as `LinkArrowPosition` values. Returns an empty Float32Array if there are no links.
+**Returns** a new `Float32Array` with one `LinkArrowPosition` per link, in link order, or an empty array if there are no links. You can edit the snapshot without changing the graph or its input. Later updates leave the snapshot unchanged.
 
 ### <a name="set_link_styles" href="#set_link_styles">#</a> graph.<b>setLinkStyles</b>(<i>linkStyles</i>)
 
@@ -869,7 +880,11 @@ Destroys the current cosmos.gl instance and cleans up all resources.
 
 ### <a name="create" href="#create">#</a> graph.<b>create</b>()
 
-Uploads the processed data to the GPU for every channel whose update flag is set (positions, colors, sizes, shapes, images, links, forces, clusters) and requests a redraw. An internal stage of the render pipeline: it does not ingest new input arrays, so data passed to `setPointPositions`, `setPointColors`, `setLinks`, etc. takes effect only on the next `render()`. To apply new data while keeping the current alpha, call `render(undefined)` — or `render(undefined, 0)` to also snap instead of animating.
+`create()` uploads already processed data to the GPU and requests a redraw. This internal stage of the render pipeline does not ingest pending input arrays.
+
+Call `render()` to apply data passed to setters such as `setPointPositions`, `setPointShapes` and `setLinks`. A configuration change that rebuilds graph data, such as changing `spaceSize` or enabling simulation, also applies pending inputs immediately without animation.
+
+Use `render(undefined)` to keep the current simulation alpha. Use `render(undefined, 0)` to also disable animation for this update.
 
 ### <a name="flatten" href="#flatten">#</a> graph.<b>flatten</b>(<i>pointPositions</i>)
 
