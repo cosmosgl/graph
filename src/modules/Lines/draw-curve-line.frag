@@ -15,7 +15,9 @@ flat in float vLinkDashSpan;
 flat in float vLinkDashWidth;
 flat in vec4 vEndpointColorA;
 flat in vec4 vEndpointColorB;
+#ifdef TARGET_ARROWS
 flat in float vArrowTip;
+#endif
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform drawLineFragmentUniforms {
@@ -80,8 +82,12 @@ void main() {
   // and by the dash mask, which leaves the arrowhead solid.
   // The packed arrow attribute is 0 for off, 1 for midpoint, 2 for target.
   float end_arrow = 0.5 + arrowLength / 2.0;
+#ifdef TARGET_ARROWS
   bool atTarget = useArrow > 1.5;
   if (atTarget) end_arrow = vArrowTip;
+#else
+  const bool atTarget = false;
+#endif
   float start_arrow = end_arrow - arrowLength;
 
   // Gradient links: interpolate RGB from the source point color to the target point color

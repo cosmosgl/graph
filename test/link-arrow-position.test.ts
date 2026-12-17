@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { luma, type Device, type Framebuffer } from '@luma.gl/core'
+import { luma, type Framebuffer } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/webgl'
 
 import { Graph, LinkArrowPosition, LinkStyle, type GraphConfig } from '@cosmos.gl/graph'
@@ -7,7 +7,6 @@ import { GraphData } from '@/graph/modules/GraphData'
 import { defaultConfigValues } from '@/graph/variables'
 
 const SIZE = 200
-const SPACE = 2048
 /** World positions: the link runs left to right, 100 units long. */
 const SOURCE: [number, number] = [950, 1000]
 const TARGET: [number, number] = [1050, 1000]
@@ -15,13 +14,14 @@ const TARGET: [number, number] = [1050, 1000]
 type Pixel = { x: number; y: number; alpha: number }
 
 /**
- * A two-point graph with one green link, drawn into a 200×200 target. The points are fully
- * transparent, so every drawn pixel belongs to the link: the tests measure where the link ends.
+ * A two-point graph with one green link, drawn into a 200×200 target. Measure the link
+ * independently of the point so that a point or image cannot cover up an overshoot.
  */
 const createScene = async (config: GraphConfig = {}): Promise<{
   graph: Graph;
-  /** Draws at zoom `k`, centred on `center` (world), and returns the link's pixels, relative to that centre. */
-  linkPixels: (k?: number, center?: [number, number]) => Pixel[];
+  /** Draws at zoom `k`, returning pixels relative to the target. */
+  linkPixels: (k?: number) => Pixel[];
+  pick: (pass: 'index' | 'host', x: number) => boolean;
   destroy: () => void;
 }> => {
   const device = await luma.createDevice({
@@ -30,13 +30,11 @@ const createScene = async (config: GraphConfig = {}): Promise<{
     createCanvasContext: { canvas: document.createElement('canvas') },
   })
   const graph = new Graph(null, {
-    spaceSize: SPACE,
     pixelRatio: 1,
     enableSimulation: false,
     rescalePositions: false,
     scalePointsOnZoom: false,
     pointDefaultSize: 40,
-    pointDefaultColor: [1, 0, 0, 0],
     linkDefaultColor: '#00ff00',
     linkDefaultWidth: 4,
     linkDefaultArrows: true,
@@ -49,17 +47,20 @@ const createScene = async (config: GraphConfig = {}): Promise<{
   await graph.ready
   const texture = device.createTexture({ format: 'rgba8unorm', width: SIZE, height: SIZE })
   const framebuffer = device.createFramebuffer({ width: SIZE, height: SIZE, colorAttachments: [texture] })
-  const linkPixels = (k = 1, center: [number, number] = TARGET): Pixel[] => {
-    const offset = (SIZE - SPACE) / 2
-    graph.setViewTransform({
-      k,
-      x: SIZE / 2 - k * (center[0] + offset),
-      y: SIZE / 2 - k * ((SPACE - center[1]) + offset),
-    }, [SIZE, SIZE])
+  const draw = (picking?: { alpha: number }): void => {
     const pass = device.beginRenderPass({ framebuffer, clearColor: [0, 0, 0, 0] })
-    graph.drawToRenderPass(pass)
+    graph.drawToRenderPass(pass, { points: false, picking })
     pass.end()
     device.submit()
+  }
+  const linkPixels = (k = 1): Pixel[] => {
+    const offset = (SIZE - graph.config.spaceSize) / 2
+    graph.setViewTransform({
+      k,
+      x: SIZE / 2 - k * (TARGET[0] + offset),
+      y: SIZE / 2 - k * (graph.config.spaceSize - TARGET[1] + offset),
+    }, [SIZE, SIZE])
+    draw()
     const pixels = device.readPixelsToArrayWebGL(framebuffer) as Uint8Array
     const found: Pixel[] = []
     for (let y = 0; y < SIZE; y++) {
@@ -70,6 +71,16 @@ const createScene = async (config: GraphConfig = {}): Promise<{
     }
     return found
   }
+  // Use the existing view. Setting it again would invalidate the index.
+  const pick = (pass: 'index' | 'host', x: number): boolean => {
+    const { lines } = graph as unknown as { lines: { linkIndexFbo: Framebuffer; updateLinkIndexBuffer: () => void } }
+    if (pass === 'index') lines.updateLinkIndexBuffer()
+    else draw({ alpha: 1 })
+    const buffer = pass === 'index' ? lines.linkIndexFbo : framebuffer
+    return device.readPixelsToArrayWebGL(buffer, {
+      sourceX: buffer.width / 2 + x, sourceY: buffer.height / 2, sourceWidth: 1, sourceHeight: 1,
+    }).some(value => value !== 0)
+  }
   const destroy = (): void => {
     graph.destroy()
     framebuffer.destroy()
@@ -77,7 +88,7 @@ const createScene = async (config: GraphConfig = {}): Promise<{
     device.canvasContext?.destroy()
     device.destroy()
   }
-  return { graph, linkPixels, destroy }
+  return { graph, linkPixels, pick, destroy }
 }
 
 /**
@@ -137,8 +148,7 @@ describe('link arrow position', () => {
     try {
       const pixels = linkPixels()
       // The target is 40 px across: the tip is 20 px from its centre, and nothing is drawn inside
-      expect(nearest(pixels)).toBeGreaterThan(19)
-      expect(nearest(pixels)).toBeLessThan(22)
+      expectTip(pixels, 20)
       // A 13.9 px head: wide at its base (x = -33.9), narrower than the body near the tip
       expect(thicknessAt(pixels, -32)).toBeGreaterThan(5)
       expect(thicknessAt(pixels, -23)).toBeLessThan(4)
@@ -154,21 +164,17 @@ describe('link arrow position', () => {
     try {
       graph.setPointSizes(new Float32Array([10, 60]))
       graph.render()
-      expect(nearest(linkPixels())).toBeGreaterThan(29)
-      expect(nearest(linkPixels())).toBeLessThan(32)
+      expectTip(linkPixels(), 30)
 
       graph.setConfigPartial({ pointSizeScale: 0.5 })
-      expect(nearest(linkPixels())).toBeGreaterThan(14)
-      expect(nearest(linkPixels())).toBeLessThan(17)
+      expectTip(linkPixels(), 15)
 
       // Points keep their on-screen size while zooming: still 15 px from the centre
-      expect(nearest(linkPixels(2))).toBeGreaterThan(14)
-      expect(nearest(linkPixels(2))).toBeLessThan(17)
+      expectTip(linkPixels(2), 15)
 
       // Points that scale with the zoom: 30 px at zoom 2
       graph.setConfigPartial({ scalePointsOnZoom: true })
-      expect(nearest(linkPixels(2))).toBeGreaterThan(29)
-      expect(nearest(linkPixels(2))).toBeLessThan(32)
+      expectTip(linkPixels(2), 30)
     } finally {
       destroy()
     }
@@ -177,29 +183,27 @@ describe('link arrow position', () => {
   it('ends a curved link where the curve meets the edge of the target point', async () => {
     const { linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', curvedLinks: true })
     try {
-      const pixels = linkPixels()
-      expect(nearest(pixels)).toBeGreaterThan(19)
-      expect(nearest(pixels)).toBeLessThan(22)
+      expectTip(linkPixels(), 20)
     } finally {
       destroy()
     }
   })
 
   it('ends a curved link on the edge of the target point when it is drawn with few segments', async () => {
-    for (const curvedLinkSegments of [2, 3, 4]) {
-      const { linkPixels, destroy } = await createScene({
-        linkDefaultArrowPosition: 'target',
-        curvedLinks: true,
-        curvedLinkSegments,
-        curvedLinkControlPointDistance: 1,
-      })
-      try {
-        const pixels = linkPixels()
-        expect(nearest(pixels), `${curvedLinkSegments} segments`).toBeGreaterThan(19)
-        expect(nearest(pixels), `${curvedLinkSegments} segments`).toBeLessThan(22)
-      } finally {
-        destroy()
+    const { graph, linkPixels, destroy } = await createScene({
+      linkDefaultArrowPosition: 'target',
+      curvedLinks: true,
+      curvedLinkControlPointDistance: 1,
+    })
+    try {
+      for (const curvedLinkSegments of [2, 3, 4]) {
+        graph.setConfigPartial({ curvedLinkSegments })
+        const distance = nearest(linkPixels())
+        expect(distance, `${curvedLinkSegments} segments`).toBeGreaterThan(19)
+        expect(distance, `${curvedLinkSegments} segments`).toBeLessThan(22)
       }
+    } finally {
+      destroy()
     }
   })
 
@@ -207,9 +211,7 @@ describe('link arrow position', () => {
     // Above zoom 500 a point is drawn 5 times its size: 40 px across here
     const { linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', curvedLinks: true, pointDefaultSize: 8 })
     try {
-      const pixels = linkPixels(10000)
-      expect(nearest(pixels)).toBeGreaterThan(19)
-      expect(nearest(pixels)).toBeLessThan(22)
+      expectTip(linkPixels(10000), 20)
     } finally {
       destroy()
     }
@@ -256,28 +258,16 @@ describe('link arrow position', () => {
 
   it('refills the link index buffer when an image changes a target footprint before a draw', async () => {
     // A link handler turns link picking on
-    const { graph, linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', onLinkMouseOver: (): void => {} })
+    const { graph, linkPixels, pick, destroy } = await createScene({ linkDefaultArrowPosition: 'target', onLinkMouseOver: (): void => {} })
     try {
       graph.setPointImageIndices(new Float32Array([-1, 0]))
       graph.setPointImageSizes(new Float32Array([0, 80]))
       graph.render()
       linkPixels()
-      const { lines, device } = graph as unknown as {
-        lines: { linkIndexFbo: Framebuffer; updateLinkIndexBuffer: () => void };
-        device: Device;
-      }
-      /** Whether the link can be picked 30 px before the target centre: between the point's edge (20 px) and the image's (40 px). */
-      const isPickedBeforeTarget = (): boolean => {
-        lines.updateLinkIndexBuffer()
-        const { width, height } = lines.linkIndexFbo
-        const picked = device.readPixelsToArrayWebGL(lines.linkIndexFbo, {
-          sourceX: width / 2 - 30, sourceY: height / 2, sourceWidth: 1, sourceHeight: 1,
-        })
-        return picked.some(value => value !== 0)
-      }
-      expect(isPickedBeforeTarget()).toBe(true)
+      // Between the point's edge (20 px) and the image's (40 px).
+      expect(pick('index', -30)).toBe(true)
       graph.setImageData([new ImageData(4, 4)])
-      expect(isPickedBeforeTarget()).toBe(false)
+      expect(pick('index', -30)).toBe(false)
     } finally {
       destroy()
     }
@@ -293,8 +283,7 @@ describe('link arrow position', () => {
       const { linkPixels, destroy } = await createScene({ linkDefaultArrowPosition: 'target', ...variant })
       try {
         // An unblended link keeps only the pixels it covers at least half, so its tip reads a little shorter
-        expect(nearest(linkPixels())).toBeGreaterThan(19)
-        expect(nearest(linkPixels())).toBeLessThan(24)
+        expectTip(linkPixels(), 20, 4)
       } finally {
         destroy()
       }
@@ -351,6 +340,37 @@ describe('link arrow position', () => {
       const pixels = linkPixels()
       expect(nearest(pixels)).toBeLessThan(1.5)
       expect(thicknessAt(pixels, -32)).toBe(4)
+    } finally {
+      destroy()
+    }
+  })
+
+  it('shortens the link and allocates the size texture only for an enabled target arrow', async () => {
+    const { graph, linkPixels, pick, destroy } = await createScene({
+      linkDefaultArrowPosition: 'target',
+      linkDefaultArrows: false,
+      onLinkMouseOver: (): void => {},
+    })
+    try {
+      const { points } = graph as unknown as { points: { drawnSizeTexture?: unknown } }
+      expect(nearest(linkPixels())).toBeLessThan(1.5)
+      expect(pick('index', -10)).toBe(true)
+      expect(points.drawnSizeTexture).toBeUndefined()
+
+      // Replacing the same number of links must still apply the new arrow flags.
+      graph.setLinkArrows([true])
+      graph.setLinks(new Float32Array([0, 1]))
+      graph.render()
+      expectTip(linkPixels(), 20)
+      expect(pick('index', -10)).toBe(false)
+      expect(pick('host', -10)).toBe(false)
+      expect(points.drawnSizeTexture).toBeDefined()
+
+      graph.setConfigPartial({ linkDefaultArrowPosition: 'midpoint' })
+      expect(pick('index', -10)).toBe(true)
+      expect(pick('host', -10)).toBe(true)
+      expect(nearest(linkPixels())).toBeLessThan(1.5)
+      expect(points.drawnSizeTexture).toBeUndefined()
     } finally {
       destroy()
     }

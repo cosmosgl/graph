@@ -1834,18 +1834,11 @@ export class Graph implements PositionTextureSource {
       !!this.graph.linksNumber &&
       this.graph.linksNumber > 0
 
-    if (options?.picking) {
-      const { alpha, linkIndexOffset = 0 } = options.picking
-      // Points after links, as in the visible draw: where they overlap, the point is picked
-      if (shouldDrawLinks) this.lines?.drawPicking(renderPass, alpha, linkIndexOffset)
-      if (options.points ?? true) this.points?.drawPicking(renderPass, alpha)
-      return
-    }
-    if (shouldDrawLinks) {
-      this.lines?.draw(renderPass)
-    }
+    // Draw points last in both passes so they win where points and links overlap.
+    if (shouldDrawLinks) this.lines?.draw(renderPass, options?.picking)
     if (options?.points ?? true) {
-      this.points?.draw(renderPass)
+      if (options?.picking) this.points?.drawPicking(renderPass, options.picking.alpha)
+      else this.points?.draw(renderPass)
     }
   }
 

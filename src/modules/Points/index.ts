@@ -2528,6 +2528,12 @@ export class Points extends CoreModule implements PointTrackerHost {
     }
   }
 
+  public releaseDrawnSizeTexture (): void {
+    if (this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) this.drawnSizeTexture.destroy()
+    this.drawnSizeTexture = undefined
+    this.isDrawnSizeTextureStale = true
+  }
+
   /** `drawnSizeTexture`, rebuilt when a footprint changed since the last call. */
   public getDrawnSizeTexture (): Texture | undefined {
     if (!this.isDrawnSizeTextureStale && this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) {
@@ -3060,11 +3066,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.sizeTexture.destroy()
     }
     this.sizeTexture = undefined
-    if (this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) {
-      this.drawnSizeTexture.destroy()
-    }
-    this.drawnSizeTexture = undefined
-    this.isDrawnSizeTextureStale = true
+    this.releaseDrawnSizeTexture()
     this.isSizeTextureStale = true
     if (this.polygonPathTexture && !this.polygonPathTexture.destroyed) {
       this.polygonPathTexture.destroy()
