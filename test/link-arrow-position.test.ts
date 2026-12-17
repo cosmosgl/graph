@@ -4,6 +4,7 @@ import { webgl2Adapter } from '@luma.gl/webgl'
 
 import { Graph, LinkArrowPosition, LinkStyle, PointShape, type GraphConfig } from '@cosmos.gl/graph'
 import { GraphData } from '@/graph/modules/GraphData'
+import type { Lines } from '@/graph/modules/Lines'
 import { defaultConfigValues } from '@/graph/variables'
 
 const SIZE = 200
@@ -341,6 +342,37 @@ describe('link arrow position', () => {
     try {
       const pixels = linkPixels(0.31)
       expect(pixels.some(p => p.alpha > 127 && Math.hypot(p.x, p.y) > 32.5)).toBe(true)
+    } finally {
+      destroy()
+    }
+  })
+
+  it('discards a pending link hover pick when a new arrow position takes effect', async () => {
+    const { graph, linkPixels, destroy } = await createScene({
+      linkDefaultWidth: 6,
+      linkArrowsSizeScale: 1.5,
+      onLinkMouseOver: (): void => {},
+    })
+    try {
+      const { lines } = graph as unknown as { lines: Lines }
+      linkPixels()
+      // The cursor is on the wide part of the midpoint arrow, outside the link body.
+      lines.store.screenMousePosition = [SIZE / 2 - 63, SIZE / 2 + 8]
+      expect(lines.pickLinkSync()).toBe(0)
+      lines.requestPickLink()
+      expect(lines.hasPendingPickReadback).toBe(true)
+
+      graph.setConfigPartial({ linkDefaultArrowPosition: 'target' })
+      expect(lines.hasPendingPickReadback).toBe(false)
+      expect(lines.pickLinkSync()).toBeUndefined()
+
+      // A per-link replacement only moves the arrow once render() applies it.
+      lines.requestPickLink()
+      graph.setLinkArrowPositions(new Float32Array([LinkArrowPosition.Midpoint]))
+      expect(lines.hasPendingPickReadback).toBe(true)
+      graph.render()
+      expect(lines.hasPendingPickReadback).toBe(false)
+      expect(lines.pickLinkSync()).toBe(0)
     } finally {
       destroy()
     }
