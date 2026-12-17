@@ -230,6 +230,35 @@ describe('link arrow position', () => {
     }
   })
 
+  it('keeps a short curve visible when it approaches a square near a corner', async () => {
+    const { graph, linkPixels, destroy } = await createScene({
+      linkDefaultArrowPosition: 'target',
+      curvedLinks: true,
+      curvedLinkSegments: 2,
+      curvedLinkWeight: 1,
+      curvedLinkControlPointDistance: 0.25,
+      pointDefaultSize: 54,
+      pointDefaultShape: PointShape.Square,
+    })
+    try {
+      graph.setPointPositions(new Float32Array([TARGET[0] + 15 * Math.sqrt(3), TARGET[1] - 15, ...TARGET]))
+      graph.render()
+      // The corner is over 30 px away, but the curve leaves the square at its side, x = 21.6.
+      const pixels = linkPixels()
+      expect(pixels.some(p => p.x > 22 && p.x < 25 && p.alpha > 127)).toBe(true)
+
+      // At 66 px the side reaches x = 26.4 and covers the whole curve.
+      graph.setConfigPartial({ pointDefaultSize: 66 })
+      expect(linkPixels()).toHaveLength(0)
+
+      // Both ends are still inside, but a sharper bend takes the arch past the same side.
+      graph.setConfigPartial({ curvedLinkSegments: 4, curvedLinkControlPointDistance: -1.75 })
+      expect(linkPixels().some(p => p.x > 27 && p.alpha > 127)).toBe(true)
+    } finally {
+      destroy()
+    }
+  })
+
   it('keeps a curved link visible between the arms of a cross', async () => {
     const { graph, linkPixels, destroy } = await createScene({
       linkDefaultArrowPosition: 'target',
