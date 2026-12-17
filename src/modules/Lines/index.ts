@@ -584,6 +584,7 @@ export class Lines extends CoreModule {
       }
     }
     this.isLinkIndexBufferStale = true
+    this.discardPendingPick()
     if (this.hasArrowsAtTarget && !hasTarget) this.points?.releaseDrawnSizeTexture()
     this.models = hasTarget ? this.targetModels : this.standardModels
     const buffer = updateAttributeBuffer(this.device, this.arrowBuffer, modes)
