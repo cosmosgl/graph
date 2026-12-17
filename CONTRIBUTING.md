@@ -6,6 +6,9 @@ cosmos.gl has a Code of Conduct that we expect project participants to adhere
 to. Please read [the full text](https://github.com/cosmos.gl/graph/CODE_OF_CONDUCT.md) so that you can understand
 what actions will and will not be tolerated.
 
+## Performance First
+Prefer simple solutions that work well at scale. Introduce additional complexity only when the benefits justify its performance and maintenance costs.
+
 ## Our Development Process
 We use Storybook to simplify the development process. You can start it by running `pnpm run storybook` in the root directory.
 If you've added a new feature, changed the configuration or public methods, please add a new example with its source code to Storybook if applicable and suggest changes to the docs.
