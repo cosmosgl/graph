@@ -53,12 +53,13 @@ deep notches of a star. A ring can therefore cover part of the arrowhead.
 - The line and its arrow share one segment count, rounded up when the
   geometry is built. Otherwise a fractional count can make the arrow
   search stop before the source and hide the entire link.
-- On a curve, the vertex shader estimates the target radius once from the
-  direction of the final rendered segment. It uses circle intersections to
-  find the tip and base in one walk back along the segments. This avoids
-  repeated shape checks and iterative polygon intersections. We accept
-  occasional gaps or overlaps on tight curves, especially with large or
-  concave targets.
+- Curves normally use the radius along the final rendered segment. Near
+  a corner that estimate can cover the source even though the link is
+  visible. In that case the shader checks the edge toward the source.
+  If both ends are inside, it checks whether the curve's vertices reach
+  outside. The tip and base still take one walk along the curve. Tight
+  curves can leave a gap or overlap the point, and a single segment can
+  cross a notch between two vertices inside a star or cross.
 - The search still runs per vertex. Keeping placement in the vertex shader
   avoids another draw and a separate per-link cache to refresh as points move.
 

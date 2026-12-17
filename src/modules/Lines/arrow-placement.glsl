@@ -49,6 +49,12 @@ vec2 arrowExtent(ArrowTarget target, vec2 direction, float head, float segmentCo
     return vec2(target.radius / ratio, head);
   }
 
+  // Only cull early on a circle that fits inside the target. Every polygon
+  // reaches at least as far as a star's inner vertices. Non-negative weights
+  // keep the curve inside the triangle of its endpoints and control point.
+  float inner = circle ? target.radius : target.radius * (STAR_OUTER_RADIUS * STAR_INNER_RATIO);
+  if (weight >= 0.0 && inner * inner >= max(1.0, 0.25 + bend * bend)) return vec2(1.0, 0.0);
+
   // Walk the rendered segments from the target. Keep the crossing piece
   // for the base search, which measures a straight distance from the tip.
   // q = 1 - t avoids subtracting large world coordinates near the target.
@@ -66,20 +72,29 @@ vec2 arrowExtent(ArrowTarget target, vec2 direction, float head, float segmentCo
     vec2 b = conicParametricCurve(vec2(0.0), direction, control, qb, weight);
     if (!found) {
       float bSquared = dot(b, b);
-      if (i == 1 && bSquared > 0.0) {
-        // Estimate the radius once along the final rendered segment.
-        if (!circle) r *= length(b) / shapeRatio(target.shape, b);
-        // Non-negative weights keep the curve in its control triangle.
-        // Checking only the endpoints would erase arches outside the circle.
-        float hull = max(1.0, 0.25 + bend * bend);
-        if (weight >= 0.0 && r * r >= hull) return vec2(1.0, 0.0);
+      // A radius estimated near a corner can hide the whole link. If it
+      // reaches the source, check the edge toward the source. Only check
+      // later vertices against the shape when both ends are inside.
+      float f = -1.0;
+      if (!circle && (i == 1 || (r >= 1.0 && bSquared > inner * inner))) {
+        float ratio = shapeRatio(target.shape, b);
+        if (ratio > target.radius) {
+          // Linear interpolation is exact when both vertices face the same edge.
+          float start = i == 1 ? 0.0 : shapeRatio(target.shape, a);
+          f = (target.radius - start) / (ratio - start);
+        } else if (i == 1 && ratio > 0.0) {
+          r *= length(b) / ratio;
+          // Keep the first vertex inside the adjusted circle.
+          if (r >= 1.0) r = max(length(b), target.radius / shapeRatio(target.shape, direction));
+        }
+      } else if (bSquared > r * r) {
+        f = i == 1 ? r / length(b) : exitFraction(a, b, r * r);
       }
-      if (bSquared <= r * r) {
+      if (f < 0.0) {
         a = b;
         qa = qb;
         continue;
       }
-      float f = i == 1 ? r / length(b) : exitFraction(a, b, r * r);
       tipQ = mix(qa, qb, f);
       tip = mix(a, b, f);
       qa = tipQ;
