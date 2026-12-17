@@ -16,7 +16,9 @@ uniform highp sampler2D positionsTexture;
 uniform highp sampler2D linkStatus;
 uniform highp sampler2D exitTexture;
 uniform highp sampler2D pointColorsTexture;
+#ifdef TARGET_ARROWS
 uniform highp sampler2D pointSizesTexture;
+#endif
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform drawLineUniforms {
@@ -144,7 +146,9 @@ flat out float vLinkDashSpan;
 flat out float vLinkDashWidth;
 flat out vec4 vEndpointColorA;
 flat out vec4 vEndpointColorB;
+#ifdef TARGET_ARROWS
 flat out float vArrowTip;
+#endif
 
 float map(float value, float min1, float max1, float min2, float max2) {
   return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
@@ -189,6 +193,7 @@ float calculateArrowWidth(float arrowWidth) {
   }
 }
 
+#ifdef TARGET_ARROWS
 // The radius, in world units, of the circle the draw shader gives a point: the same size
 // rule as draw-points.vert (source and target size mixed along a size transition, NaN resolved
 // along the exit ramp, the shared zoom and hardware-cap rule, the one-pixel floor), with the
@@ -260,6 +265,7 @@ float curveParameterAtDistance(vec2 a, vec2 b, vec2 controlPoint, float w, vec2 
   }
   return 0.0;
 }
+#endif
 
 void main() {
   pos = position;
@@ -370,6 +376,7 @@ void main() {
   // Cap the length to avoid overly long arrows on short links
   arrowLength = min(0.3, (0.866 * arrowWidthPx * 2.0) / linkDist);
 
+#ifdef TARGET_ARROWS
   vArrowTip = 1.0;
   if (arrow > 1.5) {
     float targetRadius = pointRadius(pointTexelB, exitB);
@@ -384,6 +391,7 @@ void main() {
       arrowLength = min(arrowLength, vArrowTip);
     }
   }
+#endif
 
   useArrow = arrow;
   if (useArrow > 0.5) {

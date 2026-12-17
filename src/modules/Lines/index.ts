@@ -19,7 +19,7 @@ import { getCurveLineGeometry } from '@/graph/modules/Lines/geometry'
 import { updateAttributeBuffer, updateAttributeBuffers } from '@/graph/modules/Shared/buffer'
 import { getBytesPerRow } from '@/graph/modules/Shared/texture-utils'
 import { ensureVec2, ensureVec4, glslFloatLiteral } from '@/graph/modules/Shared/uniform-utils'
-import { readPixels, getRgbaColor } from '@/graph/helper'
+import { readPixels } from '@/graph/helper'
 
 type DrawCurveCommandAttributes = {
   position?: Buffer;
@@ -32,6 +32,13 @@ type DrawCurveCommandAttributes = {
   arrow?: Buffer;
   linkIndices?: Buffer;
   linkStyle?: Buffer;
+}
+
+/** One shader variant, shared attributes, separate pipelines for the three passes. */
+type LineModels = {
+  visible?: Model;
+  index?: Model;
+  picking?: Model;
 }
 
 export class Lines extends CoreModule {
@@ -53,11 +60,10 @@ export class Lines extends CoreModule {
   public sampledLinksFbo: Framebuffer | undefined
   public linkStatusTexture: Texture | undefined
   private linkStatusTextureSize = 0
-  private drawCurveCommand: Model | undefined
-  /** The host picking pass: the draw program over the same attributes, blend off, hard edges. */
-  private drawPickingCommand: Model | undefined
-  private drawCurvePickingCommand: Model | undefined
-  private isLinkBlendingActive: boolean | undefined
+  // Each pass is built on demand and reused across placement changes.
+  private readonly standardModels: LineModels = {}
+  private readonly targetModels: LineModels = {}
+  private models = this.standardModels
   private pickingReadback: PickingReadback | undefined
   private fillSampledLinksFboCommand: Model | undefined
   private pointABuffer: Buffer | undefined
@@ -72,7 +78,6 @@ export class Lines extends CoreModule {
   private sourceWidthData: Float32Array | undefined
   private arrowBuffer: Buffer | undefined
   private linkStyleBuffer: Buffer | undefined
-  private hasArrowsAtTarget = false
   /** `Points.drawnSizeVersion` as of the last draw, to notice that point sizes changed. */
   private drawnSizeVersion = -1
   private shouldAnimatePointSizes = false
@@ -162,6 +167,11 @@ export class Lines extends CoreModule {
     return this.pickingReadback?.isPending ?? false
   }
 
+  /** Only enabled arrows at the target need point geometry and its texture. */
+  private get hasArrowsAtTarget (): boolean {
+    return this.models === this.targetModels
+  }
+
   public initPrograms (): void {
     const { device, config, store, data } = this
 
@@ -184,10 +194,7 @@ export class Lines extends CoreModule {
       data: new Float32Array(linksNumber * 2),
       usage: Buffer.VERTEX | Buffer.COPY_DST,
     })
-    this.arrowBuffer ||= device.createBuffer({
-      data: new Float32Array(linksNumber),
-      usage: Buffer.VERTEX | Buffer.COPY_DST,
-    })
+    if (linksNumber && !this.arrowBuffer) this.updateArrow()
     this.linkStyleBuffer ||= device.createBuffer({
       data: new Float32Array(linksNumber),
       usage: Buffer.VERTEX | Buffer.COPY_DST,
@@ -197,7 +204,7 @@ export class Lines extends CoreModule {
       usage: Buffer.VERTEX | Buffer.COPY_DST,
     })
 
-    // Create UniformStore for drawLine uniforms
+    // Each pass sets the complete uniform blocks before drawing.
     this.drawLineUniformStore ||= new UniformStore(device, {
       drawLineUniforms: {
         uniformTypes: {
@@ -237,40 +244,6 @@ export class Lines extends CoreModule {
           pointDefaultSize: 'f32',
           animatePointSizes: 'f32',
         },
-        defaultUniforms: {
-          transformationMatrix: store.transformationMatrix4x4,
-          widthScale: config.linkWidthScale,
-          linkArrowsSizeScale: config.linkArrowsSizeScale,
-          worldOrigin: store.worldOrigin,
-          screenSize: ensureVec2(store.screenSize, [0, 0]),
-          linkVisibilityDistanceRange: ensureVec2(config.linkVisibilityDistanceRange, [0, 0]),
-          linkVisibilityMinTransparency: config.linkVisibilityMinTransparency,
-          linkOpacity: config.linkOpacity,
-          greyoutOpacity: config.linkGreyoutOpacity,
-          curvedWeight: config.curvedLinkWeight,
-          curvedLinkControlPointDistance: config.curvedLinkControlPointDistance,
-          curvedLinkSegments: config.curvedLinks ? config.curvedLinkSegments : 1,
-          scaleLinksOnZoom: config.scaleLinksOnZoom ? 1 : 0,
-          maxPointSize: store.maxPointSize,
-          renderMode: 0.0,
-          hoveredLinkIndex: store.hoveredLinkIndex ?? -1,
-          hoveredLinkWidthIncrease: config.hoveredLinkWidthIncrease,
-          isLinkHighlightingActive: 0,
-          linkStatusTextureSize: 0,
-          focusedLinkIndex: config.focusedLinkIndex ?? -1,
-          focusedLinkWidthIncrease: config.focusedLinkWidthIncrease,
-          transitionProgress: 1,
-          animateColors: 0,
-          animateWidths: 0,
-          animatePositions: 0,
-          pointDefaultColor: ensureVec4(getRgbaColor(config.pointDefaultColor), [0, 0, 0, 1]),
-          linkDefaultColor: ensureVec4(this.data.linkDefaultRgba, [0, 0, 0, 1]),
-          linkDefaultWidth: config.linkDefaultWidth,
-          linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
-          linkBlending: config.linkBlending ? 1 : 0,
-          pixelRatio: config.pixelRatio,
-          ...this.getPointSizeUniforms(),
-        },
       },
       drawLineFragmentUniforms: {
         uniformTypes: {
@@ -284,23 +257,8 @@ export class Lines extends CoreModule {
           pickingAlpha: 'f32',
           pickingIndexOffset: 'f32',
         },
-        defaultUniforms: {
-          pickingAlpha: 1,
-          pickingIndexOffset: 0,
-          renderMode: 0.0,
-          linkDashLength: config.linkDashLength,
-          linkDashGap: config.linkDashGap,
-          linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
-          hoveredLinkIndex: store.hoveredLinkIndex ?? -1,
-          hoveredLinkColor: ensureVec4(store.hoveredLinkColor, [-1, -1, -1, -1]),
-          linkBlending: config.linkBlending ? 1 : 0,
-        },
       },
     })
-
-    this.drawCurveCommand ||= this.createDrawCurveCommand(this.getLinkBlendParameters(this.config.linkBlending))
-
-    this.isLinkBlendingActive = this.config.linkBlending
 
     // Sampled links (for getSampledLinks / getSampledLinkPositionsMap)
     this.fillSampledLinksUniformStore ||= new UniformStore(device, {
@@ -353,13 +311,8 @@ export class Lines extends CoreModule {
     this.updateLinkStatus()
   }
 
-  /**
-   * Draws the links as picking colors for a host's pick pass: every fragment a link covers
-   * carries `linkIndex + indexOffset + 1` as RGB bytes and `alpha`, with hard edges and no
-   * blending — the sibling of the engine's own index pass, in the encoding deck.gl and most
-   * hosts decode. Runs over the visible draw's buffers and textures. @internal
-   */
-  public drawPicking (renderPass: RenderPass, alpha: number, indexOffset = 0): void {
+  /** Draw the same geometry for the visible pass and the host's unblended picking pass. */
+  public draw (renderPass: RenderPass, picking?: { alpha: number; linkIndexOffset?: number }): void {
     const { points } = this
     if (!points) return
     if (!points.currentPositionTexture || points.currentPositionTexture.destroyed) return
@@ -368,52 +321,24 @@ export class Lines extends CoreModule {
     if (!this.pointABuffer || !this.pointBBuffer) this.updatePointsBuffer()
     if (!this.targetColorBuffer) this.updateColor()
     if (!this.targetWidthBuffer) this.updateWidth()
-    if (!this.arrowBuffer) this.updateArrow()
     if (!this.linkStyleBuffer) this.updateStyle()
     if (!this.curveLineGeometry) this.updateCurveLineGeometry()
-    if (!this.drawLineUniformStore || !this.linkStatusTexture) return
-    if (!this.data.linksNumber) return
+    if (!this.drawLineUniformStore || !this.linkStatusTexture || !this.data.linksNumber) return
 
-    // Its own model, so the visible draw's pipeline is never toggled; the buffers and the
-    // curve geometry may have changed since the last pick, so they are bound anew each time
-    this.drawPickingCommand ||= this.createDrawCurveCommand(BASE_PIPELINE_PARAMETERS)
-    this.drawPickingCommand.setAttributes(this.getDrawCurveCommandAttributes())
-    this.drawPickingCommand.setVertexCount(this.curveLineGeometry?.length ?? 0)
+    let model: Model
+    if (picking) {
+      this.models.picking ||= this.createDrawCurveCommand(BASE_PIPELINE_PARAMETERS)
+      model = this.models.picking
+    } else {
+      this.models.visible ||= this.createDrawCurveCommand(this.getLinkBlendParameters(this.config.linkBlending))
+      this.updateLinkBlending()
+      model = this.models.visible
+    }
 
-    const uniforms = this.getDrawUniforms()
-    this.drawLineUniformStore.setUniforms({
-      drawLineUniforms: { ...uniforms.drawLineUniforms, renderMode: 3.0 },
-      drawLineFragmentUniforms: { ...uniforms.drawLineFragmentUniforms, renderMode: 3.0, pickingAlpha: alpha, pickingIndexOffset: indexOffset },
-    })
-    this.drawPickingCommand.setBindings(this.getDrawBindings(points))
-    this.drawPickingCommand.setInstanceCount(this.data.linksNumber)
-    this.drawPickingCommand.draw(renderPass)
-  }
-
-  public draw (renderPass: RenderPass): void {
-    const { points } = this
-    if (!points) return
-    if (!points.currentPositionTexture || points.currentPositionTexture.destroyed) return
-    if (!points.exitTexture) points.updateExit()
-    if (!points.exitTexture || points.exitTexture.destroyed) return
-    if (!this.pointABuffer || !this.pointBBuffer) this.updatePointsBuffer()
-    if (!this.targetColorBuffer) this.updateColor()
-    if (!this.targetWidthBuffer) this.updateWidth()
-    if (!this.arrowBuffer) this.updateArrow()
-    if (!this.linkStyleBuffer) this.updateStyle()
-    if (!this.curveLineGeometry) this.updateCurveLineGeometry()
-    if (!this.drawCurveCommand || !this.drawLineUniformStore || !this.linkStatusTexture) return
-
-    this.updateLinkBlending()
-
-    this.drawLineUniformStore.setUniforms(this.getDrawUniforms())
-    this.drawCurveCommand.setBindings(this.getDrawBindings(points))
-
-    // Update instance count
-    this.drawCurveCommand.setInstanceCount(this.data.linksNumber ?? 0)
-
-    // Render normal links
-    this.drawCurveCommand.draw(renderPass)
+    this.drawLineUniformStore.setUniforms(this.getDrawUniforms(picking ? 3 : 0, picking?.alpha, picking?.linkIndexOffset))
+    model.setBindings(this.getDrawBindings(points))
+    model.setInstanceCount(this.data.linksNumber)
+    model.draw(renderPass)
   }
 
   public updateLinkIndexFbo (): void {
@@ -538,8 +463,6 @@ export class Lines extends CoreModule {
         data: pointAData,
         usage: Buffer.VERTEX | Buffer.COPY_DST,
       })
-      // Note: Model attributes are set at creation time, so if Model exists and buffer is recreated,
-      // the Model will need to be recreated too. For now, we ensure buffers exist before initPrograms.
     } else {
       this.pointABuffer.write(pointAData)
     }
@@ -659,7 +582,8 @@ export class Lines extends CoreModule {
       }
     }
     this.isLinkIndexBufferStale = true
-    this.hasArrowsAtTarget = hasTarget
+    if (this.hasArrowsAtTarget && !hasTarget) this.points?.releaseDrawnSizeTexture()
+    this.models = hasTarget ? this.targetModels : this.standardModels
     const buffer = updateAttributeBuffer(this.device, this.arrowBuffer, modes)
     if (buffer !== this.arrowBuffer) {
       this.arrowBuffer = buffer
@@ -753,7 +677,7 @@ export class Lines extends CoreModule {
   }
 
   public updateCurveLineGeometry (): void {
-    const { device, config: { curvedLinks, curvedLinkSegments } } = this
+    const { curvedLinks, curvedLinkSegments } = this.config
     // Curvature changes the rasterized link shapes
     this.isLinkIndexBufferStale = true
     this.curveLineGeometry = getCurveLineGeometry(curvedLinks ? curvedLinkSegments : 1)
@@ -765,21 +689,8 @@ export class Lines extends CoreModule {
       flatGeometry[i * 2 + 1] = this.curveLineGeometry[i]![1]!
     }
 
-    if (!this.curveLineBuffer || this.curveLineBuffer.byteLength !== flatGeometry.byteLength) {
-      if (this.curveLineBuffer && !this.curveLineBuffer.destroyed) {
-        this.curveLineBuffer.destroy()
-      }
-      this.curveLineBuffer = device.createBuffer({
-        data: flatGeometry,
-        usage: Buffer.VERTEX | Buffer.COPY_DST,
-      })
-    } else {
-      this.curveLineBuffer.write(flatGeometry)
-    }
-
+    this.curveLineBuffer = updateAttributeBuffer(this.device, this.curveLineBuffer, flatGeometry)
     this.setDrawCurveCommandAttributes({ position: this.curveLineBuffer })
-    this.drawCurveCommand?.setVertexCount(this.curveLineGeometry.length)
-    this.drawCurvePickingCommand?.setVertexCount(this.curveLineGeometry.length)
   }
 
   /**
@@ -788,9 +699,8 @@ export class Lines extends CoreModule {
    */
   public updateLinkBlending (): void {
     const blend = this.config.linkBlending
-    if (blend === this.isLinkBlendingActive) return
-    this.drawCurveCommand?.setParameters(this.getLinkBlendParameters(blend))
-    this.isLinkBlendingActive = blend
+    if (blend === this.models.visible?.parameters.blend) return
+    this.models.visible?.setParameters(this.getLinkBlendParameters(blend))
     // The pickable set follows the visible mode: unblended rendering hides greyed
     // links, so the index buffer must be re-rendered with the new mode.
     this.isLinkIndexBufferStale = true
@@ -906,7 +816,7 @@ export class Lines extends CoreModule {
     // (no-op unless hovering is enabled).
     this.updateLinkIndexFbo()
 
-    const { config, points, store } = this
+    const { points } = this
     if (!points) return
     if (!points.currentPositionTexture || points.currentPositionTexture.destroyed) return
     if (!points.exitTexture) points.updateExit()
@@ -917,66 +827,11 @@ export class Lines extends CoreModule {
 
     // Lazily create the picking command (only needed once hovering is in use). It is always
     // unblended so the index pass writes exact link index values without blending corrupting them.
-    this.drawCurvePickingCommand ||= this.createDrawCurveCommand(this.getLinkBlendParameters(false))
+    this.models.index ||= this.createDrawCurveCommand(this.getLinkBlendParameters(false))
 
-    const hasHighlighting = config.highlightedLinkIndices !== undefined
-
-    // Update uniforms for index rendering
-    this.drawLineUniformStore.setUniforms({
-      drawLineUniforms: {
-        transformationMatrix: store.transformationMatrix4x4,
-        widthScale: config.linkWidthScale,
-        linkArrowsSizeScale: config.linkArrowsSizeScale,
-        worldOrigin: store.worldOrigin,
-        screenSize: ensureVec2(store.screenSize, [0, 0]),
-        linkVisibilityDistanceRange: ensureVec2(config.linkVisibilityDistanceRange, [0, 0]),
-        linkVisibilityMinTransparency: config.linkVisibilityMinTransparency,
-        linkOpacity: config.linkOpacity,
-        greyoutOpacity: config.linkGreyoutOpacity,
-        curvedWeight: config.curvedLinkWeight,
-        curvedLinkControlPointDistance: config.curvedLinkControlPointDistance,
-        curvedLinkSegments: config.curvedLinks ? config.curvedLinkSegments : 1,
-        scaleLinksOnZoom: config.scaleLinksOnZoom ? 1 : 0,
-        maxPointSize: store.maxPointSize,
-        renderMode: 1.0, // Index rendering for picking
-        hoveredLinkIndex: store.hoveredLinkIndex ?? -1,
-        hoveredLinkWidthIncrease: config.hoveredLinkWidthIncrease,
-        isLinkHighlightingActive: hasHighlighting ? 1 : 0,
-        linkStatusTextureSize: this.linkStatusTextureSize,
-        focusedLinkIndex: config.focusedLinkIndex ?? -1,
-        focusedLinkWidthIncrease: config.focusedLinkWidthIncrease,
-        transitionProgress: this.transitionProgress,
-        animateColors: this.shouldAnimateLinkColors ? 1 : 0,
-        animateWidths: this.shouldAnimateLinkWidths ? 1 : 0,
-        animatePositions: this.shouldAnimatePositions ? 1 : 0,
-        pointDefaultColor: ensureVec4(this.data.defaultRgba, [0, 0, 0, 1]),
-        linkDefaultColor: ensureVec4(this.data.linkDefaultRgba, [0, 0, 0, 1]),
-        linkDefaultWidth: config.linkDefaultWidth,
-        linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
-        // Mirrors the visible mode (not this pipeline's own blend state, which is
-        // always off): greyed links hidden by unblended rendering must also be
-        // absent from the index buffer, and links visible in blended mode pickable.
-        linkBlending: config.linkBlending ? 1 : 0,
-        pixelRatio: config.pixelRatio,
-        ...this.getPointSizeUniforms(),
-      },
-      drawLineFragmentUniforms: {
-        renderMode: 1.0, // Index rendering for picking
-        linkDashLength: config.linkDashLength,
-        linkDashGap: config.linkDashGap,
-        linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
-        hoveredLinkIndex: store.hoveredLinkIndex ?? -1,
-        hoveredLinkColor: ensureVec4(store.hoveredLinkColor, [-1, -1, -1, -1]),
-        // Keep the UBO complete; picking ignores this when renderMode > 0.
-        linkBlending: config.linkBlending ? 1 : 0,
-      },
-    })
-
-    // Update texture bindings dynamically
-    this.drawCurvePickingCommand.setBindings(this.getDrawBindings(points))
-
-    // Update instance count
-    this.drawCurvePickingCommand.setInstanceCount(this.data.linksNumber ?? 0)
+    this.drawLineUniformStore.setUniforms(this.getDrawUniforms(1))
+    this.models.index.setBindings(this.getDrawBindings(points))
+    this.models.index.setInstanceCount(this.data.linksNumber)
 
     // Render to index buffer for picking/hover detection
     const indexPass = this.device.beginRenderPass({
@@ -984,7 +839,7 @@ export class Lines extends CoreModule {
       // Clear framebuffer to transparent black (luma.gl default would be opaque black)
       clearColor: [0, 0, 0, 0],
     })
-    this.drawCurvePickingCommand.draw(indexPass)
+    this.models.index.draw(indexPass)
     indexPass.end()
     this.isLinkIndexBufferStale = false
   }
@@ -1067,7 +922,7 @@ export class Lines extends CoreModule {
     // An animating transition changes the rasterized links each frame: widths
     // and positions move the footprints, and color alpha gates pickability
     // (the index pass discards fully transparent fragments). Point sizes move
-    // the arrowheads that end on the edge of their target point.
+    // the arrowheads of links with target placement.
     const movesArrows = animatePointSizes && this.hasArrowsAtTarget
     if (progress !== this.transitionProgress && (animateColors || animateWidths || animatePositions || movesArrows)) {
       this.isLinkIndexBufferStale = true
@@ -1085,13 +940,14 @@ export class Lines extends CoreModule {
    */
   public destroy (): void {
     // 1. Destroy Models FIRST (they destroy _gpuGeometry if exists, and _uniformStore)
-    this.drawCurveCommand?.destroy()
-    this.drawCurveCommand = undefined
-    this.drawPickingCommand?.destroy()
-    this.drawPickingCommand = undefined
-    this.drawCurvePickingCommand?.destroy()
-    this.drawCurvePickingCommand = undefined
-    this.isLinkBlendingActive = undefined
+    for (const models of [this.standardModels, this.targetModels]) {
+      models.visible?.destroy()
+      models.index?.destroy()
+      models.picking?.destroy()
+      models.visible = undefined
+      models.index = undefined
+      models.picking = undefined
+    }
     this.fillSampledLinksFboCommand?.destroy()
     this.fillSampledLinksFboCommand = undefined
     this.pickingReadback?.destroy()
@@ -1196,7 +1052,11 @@ export class Lines extends CoreModule {
     return new Model(this.device, {
       vs: drawLineVert,
       fs: drawLineFrag,
-      modules: [conicParametricCurveModule, pickingColorModule, pointSizeModule, exitRampModule],
+      modules: [
+        conicParametricCurveModule,
+        pickingColorModule,
+        ...(this.hasArrowsAtTarget ? [pointSizeModule, exitRampModule] : []),
+      ],
       topology: 'triangle-strip',
       vertexCount: this.curveLineGeometry?.length ?? 0,
       attributes: this.getDrawCurveCommandAttributes(),
@@ -1217,7 +1077,7 @@ export class Lines extends CoreModule {
       defines: {
         USE_UNIFORM_BUFFERS: true,
         EXIT_DEFAULT_COLOR_CHANNEL: glslFloatLiteral(EXIT_DEFAULT_COLOR_CHANNEL),
-        EXIT_DEFAULT_SIZE: glslFloatLiteral(EXIT_DEFAULT_SIZE),
+        ...(this.hasArrowsAtTarget && { TARGET_ARROWS: true, EXIT_DEFAULT_SIZE: glslFloatLiteral(EXIT_DEFAULT_SIZE) }),
         EDGE_RAMP_PX: glslFloatLiteral(EDGE_RAMP_PX),
       } as unknown as Record<string, boolean>,
       bindings: {
@@ -1244,8 +1104,14 @@ export class Lines extends CoreModule {
   }
 
   private setDrawCurveCommandAttributes (attributes: DrawCurveCommandAttributes): void {
-    this.drawCurveCommand?.setAttributes(attributes)
-    this.drawCurvePickingCommand?.setAttributes(attributes)
+    // Also update inactive passes so a variant never holds a resized buffer or stale curve.
+    for (const models of [this.standardModels, this.targetModels]) {
+      for (const model of [models.visible, models.index, models.picking]) {
+        if (!model) continue
+        model.setAttributes(attributes)
+        if (attributes.position) model.setVertexCount(this.curveLineGeometry?.length ?? 0)
+      }
+    }
   }
 
   /**
@@ -1292,12 +1158,15 @@ export class Lines extends CoreModule {
     this.linkStatusTextureSize = 0
   }
 
-  /** The uniforms every links draw shares — the visible pass and the host picking pass. */
-  private getDrawUniforms (): Parameters<NonNullable<typeof this.drawLineUniformStore>['setUniforms']>[0] {
+  /** Shader modes are 0 for visible links, 1 for the internal index and 3 for host picking. */
+  private getDrawUniforms (
+    renderMode: 0 | 1 | 3, pickingAlpha = 1, pickingIndexOffset = 0
+  ): Parameters<NonNullable<typeof this.drawLineUniformStore>['setUniforms']>[0] {
     const { config, store } = this
     const hasHighlighting = config.highlightedLinkIndices !== undefined
-    // One hovered link is drawn: a host's, when it set one, else the pointer's
-    const hoveredLinkIndex = store.hostHoveredLinkIndex ?? store.hoveredLinkIndex ?? -1
+    // Internal picking follows the pointer even when a host supplies its own hover.
+    const hostHover = renderMode === 1 ? undefined : store.hostHoveredLinkIndex
+    const hoveredLinkIndex = hostHover ?? store.hoveredLinkIndex ?? -1
     return {
       drawLineUniforms: {
         transformationMatrix: store.transformationMatrix4x4,
@@ -1314,7 +1183,7 @@ export class Lines extends CoreModule {
         curvedLinkSegments: config.curvedLinks ? config.curvedLinkSegments : 1,
         scaleLinksOnZoom: config.scaleLinksOnZoom ? 1 : 0,
         maxPointSize: store.maxPointSize,
-        renderMode: 0.0, // Normal rendering
+        renderMode,
         hoveredLinkIndex,
         hoveredLinkWidthIncrease: config.hoveredLinkWidthIncrease,
         isLinkHighlightingActive: hasHighlighting ? 1 : 0,
@@ -1332,10 +1201,15 @@ export class Lines extends CoreModule {
         linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
         linkBlending: config.linkBlending ? 1 : 0,
         pixelRatio: config.pixelRatio,
-        ...this.getPointSizeUniforms(),
+        pointSizeScale: config.pointSizeScale,
+        scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0,
+        pointDefaultSize: config.pointDefaultSize,
+        animatePointSizes: this.shouldAnimatePointSizes ? 1 : 0,
       },
       drawLineFragmentUniforms: {
-        renderMode: 0.0, // Normal rendering
+        renderMode,
+        pickingAlpha,
+        pickingIndexOffset,
         linkDashLength: config.linkDashLength,
         linkDashGap: config.linkDashGap,
         linkColorInterpolateFromEndpoints: config.linkColorInterpolateFromEndpoints ? 1 : 0,
@@ -1343,21 +1217,6 @@ export class Lines extends CoreModule {
         hoveredLinkColor: ensureVec4(store.hoveredLinkColor, [-1, -1, -1, -1]),
         linkBlending: config.linkBlending ? 1 : 0,
       },
-    }
-  }
-
-  /** The textures every links draw samples. */
-  /**
-   * What the vertex shader needs to work out the size a point is drawn at, for the
-   * arrowheads that end on the edge of their target point.
-   */
-  private getPointSizeUniforms (): { pointSizeScale: number; scalePointsOnZoom: number; pointDefaultSize: number; animatePointSizes: number } {
-    const { config } = this
-    return {
-      pointSizeScale: config.pointSizeScale,
-      scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0,
-      pointDefaultSize: config.pointDefaultSize,
-      animatePointSizes: this.shouldAnimatePointSizes ? 1 : 0,
     }
   }
 
@@ -1375,11 +1234,10 @@ export class Lines extends CoreModule {
     return texture
   }
 
+  /** The textures shared by all three link passes. */
   private getDrawBindings (points: Points): Record<string, Texture> {
     return {
-      // Otherwise a stand-in the shader never samples: it reads the texture only for a link
-      // with an arrowhead at its target point.
-      pointSizesTexture: this.getPointSizesTexture(points) ?? points.currentPositionTexture,
+      ...(this.hasArrowsAtTarget && { pointSizesTexture: this.getPointSizesTexture(points) ?? points.currentPositionTexture }),
       positionsTexture: points.currentPositionTexture,
       linkStatus: this.linkStatusTexture,
       exitTexture: points.exitTexture,
