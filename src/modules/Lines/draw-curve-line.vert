@@ -194,76 +194,17 @@ float calculateArrowWidth(float arrowWidth) {
 }
 
 #ifdef TARGET_ARROWS
-// The radius, in world units, of the circle the draw shader gives a point: the same size
-// rule as draw-points.vert (source and target size mixed along a size transition, NaN resolved
-// along the exit ramp, the shared zoom and hardware-cap rule, the one-pixel floor), with the
-// image size where the point draws an image and that is larger.
-float pointRadius(ivec2 pointTexel, float exit) {
-  // R = source size, G = target size, B = image size (0 without an image)
-  vec4 sizes = texelFetch(pointSizesTexture, pointTexel, 0);
+// Radius in units of the source-target distance, like arrowLength. Strokes
+// are inset and rings overlay the link, so neither moves the endpoint.
+float targetRadius(ivec2 texel, float exit, float distanceToTarget) {
+  // R/G = source and target sizes, B = image size.
+  vec4 sizes = texelFetch(pointSizesTexture, texel, 0);
   float size = transitionedSize(sizes.r, sizes.g, animatePointSizes, transitionProgress, exit, pointDefaultSize);
-  float pxPerUnit = transformationMatrix[0][0];
-  float shapePx = pointSizePx(size * pointSizeScale, pixelRatio, pxPerUnit, scalePointsOnZoom, maxPointSize);
-  float imagePx = pointSizePx(sizes.b * pointSizeScale, pixelRatio, pxPerUnit, scalePointsOnZoom, maxPointSize);
-  // A size of 0 draws nothing; anything else is never smaller than a pixel.
-  if (max(shapePx, imagePx) <= 0.0) return 0.0;
-  float diameterPx = min(max(max(shapePx, 1.0), imagePx), maxPointSize * pixelRatio);
-  // Device px → CSS px → world, the same chain as the edge ramp below.
-  return 0.5 * diameterPx / pixelRatio / pxPerUnit;
-}
-
-// The curve parameter where straight piece `index` of the drawn link starts: the link is drawn
-// as straight pieces between the curve points at the parameters of getCurveLineGeometry.
-float curveKnot(float index) {
-  float u = 2.0 * index / curvedLinkSegments - 1.0;
-  return 0.5 * (u * abs(u) + 1.0);
-}
-
-// Where the drawn link is at curve parameter t. Between the ends of a straight piece it lies
-// inside the curve: the fewer the pieces, the further.
-vec2 drawnCurvePoint(vec2 a, vec2 b, vec2 controlPoint, float t, float w) {
-  float s = 2.0 * t - 1.0;
-  float u = sign(s) * sqrt(abs(s));
-  float index = clamp(floor(0.5 * (u + 1.0) * curvedLinkSegments), 0.0, curvedLinkSegments - 1.0);
-  float t0 = curveKnot(index);
-  float t1 = curveKnot(index + 1.0);
-  return mix(
-    conicParametricCurve(a, b, controlPoint, t0, w),
-    conicParametricCurve(a, b, controlPoint, t1, w),
-    (t - t0) / (t1 - t0)
-  );
-}
-
-// The last curve parameter in [0, tMax] where the drawn link is `radius` away from `center`,
-// for a `center` that lies on the link at tMax or after it. Searched back from tMax, because a
-// strongly curved link can leave that circle and enter it again: the part before its last
-// entry is outside. Checked at the ends of the straight pieces: a piece with both ends inside
-// the circle is inside as a whole. 0.0 when the circle covers the link up to tMax.
-float curveParameterAtDistance(vec2 a, vec2 b, vec2 controlPoint, float w, vec2 center, float radius, float tMax) {
-  float hi = tMax;
-  vec2 pointHi = drawnCurvePoint(a, b, controlPoint, tMax, w);
-  if (length(pointHi - center) >= radius) return tMax;
-  float s = 2.0 * tMax - 1.0;
-  float u = sign(s) * sqrt(abs(s));
-  int last = int(clamp(floor(0.5 * (u + 1.0) * curvedLinkSegments), 0.0, curvedLinkSegments - 1.0));
-  for (int i = last; i >= 0; i--) {
-    float lo = curveKnot(float(i));
-    vec2 pointLo = conicParametricCurve(a, b, controlPoint, lo, w);
-    if (length(pointLo - center) > radius) {
-      // Where the straight piece from pointLo (outside) to pointHi (inside) crosses the circle
-      vec2 piece = pointHi - pointLo;
-      vec2 fromCenter = pointLo - center;
-      float pieceSq = max(dot(piece, piece), 1e-12);
-      float along = dot(fromCenter, piece);
-      vec2 toHi = pointHi - center;
-      float cross2 = fromCenter.x * toHi.y - fromCenter.y * toHi.x;
-      float discriminant = max(pieceSq * radius * radius - cross2 * cross2, 0.0);
-      return mix(lo, hi, clamp((-along - sqrt(discriminant)) / pieceSq, 0.0, 1.0));
-    }
-    hi = lo;
-    pointHi = pointLo;
-  }
-  return 0.0;
+  float zoom = transformationMatrix[0][0];
+  float diameter = pointSizePx(max(size, sizes.b) * pointSizeScale, pixelRatio, zoom, scalePointsOnZoom, maxPointSize);
+  // A size of 0 draws nothing. A positive point is at least one device pixel.
+  if (diameter > 0.0) diameter = max(diameter, 1.0);
+  return 0.5 * diameter / (pixelRatio * zoom * distanceToTarget);
 }
 #endif
 
@@ -322,12 +263,14 @@ void main() {
     vEndpointColorB = resolveColor(texelFetch(pointColorsTexture, pointTexelB, 0), exitB);
   }
 
-  // Calculate direction vector and its perpendicular
+  // A coincident pair has no direction. Cull it before normalizing.
   vec2 xBasis = b - a;
-  vec2 yBasis = normalize(vec2(-xBasis.y, xBasis.x));
-
-  // Calculate link distance and control point for curved link
   float linkDist = length(xBasis);
+  if (linkDist <= 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  vec2 yBasis = normalize(vec2(-xBasis.y, xBasis.x));
   float h = curvedLinkControlPointDistance;
   vec2 controlPoint = (a + b) / 2.0 + yBasis * linkDist * h;
 
@@ -379,20 +322,21 @@ void main() {
 #ifdef TARGET_ARROWS
   vArrowTip = 1.0;
   if (arrow > 1.5) {
-    float targetRadius = pointRadius(pointTexelB, exitB);
-    if (curvedLinkSegments > 1.0) {
-      vArrowTip = curveParameterAtDistance(a, b, controlPoint, curvedWeight, b, targetRadius, 1.0);
-      vec2 tip = drawnCurvePoint(a, b, controlPoint, vArrowTip, curvedWeight);
-      float arrowBase = curveParameterAtDistance(a, b, controlPoint, curvedWeight, tip, arrowLength * linkDist, vArrowTip);
-      arrowLength = vArrowTip - arrowBase;
-    } else {
-      // A straight link: the curve parameter is the fraction of the link's length.
-      vArrowTip = clamp(1.0 - targetRadius / linkDist, 0.0, 1.0);
-      arrowLength = min(arrowLength, vArrowTip);
+    // Sprite Y (gl_PointCoord) runs downwards, world Y runs upwards.
+    vec2 direction = vec2(-xBasis.x, xBasis.y) / linkDist;
+    float radius = targetRadius(pointTexelB, exitB, linkDist);
+    vec2 extent = arrowExtent(
+      radius, direction, arrowLength,
+      curvedLinkSegments, curvedWeight, curvedLinkControlPointDistance
+    );
+    vArrowTip = 1.0 - extent.x;
+    arrowLength = min(extent.y, vArrowTip);
+    if (vArrowTip <= 0.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
     }
   }
 #endif
-
   useArrow = arrow;
   if (useArrow > 0.5) {
     linkWidth += arrowWidthDifference;

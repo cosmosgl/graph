@@ -3,6 +3,7 @@ import { Model } from '@luma.gl/engine'
 import { CoreModule, BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
 import type { Mat4Array } from '@/graph/modules/Store'
 import { conicParametricCurveModule } from '@/graph/modules/Lines/conic-curve-module'
+import { arrowPlacementModule } from '@/graph/modules/Lines/arrow-placement-module'
 import { pickingColorModule } from '@/graph/modules/Shared/picking-color-module'
 import drawLineFrag from '@/graph/modules/Lines/draw-curve-line.frag?raw'
 import drawLineVert from '@/graph/modules/Lines/draw-curve-line.vert?raw'
@@ -1055,7 +1056,7 @@ export class Lines extends CoreModule {
       modules: [
         conicParametricCurveModule,
         pickingColorModule,
-        ...(this.hasArrowsAtTarget ? [pointSizeModule, exitRampModule] : []),
+        ...(this.hasArrowsAtTarget ? [pointSizeModule, exitRampModule, arrowPlacementModule] : []),
       ],
       topology: 'triangle-strip',
       vertexCount: this.curveLineGeometry?.length ?? 0,
