@@ -76,7 +76,7 @@ export class ForceCollision implements ContactPass {
     const padding = config.simulationCollisionPadding
     const maxRadius = (radius > 0 ? radius : maxResolvedSize * 0.5) + padding
     if (iteration === 0) {
-      params.write(new Float32Array([count, config.simulationCollision, radius, padding, maxRadius, store.alpha, config.simulationCollisionCooling, 0]))
+      params.write(new Float32Array([config.simulationCollision, radius, padding, store.alpha, config.simulationCollisionCooling]))
     }
     const groups = workgroupGrid(Math.ceil(count / 64), this.device.limits.maxComputeWorkgroupsPerDimension)
     if (!hash) {

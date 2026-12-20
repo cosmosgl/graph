@@ -15,8 +15,8 @@ export class ForceMouse implements ForcePass<[forces: Buffer, x: number, y: numb
   private readonly params: Buffer
   private readonly program: Kernel
 
-  public constructor (device: Device, private readonly count: number) {
-    this.groups = workgroupGrid(Math.ceil(this.count / 64), device.limits.maxComputeWorkgroupsPerDimension)
+  public constructor (device: Device, count: number) {
+    this.groups = workgroupGrid(Math.ceil(count / 64), device.limits.maxComputeWorkgroupsPerDimension)
     try {
       this.params = this.scope.own(upload(device, new Float32Array(4), Buffer.UNIFORM))
       this.program = kernel(device, this.scope, mouseSource, 'main', [['positions', read], ['forces', write], ['params', uniform]])
@@ -27,7 +27,7 @@ export class ForceMouse implements ForcePass<[forces: Buffer, x: number, y: numb
   }
 
   public encode (pass: ComputePass, positions: Buffer, forces: Buffer, x: number, y: number, strength: number): void {
-    this.params.write(new Float32Array([x, y, strength, this.count]))
+    this.params.write(new Float32Array([x, y, strength, 0]))
     this.program.dispatch(pass, { ...this.groups, bindings: { positions, forces, params: this.params } })
   }
 

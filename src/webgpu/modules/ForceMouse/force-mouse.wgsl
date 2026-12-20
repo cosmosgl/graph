@@ -1,12 +1,12 @@
 @group(0) @binding(0) var<storage, read> positions: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> forces: array<vec4f>;
-// Pointer world X/Y, signed repulsion strength and logical point count.
+// Pointer world X/Y and signed repulsion strength.
 @group(0) @binding(2) var<uniform> params: vec4f;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) invocation: vec3u, @builtin(num_workgroups) groups: vec3u) {
   let index = invocation.x + invocation.y * groups.x * 64u;
-  if (index >= u32(params.w)) { return; }
+  if (index >= arrayLength(&positions)) { return; }
   let point = positions[index];
   if (point.w > 0.5) {
     forces[index] = vec4f(0.);

@@ -1,4 +1,4 @@
-struct Params { count: f32, alpha: f32, repulsion: f32, nearLimit: f32, friction: f32, stepGuard: f32, pad0: f32, pad1: f32 }
+struct Params { friction: f32, stepGuard: f32, alpha: f32, repulsion: f32, nearLimit: f32 }
 @group(0) @binding(0) var<storage, read> positions: array<vec4<f32>>;
 @group(0) @binding(1) var<storage, read> samples: array<vec2<f32>>;
 @group(0) @binding(2) var<uniform> params: Params;
@@ -31,11 +31,12 @@ fn finishForce(sums: Sums, randomDir: vec2<f32>) -> vec4<f32> {
 @compute @workgroup_size(64)
 fn direct(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  if (i >= u32(params.count)) { return; }
+  let count = arrayLength(&positions);
+  if (i >= count) { return; }
   let p = positions[i];
   if (p.w > 0.5) { forces[i] = vec4(0.); return; }
   var sums = Sums(vec2(0.), vec2(0.));
-  for (var j = 0u; j < u32(params.count); j++) {
+  for (var j = 0u; j < count; j++) {
     if (i != j) { sums = addPair(p.xy, positions[j], samples[i], sums); }
   }
   forces[i] = finishForce(sums, samples[i]);

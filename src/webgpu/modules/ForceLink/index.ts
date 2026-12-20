@@ -50,12 +50,12 @@ export class ForceLink {
   public constructor (
     private readonly device: Device,
     scope: Scope,
-    private readonly count: number,
+    count: number,
     private readonly store: Store,
     private readonly program: Kernel
   ) {
     this.groups = workgroupGrid(Math.ceil(count / 64), device.limits.maxComputeWorkgroupsPerDimension)
-    this.params = scope.own(upload(device, new Float32Array(12), Buffer.UNIFORM))
+    this.params = scope.own(upload(device, new Float32Array(8), Buffer.UNIFORM))
   }
 
   public static checkCapacity (device: Device, data: GraphData): void {
@@ -101,7 +101,6 @@ export class ForceLink {
     this.params.write(new Float32Array([
       config.simulationLinkSpring, config.simulationLinkDistance, minLinkDistanceMultiplier, maxLinkDistanceMultiplier,
       this.store.alpha, config.simulationCollision ? 1 : 0, config.simulationCollisionRadius ?? 0, config.simulationCollisionPadding,
-      this.count,
     ]))
   }
 

@@ -73,6 +73,7 @@ export function createState (device: Device, packed: Float32Array, store: Store,
   const groups = workgroupGrid(Math.ceil(count / 64), axisLimit)
   try {
     const own = scope.own
+    // Force kernels use arrayLength(&positions) for an exact point count, even above 2^24.
     const positions: [Buffer, Buffer] = [own(upload(device, packed)), own(upload(device, packed))]
 
     const levels: Array<{ groups: WorkgroupGrid; output: Buffer; centroidParams: Buffer; boundsParams: Buffer }> = []
@@ -97,8 +98,9 @@ export function createState (device: Device, packed: Float32Array, store: Store,
     }
     const gravity = new ForceGravity(device, scope, programs.gravity, groups, store)
     const center = new ForceCenter(device, scope, programs.center, groups)
+    // Direct repulsion shares the integration uniform and reads the three values after friction and stepGuard.
     const integrationParams = own(upload(device, new Float32Array(8), uniformUsage))
-    const collisionIntegrator = own(upload(device, new Float32Array(8), uniformUsage))
+    const collisionIntegrator = own(upload(device, new Float32Array(4), uniformUsage))
     const links = new ForceLink(device, scope, count, store, programs.spring)
     const manyBody = new ForceManyBody(device, count, store, programs.repulsion)
     let forces: Buffer | undefined
@@ -198,7 +200,7 @@ export function createState (device: Device, packed: Float32Array, store: Store,
         const active = pointer
         const forces = forceBuffer()
         const friction = getFriction(cfg.simulationFriction)
-        integrationParams.write(new Float32Array([count, store.alpha, 0, 0, friction, store.stepGuard, 0, 0]))
+        integrationParams.write(new Float32Array([friction, store.stepGuard]))
         run(pass => {
           active.encode(pass, positions[current], forces, x, y, cfg.simulationRepulsionFromMouse)
           integrate(pass)
@@ -214,12 +216,12 @@ export function createState (device: Device, packed: Float32Array, store: Store,
         const alpha = store.alpha
         const nearLimit = manyBody.nearLimit
         const friction = getFriction(cfg.simulationFriction)
-        integrationParams.write(new Float32Array([count, alpha, cfg.simulationRepulsion, nearLimit, friction, store.stepGuard, 0, 0]))
+        integrationParams.write(new Float32Array([friction, store.stepGuard, alpha, cfg.simulationRepulsion, nearLimit]))
         manyBody.prepare(cfg, measureOccupancy)
         if (cfg.simulationLinkSpring) links.prepare(cfg)
         if (cfg.simulationCollision) {
           collision ??= new ForceCollision(device, count, store)
-          collisionIntegrator.write(new Float32Array([count, alpha, 0, 0, 1, store.stepGuard, 0, 0]))
+          collisionIntegrator.write(new Float32Array([1, store.stepGuard]))
         }
         run(pass => {
           if (cfg.simulationGravity) {

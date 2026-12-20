@@ -99,7 +99,7 @@ export class Clusters implements Attraction {
 
   public encode (pass: ComputePass, positions: Buffer, forces: Buffer, alpha: number, strength: number): void {
     this.reducePositions(pass, positions)
-    this.params.write(new Float32Array([this.count, alpha, strength, 0]))
+    this.params.write(new Float32Array([0, 0, alpha, strength]))
     const bindings = {
       positions,
       aggregates: this.aggregates,

@@ -10,9 +10,9 @@ function limitStorageTo128Bytes (device: Device): void {
 
 it('preserves the last row through static queries, enabling every force, a pointer kick and a later pause', async () => {
   const count = 97 * 256 + 1
-  const pinned = count - 3
-  const moving = count - 2
-  const absent = count - 1
+  const absent = count - 3
+  const pinned = count - 2
+  const moving = count - 1
   const positions = new Float32Array(count * 2).fill(NaN)
   positions.set([110, 100], 0)
   positions.set([120, 100, 122, 100], pinned * 2)

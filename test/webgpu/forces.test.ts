@@ -127,7 +127,7 @@ describe('WebGPU simulation forces', () => {
       }
       const edges = scope.own(upload(device, records))
       const sizes = scope.own(upload(device, new Float32Array(count)))
-      const params = scope.own(upload(device, Float32Array.of(1, 2, 1, 1, 1, 0, 0, 0, count, 0, 0, 0), Buffer.UNIFORM))
+      const params = scope.own(upload(device, Float32Array.of(1, 2, 1, 1, 1, 0, 0, 0), Buffer.UNIFORM))
       const forces = scope.own(upload(device, new Float32Array(count * 4).fill(99)))
       const pass = device.beginComputePass()
       try {

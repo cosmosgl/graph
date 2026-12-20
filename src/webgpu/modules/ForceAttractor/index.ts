@@ -18,11 +18,10 @@ export class ForceAttractor implements Attraction {
   private readonly groups: WorkgroupGrid
   private readonly params: Buffer
   private readonly program: Kernel
-  private readonly count: number
 
   private constructor (device: Device, packed: Float32Array) {
-    this.count = packed.length / 4
-    this.groups = workgroupGrid(Math.ceil(this.count / 64), device.limits.maxComputeWorkgroupsPerDimension)
+    const count = packed.length / 4
+    this.groups = workgroupGrid(Math.ceil(count / 64), device.limits.maxComputeWorkgroupsPerDimension)
     try {
       this.attractors = this.scope.own(upload(device, packed))
       this.params = this.scope.own(upload(device, new Float32Array(4), Buffer.UNIFORM))
@@ -52,7 +51,7 @@ export class ForceAttractor implements Attraction {
   }
 
   public encode (pass: ComputePass, positions: Buffer, forces: Buffer, alpha: number, strength: number): void {
-    this.params.write(new Float32Array([this.count, alpha, strength, 0]))
+    this.params.write(new Float32Array([0, 0, alpha, strength]))
     this.program.dispatch(pass, { ...this.groups, bindings: { positions, attractors: this.attractors, forces, params: this.params } })
   }
 

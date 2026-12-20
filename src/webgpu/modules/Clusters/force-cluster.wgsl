@@ -8,7 +8,7 @@
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) groups: vec3u) {
   let index = id.x + id.y * groups.x * 64u;
-  if (index >= u32(params.x)) { return; }
+  if (index >= arrayLength(&positions)) { return; }
   forces[index] = vec4f(0.);
   let group = membership[index]; let point = positions[index];
   if (group < 0 || point.w > 0.5) { return; }
@@ -20,7 +20,7 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) group
   let delta = vec2f(springSub(destination.x, point.x), springSub(destination.y, point.y));
   let distance = springRoot(springAdd(springMul(delta.x, delta.x), springMul(delta.y, delta.y)));
   if (distance > 0.) {
-    let magnitude = springMul(springMul(springMul(params.y, distance), params.z), strengths[index]);
+    let magnitude = springMul(springMul(springMul(params.z, distance), params.w), strengths[index]);
     forces[index] = vec4f(springMul(magnitude, springDiv(delta.x, distance)), springMul(magnitude, springDiv(delta.y, distance)), 0., 0.);
   }
 }
