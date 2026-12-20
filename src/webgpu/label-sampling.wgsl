@@ -21,10 +21,10 @@ fn label(i: u32, origin: vec2f) -> vec4f {
     let p = points[i];
     return vec4f(p.xy - origin, 0, p.w);
   }
-  let e = edges[i].geometry.xy;
-  if (any(e < vec2f(0)) || any(e != floor(e)) || any(e >= vec2f(f32(view.pointCount)))) { return vec4f(0,0,0,1); }
-  let a = points[u32(e.x)];
-  let b = points[u32(e.y)];
+  let e = edges[i].endpoints;
+  if (any(e >= vec2u(view.pointCount))) { return vec4f(0,0,0,1); }
+  let a = points[e.x];
+  let b = points[e.y];
   let d = b.xy - a.xy;
   let middle = (a.xy - origin) + 0.5 * d + vec2f(-d.y, d.x) * view.bend;
   var angle = 0.0;

@@ -192,7 +192,10 @@ it('patches only changed link highlight words and preserves resident link record
   const buffers = (): Buffer[] => allocations.mock.results.flatMap(result => result.type === 'return' ? [result.value] : [])
   try {
     graph.setPointPositions(Float32Array.of(24, 64, 104, 64, 68, 44))
-    graph.setLinks(Float32Array.from({ length: linkCount * 2 }, (_, index) => index % 3))
+    const links = Uint32Array.from({ length: linkCount * 2 }, (_, index) => index % 3)
+    // Check the uploaded record directly without allocating 16 million points.
+    links[1] = 2 ** 24 + 1
+    graph.setLinks(links)
     graph.setLinkWidths(Float32Array.from({ length: linkCount }, (_, index) => 1 + index % 5))
     graph.setLinkColors(Float32Array.from({ length: linkCount * 4 }, (_, index) => (index % 4 + 1) / 4))
     graph.setLinkStyles(patterns)
@@ -207,11 +210,12 @@ it('patches only changed link highlight words and preserves resident link record
     try {
       const position = graph.getPointPositionBuffer()!
       const topology = graph.simulation.data.linkTopologyRevision
-      async function readRecords (): Promise<Float32Array> {
+      async function readRecords (): Promise<Uint32Array> {
         const bytes = await linkStyle.readAsync()
-        return new Float32Array(bytes.buffer, bytes.byteOffset, linkCount * linkStride)
+        return new Uint32Array(bytes.buffer, bytes.byteOffset, linkCount * linkStride)
       }
       const original = await readRecords()
+      expect(original[1]).toBe(links[1])
       for (let index = 0; index < linkCount; index++) {
         expect(original[index * linkStride + 3]).toBe(patterns[index]! + (arrows[index] ? 4 : 0))
       }

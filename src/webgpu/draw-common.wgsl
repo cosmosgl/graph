@@ -99,11 +99,10 @@ fn currentLink(i: u32) -> Link {
     let previous = resolveLink(previousLinks[i], params.linkDefaultWidth, params.linkDefaultColor);
     edge = interpolateLink(previous, edge, params.transition.x, u32(params.animatedStyles.y));
   }
-  let flags = u32(edge.geometry.w);
-  if ((flags & linkGreyedFlag) != 0u) {
+  if ((edge.flags & linkGreyedFlag) != 0u) {
     edge.color.a *= select(0.0, params.linkGreyoutOpacity, params.link.w > 0.0);
   }
-  edge.geometry.w = f32(flags & ~linkGreyedFlag);
+  edge.flags &= ~linkGreyedFlag;
   return edge;
 }
 

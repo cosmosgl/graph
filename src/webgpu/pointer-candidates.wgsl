@@ -58,14 +58,14 @@ fn candidates(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocatio
       }
     }
   }
-  if (i < params.count.y) {
-    let edge = links[i].geometry;
-    let a = positions[u32(edge.x)];
-    let b = positions[u32(edge.y)];
+  if (i < params.count.y && all(links[i].endpoints < vec2u(params.count.x))) {
+    let edge = links[i];
+    let a = positions[edge.endpoints.x];
+    let b = positions[edge.endpoints.y];
     let start = (ndc(a.xy) * vec2f(0.5,-0.5) + 0.5) * params.viewport.zw;
     let end = (ndc(b.xy) * vec2f(0.5,-0.5) + 0.5) * params.viewport.zw;
-    let arrow = (u32(edge.w) & linkArrowFlag) != 0u;
-    let edgeWidth = resolveLinkValue(edge.z, params.linkDefaultWidth);
+    let arrow = (edge.flags & linkArrowFlag) != 0u;
+    let edgeWidth = resolveLinkValue(edge.width, params.linkDefaultWidth);
     let width = min(edgeWidth * params.query.w * select(1.0,params.width.x,arrow), select(64.0,128.0,arrow));
     // The rasterizer offsets the endpoints in world space before projecting;
     // allow a float rounding unit at either endpoint as well as the AA fringe.

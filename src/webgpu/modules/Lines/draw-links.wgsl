@@ -25,9 +25,9 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
   var out: Ribbon;
   out.position = vec4f(2,2,2,1);
   let edge = currentLink(index);
-  let source = u32(edge.geometry.x);
-  let targetIndex = u32(edge.geometry.y);
-  if (source >= u32(params.modes.z) || targetIndex >= u32(params.modes.z)) { return out; }
+  if (any(edge.endpoints >= vec2u(arrayLength(&positions)))) { return out; }
+  let source = edge.endpoints.x;
+  let targetIndex = edge.endpoints.y;
   let a = positions[source];
   let b = positions[targetIndex];
   if (params.modes.x > 0.0 && (a.w > 0.5 || b.w > 0.5)) { return out; }
@@ -37,7 +37,7 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
   if (presence <= 0.0) { return out; }
   let delta = b.xy - a.xy;
   let lengthWorld = length(delta);
-  let baseWidth = edge.geometry.z * params.link.x;
+  let baseWidth = edge.width * params.link.x;
   if (lengthWorld <= 0.0 || baseWidth <= 0.0 || edge.color.a <= 0.0) { return out; }
 
   let zoom = params.camera.z;
@@ -59,7 +59,7 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
             - conic(a.xy,b.xy,control,max(0.0,t - 1.0 / steps),params.curve.y);
   }
 
-  let arrow = edge.geometry.w >= 4.0;
+  let arrow = (edge.flags & linkArrowFlag) != 0u;
   let arrowWidth = baseWidth * 2.0 * params.modes.y;
   let width = select(baseWidth, max(baseWidth,arrowWidth), arrow);
   let arrowFraction = max(0.0,arrowWidth - baseWidth) / width;
@@ -81,7 +81,7 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
   out.geometry = vec4f(ramp / carrier, arrowFraction, min(0.3, (0.866 * scaledArrow * 2.0) / lengthWorld), carrier * unit);
   out.span = lengthWorld * unit;
   out.coord = vec2f(t,across);
-  out.style = u32(edge.geometry.w);
+  out.style = edge.flags;
   out.index = index;
 
   let normal = normalize(vec2f(-tangent.y,tangent.x));

@@ -9,7 +9,9 @@ struct Point {
   strokeDefaultWidthWeight: f32,
 }
 struct Link {
-  geometry: vec4f,         // point indices, width, pattern + arrow/greyed flags
+  endpoints: vec2u,
+  width: f32,
+  flags: u32,              // pattern + arrow/greyed flags
   color: vec4f,
 }
 
@@ -82,7 +84,7 @@ fn resolveLinkValue(value: f32, fallback: f32) -> f32 {
 
 fn resolveLink(edge: Link, defaultWidth: f32, defaultColor: vec4f) -> Link {
   var resolved = edge;
-  resolved.geometry.z = resolveLinkValue(edge.geometry.z, defaultWidth);
+  resolved.width = resolveLinkValue(edge.width, defaultWidth);
   let colorDefaults = (bitcast<vec4u>(edge.color) & vec4u(0x7fffffffu)) > vec4u(0x7f800000u);
   resolved.color = select(edge.color, defaultColor, colorDefaults);
   return resolved;
@@ -91,7 +93,7 @@ fn resolveLink(edge: Link, defaultWidth: f32, defaultColor: vec4f) -> Link {
 fn interpolateLink(previous: Link, next: Link, time: f32, channels: u32) -> Link {
   var edge = next;
   if ((channels & linkColorChannel) != 0u) { edge.color = mix(previous.color, next.color, time); }
-  if ((channels & linkWidthChannel) != 0u) { edge.geometry.z = mix(previous.geometry.z, next.geometry.z, time); }
+  if ((channels & linkWidthChannel) != 0u) { edge.width = mix(previous.width, next.width, time); }
   return edge;
 }
 
@@ -110,7 +112,7 @@ fn freezeLink(previous: Link, next: Link, time: f32, channels: u32, defaultWidth
     }
   }
   if ((channels & linkWidthChannel) != 0u) {
-    edge.geometry.z = freezeLinkValue(previous.geometry.z, next.geometry.z, time, defaultWidth);
+    edge.width = freezeLinkValue(previous.width, next.width, time, defaultWidth);
   }
   return edge;
 }

@@ -6,6 +6,5 @@ fn main(@builtin(global_invocation_id) invocation: vec3u, @builtin(num_workgroup
   let i = invocation.x + invocation.y * groups.x * 64u;
   if (i + 1u >= arrayLength(&styleFlags)) { return; }
   let mask = styleFlags[0];
-  let current = u32(links[i].geometry.w);
-  links[i].geometry.w = f32((current & ~mask) | (styleFlags[i + 1u] & mask));
+  links[i].flags = (links[i].flags & ~mask) | (styleFlags[i + 1u] & mask);
 }

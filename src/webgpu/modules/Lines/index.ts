@@ -16,8 +16,7 @@ export const linkStride = 8
 const patternMask = 3
 const arrowFlag = 4
 const greyedFlag = 8
-// The largest u32 value that fits exactly in a Float32 link record.
-const missingEndpoint = 0xffffff00
+const missingEndpoint = 0xffffffff
 
 type LinkRgb = [number, number, number]
 const laneSources = { colors: updateColors, widths: updateWidths, highlights: updateHighlights, styleFlags: updateStyleFlags }
@@ -45,6 +44,8 @@ function packLinks (data: GraphData, highlights?: HighlightMask): {
 } {
   const linkCount = data.linksNumber ?? 0
   const edges = new Float32Array(linkCount * linkStride)
+  // Write integer fields in the same Link record without rounding point indices above 2^24.
+  const words = new Uint32Array(edges.buffer)
   const defaultColor = data.linkDefaultRgba
   const uniform: UniformLinkRgb = { rgb: [0, 0, 0], inheritedChannels: 0, explicitChannels: 0 }
   let hasOnlySolidLinks = true
@@ -53,11 +54,11 @@ function packLinks (data: GraphData, highlights?: HighlightMask): {
     const at = i * linkStride
     const source = data.links?.[2 * i] ?? -1
     const target = data.links?.[2 * i + 1] ?? -1
-    edges[at] = Number.isInteger(source) && source >= 0 ? source : missingEndpoint
-    edges[at + 1] = Number.isInteger(target) && target >= 0 ? target : missingEndpoint
+    words[at] = Number.isInteger(source) && source >= 0 && source < missingEndpoint ? source : missingEndpoint
+    words[at + 1] = Number.isInteger(target) && target >= 0 && target < missingEndpoint ? target : missingEndpoint
     edges[at + 2] = data.linkWidths?.[i] ?? NaN
     const style = (data.linkStyles?.[i] ?? 0) + (data.linkArrows?.[i] ? arrowFlag : 0)
-    edges[at + 3] = style + (highlights?.isGreyed(i) ? greyedFlag : 0)
+    words[at + 3] = style + (highlights?.isGreyed(i) ? greyedFlag : 0)
     if (style !== 0) hasOnlySolidLinks = false
     sameRgb &&= hasOnlySolidLinks
     for (let ch = 0; ch < 4; ch++) {

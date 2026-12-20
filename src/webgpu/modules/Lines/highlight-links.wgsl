@@ -10,6 +10,6 @@ fn main(@builtin(global_invocation_id) invocation: vec3u, @builtin(num_workgroup
   let bit = 1u << (lane % 32u);
   if ((word.changed & bit) == 0u) { return; }
   let id = word.index * 32u + lane % 32u;
-  let flags = u32(links[id].geometry.w) & ~linkGreyedFlag;
-  links[id].geometry.w = f32(flags | select(0u, linkGreyedFlag, (word.grey & bit) != 0u));
+  let flags = links[id].flags & ~linkGreyedFlag;
+  links[id].flags = flags | select(0u, linkGreyedFlag, (word.grey & bit) != 0u);
 }

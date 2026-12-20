@@ -429,7 +429,8 @@ it('waits for link records packed for the current point count after direct simul
   const valid = { indices: [0], positions: [120, 128] }
   try {
     graph.setPointPositions(Float32Array.of(40, 128, 200, 128))
-    graph.setLinks(Float32Array.of(0, 1, -1, 0))
+    // Truncating or wrapping invalid indices to u32 would replace link 0 in its cell.
+    graph.setLinks(Float32Array.of(0, 1, -1, 0, 2 ** 32, 1, 0.5, 1))
     graph.render(undefined, 0)
     await expect.poll(() => graph.getSampledLinks()).toMatchObject(valid)
     expect(reads).toHaveLength(1)
