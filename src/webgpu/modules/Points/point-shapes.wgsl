@@ -1,9 +1,9 @@
 fn inradius(shape: u32) -> f32 {
   switch shape {
-    case 1u: { return 0.8; } case 2u: { return 0.9 / sqrt(3.0); }
-    case 3u: { return 0.8 * 1.2 / sqrt(1.2 * 1.2 + 1.0); }
-    case 4u: { return 0.726542528; } case 5u: { return 0.8; }
-    case 6u: { return 0.9 * 0.45; } case 7u: { return 0.3; } default: { return 1.0; }
+    case 1u: { return squareHalfSize; } case 2u: { return triangleHalfEdge / sqrt(3.0); }
+    case 3u: { return diamondHalfSize.x * diamondHalfSize.y / length(diamondHalfSize); }
+    case 4u: { return pentagonApothem; } case 5u: { return hexagonApothem; }
+    case 6u: { return starRadius * starInnerRatio; } case 7u: { return crossArm.y; } default: { return 1.0; }
   }
 }
 // Production signed-distance geometry, expressed in WGSL. coord has the same
@@ -12,48 +12,43 @@ fn distanceToShape(coord: vec2f, shape: u32) -> f32 {
   var p = coord;
   switch shape {
     case 1u: {
-      let d = abs(p) - vec2f(0.8);
+      let d = abs(p) - vec2f(squareHalfSize);
       return length(max(d, vec2f(0.0))) + min(max(d.x, d.y), 0.0);
     }
     case 2u: {
-      let k = sqrt(3.0); let r = 0.9;
-      p.x = abs(p.x) - r; p.y += 0.55;
+      let k = sqrt(3.0); let r = triangleHalfEdge;
+      p.x = abs(p.x) - r; p.y += triangleBase;
       if (p.x + k * p.y > 0.0) { p = vec2f(p.x - k * p.y, -k * p.x - p.y) / 2.0; }
       p.x -= clamp(p.x, -2.0 * r, 0.0);
       return -length(p) * sign(p.y);
     }
     case 3u: {
-      let b = vec2f(0.8, 0.8 * 1.2); p = abs(p);
+      let b = diamondHalfSize; p = abs(p);
       let h = clamp(((b.x - 2.0 * p.x) * b.x - (b.y - 2.0 * p.y) * b.y) / dot(b,b), -1.0, 1.0);
       return length(p - 0.5 * b * vec2f(1.0 - h, 1.0 + h)) * sign(p.x * b.y + p.y * b.x - b.x * b.y);
     }
     case 4u: {
-      let k = vec3f(0.809016994, 0.587785252, 0.726542528); let r = 0.726542528;
-      p.x = abs(p.x);
-      p -= 2.0 * min(dot(vec2f(-k.x, k.y), p), 0.0) * vec2f(-k.x, k.y);
-      p -= 2.0 * min(dot(vec2f(k.x, k.y), p), 0.0) * vec2f(k.x, k.y);
-      p -= vec2f(clamp(p.x, -r * k.z, r * k.z), r);
+      p = foldPentagon(p);
+      let halfEdge = pentagonApothem * 0.726542528;
+      p -= vec2f(clamp(p.x, -halfEdge, halfEdge), pentagonApothem);
       return length(p) * sign(p.y);
     }
     case 5u: {
-      let k = vec3f(-0.866025404, 0.5, 0.577350269); p = abs(p);
-      p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
-      p -= vec2f(clamp(p.x, -k.z * 0.8, k.z * 0.8), 0.8);
+      let k = vec2f(-hexagonNormal.x, hexagonNormal.y);
+      let halfEdge = 0.577350269 * hexagonApothem;
+      p = abs(p);
+      p -= 2.0 * min(dot(k, p), 0.0) * k;
+      p -= vec2f(clamp(p.x, -halfEdge, halfEdge), hexagonApothem);
       return length(p) * sign(p.y);
     }
     case 6u: {
-      let k1 = vec2f(0.809016994, -0.587785252); let k2 = vec2f(-k1.x, k1.y);
-      p.x = abs(p.x);
-      p -= 2.0 * max(dot(k1,p), 0.0) * k1;
-      p -= 2.0 * max(dot(k2,p), 0.0) * k2;
-      p.x = abs(p.x); p.y -= 0.9;
-      let ba = 0.45 * vec2f(-k1.y, k1.x) - vec2f(0.0,1.0);
-      let h = clamp(dot(p,ba) / dot(ba,ba), 0.0, 0.9);
-      return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+      p = foldStar(p) - vec2f(0, starRadius);
+      let h = clamp(dot(p, starEdge) / dot(starEdge, starEdge), 0.0, starRadius);
+      return length(p - starEdge * h) * sign(p.y * starEdge.x - p.x * starEdge.y);
     }
     case 7u: {
       p = abs(p); if (p.y > p.x) { p = p.yx; }
-      let q = p - vec2f(0.8,0.3);
+      let q = p - crossArm;
       return length(max(q,vec2f(0.0))) + min(max(q.x,q.y),0.0);
     }
     default: { return length(p) - 1.0; }

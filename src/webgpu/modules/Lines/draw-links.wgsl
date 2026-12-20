@@ -4,10 +4,18 @@ struct Ribbon {
   @location(1) @interpolate(flat) color: vec4f,
   @location(2) @interpolate(flat) geometry: vec4f, // ramp/strip, arrow width fraction, arrow length, dash width
   @location(3) @interpolate(flat) span: f32,
-  @location(4) @interpolate(flat) style: u32, // pattern + 4 for arrowheads
+  @location(4) @interpolate(flat) style: u32, // pattern and arrow flags
   @location(5) @interpolate(flat) index: u32,
   @location(6) @interpolate(flat) sourceColor: vec3f,
   @location(7) @interpolate(flat) targetColor: vec3f,
+  @location(8) @interpolate(flat) arrowTip: f32,
+}
+
+// The strip and arrow search use WebGL's signed-square vertex spacing.
+fn curveParameter(i: u32, steps: f32) -> f32 {
+  let signedStep = 2.0 * f32(i) - steps;
+  let stepsSquared = steps * steps;
+  return (stepsSquared + signedStep * abs(signedStep)) / (2.0 * stepsSquared);
 }
 
 fn conic(a: vec2f, b: vec2f, control: vec2f, t: f32, weight: f32) -> vec2f {
@@ -43,11 +51,7 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
   let zoom = params.camera.z;
   let ratio = params.camera.w;
   let steps = params.curve.x;
-  // The WebGL strip samples a signed quadratic on [-1, 1], then stores t as
-  // float32. Dividing only at the end avoids rounding the parameter twice.
-  let signedStep = 2.0 * f32(vertex / 2u) - steps;
-  let stepsSquared = steps * steps;
-  let t = (stepsSquared + signedStep * abs(signedStep)) / (2.0 * stepsSquared);
+  let t = curveParameter(vertex / 2u, steps);
   let across = select(0.5, -0.5, vertex % 2u > 0u);
   var point = mix(a.xy,b.xy,t);
   var tangent = delta;
@@ -78,7 +82,20 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
   let carrier = max(widthWorld,minWidth) + ramp;
   let unit = select(zoom,1.0,scalesWithZoom);
   let scaledArrow = select(arrowWidth / zoom * fixedScale,arrowWidth,scalesWithZoom);
-  out.geometry = vec4f(ramp / carrier, arrowFraction, min(0.3, (0.866 * scaledArrow * 2.0) / lengthWorld), carrier * unit);
+  var head = min(0.3, (0.866 * scaledArrow * 2.0) / lengthWorld);
+  if (targetArrows && (edge.flags & linkTargetFlag) != 0u) {
+    // Use the displayed point size. Strokes are inset and rings cover the link.
+    let p = currentPoint(targetIndex, targetPresence);
+    let diameter = max(p.metrics.x, p.metrics.w) * params.point.x * ratio * sizeZoom(params.point.y);
+    let radius = select(0.0, max(1.0, diameter) * 0.5 / (ratio * zoom * lengthWorld), diameter > 0.0);
+    let shape = select(u32(p.metrics.y), 0u, drawsImage(p, params.imageCount) || p.metrics.y == 8.0);
+    let direction = vec2f(-delta.x, delta.y) / lengthWorld;
+    let extent = arrowExtent(shape, radius, direction, head);
+    out.arrowTip = 1.0 - extent.x;
+    if (out.arrowTip <= 0.0) { return out; }
+    head = min(extent.y, out.arrowTip);
+  }
+  out.geometry = vec4f(ramp / carrier, arrowFraction, head, carrier * unit);
   out.span = lengthWorld * unit;
   out.coord = vec2f(t,across);
   out.style = edge.flags;
@@ -220,9 +237,10 @@ fn linkPatternMask(input: Ribbon) -> f32 {
   let side = abs(input.coord.y);
   let smoothing = input.geometry.x;
   let arrowLength = input.geometry.z;
-  let arrowEnd = 0.5 + arrowLength * 0.5;
+  let atTarget = targetArrows && (input.style & linkTargetFlag) != 0u;
+  let arrowEnd = select(0.5 + arrowLength * 0.5, input.arrowTip, atTarget);
   let arrowStart = arrowEnd - arrowLength;
-  let arrow = input.style >= 4u;
+  let arrow = (input.style & linkArrowFlag) != 0u;
   let inHead = arrow && t > arrowStart && t < arrowEnd;
   var coverage = fallingRamp(0.5, 0.5 - smoothing, side);
   if (arrow) {
@@ -231,8 +249,10 @@ fn linkPatternMask(input: Ribbon) -> f32 {
     coverage = fallingRamp(bodyEdge + halfRamp, bodyEdge - halfRamp, side);
     if (inHead) {
       let taper = 0.5 * (1.0 - smoothing) * (1.0 - (t - arrowStart) / (arrowEnd - arrowStart));
-      coverage = max(coverage,1.0 - smoothstep(taper-halfRamp,taper+halfRamp,side));
+      let head = 1.0 - smoothstep(taper-halfRamp,taper+halfRamp,side);
+      coverage = select(max(coverage, head), head, atTarget);
     }
+    if (atTarget && t >= arrowEnd) { coverage = 0.0; }
   }
   var mask = 1.0;
   if (params.modes.x == 0.0) { mask = linkPatternMask(input); }

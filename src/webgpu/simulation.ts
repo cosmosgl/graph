@@ -24,7 +24,7 @@ export interface PointPositionBuffer {
   version: number;
 }
 
-export type LinkStyleUpdate = 'colors' | 'widths' | 'both'
+export type LinkStyleUpdate = 'colors' | 'widths' | 'both' | 'arrows'
 
 // Restore the applied model and keep pending inputs available for retry. Restoring
 // references leaves caller edits to borrowed arrays visible through those references.
@@ -364,8 +364,9 @@ export class GraphSimulation {
   public applyLinkStyleUpdate (channel: LinkStyleUpdate, alpha?: number, beforeCommit?: () => void): boolean {
     if (this.pendingUpdates) return false
     withPendingData(this.data, () => {
-      if (channel !== 'widths') this.data.updateLinkColor()
-      if (channel !== 'colors') this.data.updateLinkWidth()
+      if (channel === 'arrows') this.data.updateArrows()
+      if (channel === 'colors' || channel === 'both') this.data.updateLinkColor()
+      if (channel === 'widths' || channel === 'both') this.data.updateLinkWidth()
       beforeCommit?.()
     })
     if (alpha !== undefined) this.store.alpha = alpha

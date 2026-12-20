@@ -59,8 +59,10 @@ export function applyWebGPUDataUpdates ({
   const canUpdateLinksOnly = canUpdateChannels && !pointStyleChanged && !changes.pointImageSizes
   const linkTopologyOnly = canUpdateLinksOnly && simulation.hasOnlyLinkTopologyUpdate
   let linkStyle: LinkStyleUpdate | undefined
-  if (canUpdateLinksOnly && !linkTopologyOnly && !otherLinkEdits) {
-    if (changes.linkColors) linkStyle = changes.linkWidths ? 'both' : 'colors'
+  if (canUpdateLinksOnly && !linkTopologyOnly && !changes.linkStyles && !invalidation.links) {
+    if (changes.linkArrows) {
+      if (!changes.linkColors && !changes.linkWidths) linkStyle = 'arrows'
+    } else if (changes.linkColors) linkStyle = changes.linkWidths ? 'both' : 'colors'
     else if (changes.linkWidths) linkStyle = 'widths'
   }
   const pointStylesOnly = canUpdateChannels && pointStyleChanged &&
@@ -79,7 +81,7 @@ export function applyWebGPUDataUpdates ({
       const uploadStyles = (pointsOnly: boolean, linkStyle?: LinkStyleUpdate): void => {
         renderer.update({
           ...styleAnimation,
-          linkRecordsOnly: linkTopologyOnly || linkStyle === 'both',
+          linkRecordsOnly: linkTopologyOnly || linkStyle === 'both' || linkStyle === 'arrows',
           linkWidthsOnly: linkStyle === 'widths',
           linkColorsOnly: linkStyle === 'colors',
           pointChannels: pointsOnly ? pointChannels : undefined,

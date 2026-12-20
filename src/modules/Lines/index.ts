@@ -1,5 +1,6 @@
 import { Framebuffer, Buffer, Texture, UniformStore, RenderPass, type RenderPipelineParameters } from '@luma.gl/core'
 import { Model } from '@luma.gl/engine'
+import { getCurveSegments } from '@/graph/config'
 import { CoreModule, BASE_PIPELINE_PARAMETERS } from '@/graph/modules/core-module'
 import type { Mat4Array } from '@/graph/modules/Store'
 import { conicParametricCurveModule } from '@/graph/modules/Lines/conic-curve-module'
@@ -674,11 +675,9 @@ export class Lines extends CoreModule {
   }
 
   public updateCurveLineGeometry (): void {
-    const { curvedLinks, curvedLinkSegments } = this.config
     // Curvature changes the rasterized link shapes
     this.isLinkIndexBufferStale = true
-    // Geometry, arrow placement and sampling must agree on the same whole segments.
-    this.curveSegments = curvedLinks && Number.isFinite(curvedLinkSegments) ? Math.max(1, Math.ceil(curvedLinkSegments)) : 1
+    this.curveSegments = getCurveSegments(this.config)
     this.curveLineGeometry = getCurveLineGeometry(this.curveSegments)
 
     // Flatten the 2D array to 1D

@@ -1105,6 +1105,11 @@ export function resetConfigToDefaults (target: GraphConfigInterface): void {
   Object.assign(target, createDefaultConfig())
 }
 
+/** The strip, arrow placement and label sampling share one whole segment count. */
+export function getCurveSegments ({ curvedLinks, curvedLinkSegments }: Pick<GraphConfigInterface, 'curvedLinks' | 'curvedLinkSegments'>): number {
+  return curvedLinks && Number.isFinite(curvedLinkSegments) ? Math.max(1, Math.ceil(curvedLinkSegments)) : 1
+}
+
 /** Apply the default before a GPU step multiplies velocity by friction. Even a resting point would move to NaN with non-finite friction. */
 export function getFriction (friction: number): number {
   return Number.isFinite(friction) ? friction : defaultConfigValues.simulationFriction

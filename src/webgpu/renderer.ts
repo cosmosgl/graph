@@ -4,7 +4,7 @@ import {
 } from '@luma.gl/core'
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph/api'
-import type { GraphConfig, GraphConfigInterface } from '@/graph/config'
+import { getCurveSegments, type GraphConfig, type GraphConfigInterface } from '@/graph/config'
 import { clamp, getRgbaColor, rgbToBrightness } from '@/graph/helper'
 import type { GraphDrawOptions } from '@/graph/host-rendering'
 import type { GraphData } from '@/graph/modules/GraphData'
@@ -30,6 +30,8 @@ import type { PointPositionBuffer } from './simulation'
 import records from './style-records.wgsl?raw'
 import common from './draw-common.wgsl?raw'
 import applePointCoordinates from './modules/Points/apple-point-coordinates.wgsl?raw'
+import shapeGeometry from './modules/Shared/shape-geometry.wgsl?raw'
+import arrowPlacement from './modules/Lines/arrow-placement.wgsl?raw'
 import shapes from './modules/Points/point-shapes.wgsl?raw'
 import points from './modules/Points/draw-points.wgsl?raw'
 import pointRings from './modules/Points/draw-highlighted.wgsl?raw'
@@ -157,9 +159,9 @@ const compactLayout: ShaderLayout = {
 }
 
 const pointReads = readPointStyle('readCurrentPoint', 'points') + readPointStyle('readPreviousPoint', 'previousPoints')
-const pointShader = [records, common, pointReads, shapes, applePointCoordinates, points].join('\n')
+const pointShader = [records, common, pointReads, shapeGeometry, shapes, applePointCoordinates, points].join('\n')
 const pointRingShader = [records, common, pointReads, pointRings].join('\n')
-const linkShader = [records, common, pointReads, links].join('\n')
+const linkShader = [records, common, pointReads, shapeGeometry, arrowPlacement, links].join('\n')
 const pointerShader = [`const pickWindowSize = ${PICKING_WINDOW_SIZE}.0;`, records, common, pointReads, pickWindow].join('\n')
 const noColor: Rgba = [0, 0, 0, -1]
 const transparent: Rgba = [0, 0, 0, 0]
@@ -456,7 +458,7 @@ export class GraphRenderer {
     const modelLinkCount = this.data.linksNumber ?? 0
     const canRefreshLinks = this.lines.count === modelLinkCount || Math.min(this.lines.count, modelLinkCount) > 0
     const linkChanges = canRefreshLinks ? this.pendingPackedDefaults & packedLinkDefaults : 0
-    let linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged
+    let linkPickingChanged = linkDefaultsChanged || highlightVisibilityChanged || (pointShapeChanged && this.lines.hasTargetArrows)
     try {
       if (linkChanges) this.refreshLinkStyleDefaults(linkChanges, continueTransition)
       linkPickingChanged ||= !!(linkChanges & StyleDefaultChange.LinkArrows)
@@ -735,7 +737,7 @@ export class GraphRenderer {
           this.update({ linkRecordsOnly: true, continueTransition })
         } else {
           // Leave the displayed endpoints and their label revision in place until Graph.render().
-          this.lines.updateStyleFlags(data, patternsChanged, arrowsChanged)
+          this.lines.updateStyleFlags(data, this.config, patternsChanged, arrowsChanged)
         }
       }
     } catch (error) {
@@ -928,10 +930,16 @@ export class GraphRenderer {
     const color = framebuffer.colorAttachments[0]!.texture.format as TextureFormatColor
     const depth = framebuffer.depthStencilAttachment?.texture.format as TextureFormatDepthStencil | undefined
     const samples = framebuffer.colorAttachments[0]!.texture.samples
-    const key = [kind, color, depth, samples, picking, coverage, compact].join('/')
+    // Keep target point reads and curve searches out of ordinary link pipelines.
+    const targetArrows = kind === 'link' && this.lines.hasTargetArrows
+    const key = [kind, color, depth, samples, picking, coverage, compact, targetArrows].join('/')
     let kernel = this.kernels.get(key)
     if (!kernel) {
-      const source = kind === 'point' ? this.pointSource : kind === 'pointerPoint' ? pointerShader : kind === 'pointRing' ? pointRingShader : this.linkSource
+      const source = kind === 'point'
+        ? this.pointSource
+        : kind === 'pointerPoint'
+          ? pointerShader
+          : kind === 'pointRing' ? pointRingShader : `const targetArrows = ${targetArrows};\n${this.linkSource}`
       const ranked = coverage === 'pointCore' || coverage === 'pointFringe'
       const vertexKind = ranked ? coverage : kind === 'uniformRgbLink' ? 'solidLink' : kind
       const fragmentKind = coverage === 'pointCore' ? coverage : coverage === 'mark' ? 'opaquePoint' : kind
@@ -977,7 +985,7 @@ export class GraphRenderer {
         !this.points.atlas || !this.points.atlasCoordsTexture) return
     const picking = !!options.picking || !!linkPickPixel
     const c = this.config
-    const segments = c.curvedLinks ? Math.max(1, Math.round(c.curvedLinkSegments)) : 1
+    const segments = getCurveSegments(c)
     const { origin, translation } = getOriginRelativeProjection(view)
     const [minLinkVisibilityDistance, maxLinkVisibilityDistance] = ensureVec2(
       c.linkVisibilityDistanceRange,

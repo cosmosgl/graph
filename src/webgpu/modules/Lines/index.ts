@@ -1,7 +1,7 @@
 import { Buffer, type Device } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph/api'
 import type { GraphConfigInterface } from '@/graph/config'
-import type { GraphData } from '@/graph/modules/GraphData'
+import { type GraphData, LinkArrowPosition } from '@/graph/modules/GraphData'
 import { updateStyleBuffer } from '../Shared/style-buffer'
 import { assertStorageSize } from '../Shared/compute'
 import { changedHighlightWords, HighlightMask } from '../Shared/highlight-mask'
@@ -16,6 +16,7 @@ export const linkStride = 8
 const patternMask = 3
 const arrowFlag = 4
 const greyedFlag = 8
+const targetFlag = 16
 const missingEndpoint = 0xffffffff
 
 type LinkRgb = [number, number, number]
@@ -36,10 +37,16 @@ function matchUniformRgb (uniform: UniformLinkRgb, defaults: readonly number[], 
   return true
 }
 
+function arrowFlags (data: GraphData, config: GraphConfigInterface, index: number): number {
+  if (!(data.linkArrowOverrides?.[index] ?? config.linkDefaultArrows)) return 0
+  return data.getResolvedLinkArrowPosition(index) === LinkArrowPosition.Target ? arrowFlag | targetFlag : arrowFlag
+}
+
 /** Pack endpoints, raw width, stroke flags and raw RGBA. NaN channels follow live defaults. */
-function packLinks (data: GraphData, highlights?: HighlightMask): {
+function packLinks (data: GraphData, config: GraphConfigInterface, highlights?: HighlightMask): {
   edges: Float32Array;
   hasOnlySolidLinks: boolean;
+  hasTargetArrows: boolean;
   uniform?: UniformLinkRgb;
 } {
   const linkCount = data.linksNumber ?? 0
@@ -49,6 +56,7 @@ function packLinks (data: GraphData, highlights?: HighlightMask): {
   const defaultColor = data.linkDefaultRgba
   const uniform: UniformLinkRgb = { rgb: [0, 0, 0], inheritedChannels: 0, explicitChannels: 0 }
   let hasOnlySolidLinks = true
+  let hasTargetArrows = false
   let sameRgb = linkCount > 0
   for (let i = 0; i < linkCount; i++) {
     const at = i * linkStride
@@ -57,7 +65,8 @@ function packLinks (data: GraphData, highlights?: HighlightMask): {
     words[at] = Number.isInteger(source) && source >= 0 && source < missingEndpoint ? source : missingEndpoint
     words[at + 1] = Number.isInteger(target) && target >= 0 && target < missingEndpoint ? target : missingEndpoint
     edges[at + 2] = data.linkWidths?.[i] ?? NaN
-    const style = (data.linkStyles?.[i] ?? 0) + (data.linkArrows?.[i] ? arrowFlag : 0)
+    const style = (data.linkStyles?.[i] ?? 0) | arrowFlags(data, config, i)
+    if (style & targetFlag) hasTargetArrows = true
     words[at + 3] = style + (highlights?.isGreyed(i) ? greyedFlag : 0)
     if (style !== 0) hasOnlySolidLinks = false
     sameRgb &&= hasOnlySolidLinks
@@ -67,7 +76,7 @@ function packLinks (data: GraphData, highlights?: HighlightMask): {
       if (sameRgb && ch < 3) sameRgb = matchUniformRgb(uniform, defaultColor, i, ch, color)
     }
   }
-  return { edges, hasOnlySolidLinks, uniform: sameRgb ? uniform : undefined }
+  return { edges, hasOnlySolidLinks, hasTargetArrows, uniform: sameRgb ? uniform : undefined }
 }
 
 /** Link records are shared by canvas, host, picking and sampling passes. */
@@ -75,6 +84,7 @@ export class Lines {
   public buffer?: Buffer
   public count = 0
   public hasOnlySolidLinks = false
+  public hasTargetArrows = false
   public widths: SizeValues = 0
   private uniform?: UniformLinkRgb
   private appliedTopologyRevision?: number
@@ -125,7 +135,7 @@ export class Lines {
     const count = data.linksNumber ?? 0
     const indices = config.highlightedLinkIndices
     const highlights = count && indices !== undefined ? new HighlightMask(count, indices) : undefined
-    const { edges, hasOnlySolidLinks, uniform } = packLinks(data, highlights)
+    const { edges, hasOnlySolidLinks, hasTargetArrows, uniform } = packLinks(data, config, highlights)
     const widths = this.trackSizes ? captureSizes(count, i => edges[i * linkStride + 2]!) : 0
     const old = retainPrevious ? undefined : this.buffer
     const next = updateStyleBuffer(this.device, old, edges, 'cosmos-link-style', linkStride * 4)
@@ -136,6 +146,7 @@ export class Lines {
     this.appliedPointCount = data.pointsNumber ?? 0
     this.widths = widths
     this.hasOnlySolidLinks = hasOnlySolidLinks
+    this.hasTargetArrows = hasTargetArrows
     this.uniform = uniform
     this.highlightMask = highlights
   }
@@ -151,22 +162,25 @@ export class Lines {
   }
 
   /** Refresh flags for displayed link slots that still exist in the pending layout. */
-  public updateStyleFlags (data: GraphData, patternsChanged: boolean, arrowsChanged: boolean): void {
+  public updateStyleFlags (data: GraphData, config: GraphConfigInterface, patternsChanged: boolean, arrowsChanged: boolean): void {
     const overlap = Math.min(this.count, data.linksNumber ?? 0)
     if (!overlap) return
     const values = new Uint32Array(overlap + 1)
-    values[0] = (patternsChanged ? patternMask : 0) | (arrowsChanged ? arrowFlag : 0)
+    values[0] = (patternsChanged ? patternMask : 0) | (arrowsChanged ? arrowFlag | targetFlag : 0)
     // Restoring the solid-link shortcut requires replacing both lanes on every displayed link.
     let hasOnlySolidLinks = this.hasOnlySolidLinks || (overlap === this.count && patternsChanged && arrowsChanged)
+    let hasTargetArrows = this.hasTargetArrows && (!arrowsChanged || overlap < this.count)
     for (let i = 0; i < overlap; i++) {
       const pattern = patternsChanged ? data.linkStyles?.[i] ?? 0 : 0
-      const arrow = arrowsChanged && data.linkArrows?.[i] ? arrowFlag : 0
+      const arrow = arrowsChanged ? arrowFlags(data, config, i) : 0
+      if (arrow & targetFlag) hasTargetArrows = true
       const flags = pattern | arrow
       values[i + 1] = flags
       hasOnlySolidLinks &&= flags === 0
     }
     this.patchLane('styleFlags', values, false)
     this.hasOnlySolidLinks = hasOnlySolidLinks
+    this.hasTargetArrows = hasTargetArrows
   }
 
   /** Patch only the width lane. An animation may need a GPU copy of the old target before this write. */

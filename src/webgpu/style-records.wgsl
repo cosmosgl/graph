@@ -15,8 +15,12 @@ struct Link {
   color: vec4f,
 }
 
+fn drawsImage(p: Point, imageCount: u32) -> bool {
+  return p.imageIndex >= 0.0 && u32(p.imageIndex) < imageCount;
+}
+
 fn imageDiameter(p: Point, imageCount: u32) -> f32 {
-  return select(0.0, p.metrics.w, p.imageIndex >= 0.0 && u32(p.imageIndex) < imageCount);
+  return select(0.0, p.metrics.w, drawsImage(p, imageCount));
 }
 
 const pointColorChannel = 1u;
@@ -28,6 +32,7 @@ const linkColorChannel = 1u;
 const linkWidthChannel = 2u;
 const linkArrowFlag = 4u;
 const linkGreyedFlag = 8u;
+const linkTargetFlag = 16u;
 
 fn resolvePointDefaultSize(point: Point, size: f32) -> Point {
   var p = point;

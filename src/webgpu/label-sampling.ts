@@ -1,6 +1,6 @@
 import { Buffer, type BindingDeclaration, type Device } from '@luma.gl/core'
 import { Kernel } from '@luma.gl/graph/api'
-import type { GraphConfigInterface } from '@/graph/config'
+import { getCurveSegments, type GraphConfigInterface } from '@/graph/config'
 import { defaultConfigValues } from '@/graph/variables'
 import { getOriginRelativeProjection } from './host-view-uniforms'
 import type { GraphView } from './renderer'
@@ -94,8 +94,8 @@ export class LabelSampling {
       discardSample(this.links)
     }
     if (!links) return emptySample
-    const { curvedLinks, curvedLinkSegments, curvedLinkWeight, curvedLinkControlPointDistance } = config
-    const bend = curvedLinks && curvedLinkSegments > 1 ? curvedLinkControlPointDistance * curvedLinkWeight / (1 + curvedLinkWeight) : 0
+    const { curvedLinkWeight, curvedLinkControlPointDistance } = config
+    const bend = getCurveSegments(config) > 1 ? curvedLinkControlPointDistance * curvedLinkWeight / (1 + curvedLinkWeight) : 0
     const spacing = samplingDistance(view, config.linkSamplingDistance, defaultConfigValues.linkSamplingDistance)
     return this.sample(this.links, { positions, view, count: links.count, spacing, links: { buffer: links.buffer, bend } })
   }

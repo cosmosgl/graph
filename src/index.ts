@@ -2664,6 +2664,7 @@ class GraphImplementation implements PositionTextureSource {
       this.isPointSizeUpdateNeeded ||= changes.pointSizes
       this.isPointStrokeColorUpdateNeeded ||= changes.pointStrokeColors
       this.isPointStrokeWidthUpdateNeeded ||= changes.pointStrokeWidths
+      this.isLinkArrowUpdateNeeded ||= changes.linkArrows
       this.isLinkColorUpdateNeeded ||= changes.linkColors
       this.isLinkWidthUpdateNeeded ||= changes.linkWidths
       throw error
@@ -2888,7 +2889,7 @@ class GraphImplementation implements PositionTextureSource {
       this.points?.updateImageSizes()
     }
     // Simulation callbacks may have changed the defaults before this refresh.
-    if (styleDefaults & StyleDefaultChange.PointShape) {
+    if (prevConfig.pointDefaultShape !== this.config.pointDefaultShape) {
       this.graph.updatePointShape()
       this.points?.updateShape()
       this._shouldForceHoverDetection = true
@@ -2900,7 +2901,7 @@ class GraphImplementation implements PositionTextureSource {
     if (prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth) {
       if (this.lines) this.lines.isLinkIndexBufferStale = true
     }
-    if (styleDefaults & StyleDefaultChange.LinkStyle) {
+    if (prevConfig.linkDefaultStyle !== this.config.linkDefaultStyle) {
       this.graph.updateLinkStyles()
       this.lines?.updateStyle()
     }
