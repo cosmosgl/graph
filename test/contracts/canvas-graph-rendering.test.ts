@@ -532,6 +532,10 @@ describe('drawing and sampling a canvas graph', () => {
       graph.setLinkArrows([true, false])
       graph.setConfigPartial({ linkDefaultArrows: false })
       graph.renderOneFrame()
+      expect(wings()).toEqual([0, 0])
+
+      graph.render(undefined, 0)
+      graph.renderOneFrame()
       expect(wings()).toEqual([255, 0])
 
       graph.setConfigPartial({ linkDefaultArrows: true })
@@ -540,6 +544,10 @@ describe('drawing and sampling a canvas graph', () => {
 
       graph.setLinkArrows([])
       graph.setConfig(style)
+      graph.renderOneFrame()
+      expect(wings()).toEqual([255, 0])
+
+      graph.render(undefined, 0)
       graph.renderOneFrame()
       expect(wings()).toEqual([0, 0])
       expect(read(x - 10, y)[1]).toBe(255)

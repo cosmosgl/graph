@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { LinkArrowPosition } from '@cosmos.gl/graph'
 import { createContractGraph } from '../graph-contract'
 
 function canvasMouse (canvas: HTMLCanvasElement): {
@@ -123,6 +124,49 @@ it('picks the visible part of a point at each viewport edge', async () => {
       await moveToPoint(1, 126, 64)
       expect(onPointMouseOver.mock.lastCall?.slice(3)).toEqual([false, false])
     }
+  } finally {
+    graph.destroy()
+    host.remove()
+  }
+})
+
+it('refreshes a stationary link hover when the arrowhead moves', async () => {
+  const host = document.createElement('div')
+  host.style.cssText = 'width:200px;height:200px'
+  document.body.append(host)
+  const entered = vi.fn()
+  const left = vi.fn()
+  const graph = createContractGraph(host, {
+    spaceSize: 200,
+    pixelRatio: 1,
+    fitViewOnInit: false,
+    rescalePositions: false,
+    enableSimulation: false,
+    pointDefaultSize: 40,
+    linkDefaultWidth: 6,
+    linkArrowsSizeScale: 2,
+    linkDefaultArrows: true,
+    linkVisibilityMinTransparency: 1,
+    hoveredLinkWidthIncrease: 0,
+    onLinkMouseOver: entered,
+    onLinkMouseOut: left,
+  })
+  try {
+    await graph.ready
+    graph.setPointPositions(Float32Array.of(28, 100, 128, 100))
+    graph.setLinks(Uint32Array.of(0, 1))
+    graph.render(0, 0)
+    graph.setViewTransform({ k: 1, x: 0, y: 0 }, [200, 200])
+    // Inside the midpoint arrowhead and outside the narrow shaft.
+    canvasMouse(host.querySelector('canvas')!).move(68, 108)
+    await expect.poll(() => entered).toHaveBeenCalledExactlyOnceWith(0)
+
+    graph.setConfigPartial({ linkDefaultArrowPosition: 'target' })
+    await expect.poll(() => left).toHaveBeenCalledOnce()
+
+    graph.setLinkArrowPositions(Float32Array.of(LinkArrowPosition.Midpoint))
+    graph.render(0, 0)
+    await expect.poll(() => entered).toHaveBeenCalledTimes(2)
   } finally {
     graph.destroy()
     host.remove()

@@ -1,4 +1,4 @@
-import { Graph, type GraphOptions } from '@cosmos.gl/graph'
+import { Graph, LinkArrowPosition, type GraphOptions } from '@cosmos.gl/graph'
 
 // Keep these exports inferred. Emitting a consumer library's declarations must
 // be able to name the constructor and both instances without expanding private fields.
@@ -16,6 +16,8 @@ export function selectBackend<GPU extends boolean> (webgpu: GPU): Graph<GPU> {
   return new Graph(null, { webgpu })
 }
 
+selected.setLinks(Uint32Array.of(0, 1))
+selected.setLinkArrowPositions(Float32Array.of(LinkArrowPosition.Target))
 webgl.getPointPositionTexture()
 webgpu.getClusterPositionsAsync()
 // @ts-expect-error WebGPU requires asynchronous position reads.

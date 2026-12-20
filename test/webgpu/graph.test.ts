@@ -3,7 +3,7 @@ import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Kernel } from '@luma.gl/graph/api'
 import { describe, expect, it, vi } from 'vitest'
-import { Graph, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
+import { Graph, LinkArrowPosition, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
 import { createHostTarget } from '../host-target'
 import { GraphSimulation } from '../../src/webgpu'
 import { Lines } from '../../src/webgpu/modules/Lines'
@@ -1253,6 +1253,14 @@ describe('WebGPU Graph', () => {
         graph.setConfigPartial({ linkDefaultStyle: LinkStyle.Dashed, linkDefaultArrows: true })
         graph.renderOneFrame()
         expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Dotted, LinkStyle.Dashed))
+        expect(graph.graph.linkArrows).toEqual([1, 1])
+        expectUploads(32 * 2, 0)
+
+        // Updating the arrow inputs leaves point records and draw order untouched.
+        uploads.clear()
+        graph.setLinkArrowPositions(Float32Array.of(LinkArrowPosition.Midpoint, LinkArrowPosition.Target))
+        graph.render(undefined, 0)
+        graph.renderOneFrame()
         expect(graph.graph.linkArrows).toEqual([0, 1])
         expectUploads(32 * 2, 0)
 
@@ -1302,6 +1310,10 @@ describe('WebGPU Graph', () => {
       pointSelectionMode: 'touch',
       linkDefaultStyle: LinkStyle.Solid,
       linkDefaultArrows: false,
+      linkDefaultColor: '#0f0',
+      linkDefaultWidth: 4,
+      linkArrowsSizeScale: 2,
+      linkVisibilityMinTransparency: 1,
     })
     try {
       await graph.ready
@@ -1321,10 +1333,12 @@ describe('WebGPU Graph', () => {
         expect(() => graph.setConfigPartial(defaults)).toThrow('Rejected link records')
         expect(graph.graph.pointShapes).toEqual(Float32Array.of(PointShape.Square, PointShape.None, PointShape.None))
         expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Solid))
-        expect(graph.graph.linkArrows).toEqual([0])
 
         graph.renderOneFrame()
         const read = canvasPixelReader(host)
+        // The getter follows the live default. The GPU still draws the old link until the retry.
+        const arrowWing = (): number => read((x0 + x1) / 2 - 10, y + 5)[1]!
+        expect(arrowWing()).toBe(0)
         expect(read(x0 + 24, y + 24)).toEqual([255, 0, 0, 255])
         expect(read(x1, y + 10)).toEqual([0, 0, 0, 255])
         expect(await corner()).toEqual([0])
@@ -1334,6 +1348,7 @@ describe('WebGPU Graph', () => {
         graph.renderOneFrame()
         expect(graph.graph.linkStyles).toEqual(Float32Array.of(LinkStyle.Dashed))
         expect(graph.graph.linkArrows).toEqual([1])
+        expect(arrowWing()).toBe(255)
         expect(uploads.bytes('cosmos-link-style')).toBe(32)
         expect(uploads.bytes('cosmos-point-style')).toBe(0)
         expect(uploads.bytes('cosmos-point-style-edits')).toBe(0)
