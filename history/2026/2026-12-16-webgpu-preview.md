@@ -4,7 +4,13 @@ WebGL 2 stays the default so an application can upgrade to luma.gl 10 and keep r
 
 Reading back GPU data can take another frame. Code that needs fresh positions or an area selection on either backend can await the result. In Deck, the host chooses the device and the application keeps ownership of any Graph it supplies.
 
-## Example
+Switching backends should keep each link attached to the same point. WebGPU stores the two endpoints as integers in the existing link record so a `Uint32Array` index above 2²⁴ stays exact. Device memory and buffer limits still determine how many points fit.
+
+Target arrows use the displayed size and shape for drawing and picking. The extra calculation runs only for enabled target arrows. As on WebGL 2, a ring can cover the tip and a tight curve can leave a small gap near a corner.
+
+## Examples
+
+[Links → Arrow Position](../../src/stories/links/arrow-position/index.ts) shows midpoint and target arrows together, including a diamond with a stroke and an outline.
 
 [Performance → WebGL2 vs WebGPU](../../src/stories/performance/backend-comparison.ts) compares the same 50,000 points and restores the edited layout and camera after the comparison.
 
