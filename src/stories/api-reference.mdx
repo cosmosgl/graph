@@ -710,14 +710,14 @@ Both modes exclude points with a zero resolved target size. In `'touch'` mode, t
 
 ### <a name="async_area_selection" href="#async_area_selection">#</a> graph.<b>findPointsInRectAsync</b>(<i>rect</i>) and graph.<b>findPointsInPolygonAsync</b>(<i>polygonPath</i>)
 
-On either backend, await [`graph.ready`](#ready) and apply the data with [`render()`](#render) before querying. For a headless Graph, set the viewport and camera with `setViewTransform()` first.
+Apply data with [`render()`](#render) before querying. For a headless Graph, set the viewport and camera with `setViewTransform()` first. Queries wait for [startup](#ready) automatically. Keep the selection coordinates unchanged until the query settles.
 
 ```ts
 const ids = await graph.findPointsInRectAsync([[24, 32], [120, 96]])
 if (ids !== null) graph.setConfigPartial({ highlightedPointIndices: ids })
 ```
 
-Each query captures the positions and view at the time of the call. The promise resolves to the selected indices (`[]` for no hits). Ignore `null` results, which can occur before initialization, after `setPointPositions()` or `setLinks()` invalidates the query, on destruction or device loss, or on a WebGL2 copy timeout. Other GPU errors can reject the promise. Queries can finish out of order, so during a drag apply only the latest request’s result.
+Each query captures the positions and view when the read starts. The promise resolves to the selected indices (`[]` for no hits). Ignore `null` results, which can occur after `setPointPositions()` or `setLinks()` invalidates the query, on destruction or device loss, or on a WebGL2 copy timeout. Setup failures and other GPU errors can reject the promise. Queries can finish out of order, so during a drag apply only the latest request’s result.
 
 ### <a name="get_neighboring_point_indices" href="#get_neighboring_point_indices">#</a> graph.<b>getNeighboringPointIndices</b>(<i>pointIndices</i>)
 
@@ -789,7 +789,7 @@ On WebGL, reading positions back from the GPU blocks until the GPU finishes its 
 
 ### <a name="get_tracked_point_positions_map_async" href="#get_tracked_point_positions_map_async">#</a> graph.<b>getTrackedPointPositionsMapAsync</b>()
 
-Captures the current coordinates of the tracked points, omitting absent and out-of-range points. The promise resolves to `null` if a change to the tracked set or layout, destruction or device loss invalidates the request, or if the WebGL2 copy times out. Other GPU errors can reject the promise.
+Waits for [startup](#ready), then captures the coordinates of the points tracked when the read starts. Absent and out-of-range points are omitted. The promise resolves to `null` if a change to the tracked set or layout, destruction or device loss invalidates the request, or if the WebGL2 copy times out. Other GPU errors can reject the promise.
 
 ### <a name="get_tracked_point_positions_array" href="#get_tracked_point_positions_array">#</a> graph.<b>getTrackedPointPositionsArray</b>()
 
@@ -927,7 +927,7 @@ This method converts a flat array of point positions into an array of tuple pair
 
 ### <a name="get_point_positions_async" href="#get_point_positions_async">#</a> graph.<b>getPointPositionsAsync</b>([<i>out</i>])
 
-Returns a promise for a `Float32Array` of point positions in `[x0, y0, x1, y1, …]` order on either backend. A sufficiently large `out` array is reused. Wait for the promise to settle before reusing that array. If the point count changes during the read, the result can be empty. If you replace the layout without changing the count, the read can still return the earlier snapshot.
+Returns a promise for a `Float32Array` of point positions in `[x0, y0, x1, y1, …]` order on either backend. The copy starts after [startup](#ready) or immediately if the graph is ready. If `out` is large enough, the read fills it. Wait for the promise to settle before reusing it. If the point count changes during the read, the result can be empty. If you replace the layout without changing the count, the read can still return the earlier snapshot.
 
 ### <a name="get_point_position_buffer" href="#get_point_position_buffer">#</a> graph.<b>getPointPositionBuffer</b>()
 
@@ -939,7 +939,7 @@ Each of the `pointCount` records contains four float32 values, `[worldX, worldY,
 
 This method retrieves the current X and Y coordinates of all points in the graph as an array of numbers (WebGL only). The returned array is in the same order as the point positions were added to the graph.
 
-For either backend, await [getPointPositionsAsync()](#get_point_positions_async).
+Await [`graph.ready`](#ready) before reading positions synchronously. For either backend, await [getPointPositionsAsync()](#get_point_positions_async).
 
 Positions are not confined to `[0, spaceSize]`: a layout that outgrows the space, or starts outside it, reads back with coordinates beyond it, negative ones included.
 
@@ -947,35 +947,31 @@ Positions are not confined to `[0, spaceSize]`: a layout that outgrows the space
 
 Each pair in the result gives the x and y coordinates of a cluster in cluster ID order. A missing cluster has a `[NaN, NaN]` pair. With two points and explicit `[undefined, undefined]` membership the result is `[NaN, NaN]`. With no points or no membership array the result is `[]`.
 
-On WebGPU the getter returns the latest completed centroids, initially `[]`. Await `graph.getClusterPositionsAsync()` for a fresh WebGPU sample. Replacing the layout or cluster membership can invalidate that read, returning `[]`.
+On WebGPU the getter returns the latest completed centroids, initially `[]`. Await `graph.getClusterPositionsAsync()` for a fresh WebGPU sample. It waits for [startup](#ready) automatically. Replacing the layout or cluster membership can invalidate that read, returning `[]`.
 
 On WebGL, reading positions back from the GPU blocks until the GPU finishes its queued work. Pass `{ nonBlocking: true }` to get the latest centroids it has already handed back instead: while points move they trail the drawn frame, which suits cluster labels redrawn on every simulation tick. Under the graph's own render loop they trail by one frame: while such a read's copy is on its way, the loop holds its next frame until the GPU has finished the previous one, so the copy never waits behind queued frames. A host that drives frames itself (`enableRenderLoop: false`, a headless graph) may queue frames ahead of the copy, and the positions then trail by a frame or more. The first read, and the first after the clusters change, still waits, since there are no earlier positions to return, and so does a read after more than a few simulation steps without one, whose cache predates the pause: cluster labels that resume appear in place.
 
 ### <a name="ready" href="#ready">#</a> graph.<b>ready</b>
 
-A `Promise<void>` that resolves after initialization and rejects if initialization fails. Data setters and `render()` called during startup replay in order before `ready` resolves. Reads and selections do not queue. Await `graph.ready` before requesting them. If the graph is destroyed during startup, `ready` can resolve without replay.
+`graph.ready` resolves after setup and after queued calls run in order. On both backends, async reads wait automatically.
 
-**Example:**
 ```javascript
-const graph = new Graph(div, config)
-graph.setPointPositions(pointPositions)
+const graph = new Graph(div, { enableSimulation: false, rescalePositions: false })
+graph.setPointPositions(Float32Array.of(1000, 1000, 1050, 1000))
 graph.render()
-
-await graph.ready
-// Graph is now fully initialized
 const positions = await graph.getPointPositionsAsync()
+// Float32Array [1000, 1000, 1050, 1000]
 ```
+
+Call `render()` to apply pending data. Once the graph is ready, a read captures the current layout immediately, before any subsequent `step()`.
+
+Await `graph.ready` before synchronous WebGL reads or to handle setup errors separately. If setup fails, `graph.ready` and waiting reads reject with the same error.
+
+If you destroy the graph during startup, `graph.ready` may resolve without replaying queued calls. Pending reads settle even if the device never arrives. Position and cluster reads return empty arrays. Tracking and area reads return `null`.
 
 ### <a name="is_ready" href="#is_ready">#</a> graph.<b>isReady</b>
 
-A boolean property that is `true` after initialization and `false` during startup, after initialization fails or after destruction.
-
-**Example:**
-```javascript
-if (graph.isReady) {
-  const positions = await graph.getPointPositionsAsync()
-}
-```
+A boolean that becomes `true` just before Graph replays queued calls. It is `false` while waiting for setup, after setup fails or after destruction. Await [`graph.ready`](#ready) if you need all queued calls to have run.
 
 ### <a name="progress" href="#progress">#</a> graph.<b>progress</b>
 

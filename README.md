@@ -33,13 +33,14 @@ npm install @cosmos.gl/graph
 
 The `3.7.0-webgpu` preview uses luma.gl 10.0.6. Once published, install it with `npm install @cosmos.gl/graph@webgpu`.
 WebGL 2 remains the default. To opt in to WebGPU, use `new Graph(div, { ...config, webgpu: true })`.
-If initialization fails, `graph.ready` rejects. To fall back, create a new WebGL 2 Graph.
 
 Both backends accept `Float32Array` or `Uint32Array` in `graph.setLinks()`. To draw arrowheads at the
 edge of each target, set `linkDefaultArrows: true` and `linkDefaultArrowPosition: 'target'`.
 The [Arrow Position example](https://cosmos.gl/storybook/?path=/story/examples-links--arrow-position) shows how to mix positions in one graph.
 
-On WebGPU, use `await graph.getPointPositionsAsync()` and async area selections. See the
+In the preview, you can call `graph.render()` and immediately use `await graph.getPointPositionsAsync()`
+or an async area selection on either backend. These reads wait for startup and reject if setup fails.
+Await `graph.ready` before synchronous WebGL reads or to handle setup errors separately. See the
 [Migration Guide](https://github.com/cosmosgl/graph/blob/v3.7.0-webgpu/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37) for updated dependencies and APIs.
 
 Get the data, [configure](https://cosmosgl.github.io/graph/?path=/docs/configuration--docs) the graph and run the simulation:
@@ -93,7 +94,7 @@ graph.render()
 cosmos.gl v3.0 brings a new rendering engine, async initialization, and several new features:
 
 - **luma.gl (WebGL 2)** — rendering ported from regl to [luma.gl](https://luma.gl/), with support for sharing a custom `Device` across multiple graphs via `new Graph(div, config, devicePromise)`.
-- **Async initialization** — data setters and `render()` queue during startup. Await `graph.ready` before reading positions or selecting points.
+- **Async initialization** — data setters and `render()` queue during startup. Await `graph.ready` before reading positions or selecting points synchronously.
 - **Simulation control** — rendering is now separate from simulation. The simulation starts automatically by default; use `start()`, `stop()`, `pause()`, and `unpause()` to control it independently.
 - **Link sampling** — sample visible links on screen with `getSampledLinks()` and `getSampledLinkPositionsMap()` for rendering labels or overlays along links.
 - **Touch and pen support** — tap, drag, and pinch-to-zoom on phones and tablets. Long-press (~500 ms) triggers context menu callbacks. `onMouseMove` and all click callbacks fire from touch input.

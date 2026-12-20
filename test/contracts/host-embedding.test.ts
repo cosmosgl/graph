@@ -114,6 +114,18 @@ describe('headless queries', () => {
     }
   })
 
+  it('captures the current positions before an immediate step on a ready graph', async () => {
+    const graph = await createHeadlessGraph({ ...SIMULATION_CONFIG, rescalePositions: false })
+    try {
+      const before = graph.getPointPositionsAsync()
+      graph.step()
+      expect(await before).toEqual(POSITIONS)
+      expect(await graph.getPointPositionsAsync()).not.toEqual(POSITIONS)
+    } finally {
+      graph.destroy()
+    }
+  })
+
   it('getPointPositionsAsync returns empty when the point count changed mid-flight, texture size or not', async () => {
     // Four points: a 2×2 texture
     const graph = await createHeadlessGraph()
@@ -148,9 +160,9 @@ it('keeps headless area reads across weight edits and discards them after layout
     graph.setPointPositions(Float32Array.of(32, 64, 96, 64))
     graph.setLinks(Float32Array.of(0, 1))
     graph.render(undefined, 0)
-    await graph.ready
     graph.setViewTransform({ k: 1, x: 0, y: 0 }, [128, 128])
-    expect(await Promise.all([second(), all()])).toEqual([[1], [0, 1]])
+    const shortPolygon = graph.findPointsInPolygonAsync([[32, 64], [96, 64]])
+    expect(await Promise.all([second(), all(), shortPolygon])).toEqual([[1], [0, 1], []])
 
     // Each overlapping read must use the camera active when it was requested.
     const originalView = all()

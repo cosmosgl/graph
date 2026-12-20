@@ -2,7 +2,9 @@
 
 WebGL 2 stays the default so an application can upgrade to luma.gl 10 and keep running on machines without WebGPU. Pass `{ webgpu: true }` when creating a Graph to try the same data on WebGPU. If `ready` rejects, the application decides whether to create a WebGL graph.
 
-Reading back GPU data can take another frame. Code that needs fresh positions or an area selection on either backend can await the result. In Deck, the host chooses the device and the application keeps ownership of any Graph it supplies.
+A read just after `render()` used to miss the first layout because the upload was still queued. Async Graph reads on both backends now wait for queued calls to finish. Once the graph is ready, the copy starts immediately so a `step()` on the next line cannot change the snapshot.
+
+Early reads share the wait and keep their own results. A setup error rejects them. Destroying the graph releases them even if the host never supplies its device. In Deck, the host chooses the device and the application keeps ownership of any Graph it supplies.
 
 Switching backends should keep each link attached to the same point. WebGPU stores the two endpoints as integers in the existing link record so a `Uint32Array` index above 2²⁴ stays exact. Device memory and buffer limits still determine how many points fit.
 

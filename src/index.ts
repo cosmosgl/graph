@@ -99,11 +99,15 @@ class GraphImplementation implements PositionTextureSource {
   public config: GraphConfigInterface = createDefaultConfig()
   /** The data model holding the ingested input arrays (owned by the simulation). */
   public readonly graph: GraphData
-  /** Resolves after Graph setup and replay of queued calls. Setup failures reject the promise. */
+  /**
+   * Resolves after setup and replay of queued calls. Await this before synchronous reads
+   * or to handle setup errors and choose a fallback. Async Graph reads wait automatically
+   * and reject with the same setup error. They read applied data without calling render().
+   */
   public readonly ready: Promise<void>
   /** Whether the graph has completed initialization */
   public isReady = false
-  /** Fresh cluster positions from the WebGPU simulation. */
+  /** Fresh WebGPU cluster positions after startup replay. Returns [] on destruction. */
   public readonly getClusterPositionsAsync?: () => Promise<number[]>
   /**
    * The force simulation behind this graph. It owns the device, the data model,
@@ -116,7 +120,8 @@ class GraphImplementation implements PositionTextureSource {
    */
   public readonly simulation: GraphSimulation | WebGPUSimulation
   private readonly engine: Engine
-  private readonly startup = new GraphStartupQueue()
+  // isReady lets setters run during replay. Reads wait for the entire queue.
+  private startup?: GraphStartupQueue = new GraphStartupQueue()
   /** The graph's one tracker, following the set given to `trackPointPositionsByIndices`. */
   private tracker: PointTracker | undefined
   /** Invalidates position, area, and pointer reads on explicit layout edits. */
@@ -332,7 +337,13 @@ class GraphImplementation implements PositionTextureSource {
     this.graph = this.simulation.data
     if (this.engine.backend === 'webgpu') {
       const { simulation } = this.engine
-      this.getClusterPositionsAsync = (): Promise<number[]> => simulation.getClusterPositionsAsync()
+      const readClusters = (): Promise<number[]> => {
+        if (this._isDestroyed || !this.device || this.device.isLost) return Promise.resolve([])
+        return simulation.getClusterPositionsAsync()
+      }
+      this.getClusterPositionsAsync = (): Promise<number[]> => this.startup
+        ? this.startup.waitForReady(this.ready).then(readClusters)
+        : readClusters()
     }
     this.zoomInstance = new Zoom(this.store, this.config, (): void => { this.cancelPendingCameraRequests() })
     this.transition = new Transition(this.config)
@@ -341,7 +352,11 @@ class GraphImplementation implements PositionTextureSource {
 
     this.ready = this.simulation.ready.then(async () => {
       const device = this.simulation.device
-      if (this._isDestroyed || !device) return
+      if (this._isDestroyed || !device) {
+        this.startup?.clear()
+        this.startup = undefined
+        return
+      }
 
       this.device = device
 
@@ -434,9 +449,12 @@ class GraphImplementation implements PositionTextureSource {
       // Zoom level 1 means no zoom (100% scale). defaultConfigValues.initialZoomLevel is undefined,
       // so we fall back to 1 here as the neutral zoom level when no initial zoom is configured.
       this.setZoomLevel(this.config.initialZoomLevel ?? 1)
-      this.startup.replay()
+      this.startup?.replay()
+      this.startup = undefined
     })
       .catch(error => {
+        // Detach the queue so destroy() leaves waiting reads to reject with ready.
+        this.startup = undefined
         this.destroy()
         this.device = undefined
         console.error('Device initialization failed:', error)
@@ -1461,6 +1479,7 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Get current X and Y coordinates of the points synchronously on WebGL.
+   * Await `graph.ready` first to include data applied during startup.
    * @returns Array of point positions.
    * @note Use `getPointPositionsAsync()` to read fresh positions on WebGPU or to
    * avoid blocking on pending GPU work on WebGL. WebGL hosts can sample positions
@@ -1492,13 +1511,16 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Read current positions as a flat `Float32Array` in `[x0, y0, x1, y1, …]` order.
-   * On either backend the promise resolves after the GPU copy completes.
+   * On either backend the copy starts immediately on a ready Graph or after queued
+   * calls replay during startup. Use `render()` to apply pending data.
    * @param out - Optional destination array, as in `getPointPositionsArray()`.
+   *   Keep it available for this read alone until the promise settles.
    * @returns Promise of the filled destination array (empty when there is nothing to read,
    *   or when a data rebuild changed the point count while the copy was in flight).
    */
   public async getPointPositionsAsync (out?: Float32Array): Promise<Float32Array> {
-    if (this._isDestroyed) return new Float32Array(0)
+    if (this.startup) await this.startup.waitForReady(this.ready)
+    if (this._isDestroyed || !this.device || this.device.isLost) return new Float32Array(0)
     return await this.simulation.getPointPositionsAsync(out)
   }
 
@@ -1646,7 +1668,8 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Selects points in a rectangle on either backend and awaits the GPU copy.
+   * Selects points on either backend after any startup calls have replayed.
+   * Keep the rectangle and its corners unchanged until the promise settles.
    * Headless WebGPU returns an empty selection until a viewport is set via `setViewTransform()`.
    * Returns `null` when the graph is unavailable or the read result is stale.
    */
@@ -1681,7 +1704,8 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Selects points in a polygon on either backend and awaits the GPU copy.
+   * Selects points on either backend after any startup calls have replayed.
+   * Keep the polygon and its vertices unchanged until the promise settles.
    * Headless WebGPU returns an empty selection until a viewport is set via `setViewTransform()`.
    * Returns `null` when the graph is unavailable or the read result is stale.
    */
@@ -1803,9 +1827,10 @@ class GraphImplementation implements PositionTextureSource {
     return this.tracker.positions(options)
   }
 
-  /** Captures the current tracked positions. Returns null if the request cannot complete. */
+  /** Captures tracked positions after any startup calls have replayed. Returns null if invalidated. */
   public async getTrackedPointPositionsMapAsync (): Promise<ReadonlyMap<number, [number, number]> | null> {
-    if (this._isDestroyed) return null
+    if (this.startup) await this.startup.waitForReady(this.ready)
+    if (this._isDestroyed || !this.device || this.device.isLost) return null
     const { tracker, queryRevision } = this
     if (!tracker) return new Map()
     const feedback = this.engine.backend === 'webgpu' ? this.beginWebGPUFeedbackRead() : undefined
@@ -2179,7 +2204,8 @@ class GraphImplementation implements PositionTextureSource {
     if (this._isDestroyed) return
     this._isDestroyed = true
     this.isReady = false
-    this.startup.clear()
+    this.startup?.clear()
+    this.startup = undefined
     this.pendingWebGPUPointerActions.length = 0
     this.webgpuHoverPointer = undefined
     this.latestWebGPUHover = undefined
@@ -2309,8 +2335,9 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   private async selectArea (area: SelectionArea): Promise<number[] | null> {
+    if (this.startup) await this.startup.waitForReady(this.ready)
+    if (this._isDestroyed || !this.device || this.device.isLost) return null
     if ('polygon' in area && area.polygon.length < 3) return []
-    if (this._isDestroyed || !this.isReady || this.device?.isLost) return null
     const { engine, queryRevision } = this
     const isLayoutCurrent = (): boolean => !this._isDestroyed && this.queryRevision === queryRevision
 
@@ -3066,7 +3093,7 @@ class GraphImplementation implements PositionTextureSource {
    */
   private ensureDevice (callback: () => void): boolean {
     if (this.isReady) return false
-    this.startup.enqueue(callback)
+    this.startup?.enqueue(callback)
     return true
   }
 
@@ -4374,6 +4401,7 @@ export type WebGPUGraphInstance = Omit<
     'applyValidatedData' | 'applyPointStyleChannels' | 'applyLinkStyleUpdate' | 'markPositionsChanged' |
     'hasOnlyLinkTopologyUpdate' | 'hasPendingData' | 'hasPendingPositionUpdate' | 'hasAppliedPoint' | 'applyConfigChanges'
   >;
+  /** Read fresh cluster centroids after any startup calls have replayed. Returns [] if invalidated. */
   readonly getClusterPositionsAsync: () => Promise<number[]>;
 }
 

@@ -29,13 +29,14 @@ before calling WebGL-only methods. Use `deck.pickObjectAsync()` for WebGPU picki
 ## Switching a graph to WebGPU
 
 WebGL 2 is the default. Pass `{ webgpu: true }` at construction to opt in.
-If WebGPU is unavailable or a borrowed device uses the wrong backend, `graph.ready`
-rejects. To fall back, create a new Graph without `webgpu: true` on a WebGL 2 device.
+Call `graph.render()` to apply your data. On either backend, the async methods below
+wait for queued setters and `render()` to finish. On WebGPU, `graph.create()` leaves
+live positions intact and skips the upload and redraw.
 
-Data setters and `render()` queue during startup. Await `graph.ready` before reading
-positions or selecting points. Use `render()` to apply queued data. On WebGPU, a direct
-`graph.create()` call leaves live positions intact and skips the upload and redraw.
-WebGPU requires the async methods below.
+Await `graph.ready` before synchronous WebGL reads or to handle setup errors separately.
+If WebGPU is unavailable or a borrowed device uses the wrong backend, `graph.ready`
+and waiting reads reject with the same error. To fall back, create a new Graph
+without `webgpu: true` on a WebGL 2 device.
 
 | WebGL synchronous call | Fresh result on either engine |
 | --- | --- |
@@ -43,8 +44,9 @@ WebGPU requires the async methods below.
 | `graph.findPointsInRect(rect)` | `await graph.findPointsInRectAsync(rect)` |
 | `graph.findPointsInPolygon(vertices)` | `await graph.findPointsInPolygonAsync(vertices)` |
 
-Area queries can finish out of order. Apply only the latest request’s result.
-Ignore `null` (unavailable or invalidated). An empty array means no hits.
+Wait for a read to finish before reusing `out` or changing selection coordinates.
+Area queries can finish out of order. Apply only the latest result and ignore `null`
+(unavailable or invalidated). An empty array means no hits.
 
 WebGPU's synchronous label, tracker and cluster getters return the latest completed
 sample. For fresh positions, await `graph.getTrackedPointPositionsMapAsync()`,
@@ -382,14 +384,14 @@ You can track transition lifecycle via:
 
 The constructor returns immediately. Calls such as `setConfig()`, `setPointPositions()`,
 `setLinks()` and `render()` queue during initialization. Wait for `graph.ready` before
-reading positions or selecting points.
+reading positions or selecting points synchronously.
 
 ```ts
 const graph = new Graph(div, config)
 graph.setPointPositions(positions) // safe to call immediately, will be queued
 graph.render()                     // safe to call immediately, will be queued
 
-// Wait before reading data back
+// Wait before reading positions synchronously on WebGL
 await graph.ready
 const currentPositions = graph.getPointPositions()
 
