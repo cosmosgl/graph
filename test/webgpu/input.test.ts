@@ -1625,7 +1625,7 @@ it('opens the context menu at the new position after a released drag replays', a
 
 it('resolves the pressed point, buffers early movement, preserves grab offset and pans the background', async () => {
   const host = document.createElement('div')
-  host.style.cssText = 'width:200px;height:120px;margin:20px'
+  host.style.cssText = 'width:200px;height:120px;margin:20px;pointer-events:none'
   document.body.append(host)
   const onPointClick = vi.fn()
   const onPointMouseOver = vi.fn()
