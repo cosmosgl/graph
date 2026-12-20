@@ -44,9 +44,9 @@ fn spriteVertex(vertex: u32, rank: u32) -> Sprite {
     if (greyed) {
       stroke = StrokeStyle(vec4f(0.0), 1.0);
     } else if ((u32(params.animatedStyles.x) & pointStrokeColorChannel) != 0u &&
-        params.transition.x < 1.0 && i < u32(params.transition.y)) {
+        params.styleProgress < 1.0 && i < params.previousPointCount) {
       let previous = readPreviousPoint(i, params.pointRecords.y);
-      stroke = interpolateStrokeStyle(previous, p, params.transition.x);
+      stroke = interpolateStrokeStyle(previous, p, params.styleProgress);
     }
     out.stroke = stroke.color;
     if (stroke.defaultWeight > 0.0) {
@@ -118,12 +118,13 @@ fn spriteVertex(vertex: u32, rank: u32) -> Sprite {
 // same depth in both passes, strictly between the near plane and clear depth.
 fn rankedSprite(vertex: u32, rank: u32) -> Sprite {
   var out = spriteVertex(vertex, rank);
-  out.position.z = (params.modes.z - f32(rank)) / (params.modes.z + 1.0);
+  let count = f32(params.pointCount);
+  out.position.z = (count - f32(rank)) / (count + 1.0);
   return out;
 }
 
 @vertex fn pointCoreVertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Sprite {
-  return rankedSprite(vertex, u32(params.modes.z) - 1u - instance);
+  return rankedSprite(vertex, params.pointCount - 1u - instance);
 }
 
 @vertex fn pointFringeVertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Sprite {

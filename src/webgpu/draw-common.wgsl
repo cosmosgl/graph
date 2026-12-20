@@ -6,13 +6,11 @@ struct Params {
   link: vec4f,             // width scale, scale on zoom, global opacity, blend
   curve: vec4f,            // segments, weight, control distance, pick width padding (CSS)
   visibility: vec4f,       // near/far distances, minimum alpha, gradient enabled
-  selected: vec4f,         // hovered point, focused point, hovered link, focused link
   widths: vec4f,           // hovered/focused link increase, dash length/gap
-  modes: vec4f,            // pass (0 color, 1 host picking, 2 pointer), arrow scale, point count, link picking alpha
+  modes: vec4f,            // pass (0 color, 1 host picking, 2 pointer), arrow scale, max link width (CSS), link picking alpha
   hoverColor: vec4f,       // negative alpha when the visible link color is retained
   hoverRing: vec4f,
   focusRing: vec4f,
-  transition: vec4f,       // eased progress, source point count, source link count, max link width (CSS)
   shades: vec4f,           // stroke direction, stroke contrast, ring direction, ring contrast
   pointViewport: vec4f,    // world origin and full CSS viewport
   pointProjection: vec4f,  // x/y clip-space scales and translations from Zoom
@@ -21,13 +19,19 @@ struct Params {
   uniformLinkRgb: vec3f,  // shared solid-link color; opacity and width still vary per link
   positionProgress: f32,
   greyoutColor: vec4f,    // configured greyed body color
-  pointRings: vec4f,      // universal opacity, grey opacity (-1 for default), explicit grey color, host-hovered index
+  pointRings: vec3f,      // universal opacity, grey opacity (-1 for default), explicit grey color
+  styleProgress: f32,
   fragmentOffset: vec2f,  // convert framebuffer pixels to graph-view pixels, including crops and host subviewports
+  pointDefaultSize: f32,
+  pointDefaultStrokeWidth: f32,
+  selected: vec4u,         // hovered point, focused point, hovered link, focused link
+  hostHoveredPoint: u32,
+  pointCount: u32,
+  previousPointCount: u32,
+  previousLinkCount: u32,
   pointRecords: vec2u,     // physical current/previous records; zero selects dense point IDs
   pointMaskOffset: u32,    // compact styles keep the highlight bitmap after the draw order
   imageCount: u32,
-  pointDefaultSize: f32,
-  pointDefaultStrokeWidth: f32,
   pointDefaultStrokeColor: vec4f,
   linkDefaultColor: vec4f,
   linkDefaultWidth: f32,
@@ -86,18 +90,18 @@ fn targetPoint(i: u32) -> Point {
 fn currentPoint(i: u32, presence: f32) -> Point {
   var next = applyPresence(targetPoint(i), presence);
   next.metrics.w = imageDiameter(next, params.imageCount);
-  if (params.transition.x >= 1.0 || i >= u32(params.transition.y)) { return next; }
+  if (params.styleProgress >= 1.0 || i >= params.previousPointCount) { return next; }
   var previous = resolvePointDefaultSize(readPreviousPoint(i, params.pointRecords.y), params.pointDefaultSize);
   // Both endpoints use the live body opacity.
   previous.effects.x = next.effects.x;
-  return interpolatePoint(applyPresence(previous, presence),next,params.transition.x,u32(params.animatedStyles.x));
+  return interpolatePoint(applyPresence(previous, presence),next,params.styleProgress,u32(params.animatedStyles.x));
 }
 
 fn currentLink(i: u32) -> Link {
   var edge = resolveLink(links[i], params.linkDefaultWidth, params.linkDefaultColor);
-  if (params.transition.x < 1.0 && i < u32(params.transition.z)) {
+  if (params.styleProgress < 1.0 && i < params.previousLinkCount) {
     let previous = resolveLink(previousLinks[i], params.linkDefaultWidth, params.linkDefaultColor);
-    edge = interpolateLink(previous, edge, params.transition.x, u32(params.animatedStyles.y));
+    edge = interpolateLink(previous, edge, params.styleProgress, u32(params.animatedStyles.y));
   }
   if ((edge.flags & linkGreyedFlag) != 0u) {
     edge.color.a *= select(0.0, params.linkGreyoutOpacity, params.link.w > 0.0);
@@ -118,6 +122,12 @@ fn clip(pixel: vec2f) -> vec4f {
 
 fn sizeZoom(scalesWithZoom: f32) -> f32 {
   return select(clamp(params.camera.z * 0.01, 1.0, 5.0), params.camera.z, scalesWithZoom > 0.0);
+}
+
+// Standalone picking has two free channels for an exact index in rgba32float.
+// A negative red channel marks an empty pixel. Host picking keeps its RGB encoding.
+fn pointerSample(index: u32, position: vec2f) -> vec4f {
+  return vec4f(f32(index & 0xffffu), position, f32(index >> 16u));
 }
 
 fn encodedId(index: u32, alpha: f32) -> vec4f {

@@ -31,19 +31,19 @@ const layout: ShaderLayout = {
 
 function shader (kind: StyleKind): string {
   const sample = kind === 'Point'
-    ? 'freezePoint(prior[i],next[i],state.time,u32(state.channels),state.defaultSize)'
-    : 'freezeLink(prior[i],next[i],state.time,u32(state.channels),state.defaultSize,state.defaultColor)'
+    ? 'freezePoint(prior[i],next[i],state.time,state.channels,state.defaultSize)'
+    : 'freezeLink(prior[i],next[i],state.time,state.channels,state.defaultSize,state.defaultColor)'
   return `${records}
 @group(0) @binding(0) var<storage,read> prior: array<${kind}>;
 @group(0) @binding(1) var<storage,read> next: array<${kind}>;
 @group(0) @binding(2) var<storage,read_write> result: array<${kind}>;
-struct State { time: f32, fromCount: f32, toCount: f32, groupsX: f32, channels: f32, defaultSize: f32, defaultColor: vec4f }
+struct State { time: f32, channels: u32, fromCount: u32, toCount: u32, defaultSize: f32, defaultColor: vec4f }
 @group(0) @binding(3) var<uniform> state: State;
 @compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) invocation: vec3u) {
-  let i = invocation.x + invocation.y * u32(state.groupsX) * 64u;
-  if (i >= u32(state.toCount)) { return; }
-  if (i < u32(state.fromCount)) { result[i] = ${sample}; }
+fn main(@builtin(global_invocation_id) invocation: vec3u, @builtin(num_workgroups) groups: vec3u) {
+  let i = invocation.x + invocation.y * groups.x * 64u;
+  if (i >= state.toCount) { return; }
+  if (i < state.fromCount) { result[i] = ${sample}; }
   // A new index starts with its target style at both ends of the transition.
   else { result[i] = next[i]; }
 }`
@@ -99,17 +99,17 @@ export class StyleTransition {
       kernel = new Kernel(this.device, { id: `cosmos-freeze-${kind}`, source: shader(kind), shaderLayout: layout })
       this.kernels.set(kind, kernel)
     }
-    const groups = Math.ceil(toCount / 64)
-    const x = Math.min(groups, this.device.limits.maxComputeWorkgroupsPerDimension)
-    const state = this.device.createBuffer({
-      data: new Float32Array([time, fromCount, toCount, x, channels, defaultSize, 0, 0, ...defaultColor]), usage: Buffer.UNIFORM,
-    })
+    // Dense buffers can outlive a larger layout. Preserve the logical counts just as for compact styles.
+    const values = new Float32Array([time, 0, 0, 0, defaultSize, 0, 0, 0, ...defaultColor])
+    new Uint32Array(values.buffer).set([channels, fromCount, toCount], 1)
+    const state = this.device.createBuffer({ data: values, usage: Buffer.UNIFORM })
     try {
       const result = this.device.createBuffer({ byteLength: next.byteLength, usage: Buffer.STORAGE | Buffer.COPY_DST })
       try {
-        if (groups) {
+        if (toCount) {
+          const groups = workgroupGrid(Math.ceil(toCount / 64), this.device.limits.maxComputeWorkgroupsPerDimension)
           const pass = this.device.beginComputePass()
-          try { kernel.dispatch(pass, { x, y: Math.ceil(groups / x), bindings: { prior, next, result, state } }) } finally { pass.end() }
+          try { kernel.dispatch(pass, { ...groups, bindings: { prior, next, result, state } }) } finally { pass.end() }
           this.device.submit()
         }
         return result

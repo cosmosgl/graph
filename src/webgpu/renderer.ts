@@ -9,7 +9,7 @@ import { clamp, getRgbaColor, rgbToBrightness } from '@/graph/helper'
 import type { GraphDrawOptions } from '@/graph/host-rendering'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
-import { getPickingBufferSize, getPickingWindow, resolveNearestPickedPoint, type PickingWindow } from '@/graph/modules/Points/picking-utils'
+import { getPickingBufferSize, getPickingWindow, nearestPointOffset, type PickingWindow } from '@/graph/modules/Points/picking-utils'
 import { ensureVec2 } from '@/graph/modules/Shared/uniform-utils'
 import { getStyleDefaultChanges, StyleDefaultChange } from '@/graph/style-default-changes'
 import { defaultConfigValues, focusedPointRingOpacity, hoveredPointRingOpacity } from '@/graph/variables'
@@ -165,29 +165,26 @@ const linkShader = [records, common, pointReads, shapeGeometry, arrowPlacement, 
 const pointerShader = [`const pickWindowSize = ${PICKING_WINDOW_SIZE}.0;`, records, common, pointReads, pickWindow].join('\n')
 const noColor: Rgba = [0, 0, 0, -1]
 const transparent: Rgba = [0, 0, 0, 0]
+const emptyPick: Rgba = [-1, 0, 0, 0]
 const pickBytesPerRow = 256 // WebGPU aligns rows in a texture-to-buffer copy.
 const viewUniformBytes = 27 * 16
 
-/** The point window stores ID and world position together. The final row stores the link ID. */
-function readPointerPick (bytes: Uint8Array, window: PickingWindow): GraphPick | null {
+// The pick pass stores [low 16 bits, world X, world Y, high 16 bits].
+// Reassemble only the winner as a JS number so no ID passes through float32.
+export function readPointerPick (bytes: Uint8Array, window: PickingWindow): GraphPick | null {
   const samples = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / Float32Array.BYTES_PER_ELEMENT)
   const rowStride = pickBytesPerRow / Float32Array.BYTES_PER_ELEMENT
-  const rowWidth = PICKING_WINDOW_SIZE * 4
-  const pixels = new Float32Array(PICKING_WINDOW_SIZE * rowWidth)
-  for (let y = 0; y < PICKING_WINDOW_SIZE; y++) {
-    // The shared nearest-sample rule scans bottom-up; texture copies read top-down.
-    const row = (PICKING_WINDOW_SIZE - 1 - y) * rowStride
-    pixels.set(samples.subarray(row, row + rowWidth), y * rowWidth)
-    for (let x = 0; x < PICKING_WINDOW_SIZE; x++) {
-      // A cleared sample is zero; the nearest-sample helper uses -1 for a miss.
-      const offset = y * rowWidth + 4 * x
-      pixels[offset] = pixels[offset]! - 1
-    }
-  }
-  const point = resolveNearestPickedPoint(pixels, window.centerX - window.x, window.centerY - window.y)
-  if (point) return { kind: 'point', index: point.index, position: point.position }
-  const linkIndex = samples[PICKING_WINDOW_SIZE * rowStride]! - 1
-  return linkIndex < 0 ? null : { kind: 'link', index: linkIndex }
+  const point = nearestPointOffset(samples, window.centerX - window.x, window.centerY - window.y, -rowStride)
+  // The link sample occupies the first pixel of the last row.
+  const offset = point < 0 ? PICKING_WINDOW_SIZE * rowStride : point
+  if (samples[offset]! < 0) return null
+  const index = samples[offset]! + samples[offset + 3]! * 65536
+  return point < 0 ? { kind: 'link', index } : { kind: 'point', index, position: [samples[offset + 1]!, samples[offset + 2]!] }
+}
+
+// Invalid focus values must not truncate or wrap to a valid index in a u32 uniform.
+function selectedIndex (index: number | undefined): number {
+  return index !== undefined && Number.isInteger(index) && index >= 0 && index < 0xffffffff ? index : 0xffffffff
 }
 
 export class GraphRenderer {
@@ -628,7 +625,7 @@ export class GraphRenderer {
     const region: [number, number, number, number] = [window.x, window.y, width, height]
     const position = this.positionSource()
     const candidates = this.findPointerCandidates(view, region, linkPixel, pickLinks, position)
-    const pass = this.device.beginRenderPass({ framebuffer, clearColor: transparent, clearDepth: false, clearStencil: false })
+    const pass = this.device.beginRenderPass({ framebuffer, clearColor: emptyPick, clearDepth: false, clearStencil: false })
     try {
       this.encode(pass, framebuffer, view, region, { draw: { links: pickLinks }, linkPickPixel: linkPixel, candidates, position })
     } finally { pass.end() }
@@ -1001,12 +998,9 @@ export class GraphRenderer {
       c.linkWidthScale, +c.scaleLinksOnZoom, c.linkOpacity, +c.linkBlending,
       segments, c.curvedLinkWeight, c.curvedLinkControlPointDistance, 5,
       minLinkVisibilityDistance, maxLinkVisibilityDistance, c.linkVisibilityMinTransparency, +c.linkColorInterpolateFromEndpoints,
-      view.hoveredPoint ?? -1, c.focusedPointIndex ?? -1, view.hoveredLink ?? -1, c.focusedLinkIndex ?? -1,
       c.hoveredLinkWidthIncrease, c.focusedLinkWidthIncrease, c.linkDashLength, c.linkDashGap,
-      linkPickPixel ? 2 : +picking, c.linkArrowsSizeScale, position.pointCount, options.picking?.alpha ?? 0.5,
+      linkPickPixel ? 2 : +picking, c.linkArrowsSizeScale, 64, options.picking?.alpha ?? 0.5,
       ...this.hoverColor, ...this.hoverRing, ...this.focusRing,
-      this.previous ? Math.max(0, Math.min(1, view.styleProgress ?? 1)) : 1, this.previous?.points ? this.previous.pointCount : 0,
-      this.previous?.links ? this.previous.linkCount : 0, 64,
       shadeDirection(c.pointDefaultStrokeColor), pointStrokeContrast,
       shadeDirection(c.outlinedPointRingColor), outlinedPointRingContrast,
       ...origin, view.width, view.height,
@@ -1014,17 +1008,22 @@ export class GraphRenderer {
       ...(linkPickPixel ?? [0, 0]), this.previous?.pointAnimation ?? 0, this.previous?.linkAnimation ?? 0,
       ...(this.lines.uniformRgb ?? [0, 0, 0]), view.previousPositions ? view.styleProgress ?? 1 : 1,
       ...this.greyoutColor,
-      c.pointOpacity, c.pointGreyoutOpacity ?? -1, c.pointGreyoutColor ? 1 : 0, view.hostHoveredPoint ?? -1,
+      c.pointOpacity, c.pointGreyoutOpacity ?? -1, c.pointGreyoutColor ? 1 : 0,
+      this.previous ? Math.max(0, Math.min(1, view.styleProgress ?? 1)) : 1,
       fragmentOffset?.[0] ?? region[0], fragmentOffset?.[1] ?? region[1],
-      0, 0, 0, 0, c.pointDefaultSize, c.pointDefaultStrokeWidth,
+      c.pointDefaultSize, c.pointDefaultStrokeWidth,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // Integer uniforms below.
       ...outlineColor(c.pointDefaultStrokeColor),
       ...this.data.linkDefaultRgba, c.linkDefaultWidth, c.linkGreyoutOpacity, 0, 0,
       ...this.greyoutTarget, 0,
       ...this.outlineRing,
     ])
     new Uint32Array(params.buffer).set([
+      selectedIndex(view.hoveredPoint), selectedIndex(c.focusedPointIndex), selectedIndex(view.hoveredLink), selectedIndex(c.focusedLinkIndex),
+      selectedIndex(view.hostHoveredPoint), position.pointCount,
+      this.previous?.points ? this.previous.pointCount : 0, this.previous?.links ? this.previous.linkCount : 0,
       this.recordCount(this.pointBuffer), this.recordCount(this.previous?.points ?? this.pointBuffer), this.pointCount, this.points.imageCount,
-    ], 82)
+    ], 76)
     if (!hostPass) this.uniforms.write(params)
     const bindings = {
       params: hostPass ? this.hostUniforms.bind(params) : this.uniforms,

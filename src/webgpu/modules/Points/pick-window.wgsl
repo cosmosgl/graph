@@ -36,7 +36,7 @@ fn pointerSprite(vertex: u32, instance: u32) -> PickSprite {
 
 @fragment fn pointerPointFragment(input: PickSprite) -> @location(0) vec4f {
   if (dot(input.local, input.local) > 1.0) { discard; }
-  return vec4f(f32(input.index + 1u), input.worldPosition, 1.0);
+  return pointerSample(input.index, input.worldPosition);
 }
 
 @group(0) @binding(10) var<storage,read> pickOrder: array<u32>;

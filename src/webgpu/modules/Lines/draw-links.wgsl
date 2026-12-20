@@ -70,10 +70,10 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
   let fixedScale = clamp(zoom * 0.01, 1.0, 5.0);
   let scalesWithZoom = params.link.y > 0.0;
   let scaled = select(width / zoom * fixedScale, width, scalesWithZoom);
-  var widthWorld = min(scaled, params.transition.w * select(1.0,2.0,arrow) / zoom);
+  var widthWorld = min(scaled, params.modes.z * select(1.0,2.0,arrow) / zoom);
   if (params.modes.x > 0.0) { widthWorld += params.curve.w / zoom; }
-  if (f32(index) == params.selected.z) { widthWorld += params.widths.x / zoom; }
-  if (f32(index) == params.selected.w) { widthWorld += params.widths.y / zoom; }
+  if (index == params.selected.z) { widthWorld += params.widths.x / zoom; }
+  if (index == params.selected.w) { widthWorld += params.widths.y / zoom; }
 
   let ramp = (1.0 / ratio) / zoom;
   let blended = params.link.w > 0.0;
@@ -256,12 +256,12 @@ fn linkPatternMask(input: Ribbon) -> f32 {
   }
   var mask = 1.0;
   if (params.modes.x == 0.0) { mask = linkPatternMask(input); }
-  let hovered = f32(input.index) == params.selected.z && params.hoverColor.a >= 0.0;
+  let hovered = input.index == params.selected.z && params.hoverColor.a >= 0.0;
   if (params.modes.x > 0.0) {
     if (params.modes.x == 2.0) {
       // The engine's pointer index pass includes the antialiased fringe and dash gaps.
       if (input.color.a * coverage <= 0.0 || (hovered && params.hoverColor.a == 0.0)) { discard; }
-      return vec4f(f32(input.index + 1u), 0.0, 0.0, 1.0);
+      return pointerSample(input.index, vec2f(0.0));
     }
     if (coverage < 0.5 || input.color.a <= 0.0) { discard; }
     return encodedId(input.index + u32(params.point.w),params.modes.w);

@@ -234,6 +234,8 @@ it.each([
     live.write(Float32Array.of(86, 85, 0, 0), 31 * 16)
     await check(42, 70, { kind: 'point', index: 32, position: [42, 70] })
     await check(86, 85, { kind: 'point', index: 31, position: [86, 85] })
+    live.write(Float32Array.of(140, 78, 0, 0), last * 16)
+    await check(140, 78, { kind: 'point', index: last, position: [140, 78] })
     // Pile all points onto one pixel. A later custom-order entry still wins.
     for (let i = 0; i < count; i++) place(i, 58, 68)
     live.write(positions)

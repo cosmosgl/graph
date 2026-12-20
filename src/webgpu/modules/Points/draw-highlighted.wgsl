@@ -10,10 +10,9 @@ struct Ring {
 @vertex fn pointRingVertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> Ring {
   var out: Ring;
   out.position = vec4f(2,2,2,1);
-  let ids = vec3f(params.selected.x, params.pointRings.w, params.selected.y);
-  let id = ids[instance];
-  if (!(id >= 0.0 && id < params.modes.z && id == floor(id)) || (instance == 1u && id == ids.x)) { return out; }
-  let i = u32(id);
+  let ids = vec3u(params.selected.x, params.hostHoveredPoint, params.selected.y);
+  let i = ids[instance];
+  if (i >= params.pointCount || (instance == 1u && i == ids.x)) { return out; }
   let position = positions[i];
   let presence = visualPresence(i, position.w);
   if (presence <= 0.0) { return out; }

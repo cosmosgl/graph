@@ -3,7 +3,8 @@ import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
 import { createDefaultConfig } from '@/graph/config'
 import { GraphData, PointShape } from '@/graph/modules/GraphData'
-import { GraphRenderer, type GraphView } from '../../src/webgpu/renderer'
+import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
+import { GraphRenderer, readPointerPick, type GraphView } from '../../src/webgpu/renderer'
 
 interface Scene {
   data: GraphData;
@@ -133,6 +134,18 @@ it.each(['explicit', 'default'])('bounds live uniform buffers across sequential 
     expect(liveCount()).toBe(0)
     expect(scene.errors).toEqual([])
   } finally { allocations.mockRestore(); scene.destroy() }
+})
+
+it('decodes pointer IDs above 2^24 without rounding their low bits', () => {
+  // A padded readback exercises both halves without allocating a 16-million-point scene.
+  const stride = 256 / Float32Array.BYTES_PER_ELEMENT
+  const samples = new Float32Array((PICKING_WINDOW_SIZE + 1) * stride).fill(-1)
+  const bytes = new Uint8Array(samples.buffer)
+  const window = { x: 0, y: 0, centerX: 0.5, centerY: 0.5 }
+  samples.set([3, 0, 0, 256], PICKING_WINDOW_SIZE * stride)
+  expect(readPointerPick(bytes, window)).toEqual({ kind: 'link', index: 2 ** 24 + 3 })
+  samples.set([1, 17.25, -8.5, 256], (PICKING_WINDOW_SIZE - 1) * stride)
+  expect(readPointerPick(bytes, window)).toEqual({ kind: 'point', index: 2 ** 24 + 1, position: [17.25, -8.5] })
 })
 
 it('uses the nearest occupied circle sample for pointer picks before considering the link under the cursor', async () => {
