@@ -3,9 +3,9 @@
 precision highp float;
 #endif
 
-uniform sampler2D positionsTexture;
-uniform sampler2D pointSize;
-uniform sampler2D exitTexture;
+uniform highp sampler2D positionsTexture;
+uniform highp sampler2D pointSize;
+uniform highp sampler2D exitTexture;
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform findPointsInRectUniforms {
@@ -18,6 +18,7 @@ layout(std140) uniform findPointsInRectUniforms {
   vec2 rect1;
   float scalePointsOnZoom;
   float maxPointSize;
+  float centerOnly;
 } findPointsInRect;
 
 #define sizeScale findPointsInRect.sizeScale
@@ -29,6 +30,7 @@ layout(std140) uniform findPointsInRectUniforms {
 #define rect1 findPointsInRect.rect1
 #define scalePointsOnZoom findPointsInRect.scalePointsOnZoom
 #define maxPointSize findPointsInRect.maxPointSize
+#define centerOnly findPointsInRect.centerOnly
 #else
 uniform float sizeScale;
 uniform vec2 worldOrigin;
@@ -39,12 +41,13 @@ uniform vec2 rect0;
 uniform vec2 rect1;
 uniform float scalePointsOnZoom;
 uniform float maxPointSize;
+uniform float centerOnly;
 #endif
 
 out vec4 fragColor;
 
-// The drawn size (draw-points.vert), so the selection footprint is the rendered point: a shape
-// under a device pixel is drawn as one. In CSS px, the units of the rectangle and screenSize.
+// Base selection diameter with the draw shader's one-device-pixel floor.
+// Uses target sizes, excludes outline rings, and returns CSS pixels like rect0/rect1.
 float pointSizeF(float size) {
   return max(pointSizePx(size, ratio, transformationMatrix[0][0], scalePointsOnZoom, maxPointSize), 1.0) / ratio;
 }
@@ -77,14 +80,21 @@ void main() {
     return;
   }
 
-  float left = 2.0 * (rect0.x - 0.5 * pointSizeF(size)) / screenSize.x - 1.0;
-  float right = 2.0 * (rect1.x + 0.5 * pointSizeF(size)) / screenSize.x - 1.0;
-  float top =  2.0 * (rect0.y - 0.5 * pointSizeF(size)) / screenSize.y - 1.0;
-  float bottom =  2.0 * (rect1.y + 0.5 * pointSizeF(size)) / screenSize.y - 1.0;
-
+  vec2 screenPos = (final.xy + 1.0) * screenSize / 2.0;
+  vec2 closest = clamp(screenPos, rect0, rect1);
   fragColor = vec4(0.0, 0.0, pointPosition.r, pointPosition.g);
-  if (final.x >= left && final.x <= right && final.y >= top && final.y <= bottom) {
+  if (centerOnly > 0.5) {
+    fragColor.r = float(all(equal(screenPos, closest)));
+    return;
+  }
+
+  vec2 delta = screenPos - closest;
+  float radius = 0.5 * pointSizeF(size);
+
+  bool overlaps = pSize.g > 0.5
+    ? all(lessThanEqual(abs(delta), vec2(radius * SQUARE_HALF_SIZE)))
+    : dot(delta, delta) <= radius * radius;
+  if (overlaps) {
     fragColor.r = 1.0;
   }
 }
-

@@ -7,10 +7,11 @@ interface ControlHandlers {
   onGradientChange: (on: boolean) => void;
   onCurvedChange: (on: boolean) => void;
   onArrowsChange: (on: boolean) => void;
+  onArrowPositionChange: (position: NonNullable<GraphConfig['linkDefaultArrowPosition']>) => void;
   onScaleOnZoomChange: (on: boolean) => void;
 }
 
-/** Builds the floating control panel (stroke-pattern radios + option checkboxes). */
+/** Builds the floating control panel (stroke-pattern radios, option checkboxes, arrow-position radios). */
 function buildControls (handlers: ControlHandlers): HTMLDivElement {
   const panel = document.createElement('div')
   panel.style.cssText = [
@@ -74,13 +75,29 @@ function buildControls (handlers: ControlHandlers): HTMLDivElement {
   panel.appendChild(checkbox('Arrows', handlers.onArrowsChange))
   panel.appendChild(checkbox('Scale links on zoom', handlers.onScaleOnZoomChange))
 
+  // Arrow position (mutually exclusive → radio group); applies while "Arrows" is on.
+  panel.appendChild(divider.cloneNode())
+  panel.appendChild(heading('Arrow position'))
+  const positionOptions: [string, NonNullable<GraphConfig['linkDefaultArrowPosition']>][] = [['Midpoint', 'midpoint'], ['Target', 'target']]
+  for (const [label, position] of positionOptions) {
+    const row = document.createElement('label')
+    row.style.cssText = 'display: flex; align-items: center; gap: 8px; cursor: pointer;'
+    const input = document.createElement('input')
+    input.type = 'radio'
+    input.name = 'link-arrow-position'
+    input.checked = position === 'midpoint'
+    input.addEventListener('change', () => { if (input.checked) handlers.onArrowPositionChange(position) })
+    row.append(input, document.createTextNode(label))
+    panel.appendChild(row)
+  }
+
   return panel
 }
 
 /**
  * A larger graph (~5k points, ~12k links) with a control panel to explore the link-style
  * options at scale: switch the stroke pattern (solid / dashed / dotted), toggle the
- * endpoint-color gradient, arrows, and `scaleLinksOnZoom`. Points are colored by angular
+ * endpoint-color gradient, arrows and their position, and `scaleLinksOnZoom`. Points are colored by angular
  * sector, so gradient links visibly blend between their endpoints' colors.
  */
 export const interactiveLinkStyles = (): { div: HTMLDivElement; graph: Graph; destroy?: () => void } => {
@@ -143,6 +160,7 @@ export const interactiveLinkStyles = (): { div: HTMLDivElement; graph: Graph; de
     onGradientChange: (on) => { graph.setConfigPartial({ linkColorInterpolateFromEndpoints: on }); graph.render() },
     onCurvedChange: (on) => { graph.setConfigPartial({ curvedLinks: on }); graph.render() },
     onArrowsChange: (on) => { graph.setLinkArrows(new Array(linkCount).fill(on)); graph.render() },
+    onArrowPositionChange: (position) => { graph.setConfigPartial({ linkDefaultArrowPosition: position }); graph.render() },
     onScaleOnZoomChange: (on) => { graph.setConfigPartial({ scaleLinksOnZoom: on }); graph.render() },
   }))
 

@@ -3,6 +3,7 @@ import type { Meta } from '@storybook/html'
 import { createStory, Story } from '@/graph/stories/create-story'
 import { CosmosStoryProps } from './create-cosmos'
 import { strokeStyles } from './links/stroke-styles'
+import { arrowPosition } from './links/arrow-position'
 import { gradientLinks } from './links/gradient-links'
 import { linkHovering } from './links/hovering'
 import { linkSampling } from './links/labels'
@@ -15,6 +16,7 @@ import labelsDataRaw from './links/labels/data?raw'
 import labelsLabelsRaw from './links/labels/labels?raw'
 import labelsCssRaw from './links/labels/style.css?raw'
 import strokeStylesStoryRaw from './links/stroke-styles/index?raw'
+import arrowPositionStoryRaw from './links/arrow-position/index?raw'
 import gradientLinksStoryRaw from './links/gradient-links/index?raw'
 import playgroundStoryRaw from './links/playground/index?raw'
 
@@ -55,6 +57,17 @@ export const StrokeStyles: Story = {
   parameters: {
     sourceCode: [
       { name: 'Story', code: strokeStylesStoryRaw },
+    ],
+  },
+}
+
+export const ArrowPosition: Story = {
+  ...createStory(arrowPosition),
+  name: 'Arrow Position',
+  tags: ['beginner'],
+  parameters: {
+    sourceCode: [
+      { name: 'Story', code: arrowPositionStoryRaw },
     ],
   },
 }

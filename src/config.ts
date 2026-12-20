@@ -7,7 +7,7 @@ import { PointShape, LinkStyle } from '@/graph/modules/GraphData'
 import { type TransitionEasing } from '@/graph/modules/Transition'
 
 /**
- * Rules for deriving a point's stroke color from its own fill (see `pointDefaultStrokeColor`).
+ * Rules for deriving a point's stroke or outer-ring color from its own fill.
  */
 export type PointStrokeShade = 'auto' | 'darken' | 'lighten'
 
@@ -266,6 +266,15 @@ export interface GraphConfigInterface {
   focusedPointIndex?: number;
 
   /**
+   * How `findPointsInRect` and `findPointsInPolygon` select points.
+   * `'touch'` selects when the point's selection footprint overlaps or touches the area.
+   * `'center'` requires the point's center to be inside the area or on its boundary.
+   * Can be changed at runtime with `setConfig` or `setConfigPartial`.
+   * Default value: `'touch'`
+   */
+  pointSelectionMode: 'touch' | 'center';
+
+  /**
    * Array of point indices to highlight. When set, all points NOT in this array will be
    * greyed out. An empty array `[]` activates highlighting with all points greyed out.
    * Set to `undefined` to clear highlighting and show all points normally.
@@ -277,19 +286,29 @@ export interface GraphConfigInterface {
    * Array of point indices to draw an outline ring around. The outline ring is a circle
    * rendered around the point regardless of the point's shape. When a point is both
    * outlined and greyed out (not highlighted), the ring color is dimmed to match.
-   * This is a selection mark drawn *outside* the body in one uniform color; for an edge color
-   * every point carries, in its own shade or a per-point color, see `pointDefaultStrokeColor`
+   * This is a selection mark drawn *outside* the body. Its color comes from
+   * `outlinedPointRingColor` or per-point overrides from `setPointRingColors`.
+   * For a stroke along the inside edge of each point's shape, see `pointDefaultStrokeColor`
    * and `setPointStrokeColors`.
    * Default value: `undefined`
    */
   outlinedPointIndices?: number[];
 
   /**
-   * Color of the outline ring drawn around outlined points.
+   * Default outline ring color, or auto/darken/lighten derived from each point’s fill.
+   * Per-point colors from setPointRingColors override this; any NaN channel uses this default.
+   * Derived colors use the original fill, then greyout dims the resolved ring RGB.
+   * Ring alpha is independent of `pointOpacity` and `pointGreyoutOpacity`.
    * Can be either a hex color string (e.g., '#b3b3b3') or an array of RGBA values.
    * Default value: `'white'`
    */
-  outlinedPointRingColor: string | [number, number, number, number];
+  outlinedPointRingColor: PointStrokeShade | ColorString | [number, number, number, number];
+
+  /**
+   * OKLab lightness step for automatic outline ring colors, clamped to 0..1.
+   * Non-finite values use the default. Default: `0.1`.
+   */
+  outlinedPointRingContrast: number;
 
   /**
    * Turns link rendering on / off.
@@ -423,7 +442,7 @@ export interface GraphConfigInterface {
    */
   curvedLinks: boolean;
   /**
-   * Number of segments in a curved line.
+   * Number of segments in a curved line, rounded up to a whole number with a minimum of 1.
    * Default value: `19`.
    */
   curvedLinkSegments: number;
@@ -443,6 +462,18 @@ export interface GraphConfigInterface {
    * Default value: `false`
    */
   linkDefaultArrows: boolean;
+
+  /**
+   * Where the arrowhead of a link sits, for every link that has an arrow (`linkDefaultArrows`,
+   * `setLinkArrows`) and no position of its own from `setLinkArrowPositions`.
+   * `'midpoint'` centres the arrowhead on the link's midpoint.
+   * `'target'` follows the point's shape, size and zoom. Curved links estimate the edge
+   * from their final segment, so short or sharply curved links can leave a gap or overlap the point.
+   * Strokes are inset. Outline, focus and hover rings draw over links without moving the tip.
+   * Points with images keep their circular footprint.
+   * Default value: `'midpoint'`
+   */
+  linkDefaultArrowPosition: 'midpoint' | 'target';
 
   /**
    * Scale factor for the link arrows size.

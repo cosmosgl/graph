@@ -96,6 +96,7 @@ export class Store {
   public hoveredPointRingColor = [1, 1, 1, hoveredPointRingOpacity]
   public focusedPointRingColor = [1, 1, 1, focusedPointRingOpacity]
   public outlinedPointRingColor = [1, 1, 1, 1]
+  public outlinedPointRingShade = 2
   /**
    * `pointDefaultStrokeColor`, parsed once per config change for the per-frame uniforms, as
    * the shader's `strokeDefaultShade` code: a derivation rule as its direction (0 auto,
@@ -103,8 +104,6 @@ export class Store {
    */
   public pointDefaultStrokeShade = 0
   public pointDefaultStrokeRgba: [number, number, number, number] | undefined = undefined
-  public highlightedPointSet: Set<number> | undefined = undefined
-  public outlinedPointSet: Set<number> | undefined = undefined
   public hoveredLinkColor = [-1, -1, -1, -1]
   // -1 means that the color is not set
   public greyoutPointColor = [-1, -1, -1, -1]
@@ -375,6 +374,8 @@ export class Store {
   }
 
   public setOutlinedPointRingColor (color: string | [number, number, number, number]): void {
+    this.outlinedPointRingShade = color === 'auto' ? 0 : color === 'darken' ? -1 : color === 'lighten' ? 1 : 2
+    if (this.outlinedPointRingShade !== 2) return
     const convertedRgba = getRgbaColor(color)
     this.outlinedPointRingColor[0] = convertedRgba[0]
     this.outlinedPointRingColor[1] = convertedRgba[1]
@@ -390,14 +391,6 @@ export class Store {
       this.pointDefaultStrokeShade = 2
       this.pointDefaultStrokeRgba = getRgbaColor(value)
     }
-  }
-
-  public setHighlightedPointSet (indices: number[] | undefined): void {
-    this.highlightedPointSet = indices ? new Set(indices) : undefined
-  }
-
-  public setOutlinedPointSet (indices: number[] | undefined): void {
-    this.outlinedPointSet = indices ? new Set(indices) : undefined
   }
 
   public setGreyoutPointColor (color: string | [number, number, number, number] | undefined): void {

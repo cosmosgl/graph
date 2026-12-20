@@ -174,6 +174,21 @@ This method retrieves the current sizes of the graph points that were previously
 
 The returned array contains the processed point sizes used for rendering, including any default values that were applied during processing. While point sizes transition, it holds the target sizes; `getPointRadiusByIndex` moves with the animation.
 
+### <a name="set_point_ring_colors" href="#set_point_ring_colors">#</a> graph.<b>setPointRingColors</b>(<i>colors</i>)
+
+Sets outer-ring colors for points listed in `outlinedPointIndices`.
+
+* **`colors`** (Float32Array): RGBA per point in 0..1, `[r1, g1, b1, a1, r2, g2, b2, a2, ...]`, aligned to the point index space. Any `NaN` channel uses `outlinedPointRingColor` for that entire point, including its `auto`, `darken`, or `lighten` rule. An array whose length differs from four times the point count uses the default everywhere; pass an empty array to clear per-point colors.
+
+Call `render()` to apply. Ring-color updates apply immediately without a transition; automatic colors follow animated point fills.
+
+**Example:**
+```javascript
+graph.setConfigPartial({ outlinedPointIndices: [0, 1], outlinedPointRingColor: 'auto' });
+graph.setPointRingColors(new Float32Array([1, 0, 0, 1, NaN, NaN, NaN, NaN]));
+graph.render(); // first ring red; second derived from its point's fill
+```
+
 ### <a name="set_point_stroke_colors" href="#set_point_stroke_colors">#</a> graph.<b>setPointStrokeColors</b>(<i>pointStrokeColors</i>)
 
 Sets per-point stroke colors — the thin band along the inside edge of each point, enabled by `pointDefaultStrokeWidth` or `setPointStrokeWidths`.
@@ -319,7 +334,9 @@ graph.render()
 
 This method sets the links (connections) between points in a cosmos.gl graph.
 
-* **`links`** (Float32Array): A Float32Array representing the connections between points in the format `[source1, target1, source2, target2, ..., sourceN, targetN]`, where `source` and `target` are the indices of the points being linked. Each pair of elements in the array represents a single link.
+* **`links`** (Float32Array or Uint32Array): The connections between points in the format `[source1, target1, source2, target2, ..., sourceN, targetN]`, where `source` and `target` are the indices of the points being linked. Each pair of elements in the array represents a single link.
+
+A Float32Array holds every integer only up to 16,777,216 (2^24). With more points than that, pass a Uint32Array: in a Float32Array, larger indices are rounded to a neighbouring integer and links attach to the wrong points.
 
 Each pair of elements in the array represents a single link between two points specified by their indices.
 
@@ -404,19 +421,62 @@ This method retrieves the width of the link at <i>index</i> as it is drawn. Whil
 
 ### <a name="set_link_arrows" href="#set_link_arrows">#</a> graph.<b>setLinkArrows</b>(<i>linkArrows</i>)
 
-This method sets the arrows for the graph links.
+Sets whether each link draws an arrowhead.
 
-* **`linkArrows`** (Array): An array of booleans indicating whether each link should have an arrow.
+* **`linkArrows`** (`boolean[]`) holds one flag per link, in link order. If the length differs from the link count, every link uses `linkDefaultArrows`.
 
-The array should have the same length as the number of links in the graph.
+The graph retains your array by reference without modifying it. Keep it valid until the graph applies a replacement or you destroy the graph. Pending arrays take effect on `render()` or when a configuration change rebuilds the graph data.
 
-**Example:**
+After editing flags in place, call `setLinkArrows()` again and immediately call `render()`. Getters or configuration updates may see edits sooner. To keep edits separate from the current flags, edit a copy made with `flags.slice()`.
+
 ```javascript
-graph.setLinkArrows([true, false, true]);
-graph.render();
+const flags = [true, false, true] // Arrows on the first and third links
+graph.setLinkArrows(flags)
+graph.render()
 ```
 
-In this example, the `linkArrows` array contains three boolean values. The first value `true` sets an arrow on the first link, the second value `false` leaves the second link without an arrow, and the third value `true` sets an arrow on the third link.
+### <a name="set_link_arrow_positions" href="#set_link_arrow_positions">#</a> graph.<b>setLinkArrowPositions</b>(<i>linkArrowPositions</i>)
+
+Sets where each arrowhead sits. Use `setLinkArrows()` or `linkDefaultArrows` to control which links draw arrows.
+
+* **`linkArrowPositions`** (`Float32Array`) holds one `LinkArrowPosition` per link, in link order. Invalid entries use `linkDefaultArrowPosition` (default `'midpoint'`). If the length differs from the link count, every link uses the default.
+
+| Position Value | Position Name | Where the arrowhead sits |
+|----------------|---------------|--------------------------|
+| 0 | Midpoint | Centred on the link's midpoint |
+| 1 | Target | At the target point's edge, estimated on curves |
+
+A straight arrow pointing at a square ends on a side or at a corner. Curved links estimate the edge from the direction of their final segment. On short or sharply curved links, the tip can leave a gap or overlap the point.
+
+Target arrows follow zoom, `pointSizeScale` and size transitions. An inset stroke leaves the outer edge in place. Outline, focus and hover rings draw over the link and can cover part of the arrowhead. Points with images and hidden points (`PointShape.None`) keep their circular footprint.
+
+The graph retains your array by reference without modifying it. Keep it valid until the graph applies a replacement or you destroy the graph. Pending arrays take effect on `render()` or when a configuration change rebuilds the graph data.
+
+After editing positions in place, call `setLinkArrowPositions()` again and immediately call `render()`. Getters or configuration updates may see in-place edits sooner. For isolated edits, use `positions.slice()`. A view made with `subarray()` shares the original storage.
+
+```javascript
+import { LinkArrowPosition } from '@cosmos.gl/graph'
+
+const positions = new Float32Array([
+  LinkArrowPosition.Midpoint,
+  LinkArrowPosition.Target,
+  LinkArrowPosition.Target // Remembered while the third arrow is disabled
+])
+graph.setLinkArrows([true, true, false])
+graph.setLinkArrowPositions(positions)
+graph.render()
+
+// Move the first arrow to its target using the same array.
+positions[0] = LinkArrowPosition.Target
+graph.setLinkArrowPositions(positions)
+graph.render()
+```
+
+### <a name="get_link_arrow_positions" href="#get_link_arrow_positions">#</a> graph.<b>getLinkArrowPositions</b>()
+
+Each call resolves the applied positions against the current `linkDefaultArrowPosition`, including links with arrows disabled. In-place edits to the applied array may be visible before `render()`.
+
+**Returns** a new `Float32Array` with one `LinkArrowPosition` per link, in link order, or an empty array if there are no links. You can edit the snapshot without changing the graph or its input. Later updates leave the snapshot unchanged.
 
 ### <a name="set_link_styles" href="#set_link_styles">#</a> graph.<b>setLinkStyles</b>(<i>linkStyles</i>)
 
@@ -620,23 +680,25 @@ Sets the zoom transform so that the given point positions fit in the viewport, w
 
 ### <a name="find_points_in_rect" href="#find_points_in_rect">#</a> graph.<b>findPointsInRect</b>(<i>rect</i>)
 
-Find points within a rectangular area defined by two corner points `[[left, top], [right, bottom]]`. The coordinates are in screen pixel coordinates.
+Find points in a rectangular area using the `pointSelectionMode` configuration. The default mode, `'touch'`, selects points whose footprints overlap or touch the rectangle. Use `'center'` to select points whose centers are inside or on the rectangle boundary. Selection footprints use resolved target sizes throughout size transitions and exclude outline rings, as described for `findPointsInPolygon` below.
 
 **Must be called when the graph is ready** (e.g. after `await graph.ready` or inside `graph.ready.then(...)`). If called before initialization completes, returns an empty array.
 
-* **`rect`** (Array): An array containing two coordinate arrays in the format `[[left, top], [right, bottom]]`.
+* **`rect`** (Array): Two opposite corners in screen pixel coordinates, typically `[[left, top], [right, bottom]]`. Reversed coordinates are normalized automatically.
 
-**Returns:** A `number[]` of point indices inside the rectangular area.
+**Returns:** A `number[]` of point indices that match the configured hit rule.
 
 ### <a name="find_points_in_polygon" href="#find_points_in_polygon">#</a> graph.<b>findPointsInPolygon</b>(<i>polygonPath</i>)
 
-Find points within a polygon area defined by an array of coordinate points.
+Find points in a polygon area using the `pointSelectionMode` configuration. The default mode, `'touch'`, selects points whose footprints overlap or touch the polygon. Use `'center'` to select points whose centers are inside or on the polygon boundary.
+
+Both modes exclude points with a zero resolved target size. In `'touch'` mode, the footprint uses the target size throughout size transitions, with the current zoom, pixel-size floor, and hardware size cap. Outline rings are excluded from the footprint. Circles and squares use their shape geometry. Other shapes and images use a circular approximation, including `PointShape.None` without an image. Both modes can select points regardless of rendered visibility.
 
 **Must be called when the graph is ready** (e.g. after `await graph.ready` or inside `graph.ready.then(...)`). If called before initialization completes, returns an empty array.
 
-* **`polygonPath`** (Array): An array of coordinate points in the format `[[x1, y1], [x2, y2], ..., [xN, yN]]`. The coordinates are in screen pixel coordinates. The polygon requires at least 3 points.
+* **`polygonPath`** (Array): An array of coordinate points in the format `[[x1, y1], [x2, y2], ..., [xN, yN]]`. The coordinates are in screen pixel coordinates. The polygon requires at least 3 points. Collinear or coincident vertices are accepted, and the selected points are those whose footprints or centers touch the resulting segments or location, according to the configured mode.
 
-**Returns:** A `number[]` of point indices inside the polygon area.
+**Returns:** A `number[]` of point indices that match the configured hit rule.
 
 ### <a name="get_neighboring_point_indices" href="#get_neighboring_point_indices">#</a> graph.<b>getNeighboringPointIndices</b>(<i>pointIndices</i>)
 
@@ -818,7 +880,11 @@ Destroys the current cosmos.gl instance and cleans up all resources.
 
 ### <a name="create" href="#create">#</a> graph.<b>create</b>()
 
-Uploads the processed data to the GPU for every channel whose update flag is set (positions, colors, sizes, shapes, images, links, forces, clusters) and requests a redraw. An internal stage of the render pipeline: it does not ingest new input arrays, so data passed to `setPointPositions`, `setPointColors`, `setLinks`, etc. takes effect only on the next `render()`. To apply new data while keeping the current alpha, call `render(undefined)` — or `render(undefined, 0)` to also snap instead of animating.
+`create()` uploads already processed data to the GPU and requests a redraw. This internal stage of the render pipeline does not ingest pending input arrays.
+
+Call `render()` to apply data passed to setters such as `setPointPositions`, `setPointShapes` and `setLinks`. A configuration change that rebuilds graph data, such as changing `spaceSize` or enabling simulation, also applies pending inputs immediately without animation.
+
+Use `render(undefined)` to keep the current simulation alpha. Use `render(undefined, 0)` to also disable animation for this update.
 
 ### <a name="flatten" href="#flatten">#</a> graph.<b>flatten</b>(<i>pointPositions</i>)
 

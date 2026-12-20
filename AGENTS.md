@@ -8,6 +8,8 @@ built to render hundreds of thousands of points and links interactively. It rend
 This file orients an AI agent (or a new contributor) to the codebase. For project governance and the
 contribution process, see `CONTRIBUTING.md`, `CHARTER.md`, `CODE_OF_CONDUCT.md`, and `GOVERNANCE.md`.
 
+Follow [Performance First](CONTRIBUTING.md#performance-first) when writing or reviewing code.
+
 ## Codebase map (`src/`)
 
 - `index.ts` — public API: the `Graph` class and its data-ingest methods (`setPointPositions`,
@@ -68,7 +70,8 @@ Entries live at `history/YYYY/YYYY-MM-DD-topic.md`; see `history/PROMPT.md` for 
 
 The engine ingests **flat typed arrays**, not objects. `setPointPositions(Float32Array)` is
 `[x0, y0, x1, y1, …]` (point count = length / 2) and establishes the index space everything else aligns
-to; `setLinks(Float32Array)` is `[src0, tgt0, src1, tgt1, …]` of **point indices**. Per-element visual
+to; `setLinks(Float32Array | Uint32Array)` is `[src0, tgt0, src1, tgt1, …]` of **point indices**
+(a `Uint32Array` keeps indices above 2^24 exact). Per-element visual
 channels (colors as RGBA in 0..1, sizes, widths, shapes) are parallel arrays. Presence of links ⇒ a
 graph visualization; positions only ⇒ a point/scatter visualization.
 

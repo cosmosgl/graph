@@ -16,6 +16,7 @@ import drawHighlightedFrag from '@/graph/modules/Points/draw-highlighted.frag?ra
 import drawHighlightedVert from '@/graph/modules/Points/draw-highlighted.vert?raw'
 import fillPickingBufferFrag from '@/graph/modules/Points/fill-picking-buffer.frag?raw'
 import fillPickingBufferVert from '@/graph/modules/Points/fill-picking-buffer.vert?raw'
+import { PointShape } from '@/graph/modules/GraphData'
 import { pointSizeModule } from '@/graph/modules/Points/point-size-module'
 import { exitRampModule } from '@/graph/modules/Points/exit-ramp-module'
 import { pickingColorModule } from '@/graph/modules/Shared/picking-color-module'
@@ -103,6 +104,57 @@ interface StrokeUniforms {
   strokeDefaultWidth: number;
   strokeDefaultColor: [number, number, number, number];
 }
+
+/** Point draw uniform values shared by the store, defaults, and per-frame updates. */
+type DrawUniforms = {
+  drawVertexUniforms: {
+    ratio: number;
+    sizeScale: number;
+    pointsTextureSize: number;
+    transformationMatrix: Mat4Array;
+    worldOrigin: [number, number];
+    screenSize: [number, number];
+    greyoutColor: [number, number, number, number];
+    backgroundColor: [number, number, number, number];
+    scalePointsOnZoom: number;
+    maxPointSize: number;
+    isDarkenGreyout: number;
+    skipHighlighted: number;
+    skipGreyed: number;
+    hasImages: number;
+    imageCount: number;
+    imageAtlasCoordsTextureSize: number;
+    transitionProgress: number;
+    animateColors: number;
+    animateSizes: number;
+    animatePositions: number;
+    pointDefaultColor: [number, number, number, number];
+    pointDefaultSize: number;
+    pointsNumber: number;
+    strokeContrast: number;
+    strokeDefaultShade: number;
+    strokeDefaultWidth: number;
+    strokeDefaultColor: [number, number, number, number];
+    animateStrokeColors: number;
+    animateStrokeWidths: number;
+    ringDefaultColor: [number, number, number, number];
+    ringDefaultShade: number;
+    ringContrast: number;
+  };
+  drawFragmentUniforms: {
+    greyoutOpacity: number;
+    pointOpacity: number;
+    isDarkenGreyout: number;
+    backgroundColor: [number, number, number, number];
+    outlineWidth: number;
+    renderMode: number;
+    pickingAlpha: number;
+    pickingIndexOffset: number;
+  };
+}
+
+type DrawVertexValues = Omit<DrawUniforms['drawVertexUniforms'], 'skipHighlighted' | 'skipGreyed'>
+type DrawFragmentValues = Omit<DrawUniforms['drawFragmentUniforms'], 'pickingAlpha' | 'pickingIndexOffset'>
 
 export class Points extends CoreModule implements PointTrackerHost {
   public transition: Transition | undefined
@@ -212,6 +264,8 @@ export class Points extends CoreModule implements PointTrackerHost {
    * shader resolves them at read time, mirroring the point draw shader.
    */
   public pointColorsTexture: Texture | undefined
+  /** Counts rebuilds of `drawnSizeTexture`: how a reader learns that point sizes changed. */
+  public drawnSizeVersion = 0
   /**
    * Start of a position transition — the "from" positions blended by
    * `interpolatePosition()`. Populated by `updatePositions()` when an animated
@@ -234,6 +288,7 @@ export class Points extends CoreModule implements PointTrackerHost {
    * data upload); set by `Clusters`.
    */
   public areClusterCentroidsUpToDate = false
+  private ringColorBuffer: Buffer | undefined
   private sourceColorBuffer: Buffer | undefined
   private targetColorBuffer: Buffer | undefined
   private previousColorData: Float32Array | undefined
@@ -312,15 +367,27 @@ export class Points extends CoreModule implements PointTrackerHost {
   private issuedPickingWindow: PickingWindow | undefined
   private pinnedStatusTexture: Texture | undefined
   /**
-   * Per-point footprint (`GraphData.getResolvedPointFootprint`), read by the
-   * rect-selection shader. Rebuilt lazily by `findPointsInRect` when
-   * `isSizeTextureStale` — any size, image-size, image-index or image-set update
-   * can change a footprint, and most graphs never rect-select.
+   * Target footprint size (R, from `GraphData.getResolvedPointFootprint`) and
+   * square flag (G), shared by rectangle and polygon selection. Rebuilt lazily
+   * by either query when `isSizeTextureStale`. Size, shape, image-size,
+   * image-index and image-set updates can change the selection footprint.
    */
   private sizeTexture: Texture | undefined
   private isSizeTextureStale = true
+  /**
+   * What decides the size a point is drawn at, per point: R = source size, G = target size
+   * (both raw, `NaN` = use the default), B = image size (`0` when the point draws no image).
+   * A holds the shape id. Images keep the existing circular footprint.
+   * The link shader resolves them by the draw-points.vert rule to end an arrowhead at its target
+   * point. Built on demand by `getDrawnSizeTexture`, so a graph without such arrowheads never
+   * allocates it.
+   */
+  private drawnSizeTexture: Texture | undefined
+  private isDrawnSizeTextureStale = true
   private polygonPathTexture: Texture | undefined
   private polygonPathLength = 0
+  private polygonBounds0: [number, number] = [0, 0]
+  private polygonBounds1: [number, number] = [0, 0]
   private drawPointIndices: Buffer | undefined
   /**
    * Uint32 element indices holding `GraphData.pointRenderOrder` (back to front), bound to
@@ -353,6 +420,7 @@ export class Points extends CoreModule implements PointTrackerHost {
   private shouldAnimateStrokeWidths = false
   /** Whether the point draw models were compiled with the stroke (`POINT_STROKE`); see `isStrokeWanted`. */
   private isStrokeCompiled = false
+  private isRingColorCompiled = false
   private shouldAnimatePointPositions = false
 
   // Uniform stores for scalar uniforms
@@ -377,50 +445,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     };
   }> | undefined
 
-  private drawUniformStore: UniformStore<{
-    drawVertexUniforms: {
-      ratio: number;
-      sizeScale: number;
-      pointsTextureSize: number;
-      transformationMatrix: Mat4Array;
-      worldOrigin: [number, number];
-      screenSize: [number, number];
-      greyoutColor: [number, number, number, number];
-      backgroundColor: [number, number, number, number];
-      scalePointsOnZoom: number;
-      maxPointSize: number;
-      isDarkenGreyout: number;
-      skipHighlighted: number;
-      skipGreyed: number;
-      hasImages: number;
-      imageCount: number;
-      imageAtlasCoordsTextureSize: number;
-      transitionProgress: number;
-      animateColors: number;
-      animateSizes: number;
-      animatePositions: number;
-      pointDefaultColor: [number, number, number, number];
-      pointDefaultSize: number;
-      pointsNumber: number;
-      strokeContrast: number;
-      strokeDefaultShade: number;
-      strokeDefaultWidth: number;
-      strokeDefaultColor: [number, number, number, number];
-      animateStrokeColors: number;
-      animateStrokeWidths: number;
-    };
-    drawFragmentUniforms: {
-      greyoutOpacity: number;
-      pointOpacity: number;
-      isDarkenGreyout: number;
-      backgroundColor: [number, number, number, number];
-      outlineColor: [number, number, number, number];
-      outlineWidth: number;
-      renderMode: number;
-      pickingAlpha: number;
-      pickingIndexOffset: number;
-    };
-  }> | undefined
+  private drawUniformStore: UniformStore<DrawUniforms> | undefined
 
   private findPointsInRectUniformStore: UniformStore<{
     findPointsInRectUniforms: {
@@ -433,6 +458,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       rect1: [number, number];
       scalePointsOnZoom: number;
       maxPointSize: number;
+      centerOnly: number;
     };
   }> | undefined
 
@@ -442,6 +468,13 @@ export class Points extends CoreModule implements PointTrackerHost {
       screenSize: [number, number];
       transformationMatrix: Mat4Array;
       polygonPathLength: number;
+      sizeScale: number;
+      ratio: number;
+      scalePointsOnZoom: number;
+      maxPointSize: number;
+      polygonBounds0: [number, number];
+      polygonBounds1: [number, number];
+      centerOnly: number;
     };
   }> | undefined
 
@@ -501,6 +534,8 @@ export class Points extends CoreModule implements PointTrackerHost {
     };
   }> | undefined
 
+  private pointStatusState: Float32Array | undefined
+
   /** Whether an issued async pick is still awaiting its GPU readback. */
   public get hasPendingPickReadback (): boolean {
     return this.pickingReadback?.inFlight ?? false
@@ -533,6 +568,13 @@ export class Points extends CoreModule implements PointTrackerHost {
     return this.data.hasPointStroke
   }
 
+  /** Keep an outgoing stroke's inputs until its transition ends, including across ring variant rebuilds. */
+  private get isStrokeVariantWanted (): boolean {
+    const transitioning = this.transition?.isActiveFor(TransitionProperty.PointStrokeWidths) === true ||
+      this.transition?.isActiveFor(TransitionProperty.PointStrokeColors) === true
+    return this.isStrokeWanted || (this.isStrokeCompiled && transitioning)
+  }
+
   /** Drops point readbacks in flight; the next read asks again. */
   public cancelPendingReadbacks (): void {
     this.discardPendingPick()
@@ -547,6 +589,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
     const { pointsTextureSize } = store
     if (!pointsTextureSize || !data.pointPositions || data.pointsNumber === undefined) {
+      this.releaseStatusState()
       // Nothing to upload, but losing every point changes the point list too
       if (this.pointListCount !== 0) {
         this.pointListCount = 0
@@ -814,7 +857,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     })
 
     // Create UniformStore for draw uniforms
-    this.drawUniformStore ||= new UniformStore(device, {
+    this.drawUniformStore ||= new UniformStore<DrawUniforms>(device, {
       drawVertexUniforms: {
         uniformTypes: {
           // Order MUST match shader declaration order (std140 layout)
@@ -847,6 +890,9 @@ export class Points extends CoreModule implements PointTrackerHost {
           strokeDefaultColor: 'vec4<f32>',
           animateStrokeColors: 'f32',
           animateStrokeWidths: 'f32',
+          ringDefaultColor: 'vec4<f32>',
+          ringDefaultShade: 'f32',
+          ringContrast: 'f32',
         },
         defaultUniforms: {
           // Order MUST match uniformTypes and shader declaration
@@ -882,6 +928,7 @@ export class Points extends CoreModule implements PointTrackerHost {
           pointDefaultSize: config.pointDefaultSize,
           pointsNumber: data.pointsNumber ?? 0,
           ...this.getStrokeUniforms(),
+          ...this.getRingUniforms(),
           animateStrokeColors: 0,
           animateStrokeWidths: 0,
         },
@@ -892,7 +939,6 @@ export class Points extends CoreModule implements PointTrackerHost {
           pointOpacity: 'f32',
           isDarkenGreyout: 'f32',
           backgroundColor: 'vec4<f32>',
-          outlineColor: 'vec4<f32>',
           outlineWidth: 'f32',
           renderMode: 'f32',
           pickingAlpha: 'f32',
@@ -906,14 +952,16 @@ export class Points extends CoreModule implements PointTrackerHost {
           pointOpacity: config.pointOpacity,
           isDarkenGreyout: (store.isDarkenGreyout ?? false) ? 1 : 0, // Convert boolean to float
           backgroundColor: ensureVec4(store.backgroundColor, [0, 0, 0, 1]),
-          outlineColor: ensureVec4(store.outlinedPointRingColor, [1, 1, 1, 1]),
           outlineWidth: 0.9,
           renderMode: 0,
         },
       },
     })
 
-    if (!this.drawCommand) this.isStrokeCompiled = this.isStrokeWanted
+    if (!this.drawCommand) {
+      this.isStrokeCompiled = this.isStrokeVariantWanted
+      this.isRingColorCompiled = !!this.ringColorBuffer
+    }
     this.drawCommand ||= new Model(device, {
       fs: drawPointsFrag,
       vs: drawPointsVert,
@@ -975,6 +1023,7 @@ export class Points extends CoreModule implements PointTrackerHost {
           rect1: 'vec2<f32>',
           scalePointsOnZoom: 'f32',
           maxPointSize: 'f32',
+          centerOnly: 'f32',
         },
         defaultUniforms: {
           sizeScale: config.pointSizeScale,
@@ -986,6 +1035,7 @@ export class Points extends CoreModule implements PointTrackerHost {
           rect1: ensureVec2(store.searchArea?.[1], [0, 0]),
           scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0,
           maxPointSize: store.maxPointSize,
+          centerOnly: config.pointSelectionMode === 'center' ? 1 : 0,
         },
       },
     })
@@ -993,7 +1043,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.findPointsInRectCommand ||= new Model(device, {
       fs: findPointsInRectFrag,
       vs: updateVert,
-      modules: [pointSizeModule],
+      modules: [pointSizeModule, shapeGeometryModule],
       topology: 'triangle-strip',
       vertexCount: 4,
       attributes: {
@@ -1028,12 +1078,26 @@ export class Points extends CoreModule implements PointTrackerHost {
           screenSize: 'vec2<f32>',
           transformationMatrix: 'mat4x4<f32>',
           polygonPathLength: 'f32',
+          sizeScale: 'f32',
+          ratio: 'f32',
+          scalePointsOnZoom: 'f32',
+          maxPointSize: 'f32',
+          polygonBounds0: 'vec2<f32>',
+          polygonBounds1: 'vec2<f32>',
+          centerOnly: 'f32',
         },
         defaultUniforms: {
           worldOrigin: store.worldOrigin,
           screenSize: ensureVec2(store.screenSize, [0, 0]),
           transformationMatrix: store.transformationMatrix4x4,
           polygonPathLength: this.polygonPathLength,
+          sizeScale: config.pointSizeScale,
+          ratio: config.pixelRatio,
+          scalePointsOnZoom: config.scalePointsOnZoom ? 1 : 0,
+          maxPointSize: store.maxPointSize,
+          polygonBounds0: this.polygonBounds0,
+          polygonBounds1: this.polygonBounds1,
+          centerOnly: config.pointSelectionMode === 'center' ? 1 : 0,
         },
       },
     })
@@ -1041,6 +1105,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.findPointsInPolygonCommand ||= new Model(device, {
       fs: findPointsInPolygonFrag,
       vs: updateVert,
+      modules: [pointSizeModule, shapeGeometryModule],
       topology: 'triangle-strip',
       vertexCount: 4,
       attributes: {
@@ -1361,9 +1426,26 @@ export class Points extends CoreModule implements PointTrackerHost {
     }
   }
 
+  public isPointHighlighted (index: number): boolean {
+    return this.config.highlightedPointIndices !== undefined && this.data.isPointIndex(index) &&
+      this.pointStatusState?.[index * 4] === 0
+  }
+
+  public isPointOutlined (index: number): boolean {
+    return this.config.outlinedPointIndices !== undefined && this.data.isPointIndex(index) &&
+      this.pointStatusState?.[index * 4 + 1] === 1
+  }
+
+  public releaseStatusState (): void {
+    this.pointStatusState = undefined
+  }
+
   public updatePointStatus (): void {
     const { device, config, data, store: { pointsTextureSize } } = this
-    if (!pointsTextureSize || data.pointsNumber === undefined) return
+    if (!pointsTextureSize || !data.pointsNumber) {
+      this.releaseStatusState()
+      return
+    }
     // Highlight status feeds the picking priority passes
     this.isPickingBufferStale = true
 
@@ -1374,21 +1456,21 @@ export class Points extends CoreModule implements PointTrackerHost {
     // Point status texture channels:
     // R = greyout (0 = highlighted/normal, 1 = greyed)
     // G = outlined (0 = no ring, 1 = draw ring)
-    const state = new Float32Array(pointsTextureSize * pointsTextureSize * 4)
+    const length = pointsTextureSize * pointsTextureSize * 4
+    if (this.pointStatusState?.length !== length) this.pointStatusState = new Float32Array(length)
+    else this.pointStatusState.fill(0)
+    const state = this.pointStatusState
 
     if (hasHighlighting) {
-      // Fill R channel with 1 (all greyed by default)
       for (let i = 0; i < state.length; i += 4) state[i] = 1
-      // Clear R channel for highlighted points
       for (const idx of highlightedPointIndices) {
-        if (idx >= 0 && idx < data.pointsNumber) state[idx * 4] = 0
+        if (Number.isInteger(idx) && idx >= 0 && idx < data.pointsNumber) state[idx * 4] = 0
       }
     }
 
     if (hasOutlining) {
-      // Set G channel for outlined points
       for (const idx of outlinedPointIndices) {
-        if (idx >= 0 && idx < data.pointsNumber) state[idx * 4 + 1] = 1
+        if (Number.isInteger(idx) && idx >= 0 && idx < data.pointsNumber) state[idx * 4 + 1] = 1
       }
     }
 
@@ -1413,6 +1495,7 @@ export class Points extends CoreModule implements PointTrackerHost {
     } else {
       this.pointStatusTexture.copyImageData(copyData)
     }
+    if (!hasHighlighting && !hasOutlining) this.releaseStatusState()
   }
 
   public updatePinnedStatus (): void {
@@ -1579,6 +1662,33 @@ export class Points extends CoreModule implements PointTrackerHost {
     }
   }
 
+  public updateRingColor (): void {
+    const count = this.data.pointsNumber
+    const colors = this.data.inputPointRingColors
+    // Config-only rings use uniforms: no per-point buffer or attribute is needed.
+    // A mismatched channel falls back everywhere, just like an omitted channel.
+    if (!count || colors?.length !== count * 4) {
+      if (this.ringColorBuffer && !this.ringColorBuffer.destroyed) {
+        this.ringColorBuffer.destroy()
+      }
+      this.ringColorBuffer = undefined
+      return
+    }
+    if (!this.ringColorBuffer || this.ringColorBuffer.destroyed || this.ringColorBuffer.byteLength !== colors.byteLength) {
+      if (this.ringColorBuffer && !this.ringColorBuffer.destroyed) {
+        this.ringColorBuffer.destroy()
+      }
+      this.ringColorBuffer = this.device.createBuffer({
+        data: colors,
+        usage: Buffer.VERTEX | Buffer.COPY_DST,
+      })
+    } else this.ringColorBuffer.write(colors)
+    if (!this.isRingColorCompiled) return // The variant rebuild binds this new channel.
+    const attributes = { pointRingColor: this.ringColorBuffer }
+    this.drawCommand?.setAttributes(attributes)
+    this.drawCoreCommand?.setAttributes(attributes)
+  }
+
   public updateStrokeColor (): void {
     const { store: { pointsTextureSize }, data } = this
     // Compiled-out: nothing to upload to. Compiled-in but no longer wanted: the stroke is
@@ -1639,6 +1749,8 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   public updateShape (): void {
+    this.isSizeTextureStale = true
+    this.isDrawnSizeTextureStale = true
     const { device, data } = this
     if (data.pointsNumber === undefined || data.pointShapes === undefined) return
 
@@ -1993,7 +2105,7 @@ export class Points extends CoreModule implements PointTrackerHost {
    */
   public drawPicking (renderPass: RenderPass, alpha: number, indexOffset = 0): void {
     const { data, store } = this
-    this.ensureStrokeVariant()
+    this.ensureDrawVariant()
     if (!this.targetColorBuffer) this.updateColor()
     if (!this.targetSizeBuffer) this.updateSize()
     if (!this.targetStrokeColorBuffer) this.updateStrokeColor()
@@ -2053,7 +2165,7 @@ export class Points extends CoreModule implements PointTrackerHost {
 
   public draw (renderPass: RenderPass): void {
     const { data, config, store } = this
-    this.ensureStrokeVariant()
+    this.ensureDrawVariant()
     if (!this.targetColorBuffer) this.updateColor()
     if (!this.targetSizeBuffer) this.updateSize()
     if (!this.targetStrokeColorBuffer) this.updateStrokeColor()
@@ -2418,6 +2530,54 @@ export class Points extends CoreModule implements PointTrackerHost {
     }
   }
 
+  public releaseDrawnSizeTexture (): void {
+    if (this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) this.drawnSizeTexture.destroy()
+    this.drawnSizeTexture = undefined
+    this.isDrawnSizeTextureStale = true
+  }
+
+  /** `drawnSizeTexture`, rebuilt when a footprint changed since the last call. */
+  public getDrawnSizeTexture (): Texture | undefined {
+    if (!this.isDrawnSizeTextureStale && this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) {
+      return this.drawnSizeTexture
+    }
+    const { device, store: { pointsTextureSize }, data } = this
+    if (!pointsTextureSize || data.pointsNumber === undefined || !data.pointSizes) return undefined
+
+    const sizes = new Float32Array(pointsTextureSize * pointsTextureSize * 4)
+    const targetSizes = data.pointSizes
+    // The source buffer's CPU copy; it matches the point count once updateSize has run.
+    const sourceSizes = this.sourceSizeData?.length === targetSizes.length ? this.sourceSizeData : targetSizes
+    for (let i = 0; i < data.pointsNumber; i++) {
+      sizes[i * 4] = sourceSizes[i] as number
+      sizes[i * 4 + 1] = targetSizes[i] as number
+      const hasImage = data.pointDrawsImage(i)
+      const shape = data.pointShapes?.[i] ?? PointShape.Circle
+      sizes[i * 4 + 2] = hasImage ? data.pointImageSizes?.[i] ?? 0 : 0
+      sizes[i * 4 + 3] = hasImage || shape === PointShape.None ? PointShape.Circle : shape
+    }
+
+    if (!this.drawnSizeTexture || this.drawnSizeTexture.destroyed ||
+      this.drawnSizeTexture.width !== pointsTextureSize || this.drawnSizeTexture.height !== pointsTextureSize) {
+      if (this.drawnSizeTexture && !this.drawnSizeTexture.destroyed) this.drawnSizeTexture.destroy()
+      this.drawnSizeTexture = device.createTexture({
+        width: pointsTextureSize,
+        height: pointsTextureSize,
+        format: 'rgba32float',
+      })
+    }
+    this.drawnSizeTexture.copyImageData({
+      data: sizes,
+      bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
+      mipLevel: 0,
+      x: 0,
+      y: 0,
+    })
+    this.isDrawnSizeTextureStale = false
+    this.drawnSizeVersion++
+    return this.drawnSizeTexture
+  }
+
   public findPointsInRect (): boolean {
     if (!this.findPointsInRectCommand || !this.findPointsInRectUniformStore || !this.searchFbo || this.searchFbo.destroyed) return false
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return false
@@ -2437,6 +2597,7 @@ export class Points extends CoreModule implements PointTrackerHost {
         rect1: ensureVec2(this.store.searchArea?.[1], [0, 0]),
         scalePointsOnZoom: this.config.scalePointsOnZoom ? 1 : 0, // Convert boolean to number
         maxPointSize: this.store.maxPointSize,
+        centerOnly: this.config.pointSelectionMode === 'center' ? 1 : 0,
       },
     })
 
@@ -2458,6 +2619,8 @@ export class Points extends CoreModule implements PointTrackerHost {
   public findPointsInPolygon (): boolean {
     if (!this.findPointsInPolygonCommand || !this.findPointsInPolygonUniformStore || !this.searchFbo || this.searchFbo.destroyed) return false
     if (!this.currentPositionTexture || this.currentPositionTexture.destroyed) return false
+    if (this.isSizeTextureStale) this.updateSizeTexture()
+    if (!this.sizeTexture || this.sizeTexture.destroyed) return false
     if (!this.polygonPathTexture || this.polygonPathTexture.destroyed) return false
     if (!this.exitTexture) this.updateExit()
     if (!this.exitTexture || this.exitTexture.destroyed) return false
@@ -2468,12 +2631,20 @@ export class Points extends CoreModule implements PointTrackerHost {
         screenSize: ensureVec2(this.store.screenSize, [0, 0]),
         transformationMatrix: this.store.transformationMatrix4x4,
         polygonPathLength: this.polygonPathLength,
+        sizeScale: this.config.pointSizeScale,
+        ratio: this.config.pixelRatio,
+        scalePointsOnZoom: this.config.scalePointsOnZoom ? 1 : 0,
+        maxPointSize: this.store.maxPointSize,
+        polygonBounds0: this.polygonBounds0,
+        polygonBounds1: this.polygonBounds1,
+        centerOnly: this.config.pointSelectionMode === 'center' ? 1 : 0,
       },
     })
 
     // Update texture bindings dynamically
     this.findPointsInPolygonCommand.setBindings({
       positionsTexture: this.currentPositionTexture,
+      pointSize: this.sizeTexture,
       polygonPathTexture: this.polygonPathTexture,
       exitTexture: this.exitTexture,
     })
@@ -2502,14 +2673,31 @@ export class Points extends CoreModule implements PointTrackerHost {
     const textureSize = Math.ceil(Math.sqrt(polygonPath.length))
     const textureData = new Float32Array(textureSize * textureSize * 4)
 
-    // Fill texture with polygon path points
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    // Calculate bounds during the existing upload pass. Use the float32 values
+    // the shader reads, so rounding cannot make the rejection box too small.
     for (const [i, point] of polygonPath.entries()) {
       const [x, y] = point
       textureData[i * 4] = x
       textureData[i * 4 + 1] = y
-      textureData[i * 4 + 2] = 0 // unused
-      textureData[i * 4 + 3] = 0 // unused
+      // Pack each segment's endpoints together for one shader texture read.
+      // Keeping endpoints avoids rounding from reconstructing one as start + delta.
+      const [nextX, nextY] = polygonPath[(i + 1) % polygonPath.length]!
+      textureData[i * 4 + 2] = nextX
+      textureData[i * 4 + 3] = nextY
+      const storedX = textureData[i * 4] as number
+      const storedY = textureData[i * 4 + 1] as number
+      minX = Math.min(minX, storedX)
+      minY = Math.min(minY, storedY)
+      maxX = Math.max(maxX, storedX)
+      maxY = Math.max(maxY, storedY)
     }
+
+    this.polygonBounds0 = [minX, minY]
+    this.polygonBounds1 = [maxX, maxY]
 
     if (!this.polygonPathTexture || this.polygonPathTexture.width !== textureSize || this.polygonPathTexture.height !== textureSize) {
       if (this.polygonPathTexture && !this.polygonPathTexture.destroyed) {
@@ -2874,6 +3062,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.pointStatusTexture.destroy()
     }
     this.pointStatusTexture = undefined
+    this.pointStatusState = undefined
     if (this.pointColorsTexture && !this.pointColorsTexture.destroyed) {
       this.pointColorsTexture.destroy()
     }
@@ -2882,6 +3071,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       this.sizeTexture.destroy()
     }
     this.sizeTexture = undefined
+    this.releaseDrawnSizeTexture()
     this.isSizeTextureStale = true
     if (this.polygonPathTexture && !this.polygonPathTexture.destroyed) {
       this.polygonPathTexture.destroy()
@@ -2936,6 +3126,10 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.targetColorBuffer = undefined
     this.previousColorData = undefined
     this.destroyStrokeBuffers()
+    if (this.ringColorBuffer && !this.ringColorBuffer.destroyed) {
+      this.ringColorBuffer.destroy()
+    }
+    this.ringColorBuffer = undefined
     if (this.sourceSizeBuffer && !this.sourceSizeBuffer.destroyed) {
       this.sourceSizeBuffer.destroy()
     }
@@ -3288,18 +3482,19 @@ export class Points extends CoreModule implements PointTrackerHost {
 
   /**
    * A footprint changed — sizes, image sizes, image indices or the image set — so the
-   * picking buffer and the rect-selection texture both rebuild on their next read.
+   * picking buffer and the shared area-selection texture rebuild on their next read.
    */
   private markFootprintsStale (): void {
     this.isPickingBufferStale = true
     this.isSizeTextureStale = true
+    this.isDrawnSizeTextureStale = true
   }
 
   /**
-   * Rebuilds `sizeTexture` from the current footprints. Called by `findPointsInRect`
-   * when `isSizeTextureStale`, never eagerly: sizes, image sizes, image indices and
-   * the image set arrive as separate updates, and rebuilding on each would upload
-   * the texture several times per data change.
+   * Rebuilds `sizeTexture` from target footprints and shape flags. Called by
+   * either area query when `isSizeTextureStale`. Sizes, shapes, image sizes,
+   * image indices and the image set arrive separately, so rebuilding lazily
+   * avoids uploading the texture several times per data change.
    */
   private updateSizeTexture (): void {
     const { device, store: { pointsTextureSize }, data } = this
@@ -3308,6 +3503,9 @@ export class Points extends CoreModule implements PointTrackerHost {
     const footprints = new Float32Array(pointsTextureSize * pointsTextureSize * 4)
     for (let i = 0; i < data.pointsNumber; i++) {
       footprints[i * 4] = data.getResolvedPointFootprint(i)
+      // Images retain the circular approximation. Untextured squares use
+      // their rendered bounds, sharing SQUARE_HALF_SIZE with the draw.
+      footprints[i * 4 + 1] = !data.pointDrawsImage(i) && data.pointShapes?.[i] === PointShape.Square ? 1 : 0
     }
 
     if (!this.sizeTexture || this.sizeTexture.width !== pointsTextureSize || this.sizeTexture.height !== pointsTextureSize) {
@@ -3398,19 +3596,14 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   /**
-   * Rebuilds the point draw models when the stroke was switched on or off since they were
-   * compiled. Buffers are not owned by a Model, so only the models go; `initPrograms()` builds
-   * them again with the current variant and binds the current buffers.
+   * Rebuilds the point draw models when stroke or per-point ring inputs change variants.
+   * Buffers are not owned by a Model, so only the models go; initPrograms binds the current buffers.
    */
-  private ensureStrokeVariant (): void {
-    if (!this.drawCommand || this.isStrokeCompiled === this.isStrokeWanted) return
-    // A stroke on its way out keeps its shaders until the transition has played. Asked of the
-    // transition itself, not the per-frame animate flags: the frame reads those before it steps
-    // the transition, so on the final frame they still say "animating" while the cycle has
-    // ended — and with the loop then idle, no later frame would release the variant.
-    const strokeTransitionActive = this.transition?.isActiveFor(TransitionProperty.PointStrokeWidths) === true ||
-      this.transition?.isActiveFor(TransitionProperty.PointStrokeColors) === true
-    if (!this.isStrokeWanted && strokeTransitionActive) return
+  private ensureDrawVariant (): void {
+    if (!this.drawCommand) return
+    const strokeWanted = this.isStrokeVariantWanted
+    const ringColorWanted = !!this.ringColorBuffer
+    if (this.isStrokeCompiled === strokeWanted && this.isRingColorCompiled === ringColorWanted) return
     this.drawCommand.destroy()
     this.drawCommand = undefined
     this.drawCoreCommand?.destroy()
@@ -3419,8 +3612,9 @@ export class Points extends CoreModule implements PointTrackerHost {
     this.drawPickingCommand = undefined
     this.isOcclusionCullingActive = false
     // The flag first: initPrograms() allocates the stroke buffers only for a stroke variant
-    this.isStrokeCompiled = this.isStrokeWanted
-    if (!this.isStrokeWanted) this.destroyStrokeBuffers()
+    this.isStrokeCompiled = strokeWanted
+    this.isRingColorCompiled = ringColorWanted
+    if (!strokeWanted) this.destroyStrokeBuffers()
     this.initPrograms()
   }
 
@@ -3437,11 +3631,16 @@ export class Points extends CoreModule implements PointTrackerHost {
   }
 
   private getDrawCommandDefines (): Record<string, boolean> {
-    return { USE_UNIFORM_BUFFERS: true, ...POINT_SHADER_DEFINES, ...(this.isStrokeCompiled && { POINT_STROKE: true }) }
+    return {
+      USE_UNIFORM_BUFFERS: true,
+      ...POINT_SHADER_DEFINES,
+      ...(this.isStrokeCompiled && { POINT_STROKE: true }),
+      ...(this.isRingColorCompiled && { POINT_RING_COLORS: true }),
+    }
   }
 
   private getDrawCommandModules (): ShaderModule[] {
-    return [shapeGeometryModule, pointSizeModule, exitRampModule, ...(this.isStrokeCompiled ? [oklabModule] : []), pickingColorModule]
+    return [shapeGeometryModule, pointSizeModule, exitRampModule, oklabModule, pickingColorModule]
   }
 
   private getDrawCommandBufferLayout (): BufferLayout[] {
@@ -3463,8 +3662,19 @@ export class Points extends CoreModule implements PointTrackerHost {
       { name: 'imageIndex', format: 'float32' },
       { name: 'imageSize', format: 'float32' },
       ...strokeLayout,
+      ...(this.isRingColorCompiled ? [{ name: 'pointRingColor', format: 'float32x4' } as BufferLayout] : []),
       { name: 'renderRank', format: 'float32' },
     ]
+  }
+
+  private getRingUniforms (): Pick<DrawUniforms['drawVertexUniforms'], 'ringDefaultColor' | 'ringDefaultShade' | 'ringContrast'> {
+    return {
+      ringDefaultColor: ensureVec4(this.store.outlinedPointRingColor, [1, 1, 1, 1]),
+      ringDefaultShade: this.store.outlinedPointRingShade,
+      ringContrast: Number.isFinite(this.config.outlinedPointRingContrast)
+        ? Math.min(1, Math.max(0, this.config.outlinedPointRingContrast))
+        : defaultConfigValues.outlinedPointRingContrast,
+    }
   }
 
   /**
@@ -3770,11 +3980,11 @@ export class Points extends CoreModule implements PointTrackerHost {
 
   /** The uniforms every points draw shares — the visible passes and the host picking pass. */
   private getDrawUniforms (): {
-    vertex: Record<string, unknown>;
-    fragment: Record<string, unknown>;
+    vertex: DrawVertexValues;
+    fragment: DrawFragmentValues;
     } {
     const { data, config, store } = this
-    const vertex = {
+    const vertex: DrawVertexValues = {
       ratio: config.pixelRatio,
       transformationMatrix: store.transformationMatrix4x4,
       pointsTextureSize: store.pointsTextureSize ?? 0,
@@ -3796,18 +4006,18 @@ export class Points extends CoreModule implements PointTrackerHost {
       // Cached parse — draw() runs per frame, so no color-string parsing here.
       pointDefaultColor: ensureVec4(data.defaultRgba, [0, 0, 0, 1]),
       pointDefaultSize: config.pointDefaultSize,
-      pointsNumber: data.pointsNumber,
+      pointsNumber: data.pointsNumber ?? 0,
       ...this.getStrokeUniforms(),
+      ...this.getRingUniforms(),
       animateStrokeColors: this.shouldAnimateStrokeColors ? 1 : 0,
       animateStrokeWidths: this.shouldAnimateStrokeWidths ? 1 : 0,
     }
-    const fragment = {
+    const fragment: DrawFragmentValues = {
       // -1 is a sentinel value for the shader: when greyoutOpacity is -1, the shader skips opacity override (i.e. "not set")
       greyoutOpacity: config.pointGreyoutOpacity ?? -1,
       pointOpacity: config.pointOpacity,
       isDarkenGreyout: (store.isDarkenGreyout ?? false) ? 1 : 0, // Convert boolean to float
       backgroundColor: ensureVec4(store.backgroundColor, [0, 0, 0, 1]),
-      outlineColor: ensureVec4(store.outlinedPointRingColor, [1, 1, 1, 1]),
       outlineWidth: 0.9,
       renderMode: 0,
     }
@@ -3841,6 +4051,7 @@ export class Points extends CoreModule implements PointTrackerHost {
       ...(this.targetStrokeColorBuffer && { targetStrokeColor: this.targetStrokeColorBuffer }),
       ...(this.sourceStrokeWidthBuffer && { sourceStrokeWidth: this.sourceStrokeWidthBuffer }),
       ...(this.targetStrokeWidthBuffer && { targetStrokeWidth: this.targetStrokeWidthBuffer }),
+      ...(this.ringColorBuffer && { pointRingColor: this.ringColorBuffer }),
       ...(this.renderRankBuffer && { renderRank: this.renderRankBuffer }),
     } as Record<string, Buffer>
   }

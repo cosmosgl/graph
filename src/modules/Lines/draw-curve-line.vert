@@ -12,10 +12,13 @@ in float arrow;
 in float linkIndices;
 in float linkStyle;
 
-uniform sampler2D positionsTexture;
-uniform sampler2D linkStatus;
-uniform sampler2D exitTexture;
-uniform sampler2D pointColorsTexture;
+uniform highp sampler2D positionsTexture;
+uniform highp sampler2D linkStatus;
+uniform highp sampler2D exitTexture;
+uniform highp sampler2D pointColorsTexture;
+#ifdef TARGET_ARROWS
+uniform highp sampler2D pointSizesTexture;
+#endif
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform drawLineUniforms {
@@ -50,6 +53,10 @@ layout(std140) uniform drawLineUniforms {
   float linkColorInterpolateFromEndpoints;
   float linkBlending;
   float pixelRatio;
+  float pointSizeScale;
+  float scalePointsOnZoom;
+  float pointDefaultSize;
+  float animatePointSizes;
 } drawLine;
 
 #define transformationMatrix drawLine.transformationMatrix
@@ -83,6 +90,10 @@ layout(std140) uniform drawLineUniforms {
 #define linkColorInterpolateFromEndpoints drawLine.linkColorInterpolateFromEndpoints
 #define linkBlending drawLine.linkBlending
 #define pixelRatio drawLine.pixelRatio
+#define pointSizeScale drawLine.pointSizeScale
+#define scalePointsOnZoom drawLine.scalePointsOnZoom
+#define pointDefaultSize drawLine.pointDefaultSize
+#define animatePointSizes drawLine.animatePointSizes
 #else
 uniform mat3 transformationMatrix;
 uniform float widthScale;
@@ -116,12 +127,16 @@ uniform float linkDefaultWidth;
 uniform float linkColorInterpolateFromEndpoints;
 uniform float linkBlending;
 uniform float pixelRatio;
+uniform float pointSizeScale;
+uniform float scalePointsOnZoom;
+uniform float pointDefaultSize;
+uniform float animatePointSizes;
 #endif
 
 out vec4 rgbaColor;
 out vec2 pos;
 out float arrowLength;
-out float useArrow;
+flat out float useArrow;
 out float smoothing;
 out float arrowWidthFactor;
 out float linkIndex;
@@ -131,6 +146,9 @@ flat out float vLinkDashSpan;
 flat out float vLinkDashWidth;
 flat out vec4 vEndpointColorA;
 flat out vec4 vEndpointColorB;
+#ifdef TARGET_ARROWS
+flat out float vArrowTip;
+#endif
 
 float map(float value, float min1, float max1, float min2, float max2) {
   return min2 + (value - min1) * (max2 - min2) / (max1 - min1);
@@ -139,8 +157,8 @@ float map(float value, float min1, float max1, float min2, float max2) {
 // Resolves NaN color channels the way the point draw shader does: NaN means "use the
 // default" — the config default, blended toward the exit default as the endpoint fades
 // out. Mirrors resolveColor in draw-points.vert.
-vec4 resolveColor(vec4 color, float exitRamp) {
-  vec4 defaultColor = mix(pointDefaultColor, vec4(EXIT_DEFAULT_COLOR_CHANNEL), exitRamp);
+vec4 resolveColor(vec4 color, float exit) {
+  vec4 defaultColor = mix(pointDefaultColor, vec4(EXIT_DEFAULT_COLOR_CHANNEL), exit);
   return mix(color, defaultColor, isnan(color));
 }
 
@@ -174,6 +192,21 @@ float calculateArrowWidth(float arrowWidth) {
     return arrowWidth;
   }
 }
+
+#ifdef TARGET_ARROWS
+// Radius in units of the source-target distance, like arrowLength. Strokes
+// are inset and rings overlay the link, so neither moves the endpoint.
+ArrowTarget arrowTarget(ivec2 texel, float exit, float distanceToTarget) {
+  // R/G = source and target sizes, B = image size, A = shape.
+  vec4 sizes = texelFetch(pointSizesTexture, texel, 0);
+  float size = transitionedSize(sizes.r, sizes.g, animatePointSizes, transitionProgress, exit, pointDefaultSize);
+  float zoom = transformationMatrix[0][0];
+  float diameter = pointSizePx(max(size, sizes.b) * pointSizeScale, pixelRatio, zoom, scalePointsOnZoom, maxPointSize);
+  // A size of 0 draws nothing. A positive point is at least one device pixel.
+  if (diameter > 0.0) diameter = max(diameter, 1.0);
+  return ArrowTarget(sizes.a, 0.5 * diameter / (pixelRatio * zoom * distanceToTarget));
+}
+#endif
 
 void main() {
   pos = position;
@@ -230,12 +263,14 @@ void main() {
     vEndpointColorB = resolveColor(texelFetch(pointColorsTexture, pointTexelB, 0), exitB);
   }
 
-  // Calculate direction vector and its perpendicular
+  // A coincident pair has no direction. Cull it before normalizing.
   vec2 xBasis = b - a;
-  vec2 yBasis = normalize(vec2(-xBasis.y, xBasis.x));
-
-  // Calculate link distance and control point for curved link
   float linkDist = length(xBasis);
+  if (linkDist <= 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  vec2 yBasis = normalize(vec2(-xBasis.y, xBasis.x));
   float h = curvedLinkControlPointDistance;
   vec2 controlPoint = (a + b) / 2.0 + yBasis * linkDist * h;
 
@@ -284,6 +319,24 @@ void main() {
   // Cap the length to avoid overly long arrows on short links
   arrowLength = min(0.3, (0.866 * arrowWidthPx * 2.0) / linkDist);
 
+#ifdef TARGET_ARROWS
+  vArrowTip = 1.0;
+  if (arrow > 1.5) {
+    // Sprite Y (gl_PointCoord) runs downwards, world Y runs upwards.
+    vec2 direction = vec2(-xBasis.x, xBasis.y) / linkDist;
+    ArrowTarget target = arrowTarget(pointTexelB, exitB, linkDist);
+    vec2 extent = arrowExtent(
+      target, direction, arrowLength,
+      curvedLinkSegments, curvedWeight, curvedLinkControlPointDistance
+    );
+    vArrowTip = 1.0 - extent.x;
+    arrowLength = min(extent.y, vArrowTip);
+    if (vArrowTip <= 0.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+  }
+#endif
   useArrow = arrow;
   if (useArrow > 0.5) {
     linkWidth += arrowWidthDifference;

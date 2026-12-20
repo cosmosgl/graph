@@ -6,7 +6,7 @@ precision highp float;
 in vec4 rgbaColor;
 in vec2 pos;
 in float arrowLength;
-in float useArrow;
+flat in float useArrow;
 in float smoothing;
 in float arrowWidthFactor;
 in float linkIndex;
@@ -15,6 +15,9 @@ flat in float vLinkDashSpan;
 flat in float vLinkDashWidth;
 flat in vec4 vEndpointColorA;
 flat in vec4 vEndpointColorB;
+#ifdef TARGET_ARROWS
+flat in float vArrowTip;
+#endif
 
 #ifdef USE_UNIFORM_BUFFERS
 layout(std140) uniform drawLineFragmentUniforms {
@@ -77,7 +80,14 @@ void main() {
 
   // Arrowhead extent along the link (pos.x space) — used by the arrow rendering
   // and by the dash mask, which leaves the arrowhead solid.
+  // The packed arrow attribute is 0 for off, 1 for midpoint, 2 for target.
   float end_arrow = 0.5 + arrowLength / 2.0;
+#ifdef TARGET_ARROWS
+  bool atTarget = useArrow > 1.5;
+  if (atTarget) end_arrow = vArrowTip;
+#else
+  const bool atTarget = false;
+#endif
   float start_arrow = end_arrow - arrowLength;
 
   // Gradient links: interpolate RGB from the source point color to the target point color
@@ -95,14 +105,15 @@ void main() {
     // Body edge, ramp centred on it as for the plain stroke.
     float linkCoverage = smoothstep(bodyEdge + smoothing / 2.0, bodyEdge - smoothing / 2.0, abs(pos.y));
     float arrowCoverage = 1.0;
-    if (pos.x > start_arrow && pos.x < start_arrow + arrowLength) {
+    if (pos.x > start_arrow && pos.x < end_arrow) {
       // Arrowhead taper, from headBase at its base to the centreline at its tip; ramp centred on it.
       float taper = headBase * (1.0 - map(pos.x, start_arrow, end_arrow, 0.0, 1.0));
       arrowCoverage = 1.0 - smoothstep(taper - smoothing / 2.0, taper + smoothing / 2.0, abs(pos.y));
-      if (linkCoverage != arrowCoverage) {
-        linkCoverage = max(linkCoverage, arrowCoverage);
-      }
+      // A midpoint head keeps the shaft through the taper. A target head ends it.
+      linkCoverage = atTarget ? arrowCoverage : max(linkCoverage, arrowCoverage);
     }
+    // Stop the shaft at the tip in both visible and picking passes.
+    if (atTarget && pos.x >= end_arrow) linkCoverage = 0.0;
     coverage = linkCoverage;
   } else coverage = smoothstep(0.5, 0.5 - smoothing, abs(pos.y));
 

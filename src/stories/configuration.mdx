@@ -37,7 +37,8 @@ All configuration properties are optional. When creating a graph or calling `set
 | focusedPointIndex | Set focus on a point by index. A ring will be rendered around the focused point. When set to `undefined`, no point is focused. | `undefined` |
 | highlightedPointIndices | Array of point indices to highlight. Non-highlighted points are greyed out. `[]` greys out all points. Set to `undefined` to clear highlighting. | `undefined` |
 | outlinedPointIndices | Array of point indices to render with an outline ring. Independent of highlighting. | `undefined` |
-| outlinedPointRingColor | Color of the outline ring. Hex string or RGBA array. | `white` |
+| outlinedPointRingColor | Default outer-ring color: hex/RGBA or `auto`, `darken`, `lighten` derived per point from its fill. Explicit `setPointRingColors` values override it; any NaN channel falls back to this default. | `white` |
+| outlinedPointRingContrast | OKLab lightness step for derived ring colors, clamped to 0..1. Non-finite values use the default. | `0.1` |
 | renderLinks | Turns link rendering on / off | `true` |
 | linkDefaultColor | The default color to use for links when no matching link-color array is provided, or for each `NaN` channel in the `Float32Array`. The caller's array is retained verbatim. This can be either a hex color string (e.g., '#666666') or an array of RGBA values in the format `[red, green, blue, alpha]` where each value is a number between 0 and 1 | `#666666` |
 | linkOpacity | Universal opacity value applied to all links. This value multiplies with individual link alpha values (if set via setLinkColors). Useful for dynamically controlling opacity of all links without updating individual RGBA arrays. | `1.0` |
@@ -56,10 +57,11 @@ All configuration properties are optional. When creating a graph or calling `set
 | scaleLinksOnZoom | Increase/decrease link width when zooming | `false` |
 | linkBlending | Controls alpha blending for link rendering. `true`: source-over blending for transparency and soft AA edges. `false`: opaque hard edges (faster for dense graphs); greyed-out links are hidden entirely instead of dimmed. | `true` |
 | curvedLinks | If set to true, links are rendered as curved lines. Otherwise as straight lines | `false` |
-| curvedLinkSegments | Number of segments in a curved line | `19` |
+| curvedLinkSegments | Number of segments in a curved line, rounded up to a whole number with a minimum of 1 | `19` |
 | curvedLinkWeight | Weight affects the shape of the curve | `0.8` |
 | curvedLinkControlPointDistance | Defines the position of the control point of the curve on the normal from the centre of the line. If set to 1 then the control point is at a distance equal to the length of the line | `0.5` |
 | linkDefaultArrows | The default link arrow value that controls whether or not to display link arrows | `false` |
+| linkDefaultArrowPosition | Where enabled arrows sit when a link has no valid `setLinkArrowPositions` override. `'midpoint'` centres the head on the link. `'target'` follows the point's shape, size and zoom. Curved links estimate the edge from their final segment, so short or sharply curved links can leave a gap or overlap the point. Inset strokes and outer rings leave the tip in place. Rings draw over links. | `'midpoint'` |
 | linkArrowsSizeScale | Scale factor for the link arrows size | `1` |
 | linkVisibilityDistanceRange | The range defines the minimum and maximum link visibility distance in pixels.<br /><br />The link will be fully opaque when its length is less than the first number in the array, and will have `linkVisibilityMinTransparency` transparency when its length is greater than the second number in the array.<br /><br />This distance is defined in screen space coordinates and will change as you zoom in and out (e.g. links become longer when you zoom in, and shorter when you zoom out). | `[50, 150]` |
 | linkVisibilityMinTransparency | The transparency value that the link will have when its length reaches the maximum link distance value from `linkVisibilityDistanceRange`. | `0.25` |
@@ -70,6 +72,7 @@ All configuration properties are optional. When creating a graph or calling `set
 | enableZoom | Enables zooming interactions | `true` |
 | enableSimulationDuringZoom | Keep simulation running during zoom operations. Note: initialization zoom (e.g. `fitViewOnInit`) always runs with simulation enabled regardless of this setting. Individual zoom method calls can override this value via their `enableSimulation` parameter. | `false` |
 | enableDrag | Enable/disable point dragging | `false` |
+| pointSelectionMode | Hit rule for `findPointsInRect()` and `findPointsInPolygon()`. With `'touch'`, a point is selected when its footprint overlaps or touches the selection area. With `'center'`, a point is selected when its center is inside or on the boundary. | `'touch'` |
 | fitViewOnInit | Auto-zoom to fit all points on initialization | `true` |
 | fitViewDelay | Delay before fitting view when enabled in milliseconds | `250` |
 | fitViewPadding | Extra space around points when fitting view | `0.1` |
@@ -156,6 +159,8 @@ By default, changes made through the following setters are animated on the next 
 - `setPointStrokeWidths`
 - `setLinkColors`
 - `setLinkWidths`
+
+`setPointRingColors` applies outer-ring colors on the next `render()` without animation. Automatic ring shades follow the current fill color while the fill animates.
 
 A single transition cycle tracks every animated property in one shared timeline, driven by `transitionDuration` (default `800` ms) and `transitionEasing` (default `TransitionEasing.CubicInOut`). Set `transitionDuration: 0` to disable animations and snap to the new state instead.
 

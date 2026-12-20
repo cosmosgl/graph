@@ -141,6 +141,7 @@ export class Graph implements PositionTextureSource {
   // forces, clusters) and applies them in applyDataUpdates().
   private isPointColorUpdateNeeded = false
   private isPointStrokeColorUpdateNeeded = false
+  private isPointRingColorUpdateNeeded = false
   private isPointStrokeWidthUpdateNeeded = false
   private isPointShapeUpdateNeeded = false
   private isPointImageIndicesUpdateNeeded = false
@@ -268,8 +269,6 @@ export class Graph implements PositionTextureSource {
       this.store.setGreyoutPointColor(this.config.pointGreyoutColor)
       this.store.setOutlinedPointRingColor(this.config.outlinedPointRingColor)
       this.store.setPointDefaultStrokeColor(this.config.pointDefaultStrokeColor)
-      this.store.setHighlightedPointSet(this.config.highlightedPointIndices)
-      this.store.setOutlinedPointSet(this.config.outlinedPointIndices)
       this.store.setHoveredLinkColor(this.config.hoveredLinkColor)
 
       this.store.updateLinkHoveringEnabled(this.config)
@@ -480,6 +479,19 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
+   * Sets outer-ring colors: RGBA in 0..1, four values per point, aligned with positions.
+   * Any NaN channel falls back to outlinedPointRingColor for that entire point.
+   * Rings appear only for outlinedPointIndices. Call render() to apply; ring colors apply immediately without a transition.
+   * An array whose length differs from four times the point count uses the default everywhere.
+   */
+  public setPointRingColors (colors: Float32Array): void {
+    if (this._isDestroyed) return
+    if (this.ensureDevice(() => this.setPointRingColors(colors))) return
+    this.graph.inputPointRingColors = colors
+    this.isPointRingColorUpdateNeeded = true
+  }
+
+  /**
    * Sets per-point stroke colors — the thin band along the inside edge of each point
    * (see `pointDefaultStrokeWidth`).
    *
@@ -645,12 +657,15 @@ export class Graph implements PositionTextureSource {
   /**
    * Sets the links for the graph.
    *
-   * @param {Float32Array} links - A Float32Array representing the links between points
-   * in the format [source1, target1, source2, target2, ..., sourcen, targetn],
-   * where `source` and `target` are the indices of the points being linked.
+   * @param {Float32Array | Uint32Array} links - The links between points in the format
+   * [source1, target1, source2, target2, ..., sourcen, targetn], where `source` and `target`
+   * are the indices of the points being linked.
    * Example: `new Float32Array([0, 1, 1, 2])` creates a link from point 0 to point 1 and another link from point 1 to point 2.
+   * A `Float32Array` holds every integer only up to 16,777,216 (2^24): above that, indices are
+   * rounded to a neighbouring integer and links attach to the wrong points. Pass a `Uint32Array`
+   * for graphs with more points than that; it is kept as is, without a copy.
    */
-  public setLinks (links: Float32Array): void {
+  public setLinks (links: Float32Array | Uint32Array): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setLinks(links))) return
     // The simulation ingests the array and marks the link-force rebuild
@@ -659,7 +674,8 @@ export class Graph implements PositionTextureSource {
     // Links related texture depends on links length, so we need to update it
     this.isLinkColorUpdateNeeded = true
     this.isLinkWidthUpdateNeeded = true
-    this.isLinkArrowUpdateNeeded = true
+    // Arrow modes depend on the link count and overrides, never on the endpoints.
+    if (links.length !== this.graph.links?.length) this.isLinkArrowUpdateNeeded = true
     this.isLinkStyleUpdateNeeded = true
   }
 
@@ -758,17 +774,61 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Sets the arrows for the graph links.
+   * Sets whether each link draws an arrowhead.
    *
-   * @param {boolean[]} linkArrows - An array of booleans indicating whether each link should have an arrow,
-   * in the format [arrow1, arrow2, ..., arrown], where `n` is the index of the link.
-   * Example: `[true, false, true]` sets arrows on the first and third links, but not on the second link.
+   * The graph retains the array by reference and never writes to it. Keep it valid until the
+   * graph applies a replacement or you destroy the graph. Pending arrays take effect on
+   * `render()` or when a configuration change rebuilds the graph data.
+   *
+   * After editing in place, call `setLinkArrows()` again and immediately call `render()`.
+   * Getters or configuration updates may see edits sooner. For isolated changes, edit a copy of the flags.
+   *
+   * @param {boolean[]} linkArrows - One flag per link, in link order. For example,
+   * `[true, false, true]` enables arrows on the first and third links.
+   * A length mismatch uses `linkDefaultArrows` for every link.
    */
   public setLinkArrows (linkArrows: boolean[]): void {
     if (this._isDestroyed) return
     if (this.ensureDevice(() => this.setLinkArrows(linkArrows))) return
     this.graph.linkArrowsBoolean = linkArrows
     this.isLinkArrowUpdateNeeded = true
+  }
+
+  /**
+   * Sets where each arrowhead sits. Only links with arrows enabled by `setLinkArrows()` or `linkDefaultArrows` draw one.
+   *
+   * The graph retains the array by reference and never writes to it. Keep it valid until the
+   * graph applies a replacement or you destroy the graph. Pending arrays take effect on
+   * `render()` or when a configuration change rebuilds the graph data.
+   *
+   * After editing in place, call `setLinkArrowPositions()` again and immediately call `render()`.
+   * Getters or configuration updates may see edits sooner. To keep changes pending, edit an
+   * independent copy such as `linkArrowPositions.slice()`.
+   *
+   * @param {Float32Array} linkArrowPositions - One `LinkArrowPosition` per link, in link order
+   * (`0` = Midpoint, `1` = Target). For example, `new Float32Array([LinkArrowPosition.Midpoint, LinkArrowPosition.Target])`.
+   * Invalid entries use `linkDefaultArrowPosition`. A length mismatch uses the default for every link.
+   */
+  public setLinkArrowPositions (linkArrowPositions: Float32Array): void {
+    if (this._isDestroyed) return
+    if (this.ensureDevice(() => this.setLinkArrowPositions(linkArrowPositions))) return
+    this.graph.inputLinkArrowPositions = linkArrowPositions
+    this.isLinkArrowUpdateNeeded = true
+  }
+
+  /**
+   * Resolves arrowhead positions for all current links, including those with arrows disabled.
+   * Each call reads the applied array and the current `linkDefaultArrowPosition`, so edits
+   * to that array may be visible before `render()`.
+   *
+   * @returns {Float32Array} A new snapshot with one `LinkArrowPosition` per link, in link order,
+   * or an empty array if there are no links. Editing the snapshot leaves the graph and input array unchanged.
+   */
+  public getLinkArrowPositions (): Float32Array {
+    if (this._isDestroyed) return new Float32Array()
+    const positions = new Float32Array(this.graph.linksNumber ?? 0)
+    for (let i = 0; i < positions.length; i++) positions[i] = this.graph.getResolvedLinkArrowPosition(i)
+    return positions
   }
 
   /**
@@ -1027,8 +1087,11 @@ export class Graph implements PositionTextureSource {
     const { fitViewOnInit, fitViewDelay, fitViewPadding, fitViewDuration, fitViewByPointsInRect, fitViewByPointIndices, initialZoomLevel } = this.config
     if (!this.graph.pointsNumber && !this.graph.linksNumber) {
       // Nothing to upload, so update() won't run: resolve here so the getters see the empty graph
-      this.graph.update()
+      this.updateGraphData()
+      this.points?.updateRingColor()
       this.points?.resetSampledReadback()
+      this.points?.releaseStatusState()
+      this.lines?.releaseStatusState()
       this.stopFrames()
       // Headless: the canvas belongs to the host — never clear or submit its device.
       if (!this._isHeadless) {
@@ -1332,28 +1395,49 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Find point indices inside a rectangular area.
+   * Find point indices in a rectangular area using `pointSelectionMode`.
+   * The default `'touch'` mode selects footprints that touch or overlap the rectangle.
+   * In `'center'` mode, a point's center must be inside the rectangle or on its boundary.
+   * Touch mode uses resolved target sizes throughout size transitions, with the current zoom,
+   * pixel-size floor and hardware size cap. Outline rings are excluded.
+   * Circles and squares use their shape geometry; other shapes and images use a circle.
+   * Shape None retains a circular selection footprint even without an image.
    *
    * **Important:** This method is synchronous and must only be called when the graph is ready.
    * Ensure `await graph.ready` has resolved (or use the result inside `graph.ready.then(...)`) before
    * calling. If called before initialization completes, returns an empty array.
    *
-   * @param rect - Array of two corner points `[[left, top], [right, bottom]]`.
+   * @param rect - Two opposite corners, typically `[[left, top], [right, bottom]]`.
+   * Reversed coordinates are normalized automatically.
    * The coordinates should be from 0 to the width/height of the canvas.
-   * @returns Array of point indices inside the rectangle.
+   * @returns Array of point indices matching the selection rule.
    */
   public findPointsInRect (rect: [[number, number], [number, number]]): number[] {
     if (this._isDestroyed) return []
     if (!this.isReady || !this.device || !this.points) return []
 
+    const [[x0, y0], [x1, y1]] = rect
+    const left = Math.min(x0, x1)
+    const right = Math.max(x0, x1)
+    const top = Math.min(y0, y1)
+    const bottom = Math.max(y0, y1)
     const h = this.store.screenSize[1]
-    this.store.searchArea = [[rect[0][0], (h - rect[1][1])], [rect[1][0], (h - rect[0][1])]]
+    // Order bounds before the Y flip: the shader's clamp requires min <= max.
+    this.store.searchArea = [[left, h - bottom], [right, h - top]]
     if (!this.points.findPointsInRect()) return []
     return extractIndicesFromPixels(readPixels(this.device, this.points.searchFbo as Framebuffer), this.graph.pointsNumber)
   }
 
   /**
-   * Find point indices inside a polygon area.
+   * Find point indices in a polygon area using `pointSelectionMode`.
+   * The default `'touch'` mode selects footprints that touch or overlap the polygon.
+   * In `'center'` mode, a point's center must be inside the polygon or on its boundary.
+   * Collapsed paths with at least three vertices are tested against their segments,
+   * including a single location when all vertices coincide.
+   * Touch mode uses resolved target sizes throughout size transitions, with the current zoom,
+   * pixel-size floor and hardware size cap. Outline rings are excluded.
+   * Circles and squares use their shape geometry; other shapes and images use a circle.
+   * Shape None retains a circular selection footprint even without an image.
    *
    * **Important:** This method is synchronous and must only be called when the graph is ready.
    * Ensure `await graph.ready` has resolved (or use the result inside `graph.ready.then(...)`) before
@@ -1361,7 +1445,7 @@ export class Graph implements PositionTextureSource {
    *
    * @param polygonPath - Array of points `[[x1, y1], [x2, y2], ..., [xn, yn]]` that defines the polygon.
    * The coordinates should be from 0 to the width/height of the canvas.
-   * @returns Array of point indices inside the polygon.
+   * @returns Array of point indices matching the selection rule.
    */
   public findPointsInPolygon (polygonPath: [number, number][]): number[] {
     if (this._isDestroyed) return []
@@ -1750,18 +1834,11 @@ export class Graph implements PositionTextureSource {
       !!this.graph.linksNumber &&
       this.graph.linksNumber > 0
 
-    if (options?.picking) {
-      const { alpha, linkIndexOffset = 0 } = options.picking
-      // Points after links, as in the visible draw: where they overlap, the point is picked
-      if (shouldDrawLinks) this.lines?.drawPicking(renderPass, alpha, linkIndexOffset)
-      if (options.points ?? true) this.points?.drawPicking(renderPass, alpha)
-      return
-    }
-    if (shouldDrawLinks) {
-      this.lines?.draw(renderPass)
-    }
+    // Draw points last in both passes so they win where points and links overlap.
+    if (shouldDrawLinks) this.lines?.draw(renderPass, options?.picking)
     if (options?.points ?? true) {
-      this.points?.draw(renderPass)
+      if (options?.picking) this.points?.drawPicking(renderPass, options.picking.alpha)
+      else this.points?.draw(renderPass)
     }
   }
 
@@ -1876,13 +1953,12 @@ export class Graph implements PositionTextureSource {
   }
 
   /**
-   * Uploads the processed data to the GPU for every channel whose update flag is set
-   * (positions, colors, sizes, shapes, images, links, forces, clusters) and requests a redraw.
-   * An internal stage of the render pipeline: it does not ingest new input arrays, so data
-   * passed to `setPointPositions`, `setPointColors`, `setLinks`, etc. takes effect only on
-   * the next `render()`, or at once and without animation on a config change that rebuilds
-   * (`spaceSize`, `enableSimulation`). To apply new data while keeping the current alpha, call
-   * `render(undefined)` — or `render(undefined, 0)` to also snap instead of animating.
+   * Uploads already processed data to the GPU and requests a redraw. This internal stage
+   * of the render pipeline does not ingest pending input arrays. Call `render()` to apply them.
+   * A config change that rebuilds graph data, such as changing `spaceSize` or enabling
+   * simulation, also applies pending inputs immediately without animation.
+   * Use `render(undefined)` to keep the current simulation alpha or `render(undefined, 0)`
+   * to also disable animation for this update.
    */
   public create (): void {
     if (this._isDestroyed) return
@@ -1898,10 +1974,11 @@ export class Graph implements PositionTextureSource {
       this.lines.isLinkIndexBufferStale = true
     }
 
+    // Reconcile this render-only channel once, after positions establish the point count.
+    if (this.isPointRingColorUpdateNeeded || positionsUpdated) this.points.updateRingColor()
     if (this.isPointColorUpdateNeeded) this.points.updateColor()
     if (this.isPointStrokeColorUpdateNeeded) this.points.updateStrokeColor()
     if (this.isPointStrokeWidthUpdateNeeded) this.points.updateStrokeWidth()
-    if (this.isPointShapeUpdateNeeded) this.points.updateShape()
     if (this.isPointImageIndicesUpdateNeeded) this.points.updateImageIndices()
     if (this.isPointImageSizesUpdateNeeded) this.points.updateImageSizes()
     // Unconditional: a no-op unless the resolved order or the point count changed
@@ -1910,19 +1987,17 @@ export class Graph implements PositionTextureSource {
     if (this.isLinksUpdateNeeded) this.lines.updatePointsBuffer()
     if (this.isLinkColorUpdateNeeded) this.lines.updateColor()
     if (this.isLinkWidthUpdateNeeded) this.lines.updateWidth()
-    if (this.isLinkArrowUpdateNeeded) this.lines.updateArrow()
     if (this.isLinkStyleUpdateNeeded) this.lines.updateStyle()
 
+    this.isPointRingColorUpdateNeeded = false
     this.isPointColorUpdateNeeded = false
     this.isPointStrokeColorUpdateNeeded = false
     this.isPointStrokeWidthUpdateNeeded = false
-    this.isPointShapeUpdateNeeded = false
     this.isPointImageIndicesUpdateNeeded = false
     this.isPointImageSizesUpdateNeeded = false
     this.isLinksUpdateNeeded = false
     this.isLinkColorUpdateNeeded = false
     this.isLinkWidthUpdateNeeded = false
-    this.isLinkArrowUpdateNeeded = false
     this.isLinkStyleUpdateNeeded = false
 
     // create() presents what it uploads — callers don't need a separate frame kick
@@ -1983,6 +2058,20 @@ export class Graph implements PositionTextureSource {
    * applies any necessary side effects (updating renderers, store, behaviors, etc.).
    */
   private updateStateFromConfig (prevConfig: GraphConfigInterface): void {
+    // Ordinary config changes read the applied references, which can reflect in-place edits.
+    // A rebuild applies pending replacements first, so let it pack the arrow attribute once.
+    const overrides = this.graph.linkArrowOverrides
+    const arrowsChanged = !overrides && prevConfig.linkDefaultArrows !== this.config.linkDefaultArrows
+    const placementChanged = (overrides || this.config.linkDefaultArrows) &&
+      prevConfig.linkDefaultArrowPosition !== this.config.linkDefaultArrowPosition
+    if (arrowsChanged || placementChanged) {
+      if (prevConfig.spaceSize !== this.config.spaceSize || (!prevConfig.enableSimulation && this.config.enableSimulation)) {
+        this.isLinkArrowUpdateNeeded = true
+      } else {
+        this.lines?.updateArrow()
+      }
+      this._shouldForceHoverDetection = true
+    }
     this.applyEnableSimulationConfigChange(prevConfig)
     if (prevConfig.simulationRepulsionSamples !== this.config.simulationRepulsionSamples) {
       this.simulation.restartOccupancyMeasurement()
@@ -2002,6 +2091,7 @@ export class Graph implements PositionTextureSource {
     if (prevConfig.pointDefaultShape !== this.config.pointDefaultShape) {
       this.graph.updatePointShape()
       this.points?.updateShape()
+      this._shouldForceHoverDetection = true
     }
     if (prevConfig.linkDefaultColor !== this.config.linkDefaultColor) {
       this.graph.invalidateLinkDefaultColor()
@@ -2009,10 +2099,6 @@ export class Graph implements PositionTextureSource {
     }
     if (prevConfig.linkDefaultWidth !== this.config.linkDefaultWidth) {
       if (this.lines) this.lines.isLinkIndexBufferStale = true
-    }
-    if (prevConfig.linkDefaultArrows !== this.config.linkDefaultArrows) {
-      this.graph.updateArrows()
-      this.lines?.updateArrow()
     }
     if (prevConfig.linkDefaultStyle !== this.config.linkDefaultStyle) {
       this.graph.updateLinkStyles()
@@ -2054,12 +2140,6 @@ export class Graph implements PositionTextureSource {
     }
     if (prevConfig.pointDefaultStrokeColor !== this.config.pointDefaultStrokeColor) {
       this.store.setPointDefaultStrokeColor(this.config.pointDefaultStrokeColor)
-    }
-    if (prevConfig.highlightedPointIndices !== this.config.highlightedPointIndices) {
-      this.store.setHighlightedPointSet(this.config.highlightedPointIndices)
-    }
-    if (prevConfig.outlinedPointIndices !== this.config.outlinedPointIndices) {
-      this.store.setOutlinedPointSet(this.config.outlinedPointIndices)
     }
     if (prevConfig.highlightedPointIndices !== this.config.highlightedPointIndices ||
         prevConfig.outlinedPointIndices !== this.config.outlinedPointIndices) {
@@ -2402,11 +2482,27 @@ export class Graph implements PositionTextureSource {
     }
     // Every rebuild comes through here, from render() or from a config change, so the
     // pending inputs are resolved here, before the texture sizes and the uploads read them
-    this.graph.update()
+    this.updateGraphData()
     this.simulation.updateTextureSizes()
     this.create()
     this.initPrograms()
     this.store.alpha = simulationAlpha
+  }
+
+  /**
+   * Resolve pending inputs before uploading point shapes and arrow modes.
+   * A direct create() must leave these replacements pending.
+   */
+  private updateGraphData (): void {
+    this.graph.update()
+    if (this.isPointShapeUpdateNeeded && this.points && this.graph.pointsNumber) {
+      this.points.updateShape()
+      this.isPointShapeUpdateNeeded = false
+    }
+    if (this.isLinkArrowUpdateNeeded && this.lines) {
+      this.lines.updateArrow()
+      this.isLinkArrowUpdateNeeded = false
+    }
   }
 
   /**
@@ -2632,7 +2728,10 @@ export class Graph implements PositionTextureSource {
       this.transition.progress, shouldAnimatePointColors, shouldAnimatePointSizes, shouldInterpolatePositions,
       shouldAnimateStrokeColors, shouldAnimateStrokeWidths
     )
-    this.lines?.setTransitionProgress(this.transition.progress, shouldAnimateLinkColors, shouldAnimateLinkWidths, shouldInterpolatePositions)
+    this.lines?.setTransitionProgress(
+      this.transition.progress, shouldAnimateLinkColors, shouldAnimateLinkWidths, shouldInterpolatePositions,
+      shouldAnimatePointSizes
+    )
 
     if (!this.dragInstance.isActive) {
       // Collect the result of a previously issued async pick (if the GPU is done)
@@ -2994,8 +3093,8 @@ export class Graph implements PositionTextureSource {
         this.store.hoveredPoint.index,
         this.store.hoveredPoint.position,
         this.currentEvent,
-        this.store.highlightedPointSet?.has(idx) ?? false,
-        this.store.outlinedPointSet?.has(idx) ?? false
+        this.points?.isPointHighlighted(idx) ?? false,
+        this.points?.isPointOutlined(idx) ?? false
       )
     }
     if (link.mouseover && this.store.hoveredLinkIndex !== undefined) {
@@ -3091,7 +3190,7 @@ export { GraphSimulation } from './simulation'
 export type { PointPositionTexture, PositionTextureSource } from './simulation'
 export type { PositionsReadOptions } from './simulation'
 export type { PointTracker } from './modules/Points/point-tracker'
-export { PointShape, LinkStyle } from './modules/GraphData'
+export { PointShape, LinkStyle, LinkArrowPosition } from './modules/GraphData'
 export type { LinksByPoint } from './modules/GraphData'
 export { TransitionEasing } from './modules/Transition'
 

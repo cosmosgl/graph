@@ -22,6 +22,17 @@ export enum LinkStyle {
 }
 
 /**
+ * Where a link's arrowhead sits; one value per link via `setLinkArrowPositions`. The config
+ * default (`linkDefaultArrowPosition`) names the same two places as `'midpoint'` / `'target'`.
+ */
+export enum LinkArrowPosition {
+  /** The arrowhead is centred on the link's midpoint. */
+  Midpoint = 0,
+  /** The tip follows the target shape. Curved links estimate its edge from the final segment. */
+  Target = 1
+}
+
+/**
  * Links grouped by one of their endpoints, in link order. The links of point `p` sit at
  * `offsets[p]` up to, not including, `offsets[p + 1]` in `neighbors` and `linkIndices`.
  * A link whose source or target is not a point is left out.
@@ -56,6 +67,8 @@ const toPointPairs = (linksByPoint: LinksByPoint | undefined): PointPairs | unde
 export class GraphData {
   public inputPointPositions: Float32Array | undefined
   public inputPointColors: Float32Array | undefined
+  /** Raw per-point outer-ring RGBA; any NaN channel uses the configured ring color for the point. */
+  public inputPointRingColors: Float32Array | undefined
   public inputPointSizes: Float32Array | undefined
   /** Raw per-point stroke colors from `setPointStrokeColors` (RGBA, `NaN` = use the default). */
   public inputPointStrokeColors: Float32Array | undefined
@@ -75,6 +88,8 @@ export class GraphData {
   public inputLinkWidths: Float32Array | undefined
   /** Raw per-link stroke patterns from `setLinkStyles` (`LinkStyle` per link); sanitized into `linkStyles`. */
   public inputLinkStyles: Float32Array | undefined
+  /** Latest caller-owned positions. A replacement takes effect at the next data update. */
+  public inputLinkArrowPositions: Float32Array | undefined
   public inputLinkStrength: Float32Array | undefined
   public inputPointClusters: (number | undefined)[] | undefined
   public inputClusterPositions: (number | undefined)[] | undefined
@@ -111,13 +126,15 @@ export class GraphData {
    */
   public pointRenderOrder: Uint32Array | undefined
 
-  public links: Float32Array | undefined
+  public links: Float32Array | Uint32Array | undefined
   public linkColors: Float32Array | undefined
   public linkWidths: Float32Array | undefined
   /** Sanitized per-link stroke patterns (integer `LinkStyle` values) that the Lines module uploads. */
   public linkStyles: Float32Array | undefined
-  public linkArrowsBoolean: boolean[] | undefined
-  public linkArrows: number[] | undefined
+  /** Applied flags. In-place edits share this storage, while a replacement array stays pending. */
+  public linkArrowOverrides: boolean[] | undefined
+  /** Applied position reference. Invalid entries resolve against the current default at read time. */
+  public linkArrowPositions: Float32Array | undefined
   public linkStrength: Float32Array | undefined
 
   public pointClusters: (number | undefined)[] | undefined
@@ -145,8 +162,12 @@ export class GraphData {
   private _config: GraphConfigInterface
   /** Lazily parsed `pointDefaultColor` — see the `defaultRgba` getter. */
   private _defaultRgba: [number, number, number, number] | undefined
-  private _inputLinks: Float32Array | undefined
+  private _inputLinks: Float32Array | Uint32Array | undefined
   private _linkDefaultRgba: [number, number, number, number] | undefined
+  private _linkArrowsBoolean: boolean[] | undefined
+  private _hasPendingLinkArrows = false
+  private _linkArrows: number[] | undefined
+  private _cachedDefaultArrowFlag: number | undefined
 
   private _isLinkGroupingStale = true
   private _linkGroupingPointsNumber: number | undefined
@@ -207,7 +228,7 @@ export class GraphData {
   }
 
   /** Assigning, even the same array again, rebuilds `linksBySource` / `linksByTarget` on the next `update()`. */
-  public get inputLinks (): Float32Array | undefined {
+  public get inputLinks (): Float32Array | Uint32Array | undefined {
     return this._inputLinks
   }
 
@@ -224,7 +245,38 @@ export class GraphData {
     return this._linkDefaultRgba
   }
 
-  public set inputLinks (links: Float32Array | undefined) {
+  /** Latest caller-owned flags. Resubmitting the same array also marks it for an update. */
+  public get linkArrowsBoolean (): boolean[] | undefined {
+    return this._linkArrowsBoolean
+  }
+
+  /**
+   * Lazily cached numeric flags (0 or 1) for compatibility. Treat the result as read-only.
+   * After editing the input in place, resubmit it with `setLinkArrows()` and call `render()`
+   * to refresh the values. Rendering reads the applied flags directly.
+   */
+  public get linkArrows (): number[] | undefined {
+    const count = this.linksNumber
+    if (count === undefined) return undefined
+    if (this.linkArrowOverrides) {
+      this._linkArrows ??= this.linkArrowOverrides.map(Number)
+      return this._linkArrows
+    }
+    // Both config setters can change the default without a data update.
+    const defaultFlag = +this._config.linkDefaultArrows
+    if (!this._linkArrows || this._cachedDefaultArrowFlag !== defaultFlag) {
+      this._cachedDefaultArrowFlag = defaultFlag
+      this._linkArrows = new Array<number>(count).fill(defaultFlag)
+    }
+    return this._linkArrows
+  }
+
+  public set linkArrowsBoolean (flags: boolean[] | undefined) {
+    this._linkArrowsBoolean = flags
+    this._hasPendingLinkArrows = true
+  }
+
+  public set inputLinks (links: Float32Array | Uint32Array | undefined) {
     this._inputLinks = links
     this._isLinkGroupingStale = true
   }
@@ -246,6 +298,12 @@ export class GraphData {
   public getResolvedLinkWidth (index: number): number {
     const raw = this.linkWidths?.[index]
     return isNumber(raw) ? raw as number : this._config.linkDefaultWidth
+  }
+
+  public getResolvedLinkArrowPosition (index: number): LinkArrowPosition {
+    const value = this.linkArrowPositions?.[index]
+    if (value === LinkArrowPosition.Midpoint || value === LinkArrowPosition.Target) return value
+    return this._config.linkDefaultArrowPosition === 'target' ? LinkArrowPosition.Target : LinkArrowPosition.Midpoint
   }
 
   public updatePoints (): void {
@@ -521,7 +579,7 @@ export class GraphData {
   /**
    * The sprite's footprint: the resolved point size, or the image size when the
    * point draws an image and that is larger — the draw shader's `max(shape, image)`
-   * for consumers outside the GPU (the rect-selection texture, `getPointRadiusByIndex`).
+   * for the shared area-selection texture and CPU consumers (`getPointRadiusByIndex`).
    * The ring shader applies the same rule on the GPU, to the mixed size; a caller
    * mid-transition passes that mixed size as `shapeSize`.
    */
@@ -541,9 +599,7 @@ export class GraphData {
 
   public updateLinks (): void {
     // Links must hold whole [source, target] pairs: an odd length makes
-    // `linksNumber` fractional, and `new Array(linksNumber)` in `updateArrows`
-    // throws from inside the deferred render, leaving the graph blank with no
-    // error surfaced. `subarray` is a view — the caller's array is not edited.
+    // `linksNumber` fractional. `subarray` keeps the caller’s array intact.
     if (this.inputLinks !== undefined && this.inputLinks.length % 2 !== 0) {
       console.warn(`Invalid links length: ${this.inputLinks.length}. The array must hold [source, target] pairs — the trailing value was ignored.`)
       this.inputLinks = this.inputLinks.subarray(0, this.inputLinks.length - 1)
@@ -608,22 +664,18 @@ export class GraphData {
     }
   }
 
-  /**
-   * Updates the link arrows based on the input data or default config value.
-   */
+  /** Apply both input references without copying. Each override must match the current link count. */
   public updateArrows (): void {
-    if (this.linksNumber === undefined) {
-      this.linkArrows = undefined
-      return
+    const count = this.linksNumber
+    const overrides = this.linkArrowsBoolean?.length === count ? this.linkArrowsBoolean : undefined
+    // A resubmitted array can have new values even when its reference is unchanged.
+    if (this._linkArrows?.length !== count || overrides !== this.linkArrowOverrides ||
+        (overrides && this._hasPendingLinkArrows)) {
+      this._linkArrows = undefined
     }
-
-    // Sets link arrows to default values from config if the input is missing or does not match input links number.
-    const defaultArrows = this._config.linkDefaultArrows
-    if (this.linkArrowsBoolean === undefined || this.linkArrowsBoolean.length !== this.linksNumber) {
-      this.linkArrows = new Array(this.linksNumber).fill(+defaultArrows)
-    } else {
-      this.linkArrows = this.linkArrowsBoolean.map(d => +d)
-    }
+    this._hasPendingLinkArrows = false
+    this.linkArrowOverrides = overrides
+    this.linkArrowPositions = this.inputLinkArrowPositions?.length === count ? this.inputLinkArrowPositions : undefined
   }
 
   public updateLinkStrength (): void {
