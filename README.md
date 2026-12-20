@@ -34,6 +34,11 @@ npm install @cosmos.gl/graph
 The `3.7.0-webgpu` preview uses luma.gl 10.0.6. Once published, install it with `npm install @cosmos.gl/graph@webgpu`.
 WebGL 2 remains the default. To opt in to WebGPU, use `new Graph(div, { ...config, webgpu: true })`.
 If initialization fails, `graph.ready` rejects. To fall back, create a new WebGL 2 Graph.
+
+Both backends accept `Float32Array` or `Uint32Array` in `graph.setLinks()`. To draw arrowheads at the
+edge of each target, set `linkDefaultArrows: true` and `linkDefaultArrowPosition: 'target'`.
+The [Arrow Position example](https://cosmos.gl/storybook/?path=/story/examples-links--arrow-position) shows how to mix positions in one graph.
+
 On WebGPU, use `await graph.getPointPositionsAsync()` and async area selections. See the
 [Migration Guide](https://github.com/cosmosgl/graph/blob/v3.7.0-webgpu/migration-notes.md#migrating-a-webgl-app-from-cosmosgl-36x-to-37) for updated dependencies and APIs.
 
