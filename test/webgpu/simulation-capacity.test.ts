@@ -79,54 +79,155 @@ it('preserves the last row through static queries, enabling every force, a point
   expect(await run(true)).toEqual(await run(false))
 })
 
-it('retries an unsupported owned binding limit on a fresh core device', async () => {
-  type Descriptor = { requiredLimits?: { maxStorageBufferBindingSize?: number } }
-  type Adapter = { requestDevice(descriptor?: Descriptor): Promise<unknown> }
-  const { gpu } = navigator as Navigator & { gpu: { requestAdapter(): Promise<Adapter> } }
-  const prototype = Object.getPrototypeOf(await gpu.requestAdapter()) as Adapter
-  const request = prototype.requestDevice
-  const requested: Array<number | undefined> = []
-  const baseline = 128 * 1024 * 1024
-  const spy = vi.spyOn(prototype, 'requestDevice').mockImplementation(function (this: Adapter, descriptor) {
-    const bytes = descriptor?.requiredLimits?.maxStorageBufferBindingSize
-    requested.push(bytes)
-    if (bytes && bytes > baseline) return Promise.reject(new DOMException('Unsupported maxStorageBufferBindingSize limit', 'OperationError'))
-    return request.call(this, descriptor)
-  })
+it('requests only the two buffer limits from the selected adapter and releases its native device', async () => {
+  const select = vi.spyOn(navigator.gpu, 'requestAdapter')
+  const request = vi.spyOn(GPUAdapter.prototype, 'requestDevice')
+  const simulation = new GraphSimulation()
+  try {
+    await simulation.ready
+    expect(select).toHaveBeenCalledOnce()
+    const { maxBufferSize, maxStorageBufferBindingSize } = (request.mock.contexts[0] as GPUAdapter).limits
+    const requiredLimits = { maxBufferSize, maxStorageBufferBindingSize }
+    expect(request).toHaveBeenCalledExactlyOnceWith({ requiredLimits })
+    const device = simulation.device!
+    expect(simulation.ownsDevice).toBe(true)
+    expect(device.limits).toMatchObject(requiredLimits)
+    expect(device.info.featureLevel).toBe('core')
+    simulation.destroy()
+    await expect(device.lost).resolves.toMatchObject({ reason: 'destroyed' })
+  } finally { simulation.destroy(); request.mockRestore(); select.mockRestore() }
+})
+
+it('retries rejected buffer limits on a fresh core device', async () => {
+  const request = vi.spyOn(GPUAdapter.prototype, 'requestDevice')
+    .mockRejectedValueOnce(new DOMException('Unsupported limit', 'OperationError'))
   const simulation = new GraphSimulation({ enableSimulation: false, rescalePositions: false })
   try {
     await simulation.ready
-    expect(requested).toEqual([160_000_000, undefined])
-    expect(simulation.device!.limits.maxStorageBufferBindingSize).toBe(baseline)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.contexts[1]).not.toBe(request.mock.contexts[0])
+    expect(request.mock.calls[1]![0]).toBeUndefined()
+    expect(simulation.device!.limits.maxStorageBufferBindingSize).toBe(128 * 1024 * 1024)
     simulation.setPointPositions(Float32Array.of(100, 100, 120, 100), true)
     simulation.applyData()
     expect(await simulation.getBoundsAsync()).toEqual([100, 100, 120, 100])
-  } finally { simulation.destroy(); spy.mockRestore() }
+  } finally { simulation.destroy(); request.mockRestore() }
 })
 
-it('reports the granted binding size on a borrowed device and accepts a smaller replacement after rejection', async () => {
-  const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })
-  const simulation = new GraphSimulation({ enableSimulation: false, rescalePositions: false }, Promise.resolve(device))
+// Simulate loss during attachment. The error intentionally carries no loss information.
+// After one read, the native lost promise lets us verify that cleanup actually ran.
+function failOnStartupLoss (raw: unknown): never {
+  const handle = raw as GPUDevice
+  vi.spyOn(handle, 'lost', 'get').mockResolvedValueOnce({ reason: 'unknown', message: 'Lost during startup' } as GPUDeviceLostInfo)
+  throw new Error('Device attachment failed')
+}
+
+it.each(['limits', 'loss'])('uses each fallback only once when %s fails first', async first => {
+  const original = GPUAdapter.prototype.requestDevice
+  const request = vi.spyOn(GPUAdapter.prototype, 'requestDevice')
+  if (first === 'loss') request.mockImplementationOnce(original)
+  request.mockRejectedValueOnce(new DOMException('Unsupported limit', 'OperationError'))
+  const attach = vi.spyOn(luma, 'attachDevice').mockImplementationOnce(failOnStartupLoss)
+  const simulation = new GraphSimulation()
   try {
     await simulation.ready
-    expect(simulation.device).toBe(device)
-    expect(simulation.ownsDevice).toBe(false)
-    limitStorageTo128Bytes(device)
-    const initial = Float32Array.of(1, 2, 3, 4)
-    simulation.setPointPositions(initial, true)
-    simulation.applyData()
-    const source = simulation.getPointPositionBuffer()!
-    simulation.setPointPositions(new Float32Array(18), true)
-    expect(() => simulation.applyData()).toThrow(/Point position buffer requires 144 bytes of storage .*128/)
-    expect(simulation.data.pointPositions).toBe(initial)
-    expect(simulation.getPointPositionBuffer()!.buffer).toBe(source.buffer)
-    expect(await simulation.getPointPositionsAsync()).toEqual(initial)
-    await expect(simulation.getPointPositionsByIndicesAsync(Array<number>(9).fill(0))).rejects.toThrow(/Gathered position buffer requires 144 bytes/)
-    simulation.setPointPositions(Float32Array.of(5, 6, 7, 8), true)
-    simulation.applyData()
-    expect(await simulation.getBoundsAsync()).toEqual([5, 6, 7, 8])
-  } finally { simulation.destroy(); device.destroy() }
+    expect(new Set(request.mock.contexts).size).toBe(3)
+    expect(request.mock.calls.map(([options]) => !!options?.requiredLimits)).toEqual([true, first === 'loss', false])
+    expect(request.mock.calls[2]![0]).toBeUndefined()
+    expect(attach).toHaveBeenCalledTimes(2)
+  } finally { simulation.destroy(); vi.restoreAllMocks() }
 })
+
+it('propagates a failed core request without retrying again', async () => {
+  const failure = new DOMException('Device request failed', 'OperationError')
+  const request = vi.spyOn(GPUAdapter.prototype, 'requestDevice').mockRejectedValueOnce(failure).mockRejectedValueOnce(failure)
+  const simulation = new GraphSimulation()
+  try {
+    await expect(simulation.ready).rejects.toBe(failure)
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally { simulation.destroy(); request.mockRestore() }
+})
+
+it('checks native loss before cleanup and retries with the new adapter’s limits', async () => {
+  const request = vi.spyOn(GPUAdapter.prototype, 'requestDevice')
+  const lost = vi.spyOn(GPUDevice.prototype, 'lost', 'get')
+  const destroy = vi.spyOn(GPUDevice.prototype, 'destroy')
+  lost.mockResolvedValueOnce({ reason: 'unknown', message: 'Lost during startup' } as GPUDeviceLostInfo)
+  const attach = vi.spyOn(luma, 'attachDevice').mockRejectedValueOnce(new Error('Device attachment failed'))
+  const simulation = new GraphSimulation()
+  try {
+    await simulation.ready
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.contexts[1]).not.toBe(request.mock.contexts[0])
+    const { maxBufferSize, maxStorageBufferBindingSize } = (request.mock.contexts[1] as GPUAdapter).limits
+    expect(request.mock.calls[1]![0]).toEqual({ requiredLimits: { maxBufferSize, maxStorageBufferBindingSize } })
+    expect(lost).toHaveBeenCalledBefore(destroy)
+    expect(destroy.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[1]!)
+    const first = attach.mock.calls[0]![0] as GPUDevice
+    await expect(first.lost).resolves.toMatchObject({ reason: 'destroyed' })
+  } finally { simulation.destroy(); vi.restoreAllMocks() }
+})
+
+it('stops after a second startup loss and releases both devices', async () => {
+  const attach = vi.spyOn(luma, 'attachDevice').mockImplementationOnce(failOnStartupLoss).mockImplementationOnce(failOnStartupLoss)
+  const simulation = new GraphSimulation()
+  try {
+    await expect(simulation.ready).rejects.toThrow('Device attachment failed')
+    expect(attach).toHaveBeenCalledTimes(2)
+    const handles = attach.mock.calls.map(([handle]) => handle as GPUDevice)
+    vi.restoreAllMocks()
+    for (const handle of handles) await expect(handle.lost).resolves.toMatchObject({ reason: 'destroyed' })
+  } finally { simulation.destroy(); vi.restoreAllMocks() }
+})
+
+it.each([false, true])('propagates canvas failure without retrying when luma already destroyed the handle: %s', async destroyed => {
+  const error = new Error('Canvas initialization failed')
+  const attach = vi.spyOn(luma, 'attachDevice').mockImplementationOnce(async raw => {
+    const handle = raw as GPUDevice
+    if (destroyed) {
+      handle.destroy()
+      await handle.lost
+    }
+    throw error
+  })
+  const simulation = new GraphSimulation()
+  try {
+    await expect(simulation.ready).rejects.toBe(error)
+    expect(attach).toHaveBeenCalledOnce()
+    const handle = attach.mock.calls[0]![0] as GPUDevice
+    await expect(handle.lost).resolves.toMatchObject({ reason: 'destroyed' })
+  } finally { simulation.destroy(); attach.mockRestore() }
+})
+
+it.each(['maxBufferSize', 'maxStorageBufferBindingSize'] as const)(
+  'respects a borrowed device’s %s and accepts a smaller replacement after rejection', async limit => {
+    const device = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })
+    const select = vi.spyOn(navigator.gpu, 'requestAdapter')
+    const simulation = new GraphSimulation({ enableSimulation: false, rescalePositions: false }, Promise.resolve(device))
+    try {
+      await simulation.ready
+      expect(simulation.device).toBe(device)
+      expect(simulation.ownsDevice).toBe(false)
+      expect(select).not.toHaveBeenCalled()
+      Object.defineProperty(device, 'limits', { value: Object.create(device.limits, { [limit]: { value: 128 } }) })
+      const initial = Float32Array.of(1, 2, 3, 4)
+      simulation.setPointPositions(initial, true)
+      simulation.applyData()
+      const source = simulation.getPointPositionBuffer()!
+      simulation.setPointPositions(new Float32Array(18), true)
+      expect(() => simulation.applyData()).toThrow(/Point position buffer requires 144 bytes of storage .*128/)
+      expect(simulation.data.pointPositions).toBe(initial)
+      expect(simulation.getPointPositionBuffer()!.buffer).toBe(source.buffer)
+      expect(await simulation.getPointPositionsAsync()).toEqual(initial)
+      await expect(simulation.getPointPositionsByIndicesAsync(Array<number>(9).fill(0))).rejects.toThrow(/Gathered position buffer requires 144 bytes/)
+      simulation.setPointPositions(Float32Array.of(5, 6, 7, 8), true)
+      simulation.applyData()
+      expect(await simulation.getBoundsAsync()).toEqual([5, 6, 7, 8])
+      simulation.destroy()
+      expect(device.isLost).toBe(false)
+    } finally { select.mockRestore(); simulation.destroy(); device.destroy() }
+  }
+)
 
 it('keeps an empty simulation empty after its first spring upload is rejected', async () => {
   const simulation = new GraphSimulation()

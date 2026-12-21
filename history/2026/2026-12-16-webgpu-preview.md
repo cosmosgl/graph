@@ -8,6 +8,8 @@ Early reads share the wait and keep their own results. A setup error rejects the
 
 Switching backends should keep each link attached to the same point. WebGPU stores the two endpoints as integers in the existing link record so a `Uint32Array` index above 2²⁴ stays exact. Device memory and buffer limits still determine how many points fit.
 
+The ten-million-point example needed 160,000,000 bytes for positions. Requesting exactly that size also limited every link drawing buffer to five million 32-byte records. A graph with 6.9 million links failed even though the adapter could bind all 220,800,000 bytes. Graph now requests the adapter's two buffer limits and keeps other capabilities at core defaults. Supplied devices keep their original limits.
+
 Target arrows use the displayed size and shape for drawing and picking. The extra calculation runs only for enabled target arrows. As on WebGL 2, a ring can cover the tip and a tight curve can leave a small gap near a corner.
 
 ## Examples

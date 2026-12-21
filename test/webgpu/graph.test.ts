@@ -2508,8 +2508,7 @@ describe('WebGPU Graph', () => {
   })
 
   it('rejects queued work when the browser cannot provide a WebGPU adapter', async () => {
-    const { gpu } = navigator as Navigator & { gpu: { requestAdapter(): Promise<unknown> } }
-    const request = vi.spyOn(gpu, 'requestAdapter').mockResolvedValueOnce(null)
+    const request = vi.spyOn(navigator.gpu, 'requestAdapter').mockResolvedValueOnce(null)
     const host = document.createElement('div')
     const tick = vi.fn()
     const graph = new Graph(host, { ...config, onSimulationTick: tick, webgpu: true })

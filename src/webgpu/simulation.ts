@@ -1,3 +1,5 @@
+/// <reference types="@webgpu/types" />
+
 import { Buffer, luma, type Device } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { applyConfig, createDefaultConfig, validateConfig, type GraphConfigInterface, type GraphSimulationConfig } from '@/graph/config'
@@ -38,33 +40,59 @@ function withPendingData (data: GraphData, apply: () => void): void {
   }
 }
 
-// Keep the four-float position ABI for up to ten million points on capable devices.
-const showcasePositionBytes = 10_000_000 * 4 * Float32Array.BYTES_PER_ELEMENT
+async function requestGraphAdapter (): Promise<GPUAdapter> {
+  const adapter = await navigator.gpu.requestAdapter()
+  if (!adapter) throw new Error('No matching WebGPU adapter is available.')
+  return adapter
+}
+
+async function requestGraphDevice (useAdapterLimits: boolean): Promise<{ handle: GPUDevice; useAdapterLimits: boolean }> {
+  let adapter = await requestGraphAdapter()
+  if (useAdapterLimits) {
+    const { maxBufferSize, maxStorageBufferBindingSize } = adapter.limits
+    try {
+      const handle = await adapter.requestDevice({ requiredLimits: { maxBufferSize, maxStorageBufferBindingSize } })
+      return { handle, useAdapterLimits }
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'OperationError') throw error
+      adapter = await requestGraphAdapter()
+    }
+  }
+  return { handle: await adapter.requestDevice(), useAdapterLimits: false }
+}
 
 async function createGraphDevice (canvas?: HTMLCanvasElement): Promise<Device> {
-  const create = (maxStorageBufferBindingSize?: number): Promise<Device> => luma.createDevice({
-    type: 'webgpu',
+  if (typeof navigator === 'undefined' || !navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+    throw new Error('WebGPU requires a supported browser and a secure context.')
+  }
+
+  const attach = (handle: GPUDevice): Promise<Device> => luma.attachDevice(handle, {
     adapters: [webgpuAdapter],
-    requiredLimits: maxStorageBufferBindingSize === undefined ? undefined : { maxStorageBufferBindingSize },
-    waitForPageLoad: false,
+    featureLevel: 'core',
+    ownsHandle: true,
     createCanvasContext: canvas ? { canvas, autoResize: false, useDevicePixels: false, alphaMode: 'premultiplied' } : undefined,
   })
+
+  const { handle, useAdapterLimits } = await requestGraphDevice(true)
   try {
-    return await create(showcasePositionBytes)
+    return await attach(handle)
   } catch (error) {
-    // A failed limit request consumes the GPUAdapter. Let luma select a fresh one
-    // with core limits; keep adapter, canvas, loss and other creation failures visible.
-    const cause = error instanceof Error ? error.cause : undefined
-    if (!(cause instanceof DOMException) || cause.name !== 'OperationError') throw error
-    if (!/max[_ ]?storage[_ ]?buffer[_ ]?binding[_ ]?size/i.test(cause.message)) {
-      // Some browsers return only a generic OperationError. Confirm the limit
-      // on the current default adapter before attributing the rejection to size.
-      type Limits = Pick<Device['limits'], 'maxStorageBufferBindingSize'>
-      const { gpu } = navigator as Navigator & { gpu?: { requestAdapter(): Promise<{ limits: Limits } | null> } }
-      const adapter = await gpu?.requestAdapter()
-      if (!adapter || adapter.limits.maxStorageBufferBindingSize >= showcasePositionBytes) throw error
+    try {
+      // Destroying a live device would itself resolve lost with reason 'destroyed'.
+      const loss = await Promise.race([handle.lost, Promise.resolve(null)])
+      if (!loss || loss.reason === 'destroyed') throw error
+    } finally {
+      handle.destroy()
     }
-    return create()
+  }
+
+  // Retry unexpected startup loss once, keeping core defaults if limits were rejected.
+  const retry = await requestGraphDevice(useAdapterLimits)
+  try {
+    return await attach(retry.handle)
+  } catch (error) {
+    retry.handle.destroy()
+    throw error
   }
 }
 
