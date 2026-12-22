@@ -11,6 +11,17 @@ Prefer simple solutions that work well at scale. Introduce additional complexity
 
 **Base capacity limits on the device's capabilities and the data format.**
 
+## Keep tests focused
+Use temporary tests freely when debugging. Keep only those that protect important behavior and fill a gap in existing coverage.
+
+Before adding a permanent test, ask:
+
+- What could break?
+- Why would it matter?
+- Why would existing tests miss it?
+
+If the answers aren't clear, leave the test out.
+
 ## Our Development Process
 We use Storybook to simplify the development process. You can start it by running `pnpm run storybook` in the root directory.
 If you've added a new feature, changed the configuration or public methods, please add a new example with its source code to Storybook if applicable and suggest changes to the docs.
