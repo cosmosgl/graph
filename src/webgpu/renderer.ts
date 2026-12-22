@@ -19,7 +19,7 @@ import { changedHighlightWords } from './modules/Shared/highlight-mask'
 import { updateStyleBuffer } from './modules/Shared/style-buffer'
 import { defaultPointStyleIds, hasOnlyDefaultPointStyles, outlineColor, Points, pointStride, shadeDirection, type PointChannels } from './modules/Points'
 import { estimateOpaqueArea } from './modules/Points/occlusion'
-import { interruptedPointTable, readPointStyle } from './modules/Points/style-table'
+import { readPointStyle } from './modules/Points/style-table'
 import { PointHighlightPass, PointHighlightMask } from './modules/Points/highlights'
 import { LinkTransitionChannel, PointTransitionChannel, StyleTransition } from './style-transition'
 import { captureSizes, displayedSize, sizeAt, type SizeValues } from './size-transition'
@@ -302,15 +302,12 @@ export class GraphRenderer {
 
   /** Check draw records before the simulation commits. A large styled graph needs its resolved point table to know whether it fits. */
   public withStyleCapacityCheck (
-    pointCount: number, linkCount: number, interrupted: boolean, apply: (prepare?: (pointsOnly: boolean) => ReturnType<Points['pack']>) => void
+    pointCount: number, linkCount: number, apply: (prepare?: (pointsOnly: boolean) => ReturnType<Points['pack']>) => void
   ): void {
     this.lines.validateCapacity(linkCount)
     assertStorageSize(this.device, pointStride * Float32Array.BYTES_PER_ELEMENT, 'cosmos-point-style')
     const limit = storageLimit(this.device)
-    if (interrupted && this.previous?.points && this.pointBuffer && this.pointCount * pointStride * 4 > limit) {
-      // The displayed source of the next animation can have more exceptions than either endpoint.
-      interruptedPointTable(this.styleIds.get(this.previous.points), this.styleIds.get(this.pointBuffer), this.previous.pointCount, this.pointCount, limit)
-    }
+    // freezePoints checks the interrupted table once, before the simulation commits.
     const defaults = hasOnlyDefaultPointStyles(this.data, this.config)
     // Preparation runs after the model has applied the pending channels.
     const prepare = defaults || pointCount * pointStride * 4 > limit
@@ -846,7 +843,9 @@ export class GraphRenderer {
     const progress = Math.max(0, Math.min(1, options.previousProgress ?? 1))
     const previous = this.previous
     if (previous && progress < 1) {
-      if (this.shouldTrackPointSizes && (pointAnimation & previous.pointAnimation & PointTransitionChannel.Size)) {
+      // New channels already have their starting values in the current target.
+      const continuingPointChannels = pointAnimation & previous.pointAnimation
+      if (this.shouldTrackPointSizes && (continuingPointChannels & PointTransitionChannel.Size)) {
         pointSizes = this.freezeSizes(
           this.pointSizes, previous.pointSizes, this.pointCount, previous.pointCount, this.config.pointDefaultSize, progress
         )
@@ -856,9 +855,9 @@ export class GraphRenderer {
           this.lines.widths, previous.linkWidths, this.lines.count, previous.linkCount, this.config.linkDefaultWidth, progress
         )
       }
-      if (previous.points && (points || !selective)) {
+      if (previous.points && continuingPointChannels && (points || !selective)) {
         points = this.interpolation.freezePoints(
-          previous.points, this.pointBuffer, progress, previous.pointCount, this.pointCount, previous.pointAnimation,
+          previous.points, this.pointBuffer, progress, previous.pointCount, this.pointCount, continuingPointChannels,
           this.config.pointDefaultSize, this.styleIds
         )
       }

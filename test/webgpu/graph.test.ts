@@ -2243,12 +2243,20 @@ describe('WebGPU Graph', () => {
       const next = new Float32Array(count).fill(NaN)
       next.fill(28, 3, 6)
       graph.setPointSizes(next)
-      graph.render(undefined, 60_000)
-      graph.setPointSizes(new Float32Array(count).fill(NaN))
-      expect(() => graph.render(undefined, 60_000)).toThrow(/interrupted point styles/)
-      expect(graph.getPointSizes()[3]).toBe(28)
-      graph.render(undefined, 0)
-      expect(graph.getPointSizes()[3]).toBe(12)
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      try {
+        graph.render(undefined, 1000)
+        clock.mockReturnValue(1500)
+        graph.renderOneFrame()
+        const displayed = [graph.getPointRadiusByIndex(0), graph.getPointRadiusByIndex(3)]
+        graph.setPointSizes(new Float32Array(count).fill(NaN))
+        expect(() => graph.render(undefined, 1000)).toThrow(/interrupted point styles/)
+        graph.renderOneFrame()
+        expect([graph.getPointRadiusByIndex(0), graph.getPointRadiusByIndex(3)]).toEqual(displayed)
+        expect(graph.getPointSizes()[3]).toBe(28)
+        graph.render(undefined, 0)
+        expect(graph.getPointSizes()[3]).toBe(12)
+      } finally { clock.mockRestore() }
     } finally { cleanup() }
   })
 

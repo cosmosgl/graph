@@ -62,3 +62,33 @@ it('ignores ID bits and NaN payloads but preserves shape and size inheritance wh
   const frozen = interruptedPointTable(ids, new Uint32Array(), 10, 10, 672)
   expect(frozen.ids).toEqual(Uint32Array.of(7, 8, 9))
 })
+
+it('needs only the shared record when shapes, outlines and images move during a transition', () => {
+  const limit = 4 * bytes
+  const styles = (first: number): PointStyleTable => packPointStyles(8, limit, false, (id, row, offset) => {
+    row[offset + 5] = Number(id === first) // Shape
+    row[offset + 15] = id === first + 1 ? 1 : -1 // Outline alpha
+    row[offset + 7] = id === first + 2 ? 48 : 0 // Image size
+    row[offset + 20] = id === first + 2 ? 0 : -1 // Image index
+  })
+  const prior = styles(0)
+  const next = styles(3)
+  expect(prior.ids).toEqual(Uint32Array.of(0, 1, 2))
+  expect(next.ids).toEqual(Uint32Array.of(3, 4, 5))
+  expect(interruptedPointTable(prior.ids, next.ids, 8, 8, limit).ids).toEqual(new Uint32Array())
+})
+
+it('merges overlapping exceptions once and drops removed points and static overrides', () => {
+  const limit = 5 * bytes
+  const prior = packPointStyles(12, limit, false, (id, row, offset) => {
+    row[offset + 4] = Number(id === 3 || id === 10)
+    row[offset + 5] = Number(id === 2) // Shape only here, but the target changes its size.
+    row[offset + 21] = Number(id === 1) // The stroke still depends on the default color.
+  })
+  const next = packPointStyles(10, limit, false, (id, row, offset) => {
+    row[offset + 4] = Number(id === 2 || id === 3)
+    row[offset + 20] = Number(id === 1 || id === 4) // Image only.
+  })
+  const frozen = interruptedPointTable(prior.ids, next.ids, 12, 10, limit)
+  expect(frozen.ids).toEqual(Uint32Array.of(1, 2, 3))
+})

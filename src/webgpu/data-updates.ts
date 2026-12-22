@@ -72,12 +72,12 @@ export function applyWebGPUDataUpdates ({
   const pointCount = Math.floor((data.inputPointPositions?.length ?? 0) / 2)
   const linkCount = Math.floor((data.inputLinks?.length ?? 0) / 2)
   const from = animatePositions ? simulation.getPointPositionBuffer() : undefined
-  const { animatePointChannels, animateLinkChannels, previousProgress } = styleAnimation
+  const { animatePointChannels, animateLinkChannels } = styleAnimation
   const animate = !!(animatePointChannels || animateLinkChannels)
   let position: PreparedPositionTransition | undefined
   let pointFootprintsUpdated = false
   try {
-    renderer.withStyleCapacityCheck(pointCount, linkCount, !!animatePointChannels && previousProgress < 1, prepare => {
+    renderer.withStyleCapacityCheck(pointCount, linkCount, prepare => {
       const uploadStyles = (pointsOnly: boolean, linkStyle?: LinkStyleUpdate): void => {
         renderer.update({
           ...styleAnimation,

@@ -1,15 +1,22 @@
 export const pointStride = 24
-const shapeLane = 5
 const idLane = 18
-// The GPU needs every physical ID. Only the interruption planner can skip
-// shape-only slots, since the draw target supplies the shape immediately.
-const shapeOnlySlots = new WeakMap<Uint32Array, Uint8Array>()
+// Only fill, size, stroke and their default flags can affect the next animation.
+// Shapes, images and rings always come from the current draw target.
+const animatedLanes = [0, 1, 2, 3, 4, 6, 8, 9, 10, 11, 19, 21, 22]
+const staticOnlySlots = new WeakMap<Uint32Array, Uint8Array>()
+
+function matchesAnimatedStyle (attributes: Float32Array, offset: number): boolean {
+  for (const lane of animatedLanes) {
+    if (!Object.is(attributes[lane], attributes[offset + lane])) return false
+  }
+  return true
+}
 
 /** Dense buffers contain one Point per ID. Compact buffers start with a shared Point,
  * followed by exceptions in ascending ID order. Each exception stores its uint32 ID in effects.z. */
 export interface PointStyleTable { attributes: Float32Array; ids?: Uint32Array }
 
-type WritePoint = (id: number, target: Float32Array, offset: number, dense: boolean, shapeOnly?: boolean) => void
+type WritePoint = (id: number, target: Float32Array, offset: number, dense: boolean) => void
 
 /** A binding with R slots needs at least N - R + 1 occurrences of the shared style.
  * Split IDs on a bit where two styles differ. Equal styles always stay together,
@@ -79,13 +86,10 @@ export function packPointStyles (
   }
   if (limit < recordBytes) throw new Error(`The point style overrides require at least one ${recordBytes}-byte record (storage binding: ${limit} bytes).`)
   // Compare the resolved style once. The ID is assigned only when writing GPU records.
-  const sameExceptShape = (a: Float32Array, b: Float32Array): boolean => {
-    for (let i = 0; i < shapeLane; i++) if (!Object.is(a[i], b[i])) return false
-    for (let i = shapeLane + 1; i < idLane; i++) if (!Object.is(a[i], b[i])) return false
-    for (let i = idLane + 1; i < pointStride; i++) if (!Object.is(a[i], b[i])) return false
+  const same = (a: Float32Array, b: Float32Array): boolean => {
+    for (let i = 0; i < pointStride; i++) if (i !== idLane && !Object.is(a[i], b[i])) return false
     return true
   }
-  const same = (a: Float32Array, b: Float32Array): boolean => Object.is(a[shapeLane], b[shapeLane]) && sameExceptShape(a, b)
   const first = record(0)
   const shared = same(first, record(count - 1)) ? first : record(count >>> 1)
   const scratch = new Float32Array(pointStride)
@@ -96,11 +100,9 @@ export function packPointStyles (
     exceptions.length = 0
     for (let i = 0; i < count; i++) {
       write(i, scratch, 0, false)
-      const matches = sameExceptShape(shared, scratch)
-      if (matches && Object.is(shared[shapeLane], scratch[shapeLane])) continue
+      if (same(shared, scratch)) continue
       if (exceptions.length >= maxExceptions) return false
-      // Mark shape-only IDs (including zero) until we know the exact bitset size.
-      exceptions.push(matches ? -i - 1 : i)
+      exceptions.push(i)
     }
     return true
   }
@@ -128,22 +130,19 @@ export function packPointStyles (
   const attributes = new Float32Array((1 + exceptions.length) * pointStride)
   const words = new Uint32Array(attributes.buffer)
   attributes.set(shared)
-  let shapeOnly: Uint8Array | undefined
-  const ids = new Uint32Array(exceptions.length)
-  for (let slot = 0; slot < exceptions.length; slot++) {
-    const entry = exceptions[slot]!
-    const id = entry < 0 ? -entry - 1 : entry
-    ids[slot] = id
+  let staticOnly: Uint8Array | undefined
+  const ids = Uint32Array.from(exceptions)
+  for (let slot = 0; slot < ids.length; slot++) {
+    const id = ids[slot]!
     const offset = (slot + 1) * pointStride
-    if (entry < 0) {
-      attributes.set(shared, offset)
-      shapeOnly ??= new Uint8Array(Math.ceil(exceptions.length / 8))
-      shapeOnly[slot >>> 3]! |= 1 << (slot & 7)
-    }
-    write(id, attributes, offset, false, entry < 0)
+    write(id, attributes, offset, false)
     words[offset + idLane] = id
+    if (matchesAnimatedStyle(attributes, offset)) {
+      staticOnly ??= new Uint8Array(Math.ceil(ids.length / 8))
+      staticOnly[slot >>> 3]! |= 1 << (slot & 7)
+    }
   }
-  if (shapeOnly) shapeOnlySlots.set(ids, shapeOnly)
+  if (staticOnly) staticOnlySlots.set(ids, staticOnly)
   return { attributes, ids }
 }
 
@@ -165,30 +164,54 @@ export function readPointStyle (name: string, buffer: string): string {
   }`
 }
 
-/** A new slot starts at its target style. If a count changes, retain exceptions
- * for the smaller side of that boundary as well as exceptions from either input. */
+// Visit the sorted union without building a Set of millions of IDs before
+// we know whether the result fits. The two lists can overlap.
+function visitExceptions (previous: Uint32Array | undefined, next: Uint32Array, retained: number, visit: (id: number) => void): void {
+  const nextStatic = staticOnlySlots.get(next)
+  const previousStatic = previous && staticOnlySlots.get(previous)
+  const oldLength = previous?.length ?? 0
+  let i = 0
+  let j = 0
+  while (i < next.length || j < oldLength) {
+    const a = next[i] ?? Infinity
+    const b = previous?.[j] ?? Infinity
+    const id = Math.min(a, b < retained ? b : Infinity)
+    if (id === Infinity) break
+    const useNext = id === a && !(nextStatic && (nextStatic[i >>> 3]! & (1 << (i & 7))))
+    const useOld = id === b && !(previousStatic && (previousStatic[j >>> 3]! & (1 << (j & 7))))
+    if (useNext || useOld) visit(id)
+    if (id === a) i++
+    if (id === b) j++
+  }
+}
+
+/** Added points start at their targets. Choose the larger group of uncovered
+ * IDs to share a record. Only the other group needs extra slots. */
 export function interruptedPointTable (
   previous: Uint32Array | undefined, next: Uint32Array | undefined, fromCount: number, toCount: number, limit: number
 ): { ids?: Uint32Array; mixShared: boolean } {
-  const denseFits = toCount * pointStride * 4 <= limit
-  if (!next || (!previous && denseFits)) return { mixShared: false }
-  const oldSlots = Math.min(fromCount, toCount)
-  const mixShared = !!previous && oldSlots >= toCount - oldSlots
-  const exceptions = new Set<number>()
-  const include = (ids: Uint32Array, count: number): void => {
-    // GPU-frozen tables have no mask. Keep every surviving exception in them.
-    const shapeOnly = shapeOnlySlots.get(ids)
-    for (let slot = 0; slot < ids.length && ids[slot]! < count; slot++) {
-      if (shapeOnly && (shapeOnly[slot >>> 3]! & (1 << (slot & 7)))) continue
-      exceptions.add(ids[slot]!)
-    }
+  const capacity = Math.floor(limit / (pointStride * Float32Array.BYTES_PER_ELEMENT))
+  if (!next || (!previous && toCount <= capacity)) return { mixShared: false }
+  const retained = Math.min(fromCount, toCount)
+  let retainedShared = retained
+  let addedShared = toCount - retained
+  visitExceptions(previous, next, retained, id => {
+    if (id < retained) retainedShared--
+    else addedShared--
+  })
+  // A dense source has no shared record for the retained points.
+  const mixShared = !!previous && retainedShared >= addedShared
+  const count = toCount - (mixShared ? retainedShared : addedShared)
+  if (toCount <= capacity && count + 1 >= toCount) return { mixShared: false }
+  if (count + 1 > capacity) {
+    throw new Error(`The interrupted point styles exceed this device's ${limit}-byte storage binding.`)
   }
-  include(next, toCount)
-  if (previous) include(previous, oldSlots)
-  const start = mixShared ? oldSlots : 0
-  const end = mixShared ? toCount : oldSlots
-  for (let i = start; i < end; i++) exceptions.add(i)
-  if (denseFits && exceptions.size + 1 >= toCount) return { mixShared: false }
-  if ((exceptions.size + 1) * pointStride * 4 > limit) throw new Error(`The interrupted point styles exceed this device's ${limit}-byte storage binding.`)
-  return { ids: Uint32Array.from(exceptions).sort(), mixShared }
+  const ids = new Uint32Array(count)
+  let slot = 0
+  if (!mixShared) for (let i = 0; i < retained; i++) ids[slot++] = i
+  visitExceptions(previous, next, retained, id => {
+    if (mixShared ? id < retained : id >= retained) ids[slot++] = id
+  })
+  if (mixShared) for (let i = retained; i < toCount; i++) ids[slot++] = i
+  return { ids, mixShared }
 }
