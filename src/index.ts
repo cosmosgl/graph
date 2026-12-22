@@ -5,7 +5,7 @@ import { D3ZoomEvent } from 'd3-zoom'
 import { D3DragEvent } from 'd3-drag'
 import { Device, Framebuffer, type RenderPass } from '@luma.gl/core'
 
-import { applyConfig, validateConfig, createDefaultConfig, resetConfigToDefaults, GraphConfigInterface, type GraphConfig } from '@/graph/config'
+import { applyConfig, validateConfig, hasConfigKey, createDefaultConfig, resetConfigToDefaults, GraphConfigInterface, type GraphConfig } from '@/graph/config'
 import { getRgbaColor, getMaxPointSize, readPixels, extractIndicesFromPixels, sanitizeHtml, generateRandomId } from '@/graph/helper'
 import { FPSMonitor } from '@/graph/modules/FPSMonitor'
 import { GraphData } from '@/graph/modules/GraphData'
@@ -573,7 +573,7 @@ class GraphImplementation implements PositionTextureSource {
     const prevConfig = { ...this.config }
     applyConfig(this.config, config, true)
     this.preserveInitOnlyFields(prevConfig)
-    if ('linkDefaultColor' in config) {
+    if (hasConfigKey(config, 'linkDefaultColor')) {
       this.graph.invalidateLinkDefaultColor()
       if (this.lines) this.lines.isLinkIndexBufferStale = true
     }

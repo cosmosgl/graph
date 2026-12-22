@@ -4,7 +4,7 @@ import {
 } from '@luma.gl/core'
 import type { WebGPUDevice } from '@luma.gl/core/webgpu'
 import { RenderKernel } from '@luma.gl/graph/api'
-import { getCurveSegments, type GraphConfig, type GraphConfigInterface } from '@/graph/config'
+import { getCurveSegments, hasConfigKey, type GraphConfig, type GraphConfigInterface } from '@/graph/config'
 import { clamp, getRgbaColor, rgbToBrightness } from '@/graph/helper'
 import type { GraphDrawOptions } from '@/graph/host-rendering'
 import type { GraphData } from '@/graph/modules/GraphData'
@@ -438,7 +438,7 @@ export class GraphRenderer {
         pointPriorityChanged = !!refreshHighlights && this.updatePointHighlights()
         // A color default change refreshes the fill immediately, including during a size transition.
         if (pointChannels.colors && this.previous) this.previous.pointAnimation &= ~PointTransitionChannel.Color
-        linkHighlightsChanged = (previous.highlightedLinkIndices !== config.highlightedLinkIndices || 'highlightedLinkIndices' in supplied) &&
+        linkHighlightsChanged = (previous.highlightedLinkIndices !== config.highlightedLinkIndices || hasConfigKey(supplied, 'highlightedLinkIndices')) &&
           this.lines.updateHighlights(config.highlightedLinkIndices)
       } catch (error) {
         // Config edits have no queued data setter to retry these uploads on render().

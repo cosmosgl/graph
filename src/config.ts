@@ -1137,6 +1137,11 @@ export function validateConfig (source: GraphConfig): void {
   }
 }
 
+/** Checks whether the config includes this key, even if its value is `undefined`. */
+export function hasConfigKey (config: GraphConfig, key: keyof GraphConfig): boolean {
+  return Object.prototype.propertyIsEnumerable.call(config, key)
+}
+
 /**
  * Applies `source` values onto `target` in place, leaving absent keys unchanged.
  *
