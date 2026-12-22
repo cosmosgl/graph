@@ -242,8 +242,8 @@ export class Zoom {
     return [screenPointX, screenPointY]
   }
 
-  public convertSpaceToScreenRadius (spaceRadius: number): number {
-    const { config: { scalePointsOnZoom, pixelRatio }, store: { maxPointSize }, eventTransform: { k } } = this
+  public convertSpaceToScreenRadius (spaceRadius: number, pixelRatio: number): number {
+    const { config: { scalePointsOnZoom }, store: { maxPointSize }, eventTransform: { k } } = this
     let size = spaceRadius * 2
     if (scalePointsOnZoom) {
       size *= k

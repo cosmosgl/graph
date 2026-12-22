@@ -46,12 +46,13 @@ async function requestGraphAdapter (): Promise<GPUAdapter> {
   return adapter
 }
 
-async function requestGraphDevice (useAdapterLimits: boolean): Promise<{ handle: GPUDevice; useAdapterLimits: boolean }> {
+async function requestGraphDevice (useAdapterLimits: boolean, canvas?: HTMLCanvasElement): Promise<{ handle: GPUDevice; useAdapterLimits: boolean }> {
   let adapter = await requestGraphAdapter()
   if (useAdapterLimits) {
-    const { maxBufferSize, maxStorageBufferBindingSize } = adapter.limits
+    const { maxBufferSize, maxStorageBufferBindingSize, maxTextureDimension2D } = adapter.limits
+    const requiredLimits = { maxBufferSize, maxStorageBufferBindingSize, ...(canvas ? { maxTextureDimension2D } : {}) }
     try {
-      const handle = await adapter.requestDevice({ requiredLimits: { maxBufferSize, maxStorageBufferBindingSize } })
+      const handle = await adapter.requestDevice({ requiredLimits })
       return { handle, useAdapterLimits }
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== 'OperationError') throw error
@@ -73,7 +74,7 @@ async function createGraphDevice (canvas?: HTMLCanvasElement): Promise<Device> {
     createCanvasContext: canvas ? { canvas, autoResize: false, useDevicePixels: false, alphaMode: 'premultiplied' } : undefined,
   })
 
-  const { handle, useAdapterLimits } = await requestGraphDevice(true)
+  const { handle, useAdapterLimits } = await requestGraphDevice(true, canvas)
   try {
     return await attach(handle)
   } catch (error) {
@@ -87,7 +88,7 @@ async function createGraphDevice (canvas?: HTMLCanvasElement): Promise<Device> {
   }
 
   // Retry unexpected startup loss once, keeping core defaults if limits were rejected.
-  const retry = await requestGraphDevice(useAdapterLimits)
+  const retry = await requestGraphDevice(useAdapterLimits, canvas)
   try {
     return await attach(retry.handle)
   } catch (error) {

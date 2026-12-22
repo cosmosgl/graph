@@ -33,7 +33,7 @@ export class AreaSelection {
     this.footprints = undefined
   }
 
-  public async select (points: Buffer, data: GraphData, config: GraphConfigInterface, store: Store, area: Area): Promise<number[]> {
+  public async select (points: Buffer, data: GraphData, config: GraphConfigInterface, store: Store, area: Area, pixelRatio: number): Promise<number[]> {
     const count = data.pointsNumber ?? 0
     if (!count) return []
     if (!this.footprints) {
@@ -71,7 +71,7 @@ export class AreaSelection {
     const zoom = transform[0]
     const params = new Float32Array(20)
     params.set([...worldOrigin, width, height, zoom, transform[4], transform[6], transform[7], left, bottom, right, top])
-    params.set([config.pointSizeScale, config.pixelRatio, config.scalePointsOnZoom ? zoom : Math.min(5, Math.max(1, zoom * 0.01))], 12)
+    params.set([config.pointSizeScale, pixelRatio, config.scalePointsOnZoom ? zoom : Math.min(5, Math.max(1, zoom * 0.01))], 12)
     const integers = new Uint32Array(params.buffer)
     integers[15] = 'polygon' in area ? vertices.length : 0
     integers[16] = Number(config.pointSelectionMode === 'center')

@@ -151,6 +151,7 @@ class GraphImplementation implements PositionTextureSource {
   private hasPendingWebGPUClear = false
   /** Canvas element, assigned asynchronously during device initialization */
   private canvas!: HTMLCanvasElement
+  private maxCanvasDimension?: number
   private attributionDivElement: HTMLElement | undefined
   private canvasD3Selection: Selection<HTMLCanvasElement, undefined, null, undefined> | undefined
   private device: Device | undefined
@@ -364,6 +365,7 @@ class GraphImplementation implements PositionTextureSource {
       // the host owns them. The simulation already did the space-size bookkeeping.
       if (!this._isHeadless) {
         const deviceCanvasContext = this.validateDevice(device)
+        if (device.type === 'webgpu') this.maxCanvasDimension = device.limits.maxTextureDimension2D
 
         // If external device was provided, sync its useDevicePixels with config.pixelRatio
         if (devicePromise) {
@@ -499,6 +501,14 @@ class GraphImplementation implements PositionTextureSource {
       throw new Error('This operation requires the WebGL simulation.')
     }
     return engine.simulation
+  }
+
+  /** One scale for both axes keeps the bitmap, shaders and pointer coordinates in sync. */
+  private get canvasPixelRatio (): number {
+    const { pixelRatio } = this.config
+    if (this.maxCanvasDimension === undefined) return pixelRatio
+    const [width, height] = this.store.screenSize
+    return Math.min(pixelRatio, this.maxCanvasDimension / Math.max(width, height))
   }
 
   /** Queued setters on Graph or its simulation, including edits from callbacks. */
@@ -1770,7 +1780,7 @@ class GraphImplementation implements PositionTextureSource {
    */
   public spaceToScreenRadius (spaceRadius: number): number {
     if (this._isDestroyed) return 0
-    return this.zoomInstance.convertSpaceToScreenRadius(spaceRadius)
+    return this.zoomInstance.convertSpaceToScreenRadius(spaceRadius, this.canvasPixelRatio)
   }
 
   /**
@@ -2349,7 +2359,7 @@ class GraphImplementation implements PositionTextureSource {
     this.webgpuAreaSelection ??= new AreaSelection(source.device)
     const feedback = this.beginWebGPUFeedbackRead(true)
     try {
-      const indices = await this.webgpuAreaSelection.select(source.buffer, this.graph, this.config, this.store, area)
+      const indices = await this.webgpuAreaSelection.select(source.buffer, this.graph, this.config, this.store, area, this.canvasPixelRatio)
       return isLayoutCurrent() && !source.device.isLost ? indices : null
     } catch (error) {
       if (!isLayoutCurrent() || source.device.isLost) return null
@@ -2548,7 +2558,7 @@ class GraphImplementation implements PositionTextureSource {
     }
   }
 
-  private getWebGPUView (pixelRatio: number): GraphView | undefined {
+  private getWebGPUView (pixelRatio = this.canvasPixelRatio): GraphView | undefined {
     const { screenSize: [width, height], worldOrigin, transform } = this.store
     if (!(width > 0 && height > 0)) return undefined
     const [x, y] = this.zoomInstance.convertSpaceToScreenPosition([0, 0])
@@ -2569,7 +2579,7 @@ class GraphImplementation implements PositionTextureSource {
   private sampleWebGPULabels (kind: 'points' | 'links'): ReturnType<GraphRenderer['sampleLabels']> {
     const { webgpuRenderer } = this
     if (this._isDestroyed || !this.isReady || !webgpuRenderer) return undefined
-    const view = this.getWebGPUView(this.config.pixelRatio)
+    const view = this.getWebGPUView()
     return view ? webgpuRenderer.sampleLabels(kind, view) : undefined
   }
 
@@ -3240,7 +3250,7 @@ class GraphImplementation implements PositionTextureSource {
       .on('zoom.detect', (e: D3ZoomEvent<HTMLCanvasElement, undefined>) => {
         if (this.zoomInstance.isApplyingHostTransform) return
         if (this.engine.backend === 'webgpu' && (e.sourceEvent?.type === 'mousemove' || e.sourceEvent?.type === 'touchmove')) {
-          this.webgpuPanView = this.getWebGPUView(this.config.pixelRatio)
+          this.webgpuPanView = this.getWebGPUView()
           this.updateWebGPUHover(e)
         }
         const userDriven = !!e.sourceEvent
@@ -3383,7 +3393,7 @@ class GraphImplementation implements PositionTextureSource {
     const pointer = 'changedTouches' in source
       ? Array.from(source.changedTouches).find(touch => touch.identifier === event.identifier)
       : source
-    const view = this.getWebGPUView(this.config.pixelRatio)
+    const view = this.getWebGPUView()
     if (!pointer || !view) return null
     // Keep dragging beyond the bitmap while using the same scale as the press pick.
     const position = mapCanvasBitmapPosition(this.canvas, clientToCanvasPosition(this.canvas, pointer), view, false)
@@ -3498,7 +3508,7 @@ class GraphImplementation implements PositionTextureSource {
     const local = getTrackedCanvasPointerPosition(this.canvas, this.rightClickPointer)
     // The simulation uses the next frame's view; the canvas may still hold the previous bitmap.
     const bitmapSize = this.engine.backend === 'webgpu'
-      ? getWebGPUCanvasBitmapSize(width, height, this.config.pixelRatio)
+      ? getWebGPUCanvasBitmapSize(width, height, this.canvasPixelRatio)
       : this.device?.canvasContext?.getDrawingBufferSize()
     const position = mapCanvasBitmapPosition(this.canvas, local, { width, height }, true, bitmapSize)
     return position ? this.screenToSpacePosition(position) : undefined
@@ -3738,7 +3748,7 @@ class GraphImplementation implements PositionTextureSource {
       this.advanceTransition(this.transition.isActiveFor(TransitionProperty.Positions))
       if (this._isDestroyed || this.device?.isLost) return
       this.runSimulationStep(false, now !== undefined && simulation.ownsDevice)
-      const view = this.getWebGPUView(this.config.pixelRatio)
+      const view = this.getWebGPUView()
       if (view && this.webgpuRenderer?.draw(this.withWebGPUTransition(view))) {
         this.lastWebGPUCanvasView = view
         this.webgpuPanView = undefined
@@ -3881,8 +3891,8 @@ class GraphImplementation implements PositionTextureSource {
 
   private getWebGPUInteractionView (afterReplay = false): GraphView | undefined {
     // Deferred picks and pan gestures use the updated camera before the next canvas draw.
-    if (afterReplay) return this.getWebGPUView(this.config.pixelRatio)
-    return this.webgpuPanView ?? this.lastWebGPUCanvasView ?? this.getWebGPUView(this.config.pixelRatio)
+    if (afterReplay) return this.getWebGPUView()
+    return this.webgpuPanView ?? this.lastWebGPUCanvasView ?? this.getWebGPUView()
   }
 
   private async pickWebGPUPointerAction (
