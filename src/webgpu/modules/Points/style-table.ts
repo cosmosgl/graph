@@ -9,9 +9,60 @@ const shapeOnlySlots = new WeakMap<Uint32Array, Uint8Array>()
  * followed by exceptions in ascending ID order. Each exception stores its uint32 ID in effects.z. */
 export interface PointStyleTable { attributes: Float32Array; ids?: Uint32Array }
 
+type WritePoint = (id: number, target: Float32Array, offset: number, dense: boolean, shapeOnly?: boolean) => void
+
+/** A binding with R slots needs at least N - R + 1 occurrences of the shared style.
+ * Split IDs on a bit where two styles differ. Equal styles always stay together,
+ * so we can discard either half as soon as it has too few IDs. Each split fixes
+ * one more bit, bounding the depth even for adversarial inputs. */
+function findSharedStyle (
+  count: number, minimum: number, write: WritePoint, shared: Float32Array, scratch: Float32Array
+): boolean {
+  const ids = new Uint32Array(count)
+  for (let i = 0; i < count; i++) ids[i] = i
+  // Repeated splits on e.g. sizes can reuse the same resolved lane.
+  const cached = new Uint32Array(count)
+  const base = new Uint32Array(shared.buffer)
+  const words = new Uint32Array(scratch.buffer)
+  // Match Object.is by retaining signed zeros and normalizing NaN payloads.
+  const bits = (record: Float32Array, raw: Uint32Array, lane: number): number => Number.isNaN(record[lane]) ? 0x7fc00000 : raw[lane]!
+  const search = (start: number, end: number, cachedLane = -1): boolean => {
+    if (end - start < minimum) return false
+    write(ids[start]!, shared, 0, false)
+    for (let i = start + 1; i < start + minimum; i++) {
+      write(ids[i]!, scratch, 0, false)
+      let lane = 0
+      while (lane < pointStride && (lane === idLane || Object.is(shared[lane], scratch[lane]))) lane++
+      if (lane === pointStride) continue
+
+      const a = bits(shared, base, lane)
+      const b = bits(scratch, words, lane)
+      const bit = 1 << (31 - Math.clz32(a ^ b))
+      // [start, i) already matches the base. The first mismatch belongs on the right.
+      if (lane !== cachedLane) {
+        for (let j = start; j < i; j++) cached[ids[j]!] = a
+        cached[ids[i]!] = b
+        for (let j = i + 1; j < end; j++) {
+          write(ids[j]!, scratch, 0, false)
+          cached[ids[j]!] = bits(scratch, words, lane)
+        }
+      }
+      let split = i
+      for (let j = i + 1; j < end; j++) {
+        const id = ids[j]!
+        if (((cached[id]! ^ a) & bit) !== 0) continue
+        ids[j] = ids[split]!
+        ids[split++] = id
+      }
+      return search(start, split, lane) || search(split, end, lane)
+    }
+    return true
+  }
+  return search(0, count)
+}
+
 export function packPointStyles (
-  count: number, limit: number, tryShared: boolean,
-  write: (id: number, target: Float32Array, offset: number, dense: boolean, shapeOnly?: boolean) => void
+  count: number, limit: number, tryShared: boolean, write: WritePoint
 ): PointStyleTable {
   const recordBytes = pointStride * Float32Array.BYTES_PER_ELEMENT
   const denseFits = count * recordBytes <= limit
@@ -26,6 +77,7 @@ export function packPointStyles (
     write(id, values, 0, false)
     return values
   }
+  if (limit < recordBytes) throw new Error(`The point style overrides require at least one ${recordBytes}-byte record (storage binding: ${limit} bytes).`)
   // Compare the resolved style once. The ID is assigned only when writing GPU records.
   const sameExceptShape = (a: Float32Array, b: Float32Array): boolean => {
     for (let i = 0; i < shapeLane; i++) if (!Object.is(a[i], b[i])) return false
@@ -39,6 +91,7 @@ export function packPointStyles (
   const scratch = new Float32Array(pointStride)
   const exceptions: number[] = []
   const maxExceptions = denseFits ? Math.floor(count / 4) : Math.floor(limit / recordBytes) - 1
+  const minimum = count - maxExceptions
   const collect = (): boolean => {
     exceptions.length = 0
     for (let i = 0; i < count; i++) {
@@ -63,7 +116,13 @@ export function packPointStyles (
     }
     if (!collect()) {
       if (denseFits) return dense()
-      throw new Error(`The point style overrides exceed this device's ${limit}-byte storage binding.`)
+      // Boyer–Moore already ruled out a strict majority. Only a binding
+      // that can fit a smaller plurality needs the exact search.
+      exceptions.length = 0
+      if (minimum > count / 2 || !findSharedStyle(count, minimum, write, shared, scratch) || !collect()) {
+        throw new Error(`The point style overrides exceed this device's ${limit}-byte storage binding. ` +
+          `No style is shared by the required ${minimum} of ${count} points.`)
+      }
     }
   }
   const attributes = new Float32Array((1 + exceptions.length) * pointStride)

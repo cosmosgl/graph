@@ -808,6 +808,37 @@ describe('WebGPU Graph', () => {
     } finally { cleanup() }
   })
 
+  it('recovers from a rejected update with either ordering of a just-fitting plurality', async () => {
+    const { graph, host, cleanup } = mountedGraph({ enableSimulation: false, renderLinks: false, backgroundColor: '#000', pointDefaultColor: '#f00' })
+    try {
+      await graph.ready
+      const limits = graph.simulation.device!.limits
+      Object.defineProperty(limits, 'maxStorageBufferBindingSize', { configurable: true, value: 672 })
+      const xy = new Float32Array(20)
+      for (let i = 0; i < 10; i++) xy.set([2048 + (i - 4.5) * 26, 2048], i * 2)
+      graph.setPointPositions(xy, true)
+      const read = canvasPixelReader(host)
+      for (const sequence of ['AAAABBBCCC', 'BBBAAAACCC']) {
+        const sizes = Float32Array.from(sequence, letter => letter === 'A' ? 8 : letter === 'B' ? 12 : 16)
+        graph.setPointSizes(sizes)
+        graph.render(0, 0)
+        const check = (): void => {
+          graph.renderOneFrame()
+          for (let i = 0; i < 10; i++) {
+            const [x, y] = graph.spaceToScreenPosition([xy[2 * i]!, 2048])
+            expect(graph.getPointRadiusByIndex(i)).toBe(sizes[i])
+            expect(read(x + sizes[i]! / 2 - 2, y)).toEqual([255, 0, 0, 255])
+            expect(read(x + sizes[i]! / 2 + 1, y)).toEqual([0, 0, 0, 255])
+          }
+        }
+        check()
+        graph.setPointSizes(Float32Array.from({ length: 10 }, (_, i) => i + 1))
+        expect(() => graph.render(0, 0)).toThrow(/672-byte storage binding/)
+        check()
+      }
+    } finally { cleanup() }
+  })
+
   it('packs one default point style and keeps applied overrides during a default style refresh', async () => {
     const { graph, host, cleanup } = mountedGraph({
       enableSimulation: false,
