@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { type Device, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
-import { Graph } from '@cosmos.gl/graph'
+import { Graph, WebGPUCapacityError } from '@cosmos.gl/graph'
 import { GraphSimulation } from '../../src/webgpu/simulation'
 
 function limitStorageTo128Bytes (device: Device): void {
@@ -228,6 +228,22 @@ it.each(['maxBufferSize', 'maxStorageBufferBindingSize'] as const)(
     } finally { select.mockRestore(); simulation.destroy(); device.destroy() }
   }
 )
+
+it('reports a capacity error for sparse cluster IDs and accepts a smaller centroid array', async () => {
+  const simulation = new GraphSimulation({ rescalePositions: false })
+  try {
+    await simulation.ready
+    limitStorageTo128Bytes(simulation.device!)
+    simulation.setPointPositions(Float32Array.of(1, 2, 3, 4), true)
+    simulation.setPointClusters([0, 16])
+    simulation.applyData()
+    await expect(simulation.getClusterPositionsAsync()).rejects.toThrow(WebGPUCapacityError)
+
+    simulation.setPointClusters([0, 1])
+    simulation.applyData()
+    expect(await simulation.getClusterPositionsAsync()).toEqual([1, 2, 3, 4])
+  } finally { simulation.destroy() }
+})
 
 it('keeps an empty simulation empty after its first spring upload is rejected', async () => {
   const simulation = new GraphSimulation()

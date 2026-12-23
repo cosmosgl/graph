@@ -2,7 +2,7 @@ import { Deck, OrthographicView } from '@deck.gl/core'
 import { luma, type Device } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, it, vi } from 'vitest'
-import type { Graph } from '@cosmos.gl/graph'
+import { type Graph, WebGPUCapacityError } from '@cosmos.gl/graph'
 import { CosmosGraphLayer, type CosmosGraphLayerConfig } from '@cosmos.gl/deck-layers'
 
 const WIDTH = 200
@@ -94,7 +94,10 @@ it('recovers the same Deck layer and Graph after an oversized first WebGPU load'
     deck.setProps({ onError, layers: [first] })
     await expect.poll(() => onError.mock.calls.length).toBe(1)
 
-    expect(onError.mock.calls[0]![0].message).toMatch(/Point position buffer requires 65552 bytes of storage .*65536/)
+    const error = onError.mock.calls[0]![0]
+    expect(error.message).toMatch(/Point position buffer requires 65552 bytes of storage .*65536/)
+    expect(error.cause).toBeInstanceOf(WebGPUCapacityError)
+    expect(error.cause).toBeInstanceOf(RangeError)
     expect(graphCreated).toHaveBeenCalledOnce()
     const graph = graphCreated.mock.calls[0]![0]
     await graph.ready

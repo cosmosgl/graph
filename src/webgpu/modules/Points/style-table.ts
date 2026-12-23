@@ -1,3 +1,5 @@
+import { WebGPUCapacityError } from '../Shared/compute'
+
 export const pointStride = 24
 const idLane = 18
 // Only fill, size, stroke and their default flags can affect the next animation.
@@ -84,7 +86,9 @@ export function packPointStyles (
     write(id, values, 0, false)
     return values
   }
-  if (limit < recordBytes) throw new Error(`The point style overrides require at least one ${recordBytes}-byte record (storage binding: ${limit} bytes).`)
+  if (limit < recordBytes) {
+    throw new WebGPUCapacityError(`The point style overrides require at least one ${recordBytes}-byte record (storage binding: ${limit} bytes).`)
+  }
   // Compare the resolved style once. The ID is assigned only when writing GPU records.
   const same = (a: Float32Array, b: Float32Array): boolean => {
     for (let i = 0; i < pointStride; i++) if (i !== idLane && !Object.is(a[i], b[i])) return false
@@ -122,7 +126,7 @@ export function packPointStyles (
       // that can fit a smaller plurality needs the exact search.
       exceptions.length = 0
       if (minimum > count / 2 || !findSharedStyle(count, minimum, write, shared, scratch) || !collect()) {
-        throw new Error(`The point style overrides exceed this device's ${limit}-byte storage binding. ` +
+        throw new WebGPUCapacityError(`The point style overrides exceed this device's ${limit}-byte storage binding. ` +
           `No style is shared by the required ${minimum} of ${count} points.`)
       }
     }
@@ -204,7 +208,7 @@ export function interruptedPointTable (
   const count = toCount - (mixShared ? retainedShared : addedShared)
   if (toCount <= capacity && count + 1 >= toCount) return { mixShared: false }
   if (count + 1 > capacity) {
-    throw new Error(`The interrupted point styles exceed this device's ${limit}-byte storage binding.`)
+    throw new WebGPUCapacityError(`The interrupted point styles exceed this device's ${limit}-byte storage binding.`)
   }
   const ids = new Uint32Array(count)
   let slot = 0

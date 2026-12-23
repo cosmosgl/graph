@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
+import { WebGPUCapacityError } from '@cosmos.gl/graph'
 import { interruptedPointTable, packPointStyles, pointStride, type PointStyleTable } from '../../src/webgpu/modules/Points/style-table'
 
 const bytes = pointStride * Float32Array.BYTES_PER_ELEMENT
@@ -43,7 +44,7 @@ it.each([
 ])('requires exactly $records records for sizes $sizes', ({ sizes, records }) => {
   const limit = records * bytes
   expect(packSizes(sizes, limit).attributes.byteLength).toBe(limit)
-  expect(() => packSizes(sizes, limit - 1)).toThrow(/storage binding/)
+  assert.throws(() => packSizes(sizes, limit - 1), WebGPUCapacityError, /storage binding/)
 })
 
 it('ignores ID bits and NaN payloads but preserves shape and size inheritance when finding a shared style', () => {

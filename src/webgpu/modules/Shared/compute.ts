@@ -4,10 +4,15 @@ import type { resourceScope } from './resource-scope'
 
 export interface WorkgroupGrid { x: number; y: number }
 
+/** A requested buffer, result or compute dispatch exceeds a WebGPU device limit. */
+export class WebGPUCapacityError extends RangeError {
+  public readonly name = 'WebGPUCapacityError'
+}
+
 /** Lay out a linear job in rows without exceeding the device's per-axis limit. */
 export function workgroupGrid (groupCount: number, maxPerDimension: number): WorkgroupGrid {
   const y = Math.max(1, Math.ceil(groupCount / maxPerDimension))
-  if (y > maxPerDimension) throw new RangeError('The compute dispatch exceeds this WebGPU device’s two-dimensional workgroup limit.')
+  if (y > maxPerDimension) throw new WebGPUCapacityError('The compute dispatch exceeds this WebGPU device’s two-dimensional workgroup limit.')
   return { x: Math.ceil(groupCount / y), y }
 }
 
@@ -17,7 +22,7 @@ export function storageLimit (device: Device): number {
 
 export function assertStorageSize (device: Device, bytes: number, name: string): void {
   const limit = storageLimit(device)
-  if (bytes > limit) throw new RangeError(`${name} requires ${bytes} bytes of storage (device limit ${limit}).`)
+  if (bytes > limit) throw new WebGPUCapacityError(`${name} requires ${bytes} bytes of storage (device limit ${limit}).`)
 }
 
 export function upload (device: Device, values: Float32Array | Uint32Array, usage: number = Buffer.STORAGE): Buffer {

@@ -35,6 +35,22 @@ For advanced use cases, you can provide your own Luma.gl Device. It must match t
 
 Returns `'webgl'` or `'webgpu'`. In TypeScript, use `Graph<boolean>` for an instance that can use either backend. Check `graph.backend` before calling backend-specific methods.
 
+### <a name="webgpu_capacity_error" href="#webgpu_capacity_error">#</a> WebGPUCapacityError
+
+Cosmos throws `WebGPUCapacityError`, a subclass of `RangeError`, when a buffer, point style table, cluster position result or compute dispatch exceeds a WebGPU device limit. Async reads reject with the same error type. The application decides whether to reduce the data or create a new WebGL 2 graph.
+
+```javascript
+import { WebGPUCapacityError } from '@cosmos.gl/graph'
+
+await graph.ready
+try {
+  graph.render()
+} catch (error) {
+  if (!(error instanceof WebGPUCapacityError)) throw error
+  console.warn('This graph exceeds the WebGPU device limits.', error.message)
+}
+```
+
 ### <a name="set_config" href="#set_config">#</a> graph.<b>setConfig</b>(<i>config</i>)
 
 Apply a new [configuration](../?path=/docs/configuration--docs). Most changes take effect immediately.

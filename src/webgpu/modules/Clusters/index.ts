@@ -2,7 +2,7 @@ import { Buffer, type ComputePass, type Device } from '@luma.gl/core'
 import type { Kernel } from '@luma.gl/graph/api'
 import type { GraphData } from '@/graph/modules/GraphData'
 import { resourceScope } from '../Shared/resource-scope'
-import { kernel, upload, workgroupGrid } from '../Shared/compute'
+import { kernel, upload, WebGPUCapacityError, workgroupGrid } from '../Shared/compute'
 import type { ForcePass } from '../Shared/force-pass'
 import clusterSource from './force-cluster.wgsl?raw'
 import centroids from './centroids.wgsl?raw'
@@ -85,7 +85,7 @@ export class Clusters implements Attraction {
     let groupCount = 0
     for (const id of this.mapping.keys()) groupCount = Math.max(groupCount, id + 1)
     if (groupCount * 8 > this.device.limits.maxStorageBufferBindingSize) {
-      throw new RangeError('Cluster index exceeds this device’s supported position array size.')
+      throw new WebGPUCapacityError('Cluster index exceeds this device’s supported position array size.')
     }
     const result = new Array<number>(2 * groupCount).fill(NaN)
     for (const [id, i] of this.mapping) {
