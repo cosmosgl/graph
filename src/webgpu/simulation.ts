@@ -526,14 +526,6 @@ export class GraphSimulation {
     }
   }
 
-  public applyMouseRepulsion (worldX: number, worldY: number): void {
-    if (!this.isReady || !this.state || !this.config.enableSimulation || !this.config.simulationRepulsionFromMouse) return
-    if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return
-    this.state.applyPointer(this.config, worldX, worldY)
-    if (this.store.isSimulationRunning) this.store.alpha = Math.max(this.store.alpha, 0.1)
-    this.version++
-  }
-
   public async getBoundsAsync (): Promise<[number, number, number, number] | undefined> {
     const state = this.state
     if (!this.isReady || !state) return undefined

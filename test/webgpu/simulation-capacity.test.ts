@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { type Device, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Graph } from '@cosmos.gl/graph'
-import { GraphSimulation } from '../../src/webgpu'
+import { GraphSimulation } from '../../src/webgpu/simulation'
 
 function limitStorageTo128Bytes (device: Device): void {
   Object.defineProperty(device, 'limits', { value: Object.create(device.limits, { maxStorageBufferBindingSize: { value: 128 } }) })
@@ -65,7 +65,7 @@ it('preserves the last row through static queries, enabling every force, a point
       expect(await simulation.getPointPositionsByIndicesAsync(ids)).toEqual(staticXY)
       simulation.setConfig({ enableSimulation: true })
       simulation.step()
-      simulation.applyMouseRepulsion(110, 90)
+      simulation.runSimulationStep(false, [110, 90], true)
       const active = await simulation.getPointPositionsByIndicesAsync(ids)
       expect(active.slice(2, 4)).toEqual(Float32Array.of(120, 100))
       expect(active.slice(4, 6)).not.toEqual(Float32Array.of(122, 100))
@@ -339,7 +339,8 @@ it.each([
     // Compare with an uninterrupted run on the same device.
     apply(replacement)
     if (pointer) {
-      simulation.applyMouseRepulsion(...pointer)
+      // Block the other forces to compare the pointer movement before the next gravity step.
+      simulation.runSimulationStep(false, pointer, true)
       expect(await simulation.getPointPositionsAsync()).toEqual(positions)
     }
     simulation.step()

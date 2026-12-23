@@ -1,5 +1,5 @@
 import { PositionTransition, type PreparedPositionTransition } from '@/graph/webgpu/position-transition'
-import type { AnimatedLinkChannels, AnimatedPointChannels, GraphRenderer } from '@/graph/webgpu/renderer'
+import type { GraphRenderer, WebGPUStyleAnimation } from '@/graph/webgpu/renderer'
 import type { GraphSimulation, LinkStyleUpdate } from '@/graph/webgpu/simulation'
 
 export type WebGPUDataChanges = {
@@ -16,15 +16,6 @@ export type WebGPUDataChanges = {
   linkWidths: boolean;
   linkArrows: boolean;
   linkStyles: boolean;
-}
-
-export type WebGPUStyleAnimation = {
-  animatePointChannels?: AnimatedPointChannels;
-  animateLinkChannels?: AnimatedLinkChannels;
-  previousProgress: number;
-  continueTransition: boolean;
-  dropPointTransition: boolean;
-  dropLinkTransition: boolean;
 }
 
 type DataUpdateOptions = {
@@ -73,22 +64,19 @@ export function applyWebGPUDataUpdates ({
   const linkCount = Math.floor((data.inputLinks?.length ?? 0) / 2)
   const from = animatePositions ? simulation.getPointPositionBuffer() : undefined
   const { animatePointChannels, animateLinkChannels } = styleAnimation
-  const animate = !!(animatePointChannels || animateLinkChannels)
   let position: PreparedPositionTransition | undefined
   let pointFootprintsUpdated = false
   try {
     renderer.withStyleCapacityCheck(pointCount, linkCount, prepare => {
-      const uploadStyles = (pointsOnly: boolean, linkStyle?: LinkStyleUpdate): void => {
+      const uploadStyles = (pointsOnly: boolean, channel?: LinkStyleUpdate): void => {
+        const linkUpdate = linkTopologyOnly || channel === 'both' || channel === 'arrows' ? 'records' : channel
         renderer.update({
           ...styleAnimation,
-          linkRecordsOnly: linkTopologyOnly || linkStyle === 'both' || linkStyle === 'arrows',
-          linkWidthsOnly: linkStyle === 'widths',
-          linkColorsOnly: linkStyle === 'colors',
+          linkUpdate,
           pointChannels: pointsOnly ? pointChannels : undefined,
-          animate,
-        }, linkTopologyOnly || linkStyle ? undefined : prepare?.(pointsOnly))
+        }, linkUpdate ? undefined : prepare?.(pointsOnly))
         // The simulation may synchronously cancel a pan and reenter Graph after publishing.
-        if (animate) onStylesPrepared(renderer.styleTransitionSource)
+        if (animatePointChannels || animateLinkChannels) onStylesPrepared(renderer.styleTransitionSource)
       }
       if (linkStyle) {
         const uploadLinkStyles = (): void => { if (data.linksNumber) uploadStyles(false, linkStyle) }

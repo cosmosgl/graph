@@ -91,9 +91,7 @@ fn currentPoint(i: u32, presence: f32) -> Point {
   var next = applyPresence(targetPoint(i), presence);
   next.metrics.w = imageDiameter(next, params.imageCount);
   if (params.styleProgress >= 1.0 || i >= params.previousPointCount) { return next; }
-  var previous = resolvePointDefaultSize(readPreviousPoint(i, params.pointRecords.y), params.pointDefaultSize);
-  // Both endpoints use the live body opacity.
-  previous.effects.x = next.effects.x;
+  let previous = resolvePointDefaultSize(readPreviousPoint(i, params.pointRecords.y), params.pointDefaultSize);
   return interpolatePoint(applyPresence(previous, presence),next,params.styleProgress,u32(params.animatedStyles.x));
 }
 

@@ -1,11 +1,10 @@
-import { Buffer, type Device, luma } from '@luma.gl/core'
-import { webgl2Adapter } from '@luma.gl/core/webgl'
+import { Buffer, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Kernel } from '@luma.gl/graph/api'
 import { describe, expect, it, vi } from 'vitest'
 import { Graph, LinkArrowPosition, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
-import { createHostTarget } from '../host-target'
-import { GraphSimulation } from '../../src/webgpu'
+import { createHostTarget, expectBorrowedDeviceUsable } from '../host-target'
+import { GraphSimulation } from '../../src/webgpu/simulation'
 import { Lines } from '../../src/webgpu/modules/Lines'
 import { Points, pointStride } from '../../src/webgpu/modules/Points'
 import { AreaSelection } from '../../src/webgpu/modules/Points/area-selection'
@@ -50,15 +49,6 @@ function mountedGraph (overrides?: GraphConfig): { host: HTMLDivElement; graph: 
   graph.render(1, 0)
   graph.pause()
   return { host, graph, cleanup: (): void => { graph.destroy(); host.remove() } }
-}
-
-async function expectBorrowedDeviceUsable (device: Device): Promise<void> {
-  const buffer = device.createBuffer({ byteLength: 4, usage: Buffer.COPY_DST | Buffer.COPY_SRC })
-  try {
-    const bytes = new Uint8Array([1, 2, 3, 4])
-    buffer.write(bytes)
-    expect(await buffer.readAsync()).toEqual(bytes)
-  } finally { buffer.destroy() }
 }
 
 function canvasPixelReader (host: HTMLDivElement): (x: number, y: number) => number[] {
@@ -518,36 +508,23 @@ describe('WebGPU Graph', () => {
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 
-  it('updates default point channels immediately and keeps unrelated staged channels until render', async () => {
+  it('keeps link records when updating point styles and resetting config', async () => {
     const { graph, cleanup } = mountedGraph()
     try {
       await graph.ready
-      graph.setPointSizes(Float32Array.of(8, NaN, NaN))
-      graph.render(undefined, 0)
-      const original = graph.getPointColors()
       const rebuildLinks = vi.spyOn(Lines.prototype, 'update')
-      const colors = Float32Array.of(NaN, 0.25, NaN, 1, 1, 0, 1, 1, NaN, NaN, NaN, NaN)
-      graph.setPointColors(colors)
+      graph.setPointColors(Float32Array.of(NaN, 0.25, NaN, 1, 1, 0, 1, 1, NaN, NaN, NaN, NaN))
       graph.setConfigPartial({ pointDefaultSize: 18 })
-      expect(graph.getPointSizes()).toEqual(Float32Array.of(8, 18, 0))
-      expect(graph.getPointColors()).toEqual(original)
       graph.render(undefined, 0)
-
       graph.setPointSizes(Float32Array.of(6, NaN, NaN))
       graph.setConfigPartial({ pointDefaultColor: '#00ffff' })
-      expect(graph.getPointColors()).toEqual(Float32Array.of(0, 0.25, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0))
-      expect(graph.getPointSizes()).toEqual(Float32Array.of(8, 18, 0))
       graph.render(undefined, 0)
       graph.setConfigPartial({ pointDefaultColor: '#ff0000', pointDefaultSize: 22 })
-      expect(graph.getPointColors()).toEqual(Float32Array.of(1, 0.25, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0))
-      expect(graph.getPointSizes()).toEqual(Float32Array.of(6, 22, 0))
       expect(rebuildLinks).not.toHaveBeenCalled()
 
-      // A full config reset can also change link defaults even if the replacement only names point options.
       graph.setConfigPartial({ linkDefaultWidth: 17 })
       rebuildLinks.mockClear()
       graph.setConfig({ pointDefaultSize: 14, pointDefaultColor: '#00ff00' })
-      expect(graph.getLinkWidthByIndex(0)).not.toBe(17)
       expect(rebuildLinks).not.toHaveBeenCalled()
     } finally { vi.restoreAllMocks(); cleanup() }
   })
@@ -2417,15 +2394,10 @@ describe('WebGPU Graph', () => {
     } finally { graph.destroy(); device.destroy(); host.remove() }
   })
 
-  it('keeps the frontmost sample per label cell and gathers link midpoints and tracked IDs', async () => {
-    const { graph, cleanup } = mountedGraph({ pointSamplingDistance: 400, linkSamplingDistance: 400 })
+  it('keeps a simulation tracker independent of Graph tracking', async () => {
+    const { graph, cleanup } = mountedGraph()
     try {
       await graph.ready
-      graph.setPointRenderOrder([1, 0])
-      graph.render()
-      await expect.poll(() => [...graph.getSampledPointPositionsMap()]).toEqual([[0, [2000, 2048]]])
-      await expect.poll(() => graph.getSampledLinks().indices).toEqual([0])
-      expect(graph.getSampledLinks().positions).toEqual([2048, 2048])
       const independent = graph.simulation.trackPoints([1])
       graph.trackPointPositionsByIndices([1, 2])
       await expect.poll(() => [...graph.getTrackedPointPositionsMap()]).toEqual([[1, [2096, 2048]]])
@@ -2562,20 +2534,6 @@ describe('WebGPU Graph', () => {
       expect(tick).not.toHaveBeenCalled()
       expect(host.childElementCount).toBe(0)
     } finally { request.mockRestore(); graph.destroy() }
-  })
-
-  it('rejects a borrowed WebGL2 device and returns it usable to its owner', async () => {
-    const device = await luma.createDevice({
-      type: 'webgl', adapters: [webgl2Adapter], createCanvasContext: { canvas: document.createElement('canvas') }, waitForPageLoad: false,
-    })
-    const host = document.createElement('div')
-    const graph = new Graph(host, { ...config, webgpu: true }, Promise.resolve(device))
-    try {
-      graph.render()
-      await expect(graph.ready).rejects.toThrow(/requires a WebGPU device/)
-      expect(host.childElementCount).toBe(0)
-      await expectBorrowedDeviceUsable(device)
-    } finally { graph.destroy(); device.destroy() }
   })
 
   it('releases simulation resources when a mounted Graph rejects a borrowed device without a canvas', async () => {

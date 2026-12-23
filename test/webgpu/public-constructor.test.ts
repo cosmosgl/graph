@@ -1,9 +1,10 @@
-import { Buffer, luma } from '@luma.gl/core'
+import { luma } from '@luma.gl/core'
 import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { expect, expectTypeOf, it, vi } from 'vitest'
 
 import { Graph, type GraphConfig } from '@cosmos.gl/graph'
+import { expectBorrowedDeviceUsable } from '../host-target'
 
 const config: GraphConfig = {
   enableRenderLoop: false,
@@ -138,14 +139,7 @@ it('selects headless WebGPU and leaves a borrowed device usable after Graph dest
     expect(await graph.getPointPositionsAsync()).toEqual(positions)
 
     graph.destroy()
-    const buffer = device.createBuffer({ byteLength: 4, usage: Buffer.COPY_SRC | Buffer.COPY_DST })
-    try {
-      const data = Uint8Array.of(1, 2, 3, 4)
-      buffer.write(data)
-      expect(await buffer.readAsync()).toEqual(data)
-    } finally {
-      buffer.destroy()
-    }
+    await expectBorrowedDeviceUsable(device)
   } finally {
     graph.destroy()
     device.destroy()
@@ -160,22 +154,27 @@ it('rejects borrowed devices that do not match the selection', async () => {
   })
   const webgpu = await luma.createDevice({ type: 'webgpu', adapters: [webgpuAdapter], waitForPageLoad: false })
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const host = mountHost()
   const needsWebGL = new Graph(null, undefined, Promise.resolve(webgpu))
-  const needsWebGPU = new Graph(null, { webgpu: true }, Promise.resolve(webgl))
+  const needsWebGPU = new Graph(host, { webgpu: true }, Promise.resolve(webgl))
   try {
+    needsWebGPU.render()
     await Promise.all([
       expect(needsWebGL.ready).rejects.toThrow(/requires a WebGL 2 device/),
       expect(needsWebGPU.ready).rejects.toThrow(/requires a WebGPU device/),
     ])
     expect(needsWebGL.isReady).toBe(false)
     expect(needsWebGPU.isReady).toBe(false)
+    expect(host.childElementCount).toBe(0)
     expect(webgl.isLost).toBe(false)
     expect(webgpu.isLost).toBe(false)
+    await expectBorrowedDeviceUsable(webgl)
   } finally {
     needsWebGL.destroy()
     needsWebGPU.destroy()
     webgl.destroy()
     webgpu.destroy()
+    host.remove()
     consoleError.mockRestore()
   }
 })

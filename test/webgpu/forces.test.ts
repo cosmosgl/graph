@@ -1,9 +1,10 @@
 import { Buffer, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { describe, expect, it } from 'vitest'
+import { defaultConfigValues, type GraphSimulationConfig } from '@cosmos.gl/graph'
 import { getFinestGridSize } from '@/graph/modules/Shared/cell-slots'
 import { createSpringKernel } from '@/graph/webgpu/modules/ForceLink'
-import { defaultConfigValues, GraphSimulation, type GraphSimulationConfig } from '../../src/webgpu'
+import { GraphSimulation } from '../../src/webgpu/simulation'
 import { createRepulsionGrid } from '../../src/webgpu/modules/ForceManyBody/repulsion-grid'
 import { createNearField } from '../../src/webgpu/modules/ForceManyBody/near-field'
 import { upload } from '../../src/webgpu/modules/Shared/compute'
@@ -34,7 +35,7 @@ describe('WebGPU simulation forces', () => {
         sim.setPointPositions(positions)
         sim.applyData(1)
         sim.pause()
-        sim.applyMouseRepulsion(2048, 2048)
+        sim.runSimulationStep(false, [2048, 2048])
         expect(await sim.getPointPositionsAsync(), `pointer with friction ${friction}`).toEqual(
           Float32Array.of(2048, 2048, 2008 - expected, 2048)
         )
@@ -160,7 +161,7 @@ describe('WebGPU simulation forces', () => {
       expect(await sim.getPointPositionsAsync()).toEqual(new Float32Array([0, 0, 8.5, 0, NaN, NaN]))
       sim.config.simulationRepulsionFromMouse = 10
       sim.pause()
-      sim.applyMouseRepulsion(0, 0)
+      sim.runSimulationStep(false, [0, 0])
       expect(await sim.getPointPositionsAsync()).toEqual(new Float32Array([0, 0, 18.5, 0, NaN, NaN]))
       expect(await sim.getClusterPositionsAsync()).toEqual([9.25, 0])
       const previousCentroids = sim.getClusterPositionsAsync()

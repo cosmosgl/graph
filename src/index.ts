@@ -31,10 +31,10 @@ import { GraphStartupQueue } from '@/graph/graph-startup'
 import { getStyleDefaultChanges, StyleDefaultChange } from '@/graph/style-default-changes'
 import { recordWebGLDraw } from '@/graph/webgl/host-rendering'
 import { AreaSelection } from '@/graph/webgpu/modules/Points/area-selection'
-import { applyWebGPUDataUpdates, type WebGPUDataChanges, type WebGPUStyleAnimation } from '@/graph/webgpu/data-updates'
+import { applyWebGPUDataUpdates, type WebGPUDataChanges } from '@/graph/webgpu/data-updates'
 import type { PositionTransition, PreparedPositionTransition } from '@/graph/webgpu/position-transition'
 import { bindPressPicking } from '@/graph/webgpu/press-picking'
-import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView } from '@/graph/webgpu/renderer'
+import { getWebGPUCanvasBitmapSize, GraphRenderer, type GraphPick, type GraphView, type WebGPUStyleAnimation } from '@/graph/webgpu/renderer'
 import { GraphSimulation as WebGPUSimulation, type PointPositionBuffer } from '@/graph/webgpu/simulation'
 
 type SelectionRect = [[number, number], [number, number]]
@@ -3358,7 +3358,7 @@ class GraphImplementation implements PositionTextureSource {
           // Drag moves can arrive on the window. Anchor their client-coordinate mapping at press time.
           const dragCursor = mapCanvasBitmapPosition(this.canvas, dragPosition, view, false)
           if (!dragCursor) return null
-          const hit = await webgpuRenderer.pick(...cursor, this.withWebGPUTransition(view), false, 'snapshot')
+          const hit = await webgpuRenderer.pick(...cursor, this.withWebGPUTransition(view), false)
           if (hit === undefined || this._isDestroyed || device.isLost || queryRevision !== this.queryRevision) return null
           if (hit?.kind !== 'point') return undefined
           // Keep the original screen-space grab offset even if the camera moves during readback.
@@ -3918,7 +3918,7 @@ class GraphImplementation implements PositionTextureSource {
         if (!pick.position) return 'background'
         const view = this.withWebGPUTransition(pick.view)
         action.linkTopologyRevision = webgpuRenderer.appliedLinkTopologyRevision
-        const hit = await webgpuRenderer.pick(...pick.position, view, this.store.isLinkHoveringEnabled, 'snapshot')
+        const hit = await webgpuRenderer.pick(...pick.position, view, this.store.isLinkHoveringEnabled)
         return hit === null ? 'background' : hit ?? 'cancelled'
       }
       action.target = (this.webgpuPressPicking ? await this.webgpuPressPicking.afterRelease(sample) : await sample(false)) ?? 'cancelled'
@@ -4236,7 +4236,7 @@ class GraphImplementation implements PositionTextureSource {
       const pickView = this.withWebGPUTransition({ ...view, hoveredLink: this.store.hoveredLinkIndex })
       request.linkProgress = this.getWebGPULinkHoverProgress(pickView)
       // Graph checks the dependencies of this sample, including changes made after readback.
-      const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled, 'snapshot')
+      const hit = await webgpuRenderer.pick(...position, pickView, this.store.isLinkHoveringEnabled)
       request.submitted = true
       // A physics tick asks for another sample. Pointer, view, and explicit layout changes supersede this one.
       if (hit === undefined || this._isDestroyed || device.isLost ||

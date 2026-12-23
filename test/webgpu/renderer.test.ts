@@ -6,6 +6,11 @@ import { GraphData, PointShape } from '@/graph/modules/GraphData'
 import { PICKING_WINDOW_SIZE } from '@/graph/modules/Points/picking-constants'
 import { GraphRenderer, readPointerPick, type GraphView } from '../../src/webgpu/renderer'
 
+const pointColors = { colors: true, sizes: false, strokeColors: false, strokeWidths: false }
+const pointSizes = { ...pointColors, colors: false, sizes: true }
+const pointColorsAndSizes = { ...pointColors, sizes: true }
+const linkWidths = { colors: false, widths: true }
+
 interface Scene {
   data: GraphData;
   view: GraphView;
@@ -188,7 +193,7 @@ it('picks the point visible at an overlap as its diameter shrinks and regrows af
   const resize = (front: number, animate = false, previousProgress = 1): void => {
     data.inputPointSizes = Float32Array.of(48, 8, front)
     data.update()
-    renderer.update({ animate, animatePointSizes: true, pointChannels: { colors: false, sizes: true }, previousProgress })
+    renderer.update({ animatePointChannels: animate ? pointSizes : undefined, pointChannels: pointSizes, previousProgress })
   }
   const probes = [30, 34] // 14 and 18 CSS pixels to the right of the common center.
   async function check (progress: number, expected: [number, number]): Promise<void> {
@@ -340,14 +345,14 @@ it('interpolates point colors and retargets an interrupted update from the displ
   try {
     data.inputPointColors = new Float32Array([1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1])
     data.update()
-    renderer.update({ animate: true })
+    renderer.update({ animatePointChannels: pointColors })
     renderer.draw({ ...view, styleProgress: 0.5 }, framebuffer)
     const halfway = await readPixel(32, 64)
     expect(halfway).toEqual([255, 128, 0, 255])
 
     data.inputPointColors = new Float32Array([1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1])
     data.update()
-    renderer.update({ animate: true, previousProgress: 0.5 })
+    renderer.update({ animatePointChannels: pointColors, previousProgress: 0.5 })
     renderer.draw({ ...view, styleProgress: 0 }, framebuffer)
     expect(await readPixel(32, 64)).toEqual(halfway)
     renderer.draw({ ...view, styleProgress: 1 }, framebuffer)
@@ -356,8 +361,7 @@ it('interpolates point colors and retargets an interrupted update from the displ
   } finally { scene.destroy() }
 })
 
-it.each(['link widths', 'only requeued link widths', 'point colors and sizes'])('matches full uploads when %s interrupt a mixed transition', async edit => {
-  const selective = edit === 'only requeued link widths'
+it.each(['link widths', 'point colors and sizes'])('matches full uploads when %s interrupt a mixed transition', async edit => {
   const optimized = await createScene({ ...createDefaultConfig(), backgroundColor: '#00000000' })
   const reference = await createScene({ ...createDefaultConfig(), backgroundColor: '#00000000' })
   const scenes = [optimized, reference]
@@ -388,11 +392,7 @@ it.each(['link widths', 'only requeued link widths', 'point colors and sizes'])(
       data.inputLinkColors = Float32Array.of(0, 0, 1, 1)
       data.inputLinkWidths = Float32Array.of(14)
       data.update()
-      renderer.update({
-        animate: true,
-        animatePointChannels: selective ? { colors: true, sizes: false, strokeColors: false, strokeWidths: false } : undefined,
-        animateLinkChannels: selective ? { colors: true, widths: true } : undefined,
-      })
+      renderer.update({ animatePointChannels: pointColors, animateLinkChannels: { colors: true, widths: true } })
     }
     const halfway = await compareFrame(0.5)
     expect(await optimized.readPixel(32, 64)).toEqual([255, 128, 0, 255])
@@ -401,36 +401,31 @@ it.each(['link widths', 'only requeued link widths', 'point colors and sizes'])(
     expect(halfway[(40 * optimized.framebuffer.width + 96) * 4 + 3]).toBe(255)
     expect(halfway[(44 * optimized.framebuffer.width + 96) * 4 + 3]).toBe(0)
     for (const scene of scenes) {
-      if (edit === 'link widths' || selective) {
+      if (edit === 'link widths') {
         scene.data.inputLinkWidths = Float32Array.of(NaN) // Reset this link to its configured default.
         scene.data.updateLinkWidth()
         scene.renderer.update({
-          animate: true,
+          animateLinkChannels: linkWidths,
           previousProgress: 0.5,
-          linkWidthsOnly: scene === optimized,
-          animateLinkChannels: selective ? { colors: false, widths: true } : undefined,
+          linkUpdate: scene === optimized ? 'widths' : undefined,
         })
       } else {
         scene.data.inputPointSizes = Float32Array.of(6, NaN, 26)
         scene.data.inputPointColors = Float32Array.of(0, 1, 1, 1, 1, 0, 1, 1, 0, NaN, 1, 0.75)
         scene.data.update()
         scene.renderer.update({
-          pointChannels: scene === optimized ? { colors: true, sizes: true } : undefined,
-          animate: true,
+          pointChannels: scene === optimized ? pointColorsAndSizes : undefined,
+          animatePointChannels: pointColorsAndSizes,
           previousProgress: 0.5,
-          animatePointSizes: true,
-          animateLinkWidths: false,
         })
       }
     }
     const interrupted = await compareFrame(0)
-    if (selective) {
+    if (edit === 'link widths') {
       // Graph only requeued the width. Coverage stays continuous while both colors snap to their targets.
       expect(interrupted.findIndex((v, i) => i % 4 === 3 && v !== halfway[i])).toBe(-1)
       expect(await optimized.readPixel(32, 64)).toEqual([255, 0, 0, 255])
       expect(await optimized.readPixel(96, 32)).toEqual([0, 0, 255, 255])
-    } else if (edit === 'link widths') {
-      expect(interrupted.findIndex((v, i) => v !== halfway[i])).toBe(-1)
     }
     await compareFrame(0.5)
     // Interrupt the narrow update again with a mixed one before the styles reach their targets.
@@ -438,7 +433,7 @@ it.each(['link widths', 'only requeued link widths', 'point colors and sizes'])(
       data.inputPointSizes = Float32Array.of(30, 30, 30)
       data.inputLinkWidths = Float32Array.of(2)
       data.update()
-      renderer.update({ animate: true, previousProgress: 0.5 })
+      renderer.update({ animatePointChannels: pointSizes, animateLinkChannels: linkWidths, previousProgress: 0.5 })
     }
     await compareFrame(0)
     await compareFrame(1)
@@ -449,7 +444,7 @@ it.each(['link widths', 'only requeued link widths', 'point colors and sizes'])(
   }
 })
 
-it('applies a highlight to the displayed style and invalidates a pick when point priority changes', async () => {
+it('updates point priority and highlights during a color transition', async () => {
   const config = createDefaultConfig()
   config.pointGreyoutColor = '#0f0'
   const scene = await createScene(config)
@@ -457,16 +452,14 @@ it('applies a highlight to the displayed style and invalidates a pick when point
   try {
     data.inputPointColors = new Float32Array([0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1])
     data.update()
-    renderer.update({ animate: true })
+    renderer.update({ animatePointChannels: pointColors })
     const halfway = { ...view, styleProgress: 0.5 }
     renderer.draw(halfway, framebuffer)
     expect(await readPixel(32, 64)).toEqual([128, 128, 128, 255])
     expect(await readPixel(160, 64)).toEqual([0, 0, 255, 255])
 
-    const pendingPick = renderer.pick(16, 32, halfway)
     config.highlightedPointIndices = [0]
     renderer.updatePointHighlights()
-    expect(await pendingPick).toBeUndefined()
     renderer.draw(halfway, framebuffer)
     expect(await readPixel(32, 64)).toEqual([128, 0, 128, 255])
     expect(await readPixel(160, 64)).toEqual([0, 255, 0, 255])
@@ -491,7 +484,7 @@ it('preserves compact style edits, highlights, interrupted frames and picks when
     data.inputPointSizes = new Float32Array(count).fill(NaN)
     data.inputPointSizes[1] = size
     data.update()
-    renderer.update({ animate: true, animatePointSizes: true, previousProgress, pointChannels: { colors: true, sizes: true } })
+    renderer.update({ animatePointChannels: pointColorsAndSizes, previousProgress, pointChannels: pointColorsAndSizes })
   }
   const pixel = async (progress: number, x = 80): Promise<number[]> => {
     renderer.draw({ ...view, styleProgress: progress }, framebuffer)

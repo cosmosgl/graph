@@ -1,19 +1,36 @@
-import { expect, it } from 'vitest'
-import type { Graph } from '@cosmos.gl/graph'
+import { Buffer } from '@luma.gl/core'
+import { Model } from '@luma.gl/engine'
+import { Kernel } from '@luma.gl/graph/api'
+import { expect, it, vi } from 'vitest'
 import { ALL_PAIRS_MAX_POINTS } from '@/graph/modules/ForceManyBody/settings'
-import { createContractGraph } from '../graph-contract'
+import { createContractGraph, graphBackend } from '../graph-contract'
 import { createContractDevice } from '../host-target'
 
-type SampleCounts = { count?: number; wanted?: number }
-
-/** Read the count used by the last force pass and the profiler's current target. */
-function readSampleCounts (graph: Graph<boolean>): SampleCounts {
-  const simulation = graph.simulation as unknown as {
-    forceManyBody?: { nearField?: { count: number }; autoSlotCount?: number };
-    state?: { repulsionSampling: SampleCounts };
+/** Read the uniform buffer bound to the near-field pass. Each check requires a fresh draw or dispatch. */
+function observeSampleCount (): () => Promise<number | undefined> {
+  if (graphBackend === 'webgpu') {
+    const dispatch = vi.spyOn(Kernel.prototype, 'dispatch')
+    return async () => {
+      const index = dispatch.mock.contexts.findIndex(kernel => kernel instanceof Kernel && kernel.id === 'cosmos-addNearRepulsion')
+      const { params } = dispatch.mock.calls[index]?.[1].bindings ?? {}
+      dispatch.mockClear()
+      if (!(params instanceof Buffer)) return undefined
+      // NearParams starts with count, width, slotCount.
+      const bytes = await params.readAsync()
+      return new Uint32Array(bytes.buffer, bytes.byteOffset)[2]
+    }
   }
-  const force = simulation.forceManyBody
-  return simulation.state?.repulsionSampling ?? { count: force?.nearField?.count, wanted: force?.autoSlotCount }
+
+  const draw = vi.spyOn(Model.prototype, 'draw')
+  return async () => {
+    const nearField = draw.mock.contexts.find((model): model is Model => model instanceof Model && 'forceNearFieldUniforms' in model.bindings)
+    const { forceNearFieldUniforms: params } = nearField?.bindings ?? {}
+    draw.mockClear()
+    if (!(params instanceof Buffer)) return undefined
+    // slotCount is the sixth float in the GLSL forceNearFieldUniforms block.
+    const bytes = await params.readAsync()
+    return new Float32Array(bytes.buffer, bytes.byteOffset)[5]
+  }
 }
 
 it.each(['owned', 'borrowed'])('uses the near-field sampling policy on a %s device', async ownership => {
@@ -47,23 +64,25 @@ it.each(['owned', 'borrowed'])('uses the near-field sampling policy on a %s devi
     graph.setPinnedPoints(Array.from({ length: pointCount }, (_, index) => index))
     graph.render(1, 0)
 
+    const readSampleCount = observeSampleCount()
     graph.step()
-    expect(readSampleCounts(graph)).toEqual({ count: 32, wanted: undefined })
+    expect(await readSampleCount()).toBe(32)
     graph.renderOneFrame()
     expect(ticks).toBe(2)
-    expect(readSampleCounts(graph)).toEqual({ count: 32, wanted: undefined })
+    expect(await readSampleCount()).toBe(32)
 
     graph.setConfigPartial({ enableRenderLoop: true })
     if (borrowed) {
       await expect.poll(() => ticks).toBeGreaterThanOrEqual(6)
-      expect(readSampleCounts(graph)).toEqual({ count: 32, wanted: undefined })
+      expect(await readSampleCount()).toBe(32)
     } else {
-      await expect.poll(() => readSampleCounts(graph)).toEqual({ count: 8, wanted: 8 })
+      await expect.poll(readSampleCount).toBe(8)
     }
 
     graph.setConfigPartial({ simulationRepulsionSamples: 13 })
-    await expect.poll(() => readSampleCounts(graph).count).toBe(13)
+    await expect.poll(readSampleCount).toBe(13)
   } finally {
+    vi.restoreAllMocks()
     graph.destroy()
     borrowed?.destroy()
     host.remove()

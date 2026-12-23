@@ -28,6 +28,11 @@ rounding differences can change where points settle. A link must still
 connect the intended points, and clicking a point must return its index.
 We run the same interaction and selection tests on both backends.
 
+When right-click repulsion is enabled, it still moves points while the
+layout is paused. WebGPU applies that force before checking for a pause.
+The tests run the same simulation step as `Graph` so they catch changes
+to that order.
+
 WebGPU reads data back from the GPU asynchronously. Both backends let
 applications await fresh positions and selection results so they can use
 one set of interaction handlers.

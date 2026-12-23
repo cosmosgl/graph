@@ -26,8 +26,7 @@ fn imageDiameter(p: Point, imageCount: u32) -> f32 {
 const pointColorChannel = 1u;
 const pointSizeChannel = 2u;
 const pointStrokeColorChannel = 4u;
-const pointOpacityChannel = 8u;
-const pointStrokeWidthChannel = 16u;
+const pointStrokeWidthChannel = 8u;
 const linkColorChannel = 1u;
 const linkWidthChannel = 2u;
 const linkArrowFlag = 4u;
@@ -49,7 +48,6 @@ fn interpolatePoint(previous: Point, next: Point, time: f32, channels: u32) -> P
     p.metrics.z = mix(previous.metrics.z,next.metrics.z,time);
     p.strokeDefaultWidthWeight = mix(previous.strokeDefaultWidthWeight,next.strokeDefaultWidthWeight,time);
   }
-  if ((channels & pointOpacityChannel) != 0u) { p.effects.x = mix(previous.effects.x,next.effects.x,time); }
   return p;
 }
 
