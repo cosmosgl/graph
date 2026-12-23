@@ -125,6 +125,50 @@ describe('Graph simulation and position transitions', () => {
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 
+  it.each(['start', 'unpause'] as const)('respects %s from onSimulationPause before a position transition starts', async method => {
+    const tick = vi.fn()
+    const started = vi.fn()
+    const { graph, cleanup } = mountedGraph({ onSimulationTick: tick, onTransitionStart: started })
+    try {
+      await graph.ready
+      graph.setConfigPartial({ onSimulationPause: () => graph[method]() })
+      graph.start()
+      graph.setPointPositions(Float32Array.of(1990, 2048, 2106, 2048, NaN, NaN), true)
+      graph.render(undefined, 1000)
+      graph.renderOneFrame()
+      expect(graph.isSimulationRunning).toBe(true)
+      expect(tick).toHaveBeenCalledOnce()
+      expect(started).not.toHaveBeenCalled()
+    } finally { cleanup() }
+  })
+
+  it.each(['start', 'unpause', 'enable'] as const)('keeps a replacement layout paused when %s interrupts a transition', async method => {
+    const target = Float32Array.of(1980, 2048, 2116, 2048, NaN, NaN)
+    const { graph, cleanup } = mountedGraph({
+      enableSimulation: method !== 'enable',
+      onTransitionEnd: interrupted => {
+        if (!interrupted) return
+        graph.setPointPositions(target, true)
+        graph.render(undefined, 1000)
+      },
+    })
+    try {
+      await graph.ready
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+      graph.setPointPositions(Float32Array.of(1990, 2048, 2106, 2048, NaN, NaN), true)
+      graph.render(undefined, 1000)
+      if (method === 'enable') graph.setConfigPartial({ enableSimulation: true })
+      else graph[method]()
+      expect(graph.isSimulationRunning).toBe(false)
+      clock.mockReturnValue(2000)
+      graph.renderOneFrame()
+      expect(await graph.getPointPositionsAsync()).toEqual(target)
+      graph.unpause()
+      graph.renderOneFrame()
+      expect((await graph.getPointPositionsAsync())[2]).toBeLessThan(target[2]!)
+    } finally { vi.restoreAllMocks(); cleanup() }
+  })
+
   it.each(['start', 'start and pause'])('respects %s in onTransitionEnd during simulation enable', async action => {
     const pause = action === 'start and pause'
     const events: string[] = []
