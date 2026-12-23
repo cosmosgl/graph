@@ -612,7 +612,7 @@ export class GraphRenderer {
     } finally { pass.end() }
     // Take one snapshot of both passes before another query can overwrite the target.
     const staging = this.device.createBuffer({
-      id: 'cosmos-pick-read', byteLength: pickBytesPerRow * framebuffer.height, usage: Buffer.COPY_DST | Buffer.COPY_SRC,
+      id: 'cosmos-pick-read', byteLength: pickBytesPerRow * framebuffer.height, usage: Buffer.COPY_DST | Buffer.MAP_READ,
     })
     try {
       this.device.commandEncoder.copyTextureToBuffer({
