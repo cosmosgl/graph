@@ -109,7 +109,7 @@ describe('public geometry', () => {
 
   it('fits explicit positions against the shorter viewport dimension', async () => {
     const input = Float32Array.of(-1e6, -1e6, 1e6, 1e6, 0, 0)
-    await withGraph(input, {}, async graph => {
+    await withGraph(Float32Array.of(2000, 2000, 2100, 2100), {}, async graph => {
       graph.fitViewByPointPositions(Array.from(input), 0, 0.1)
       await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(0.00012, 12)
       const [left, top] = graph.spaceToScreenPosition([-1e6, 1e6])
@@ -194,7 +194,10 @@ describe('public geometry', () => {
 
   it('moves clusters to negative targets and keeps a missing or nonfinite target at its centroid', async () => {
     const ids = [0, 0, 1, 1, 2, 2, 3, 3]
-    const input = Float32Array.from(ids.flatMap((_, i) => i % 2 ? [2100, 2020] : [1996, 2076]))
+    const input = Float32Array.of(
+      1996, 2076, 2100, 2020, 1996, 2076, 2100, 2020,
+      980, 1500, 1020, 1600, 2900, 2000, 3100, 2200
+    )
     await withGraph(input, {
       enableSimulation: true,
       simulationGravity: 0,
@@ -209,10 +212,11 @@ describe('public geometry', () => {
       graph.render(1, 0)
       for (let i = 0; i < 100; i++) graph.step()
       const xy = await graph.getPointPositionsAsync()
-      for (const [group, [x, y]] of ([[-3000, 2048], [2048, -5000], [2048, 2048], [2048, 2048]] as Pair[]).entries()) {
-        const i = 4 * group
-        expect((xy[i]! + xy[i + 2]!) / 2).toBeCloseTo(x, 0)
-        expect((xy[i + 1]! + xy[i + 3]!) / 2).toBeCloseTo(y, 0)
+      for (const [group, [x, y]] of ([[-3000, 2048], [2048, -5000], [1000, 1550], [3000, 2100]] as Pair[]).entries()) {
+        for (const i of [4 * group, 4 * group + 2]) {
+          expect(xy[i]).toBeCloseTo(x, 0)
+          expect(xy[i + 1]).toBeCloseTo(y, 0)
+        }
       }
     })
   })

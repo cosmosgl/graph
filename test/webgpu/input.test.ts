@@ -1874,8 +1874,12 @@ it.each(['wheel', 'programmatic'])('moves and ends a touch drag during %s zoom',
     }
     await expect.poll(() => zoomed.mock.calls.some(([userDriven]) => userDriven === (zoom === 'wheel'))).toBe(true)
 
-    touch('touchmove', 145, 60)
-    touch('touchend', 145, 60)
+    const [x, y] = graph.screenToSpacePosition([145, 65])
+    touch('touchmove', 145, 65)
+    touch('touchend', 145, 65)
+    const positions = await graph.getPointPositionsAsync()
+    expect(positions[2]).toBeCloseTo(x, 3)
+    expect(positions[3]).toBeCloseTo(y, 3)
     expect(moved).toHaveBeenCalledOnce()
     expect(ended).toHaveBeenCalledOnce()
     expect(graph.isPointPinned(1)).toBe(false)
@@ -2711,12 +2715,14 @@ it.each(['mouse', 'touch'] as const)('continues the first %s drag without moving
       } else mouse(`mouse${phase}`, x, y, buttons, phase === 'down' ? canvas : window)
     }
     const other = first === 'mouse' ? 'touch' : 'mouse'
+    graph.setPinnedPoint(0, false)
     send(first, 'down', 140, 60)
     await expect.poll(() => graph.isPointPinned(1)).toBe(true)
     send(other, 'down', 60, 60)
     // Let the other contact reach any asynchronous press handler before moving either contact.
     await graph.getPointPositionsAsync()
     await new Promise(requestAnimationFrame)
+    expect(graph.isPointPinned(0)).toBe(false)
     send(other, 'move', 80, 70)
     send(first, 'move', 155, 60)
     send(other, 'up', 80, 70)
@@ -2726,7 +2732,7 @@ it.each(['mouse', 'touch'] as const)('continues the first %s drag without moving
     expect(started).toHaveBeenCalledOnce()
     expect(moved).toHaveBeenCalledOnce()
     expect(ended).toHaveBeenCalledOnce()
-    expect(graph.isPointPinned(0)).toBe(true)
+    expect(graph.isPointPinned(0)).toBe(false)
     expect(graph.isPointPinned(1)).toBe(false)
   } finally {
     touchSupport.mockRestore()

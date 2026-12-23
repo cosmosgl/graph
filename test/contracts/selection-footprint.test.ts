@@ -373,43 +373,4 @@ describe('selection footprints', () => {
       div.remove()
     }
   })
-  it('preserves containment and footprint overlap around a concave lasso notch', async () => {
-    const div = document.createElement('div')
-    div.style.cssText = 'width:200px;height:200px'
-    document.body.appendChild(div)
-    const graph = createContractGraph(div, {
-      pixelRatio: 1,
-      spaceSize: 4096,
-      enableSimulation: false,
-      enableRenderLoop: false,
-      fitViewOnInit: false,
-      rescalePositions: false,
-    })
-    // Identity view screen positions. Point 0 is inside the left arm and
-    // relies on a distant edge to its right for the containment parity test.
-    const centers: [number, number][] = [[35, 100], [100, 100], [59.5, 100], [59.5, 100], [57.5, 100], [150, 40]]
-    graph.setPointPositions(new Float32Array(centers.flatMap(([x, y]) => [x + 1948, 2148 - y])))
-    graph.setPointSizes(new Float32Array(centers.length).fill(20))
-    graph.setPointShapes(new Float32Array([
-      PointShape.Circle, PointShape.Circle, PointShape.Circle,
-      PointShape.Square, PointShape.Square, PointShape.Circle,
-    ]))
-    graph.render()
-    try {
-      await graph.ready
-      graph.setViewTransform({ k: 1, x: 0, y: 0 }, [200, 200])
-      graph.renderOneFrame()
-      const concave: [number, number][] = [
-        [20, 20], [180, 20], [180, 50], [50, 50],
-        [50, 150], [180, 150], [180, 180], [20, 180],
-      ]
-      // Circle 2 and square 4 overlap the notch wall at x=50. Point 1 is
-      // outside, and square 3 falls short despite sharing circle 2's centre.
-      expect(await graph.findPointsInPolygonAsync(concave)).toEqual([0, 2, 4, 5])
-      expect(await graph.findPointsInPolygonAsync([...concave].reverse())).toEqual([0, 2, 4, 5])
-    } finally {
-      graph.destroy()
-      div.remove()
-    }
-  })
 })

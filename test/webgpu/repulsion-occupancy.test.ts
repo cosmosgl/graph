@@ -7,7 +7,7 @@ import { createOccupancyMeasurement } from '../../src/webgpu/modules/ForceManyBo
 import { upload } from '../../src/webgpu/modules/Shared/compute'
 import { resourceScope } from '../../src/webgpu/modules/Shared/resource-scope'
 
-it.each([false, true])('measures occupancy only on owned automatic frames (borrowed: %s)', async borrow => {
+it.each([false, true])('creates the occupancy shader only for automatic frames on an owned device (borrowed: %s)', async borrow => {
   const borrowedDevice = borrow
     ? await luma.createDevice({
       type: 'webgpu',

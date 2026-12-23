@@ -122,7 +122,6 @@ describe('Graph simulation forces', () => {
       graph.setPointAttractors(Float32Array.of(1200, 1000))
       graph.setPointAttractorStrength(Float32Array.of(0.5))
       graph.setConfigPartial(change === 'spaceSize' ? { spaceSize: 4096 } : { enableSimulation: true })
-      graph.render(1, 0)
       graph.step()
       expect(await graph.getPointPositionsAsync()).toEqual(Float32Array.of(1050, 1000))
     })

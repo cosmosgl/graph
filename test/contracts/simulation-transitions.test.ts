@@ -512,7 +512,6 @@ describe('Graph simulation and position transitions', () => {
       const first = Float32Array.of(8, 4, 136, 68, 40, 20, NaN, NaN, NaN, NaN)
       // A sparse layout's longest axis spans 10% of spaceSize, centered at (1280, 1280).
       const rescaled = Float32Array.of(1152, 1216, 1408, 1344, 1216, 1248, NaN, NaN, NaN, NaN)
-      const second = Float32Array.of(2032, 2000, 2104, 1940, 2064, 2020, NaN, NaN, NaN, NaN)
       const halfway = initial.map((value, i) => (value + rescaled[i]!) / 2)
       graph.setPointPositions(initial, true)
       graph.render(undefined, 0)
@@ -531,18 +530,32 @@ describe('Graph simulation and position transitions', () => {
       graph.setPointPosition(2, 3300, 3100)
       halfway.set([3300, 3100], 4)
       expect(await graph.getPointPositionsAsync()).toEqual(halfway)
+
+      // WebGPU snapshots fit targets, so the caller can reuse the first array.
+      // WebGL still reads that array until the next render.
+      const second = graph.backend === 'webgpu' ? first : new Float32Array(first.length)
+      second.set([2032, 2000, 2104, 1940, 2064, 2020, NaN, NaN, Infinity, 2048])
+      const completed = second.slice()
+      completed[8] = 2560
       graph.setPointPositions(second, true)
+      await expectFit(1, 1280, 1280)
+      await expectFit(4, 1184, 1232, subset)
+
       graph.render(undefined, 1000)
       expect(graph.getScaleX()?.(8)).toBe(1152) // dontRescale preserves the previous public scale.
+      // WebGL places the new point on its first frame. WebGPU publishes it immediately.
+      if (graph.backend === 'webgl') graph.renderOneFrame()
+      // The point lands at the world edge. The active fit skips the infinite target.
+      halfway.set([2560, 2048], 8)
       expect(await graph.getPointPositionsAsync()).toEqual(halfway)
       await expectFit(2, 2068, 1980)
       await expectFit(8, 2048, 2010, subset)
 
       now += 1000
       graph.renderOneFrame()
-      expect(await graph.getPointPositionsAsync()).toEqual(second)
+      expect(await graph.getPointPositionsAsync()).toEqual(completed)
       graph.setPointPosition(2, 2160, 2100)
-      await expectFit(1, 2096, 2020)
+      await expectFit(256 / 528, 2296, 2020)
       await expectFit(1.6, 2096, 2050, [0, 2])
     } finally { vi.restoreAllMocks(); cleanup() }
   })

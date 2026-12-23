@@ -2343,6 +2343,7 @@ describe('WebGPU Graph', () => {
       simulation.setPinnedPoints([0])
       simulation.applyData(1)
       await simulation.ready
+      expect(simulation.device === host.device).toBe(true)
       simulation.step()
       const xy = await simulation.getPointPositionsAsync()
       expect(xy[0]).toBe(2000)
@@ -2445,77 +2446,6 @@ describe('WebGPU Graph', () => {
         Object.defineProperty(device, 'limits', { value: limits })
       }
     } finally { cleanup() }
-  })
-
-  it('keeps active fit destinations when a reused input array changes and publishes newly present slots', async () => {
-    let didFit: (() => void) | undefined
-    const { graph, cleanup } = mountedGraph({
-      enableSimulation: false,
-      rescalePositions: true,
-      spaceSize: 2560,
-      transitionEasing: TransitionEasing.Linear,
-      onZoomEnd: (): void => didFit?.(),
-    })
-    const subset = [2, 3, 4, 8, 0] // Slot 3 is absent and slot 8 is out of range.
-    async function expectFit (zoom: number, centerX: number, centerY: number, ids?: number[]): Promise<void> {
-      const finished = new Promise<void>(resolve => { didFit = resolve })
-      if (ids) graph.fitViewByPointIndices(ids, 0, 0.1)
-      else graph.fitView(0, 0.1)
-      await finished
-      expect(graph.getZoomLevel()).toBeCloseTo(zoom, 8)
-      const [x, y] = graph.screenToSpacePosition([160, 100])
-      expect(x).toBeCloseTo(centerX, 8)
-      expect(y).toBeCloseTo(centerY, 8)
-    }
-
-    try {
-      await graph.ready
-      const initial = Float32Array.of(2040, 2040, 2064, 2064, 2056, 2056, NaN, NaN, NaN, NaN)
-      const first = Float32Array.of(8, 4, 136, 68, 40, 20, NaN, NaN, NaN, NaN)
-      // A sparse layout's longest axis spans 10% of spaceSize, centered at (1280, 1280).
-      const rescaled = Float32Array.of(1152, 1216, 1408, 1344, 1216, 1248, NaN, NaN, NaN, NaN)
-      const second = Float32Array.of(2032, 2000, 2104, 1940, 2064, 2020, NaN, NaN, Infinity, 2048)
-      const halfway = initial.map((value, i) => (value + rescaled[i]!) / 2)
-      graph.setPointPositions(initial, true)
-      graph.render(undefined, 0)
-      let now = performance.now()
-      vi.spyOn(performance, 'now').mockImplementation(() => now)
-      graph.setPointPositions(first)
-      graph.render(undefined, 1000)
-      expect(await graph.getPointPositionsAsync()).toEqual(initial)
-      // The 320 × 200 viewport has 256 × 160 pixels available after padding.
-      await expectFit(1, 1280, 1280)
-      await expectFit(4, 1184, 1232, subset)
-
-      now += 500
-      graph.renderOneFrame()
-      expect(await graph.getPointPositionsAsync()).toEqual(halfway)
-      graph.setPointPosition(2, 3300, 3100)
-      halfway.set([3300, 3100], 4)
-      expect(await graph.getPointPositionsAsync()).toEqual(halfway)
-      // Reusing the caller's array for a pending upload must leave the active fit intact.
-      first.set(second)
-      graph.setPointPositions(first, true)
-      await expectFit(1, 1280, 1280)
-      await expectFit(4, 1184, 1232, subset)
-
-      graph.render(undefined, 1000)
-      expect(graph.getScaleX()?.(8)).toBe(1152) // dontRescale preserves the previous public scale.
-      // Infinity uploads to the world edge; the active fit skips its nonfinite bulk pair.
-      halfway.set([2560, 2048], 8)
-      expect(await graph.getPointPositionsAsync()).toEqual(halfway)
-      await expectFit(2, 2068, 1980)
-      await expectFit(8, 2048, 2010, subset)
-
-      now += 1000
-      graph.renderOneFrame()
-      const completed = second.slice()
-      completed[8] = 2560
-      expect(await graph.getPointPositionsAsync()).toEqual(completed)
-      graph.setPointPosition(2, 2160, 2100)
-      await expectFit(256 / 528, 2296, 2020)
-      await expectFit(1.6, 2096, 2050, [0, 2])
-    } finally { vi.restoreAllMocks(); cleanup() }
   })
 
   it('rejects queued work when the browser cannot provide a WebGPU adapter', async () => {

@@ -144,7 +144,7 @@ it('keeps a held background pan active after applying a link strength edit', asy
 
 it.each(['all points', 'selected indices'])('keeps a fit of %s requested from a wheel zoom callback', async fit => {
   await withMountedGraph(async (graph, canvas, { onZoom }) => {
-    graph.setPointPositions(Float32Array.of(1900, 2000, 2100, 2100))
+    graph.setPointPositions(Float32Array.of(1900, 2000, 2100, 2100, 2300, 2100))
     graph.render(undefined, 0)
     graph.renderOneFrame()
     onZoom.mockClear().mockImplementationOnce((event, userDriven) => {
@@ -155,9 +155,9 @@ it.each(['all points', 'selected indices'])('keeps a fit of %s requested from a 
 
     const wheel = wheelAtCursor(canvas)
     expect(onZoom).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sourceEvent: wheel }), true)
-    await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(0.8)
+    await expect.poll(() => graph.getZoomLevel()).toBeCloseTo(fit === 'all points' ? 0.4 : 0.8)
     const [x, y] = graph.screenToSpacePosition([100, 60])
-    expect(x).toBeCloseTo(2000)
+    expect(x).toBeCloseTo(fit === 'all points' ? 2100 : 2000)
     expect(y).toBeCloseTo(2050)
   })
 })

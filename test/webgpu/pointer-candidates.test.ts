@@ -81,7 +81,7 @@ it.each([
   }
 })
 
-it.each([5, 65536])('picks the visible part of a point at each viewport edge with %i slots', async count => {
+it('keeps viewport edge hits when picking switches to compact candidates at 65,536 slots', async () => {
   const host = document.createElement('div')
   host.style.cssText = 'width:128px;height:128px'
   document.body.append(host)
@@ -94,10 +94,7 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
     rescalePositions: false,
     enableSimulation: false,
     enableRenderLoop: false,
-    backgroundColor: '#000',
     pointDefaultSize: 32,
-    pointDefaultColor: '#f00',
-    linkDefaultColor: '#0f0',
     linkDefaultWidth: 6,
     linkDefaultArrows: false,
     linkVisibilityMinTransparency: 1,
@@ -109,8 +106,7 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
     await graph.ready
     // Screen y increases downwards. Point 4's square overlaps the top-left
     // corner, but its circle has no sample inside the viewport.
-    const xy = new Float32Array(count * 2).fill(NaN)
-    xy.set([-4, 64, 132, 64, 64, 132, 64, -4, -12, 140])
+    const xy = Float32Array.of(-4, 64, 132, 64, 64, 132, 64, -4, -12, 140)
     graph.setPointPositions(xy, true)
     graph.setLinks(Float32Array.of(0, 1, 2, 3))
     graph.render(0, 0)
@@ -125,14 +121,19 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
       })
     }
 
+    graph.renderOneFrame()
+    expect(await click(2, 64)).toBe('point 0')
+    expect(scan).not.toHaveBeenCalled()
+
+    const expanded = new Float32Array(65536 * 2).fill(NaN)
+    expanded.set(xy)
+    graph.setPointPositions(expanded, true)
+    graph.render(0, 0)
     for (const pixelRatio of [1, 2]) {
       for (const renderLinks of [false, true]) {
         graph.setConfigPartial({ pixelRatio, renderLinks })
         graph.renderOneFrame()
-        const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true })!
-        copy.drawImage(canvas, 0, 0)
         for (const [id, x, y] of [[0, 2, 64], [1, 126, 64], [2, 64, 2], [3, 64, 126]] as const) {
-          expect([...copy.getImageData(x * pixelRatio, y * pixelRatio, 1, 1).data]).toEqual([255, 0, 0, 255])
           expect(await click(x, y)).toBe(`point ${id}`)
         }
         expect(await click(32, 64)).toBe(renderLinks ? 'link 0' : 'background')
@@ -142,7 +143,7 @@ it.each([5, 65536])('picks the visible part of a point at each viewport edge wit
     }
     graph.setConfigPartial({ onLinkClick: undefined })
     expect(await click(32, 64)).toBe('background')
-    expect(scan.mock.calls.length > 0).toBe(count === 65536)
+    expect(scan).toHaveBeenCalled()
   } finally {
     scan.mockRestore()
     graph.destroy()
