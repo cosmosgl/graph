@@ -10,17 +10,17 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) group
   let index = id.x + id.y * groups.x * 64u;
   if (index >= arrayLength(&positions)) { return; }
   forces[index] = vec4f(0.);
-  let group = membership[index]; let point = positions[index];
+  let group = membership[index];
+  let point = positions[index];
   if (group < 0 || point.w > 0.5) { return; }
-  var destination = targets[u32(group)].xy;
-  if (targets[u32(group)].z < 0.5) {
-    let sum = aggregates[u32(group)]; if (sum.z == 0.) { return; }
-    destination = vec2f(springDiv(sum.x, sum.z), springDiv(sum.y, sum.z));
+  let clusterTarget = targets[u32(group)];
+  var destination = clusterTarget.xy;
+  if (clusterTarget.z < 0.5) {
+    let sum = aggregates[u32(group)];
+    if (sum.z == 0.) { return; }
+    destination = sum.xy / sum.z;
   }
-  let delta = vec2f(springSub(destination.x, point.x), springSub(destination.y, point.y));
-  let distance = springRoot(springAdd(springMul(delta.x, delta.x), springMul(delta.y, delta.y)));
-  if (distance > 0.) {
-    let magnitude = springMul(springMul(springMul(params.z, distance), params.w), strengths[index]);
-    forces[index] = vec4f(springMul(magnitude, springDiv(delta.x, distance)), springMul(magnitude, springDiv(delta.y, distance)), 0., 0.);
-  }
+  let delta = destination - point.xy;
+  let velocity = delta * (params.z * params.w * strengths[index]);
+  forces[index] = vec4f(velocity, 0., 0.);
 }

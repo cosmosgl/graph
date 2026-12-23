@@ -7,12 +7,10 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) group
   let index = id.x + id.y * groups.x * 64u;
   if (index >= arrayLength(&positions)) { return; }
   forces[index] = vec4f(0.);
-  let point = positions[index]; let attractor = attractors[index];
+  let point = positions[index];
+  let attractor = attractors[index];
   if (attractor.w <= 0.5 || point.w > 0.5) { return; }
-  let delta = vec2f(springSub(attractor.x, point.x), springSub(attractor.y, point.y));
-  let distance = springRoot(springAdd(springMul(delta.x, delta.x), springMul(delta.y, delta.y)));
-  if (distance > 0.) {
-    let magnitude = springMul(springMul(springMul(params.z, distance), params.w), attractor.z);
-    forces[index] = vec4f(springMul(magnitude, springDiv(delta.x, distance)), springMul(magnitude, springDiv(delta.y, distance)), 0., 0.);
-  }
+  let delta = attractor.xy - point.xy;
+  let velocity = delta * (params.z * params.w * attractor.z);
+  forces[index] = vec4f(velocity, 0., 0.);
 }

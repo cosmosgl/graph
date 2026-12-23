@@ -4,7 +4,6 @@ import type { GraphData } from '@/graph/modules/GraphData'
 import { resourceScope } from '../Shared/resource-scope'
 import { kernel, upload, workgroupGrid, type WorkgroupGrid } from '../Shared/compute'
 import type { ForcePass } from '../Shared/force-pass'
-import arithmetic from '../Shared/attraction-arithmetic.wgsl?raw'
 import attractorSource from './force-attractor.wgsl?raw'
 
 const read = 'read-only-storage'
@@ -25,7 +24,7 @@ export class ForceAttractor implements Attraction {
     try {
       this.attractors = this.scope.own(upload(device, packed))
       this.params = this.scope.own(upload(device, new Float32Array(4), Buffer.UNIFORM))
-      this.program = kernel(device, this.scope, arithmetic + attractorSource, 'main',
+      this.program = kernel(device, this.scope, attractorSource, 'main',
         [['positions', read], ['attractors', read], ['forces', write], ['params', uniform]])
     } catch (error) {
       this.scope.destroy()

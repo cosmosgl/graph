@@ -6,11 +6,6 @@
   let index = id.x + id.y * groups.x * 64u;
   if (index >= arrayLength(&positions)) { return; }
   let delta = params.xy - positions[index].xy;
-  let distance = length(delta);
-  var velocity = vec2f(0.);
-  if (distance > 0.) {
-    let angle = atan2(delta.y, delta.x);
-    velocity = (params.z * params.w * distance * 0.1) * vec2f(cos(angle), sin(angle));
-  }
+  let velocity = delta * (params.z * params.w * 0.1);
   output[index] = vec4f(velocity, 0., 0.);
 }

@@ -4,7 +4,6 @@ import type { GraphData } from '@/graph/modules/GraphData'
 import { resourceScope } from '../Shared/resource-scope'
 import { kernel, upload, workgroupGrid } from '../Shared/compute'
 import type { ForcePass } from '../Shared/force-pass'
-import arithmetic from '../Shared/attraction-arithmetic.wgsl?raw'
 import clusterSource from './force-cluster.wgsl?raw'
 import centroids from './centroids.wgsl?raw'
 
@@ -56,7 +55,7 @@ export class Clusters implements Attraction {
       this.strengths = own(upload(device, data.clusterStrength ?? new Float32Array(this.count).fill(1)))
       this.params = own(upload(device, new Float32Array(4), Buffer.UNIFORM))
       this.reduce = kernel(device, this.scope, centroids, 'main', [['positions', read], ['ids', read], ['offsets', read], ['aggregates', write]])
-      this.pull = kernel(device, this.scope, arithmetic + clusterSource, 'main',
+      this.pull = kernel(device, this.scope, clusterSource, 'main',
         [['positions', read], ['aggregates', read], ['membership', read], ['targets', read], ['strengths', read], ['forces', write], ['params', uniform]])
     } catch (error) {
       this.scope.destroy()
