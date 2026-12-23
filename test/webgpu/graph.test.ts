@@ -1,8 +1,8 @@
 import { Buffer, luma } from '@luma.gl/core'
 import { webgpuAdapter } from '@luma.gl/core/webgpu'
 import { Kernel } from '@luma.gl/graph/api'
-import { describe, expect, it, vi } from 'vitest'
-import { Graph, LinkArrowPosition, LinkStyle, PointShape, TransitionEasing, type GraphConfig } from '@cosmos.gl/graph'
+import { assert, describe, expect, it, vi } from 'vitest'
+import { Graph, LinkArrowPosition, LinkStyle, PointShape, TransitionEasing, WebGPUCapacityError, type GraphConfig } from '@cosmos.gl/graph'
 import { createHostTarget, expectBorrowedDeviceUsable } from '../host-target'
 import { GraphSimulation } from '../../src/webgpu/simulation'
 import { Lines } from '../../src/webgpu/modules/Lines'
@@ -2227,7 +2227,7 @@ describe('WebGPU Graph', () => {
         graph.renderOneFrame()
         const displayed = [graph.getPointRadiusByIndex(0), graph.getPointRadiusByIndex(3)]
         graph.setPointSizes(new Float32Array(count).fill(NaN))
-        expect(() => graph.render(undefined, 1000)).toThrow(/interrupted point styles/)
+        assert.throws(() => graph.render(undefined, 1000), WebGPUCapacityError, /interrupted point styles/)
         graph.renderOneFrame()
         expect([graph.getPointRadiusByIndex(0), graph.getPointRadiusByIndex(3)]).toEqual(displayed)
         expect(graph.getPointSizes()[3]).toBe(28)
