@@ -2269,13 +2269,15 @@ describe('WebGPU Graph', () => {
       const uploads = observeBufferUploads(graph)
       const appliedColors = graph.getPointColors()
       const pendingColors = Float32Array.of(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1)
-      graph.setPointColors(pendingColors)
       if (addImage) {
+        graph.setPointColors(pendingColors)
         images.push(new ImageData(Uint8ClampedArray.of(0, 255, 0, 255, 0, 255, 0, 255), 2, 1))
       } else {
         image.data.set([0, 255, 0, 255])
       }
       graph.setImageData(images)
+      // A pixel-only edit must still skip style uploads when the app calls render().
+      if (!addImage) graph.render(0, 0)
       graph.renderOneFrame()
 
       if (addImage) {
@@ -2297,8 +2299,10 @@ describe('WebGPU Graph', () => {
       ]) {
         expect(uploads.bytes(id), id).toBe(0)
       }
-      graph.render(0, 0)
-      expect(graph.getPointColors()).toEqual(pendingColors)
+      if (addImage) {
+        graph.render(0, 0)
+        expect(graph.getPointColors()).toEqual(pendingColors)
+      }
     } finally { vi.restoreAllMocks(); cleanup() }
   })
 

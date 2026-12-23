@@ -288,7 +288,6 @@ export class GraphRenderer {
     const previousCount = this.points.imageCount
     if (!this.points.replaceAtlas(submitted)) return false
     this.data.inputImageData = submitted
-    this.invalidatePackedPointStyles()
     if (submitted.length !== previousCount) this.opaquePointArea = estimateOpaqueArea(this.data)
     return true
   }
