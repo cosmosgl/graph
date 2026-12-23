@@ -2,6 +2,7 @@ import type { Meta } from '@storybook/html'
 
 import { CosmosStoryProps } from '@/graph/stories/create-cosmos'
 import { createStory, Story } from '@/graph/stories/create-story'
+import { backendComparison } from './performance/backend-comparison'
 import { hyperbolicStressTest } from './performance/hyperbolic'
 import { collisionStressTest } from './performance/collision-stress-test'
 import { pointOcclusionCulling } from './performance/point-occlusion-culling'
@@ -15,6 +16,7 @@ import { farPoint } from './performance/far-point'
 import createCosmosRaw from './create-cosmos?raw'
 import generateMeshDataRaw from './generate-mesh-data?raw'
 import hyperbolicUtilsRaw from './utils?raw'
+import backendComparisonRaw from './performance/backend-comparison?raw'
 import hyperbolicStoryRaw from './performance/hyperbolic?raw'
 import collisionStressTestRaw from './performance/collision-stress-test?raw'
 import pointOcclusionCullingRaw from './performance/point-occlusion-culling?raw'
@@ -34,6 +36,18 @@ const meta: Meta<CosmosStoryProps> = {
     controls: {
       disable: true,
     },
+  },
+}
+
+export const BackendComparison: Story = {
+  ...createStory(backendComparison),
+  name: 'WebGL2 vs WebGPU',
+  tags: ['perf', 'interactive', 'large-data'],
+  parameters: {
+    sourceCode: [
+      { name: 'Story', code: backendComparisonRaw },
+      { name: 'Generator', code: hyperbolicUtilsRaw },
+    ],
   },
 }
 

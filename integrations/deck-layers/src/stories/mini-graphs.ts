@@ -45,6 +45,7 @@ export const miniGraphs = async (): Promise<{ div: HTMLDivElement; destroy: () =
   let deck!: Deck<OrthographicView[]>
   const devicePromise = new Promise<Device>((resolve) => {
     deck = new Deck({
+      deviceProps: { type: 'webgl' },
       parent: div,
       views: [
         new OrthographicView({ id: 'main', controller: true, flipY: false }),

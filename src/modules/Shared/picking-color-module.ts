@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 
 /**
  * Shared GLSL for the host-picking color (renderMode 3) a point or link fragment writes.

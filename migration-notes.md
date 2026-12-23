@@ -1,5 +1,66 @@
 # Migration Guide
 
+## Migrating a WebGL app from cosmos.gl 3.6.x to 3.7
+
+cosmos.gl 3.6.x uses luma.gl 9.3.x. The upcoming `3.7.0-webgpu` release uses
+luma.gl 10.0.6. Once published, install it with `npm install @cosmos.gl/graph@webgpu`.
+
+If you install peer dependencies yourself, use version `10.0.6`
+of `@luma.gl/core`, `@luma.gl/engine`, `@luma.gl/graph` and `@luma.gl/shaders`.
+
+If your app imports `webgl2Adapter` or `WebGLDevice` from `@luma.gl/webgl`,
+move those imports to `@luma.gl/core/webgl`. Imports from
+`@luma.gl/shadertools` move to `@luma.gl/shaders`.
+
+For apps using `CosmosGraphLayer`, install the matching Graph and Deck Layers packages together.
+
+```bash
+npm install @cosmos.gl/deck-layers@webgpu @cosmos.gl/graph@webgpu @deck.gl/core@10.0.0-beta.1
+```
+
+Standalone Deck 10 beta prefers WebGPU. To keep WebGL 2, set `deviceProps: { type: 'webgl' }` on Deck.
+Deck 10 uses string coordinate-system names such as `'cartesian'`. Share one copy of
+`@luma.gl/core` with Deck. Check the installation with `npm ls @luma.gl/core`.
+`CosmosGraphLayer` follows Deck's device. For an
+[app-owned Graph](integrations/deck-layers/README.md#bring-your-own-graph), borrow that exact
+device and set `webgpu: device.type === 'webgpu'`. Check `graph.backend` in layer callbacks
+before calling WebGL-only methods. Use `deck.pickObjectAsync()` for WebGPU picking.
+
+## Switching a graph to WebGPU
+
+WebGL 2 is the default. Pass `{ webgpu: true }` at construction to opt in.
+Call `graph.render()` to apply your data. On either backend, the async methods below
+wait for queued setters and `render()` to finish. On WebGPU, `graph.create()` leaves
+live positions intact and skips the upload and redraw.
+
+Await `graph.ready` before synchronous WebGL reads or to handle setup errors separately.
+If WebGPU is unavailable or a borrowed device uses the wrong backend, `graph.ready`
+and waiting reads reject with the same error. To fall back, create a new Graph
+without `webgpu: true` on a WebGL 2 device.
+
+| WebGL synchronous call | Fresh result on either engine |
+| --- | --- |
+| `graph.getPointPositions()` or `graph.getPointPositionsArray(out)` | `await graph.getPointPositionsAsync(out)` returns a `Float32Array` |
+| `graph.findPointsInRect(rect)` | `await graph.findPointsInRectAsync(rect)` |
+| `graph.findPointsInPolygon(vertices)` | `await graph.findPointsInPolygonAsync(vertices)` |
+
+Wait for a read to finish before reusing `out` or changing selection coordinates.
+Area queries can finish out of order. Apply only the latest result and ignore `null`
+(unavailable or invalidated). An empty array means no hits.
+
+WebGPU's synchronous label, tracker and cluster getters return the latest completed
+sample. For fresh positions, await `graph.getTrackedPointPositionsMapAsync()`,
+`tracker.positionsAsync()` or `graph.getClusterPositionsAsync()` on WebGPU.
+
+For custom WebGPU drawing, replace `getPointPositionTexture()` with
+`graph.getPointPositionBuffer()` on every draw, including picking. If it returns a
+descriptor, bind its `buffer`. The simulation owns it and can swap it after a step.
+Each point has four float32 values, `[worldX, worldY, pinned, absent]`. An absent point
+can retain finite coordinates during a fade.
+
+Use `graph.maxPointSize` in place of `getMaxPointSize(device, pixelRatio)` for the
+WebGL point-sprite limit or `Infinity` on WebGPU. The `readPixels()` helper is WebGL-only.
+
 ## Migrating to v3.6.2
 
 `graph.graph.links` and `graph.graph.inputLinks` can now also return a
@@ -321,18 +382,20 @@ You can track transition lifecycle via:
 
 #### Async Initialization
 
-Initialization is now fully asynchronous — the constructor returns immediately. You don't need to change your setup code since all public methods (`setConfig`, `setPointPositions`, `setLinks`, etc.) automatically queue until the device is ready. But if you need to read data back (like `getPointPositions()`), wait for initialization to complete first:
+The constructor returns immediately. Calls such as `setConfig()`, `setPointPositions()`,
+`setLinks()` and `render()` queue during initialization. Wait for `graph.ready` before
+reading positions or selecting points synchronously.
 
 ```ts
 const graph = new Graph(div, config)
 graph.setPointPositions(positions) // safe to call immediately, will be queued
 graph.render()                     // safe to call immediately, will be queued
 
-// Wait before reading data back
+// Wait before reading positions synchronously on WebGL
 await graph.ready
 const currentPositions = graph.getPointPositions()
 
-// Or check synchronously:
+// Or check readiness synchronously
 if (graph.isReady) {
   const currentPositions = graph.getPointPositions()
 }

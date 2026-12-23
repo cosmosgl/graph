@@ -1,4 +1,4 @@
-import { COORDINATE_SYSTEM, Layer } from '@deck.gl/core'
+import { Layer } from '@deck.gl/core'
 import type {
   Accessor,
   AccessorContext,
@@ -14,6 +14,7 @@ import type {
 } from '@deck.gl/core'
 import { Graph, defaultConfigValues } from '@cosmos.gl/graph'
 import type { GraphConfig } from '@cosmos.gl/graph'
+import type { RenderPassParameters } from '@luma.gl/core'
 
 /**
  * Binary styling channels for binary points, keyed by the accessor each one
@@ -98,7 +99,7 @@ export type CosmosGraphLayerConfig = Omit<GraphConfig, (typeof DECK_OWNED_CONFIG
  */
 export type CosmosGraphDataLoadedInfo<LinkDataT = unknown> = {
   /** The graph the data was loaded into: layer-created or provided. */
-  graph: Graph;
+  graph: Graph<boolean>;
   /**
    * The point positions were replaced, and with them possibly the point count.
    * Per-point arrays sent before this load may no longer line up.
@@ -209,6 +210,7 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
   dragReheatAlpha?: number | null;
   /**
    * Release the point on drag end; `false` keeps it pinned where dropped.
+   * Removing the layer or swapping its graph mid-drag restores the original pin state.
    * @default true
    */
   unpinOnDragEnd?: boolean;
@@ -233,6 +235,7 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    * draws it; it never configures or destroys it — `config` and
    * `onGraphCreated` apply only to a layer-created graph, and teardown is the
    * application's, before `deck.finalize()`.
+   * For WebGPU, pass `webgpu: true` to the `Graph` constructor.
    *
    * `points` decides who loads the data. Given, the layer loads `points`,
    * `links` and the styling accessors into the graph once the device check has
@@ -240,13 +243,14 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    * data and writes nothing. Several layers may draw one graph — it steps once
    * per frame however many draw it — as long as at most one of them loads data.
    */
-  graph?: Graph | null;
+  graph?: Graph<boolean> | null;
   /**
    * Called once with the layer-created `Graph` — the whole cosmos.gl API for
    * what the props do not cover: pause, pin, reheat, shapes, clusters, trackers,
    * sparse position writes. Not called for a provided `graph`.
+   * The backend matches deck's device. Check `graph.backend` before using backend-specific methods.
    */
-  onGraphCreated?: ((graph: Graph) => void) | null;
+  onGraphCreated?: ((graph: Graph<boolean>) => void) | null;
   /**
    * Called after each load of `points` or `links` into the graph, once the
    * graph holds the new data — and, with both load flags `false`, when only the
@@ -259,6 +263,7 @@ type CosmosGraphLayerOwnProps<PointDataT, LinkDataT> = {
    * swap), later ones during deck's layer update. Calls on `info.graph` are
    * fine in either; defer anything that changes layer props. A throw goes to
    * deck's `onError`, and the load stands.
+   * If deck reports a failed first load through `onError`, supply corrected data on the same layer to retry.
    */
   onGraphDataLoaded?: ((info: CosmosGraphDataLoadedInfo<LinkDataT>) => void) | null;
 }
@@ -293,12 +298,24 @@ const defaultProps: DefaultProps<CosmosGraphLayerProps> = {
   onGraphCreated: { type: 'function', value: null, optional: true },
   onGraphDataLoaded: { type: 'function', value: null, optional: true },
   // cosmos draws its space coordinates as world coordinates; `modelMatrix` places the space
-  coordinateSystem: COORDINATE_SYSTEM.CARTESIAN,
+  coordinateSystem: 'cartesian',
 }
 
 /** The slice of a deck gesture event the drag handlers need. */
 type DragGestureEvent = {
+  offsetCenter?: { x: number; y: number };
   stopImmediatePropagation?: () => void;
+}
+
+// Deck's async pick identifies the grabbed point and viewport at pointer-down.
+// Mjolnir supplies the current canvas-relative CSS pixels for each gesture.
+function dragPickingInfo (info: PickingInfo, event: DragGestureEvent): CosmosGraphPickingInfo {
+  const pointer = event.offsetCenter
+  if (!pointer || (info.x === pointer.x && info.y === pointer.y)) return info
+  const { x, y } = pointer
+  const viewport = info.viewport
+  const coordinate = viewport ? viewport.unproject([x - viewport.x, y - viewport.y]) : info.coordinate
+  return { ...info, x, y, pixel: [x, y], coordinate }
 }
 
 /** The update-trigger keys the layer reads. */
@@ -388,13 +405,13 @@ const toValueArray = <In>(
  * When each graph last stepped, by timeline time: layers drawing the same graph
  * share one step per frame instead of each taking their own.
  */
-const steppedAt = new WeakMap<Graph, number>()
+const steppedAt = new WeakMap<Graph<boolean>, number>()
 
 /**
  * Bounds reads on their way per graph, from every layer drawing it: while one is, no layer
  * steps the graph, or the read would wait for the step (`getBounds`).
  */
-const pendingBoundsReads = new WeakMap<Graph, number>()
+const pendingBoundsReads = new WeakMap<Graph<boolean>, number>()
 
 /**
  * Unseeded points are drawn in the middle half of the space, around the world origin
@@ -496,9 +513,9 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   public static defaultProps = defaultProps
 
   declare public state: {
-    graph?: Graph;
+    graph?: Graph<boolean>;
     /** The `graph` prop this state was built from; `null` when the layer created its own. */
-    providedGraph: Graph | null;
+    providedGraph: Graph<boolean> | null;
     isReady: boolean;
     /** `points` changed before the graph was ready: load them once it is. */
     isIngestPending: boolean;
@@ -518,7 +535,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     keptLinks: readonly LinkDataT[] | null;
     /**
      * `getBounds`' measured box: the last one read back (`null` when nothing finite was
-     * there), the position texture version it was asked at, and whether a read is on its
+     * there), the position version it was asked at, and whether a read is on its
      * way. Unset until the first read lands, and again when a new dataset is loaded. The
      * serial counts the datasets loaded: a read of the previous one that lands after the
      * next is dropped.
@@ -530,7 +547,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     /** The view was found unsupported and said so; said once. */
     viewWarned?: boolean;
     linksWarned?: boolean;
-    draggedPointIndex: number | null;
+    drag: { graph: Graph<boolean>; index: number; wasPinned: boolean } | null;
     /**
      * This layer's last auto-highlight write was a hover. Several layers may draw one
      * graph, and the hover lives on the graph: only the layer holding it clears it.
@@ -540,14 +557,14 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   public get isLoaded (): boolean {
-    return super.isLoaded && Boolean(this.state?.isReady)
+    return super.isLoaded && this._canUseGraph()
   }
 
   public initializeState (): void {
     const { device, timeline } = this.context
-    if (device.type !== 'webgl') {
+    if (device.type !== 'webgl' && device.type !== 'webgpu') {
       throw new Error(
-        `@cosmos.gl/deck-layers requires a WebGL 2 device — cosmos.gl is WebGL-only, got '${device.type}'`
+        `@cosmos.gl/deck-layers requires a WebGL 2 or WebGPU device, got '${device.type}'`
       )
     }
 
@@ -559,7 +576,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
       pointCount: 0,
       linkCount: 0,
       keptLinks: null,
-      draggedPointIndex: null,
+      drag: null,
       holdsHover: false,
       // Step the simulation exactly once per animation frame, independent of
       // draw passes (draw runs per viewport)
@@ -636,29 +653,31 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   public draw (opts: {
-    shaderModuleProps?: { picking?: { isActive?: number | boolean } };
-    parameters?: { blendColor?: number[] };
+    shaderModuleProps?: { picking?: { isActive?: number | boolean }; project?: { devicePixelRatio?: number } };
+    renderPassParameters?: RenderPassParameters;
   }): void {
-    const { graph, isReady } = this.state
-    if (!graph || !isReady) return
+    const { graph } = this.state
+    if (!graph || !this._canUseGraph()) return
 
     const { viewport } = this.context
     const view = this._viewTransform(graph, viewport)
     if (!view) return
     graph.setViewTransform(view, [viewport.width, viewport.height])
-    if (opts.shaderModuleProps?.picking?.isActive) {
+    // Draw at the current Deck viewport's backing scale. An app-supplied
+    // Graph can have a different configured pixel ratio on the same device.
+    const drawOptions = {
+      pixelRatio: opts.shaderModuleProps?.project?.devicePixelRatio ?? this._pixelRatio(),
       // deck's pick pass: cosmos draws its picking colors with the alpha deck uses to tell
       // layers apart (the pass's blend constant), links offset past the points so one layer
       // carries both index spaces — getPickingInfo splits them again
-      graph.drawToRenderPass(this.context.renderPass, {
-        picking: {
-          alpha: opts.parameters?.blendColor?.[3] ?? 1,
+      picking: opts.shaderModuleProps?.picking?.isActive
+        ? {
+          alpha: opts.renderPassParameters?.blendConstant?.[3] ?? 1,
           linkIndexOffset: graph.graph.pointsNumber ?? 0,
-        },
-      })
-      return
+        }
+        : undefined,
     }
-    graph.drawToRenderPass(this.context.renderPass)
+    graph.drawToRenderPass(this.context.renderPass, drawOptions)
   }
 
   public getPickingInfo ({ info }: GetPickingInfoParams): CosmosGraphPickingInfo {
@@ -684,37 +703,39 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     const picked = info as CosmosGraphPickingInfo
     if (!enablePointDrag || !graph || picked.elementType !== 'point' || info.index < 0) return false
 
+    this._cancelDrag()
     // A direct field write: per-gesture state must not re-run the layer's update
-    this.state.draggedPointIndex = info.index
+    this.state.drag = { graph, index: info.index, wasPinned: graph.isPointPinned(info.index) }
     graph.setPinnedPoint(info.index, true)
     if (dragReheatAlpha !== null) graph.start(dragReheatAlpha)
     // A grabbed point must not also pan the view
     event.stopImmediatePropagation?.()
-    this.props.onPointDragStart?.(picked)
+    this.props.onPointDragStart?.(dragPickingInfo(picked, event))
     return true
   }
 
   public onDrag (info: PickingInfo, event: DragGestureEvent): boolean {
-    const { graph, draggedPointIndex } = this.state
-    if (!graph || draggedPointIndex === null) return false
+    const { drag } = this.state
+    if (!drag) return false
 
-    const position = this._dragPosition(graph, info)
-    if (position) graph.setPointPosition(draggedPointIndex, position[0], position[1])
+    const picked = dragPickingInfo(info, event)
+    const position = this._dragPosition(drag.graph, picked)
+    if (position) drag.graph.setPointPosition(drag.index, position[0], position[1])
     event.stopImmediatePropagation?.()
     // Repaint even when the simulation is settled and the ticker is idle
     ;(this.getCurrentLayer() ?? this).setNeedsRedraw()
-    this.props.onPointDrag?.(info as CosmosGraphPickingInfo)
+    this.props.onPointDrag?.(picked)
     return true
   }
 
   public onDragEnd (info: PickingInfo, event: DragGestureEvent): boolean {
-    const { graph, draggedPointIndex } = this.state
-    if (!graph || draggedPointIndex === null) return false
+    const { drag } = this.state
+    if (!drag) return false
 
-    if (this.props.unpinOnDragEnd) graph.setPinnedPoint(draggedPointIndex, false)
-    this.state.draggedPointIndex = null
+    this.state.drag = null
+    if (this.props.unpinOnDragEnd) drag.graph.setPinnedPoint(drag.index, false)
     event.stopImmediatePropagation?.()
-    this.props.onPointDragEnd?.(info as CosmosGraphPickingInfo)
+    this.props.onPointDragEnd?.(dragPickingInfo(info, event))
     return true
   }
 
@@ -755,7 +776,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   public getBounds (): [number[], number[]] | null {
     const { state } = this
     const graph = state?.graph
-    const positions = graph?.getPointPositionTexture()
+    const positions = graph?.backend === 'webgpu' ? graph.getPointPositionBuffer() : graph?.getPointPositionTexture()
     if (graph && positions && positions.pointCount > 0) {
       if (positions.version !== state.measuredBoundsVersion && !state.isMeasuringBounds) this._measureBounds(graph, positions.version)
       if (state.measuredBounds !== undefined) return state.measuredBounds ?? this._spaceSquare()
@@ -786,8 +807,8 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * `highlightColor` does not apply.
    */
   protected _updateAutoHighlight (info: PickingInfo): void {
-    const { graph, isReady } = this.state
-    if (!graph || !isReady) return
+    const { graph } = this.state
+    if (!graph || !this._canUseGraph()) return
     const type = info.picked && info.index >= 0 ? (info as CosmosGraphPickingInfo).elementType : undefined
     const pointIndex = type === 'point' ? info.index : undefined
     const linkIndex = type === 'link' ? info.index : undefined
@@ -806,7 +827,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * in. Pixels are relative to that viewport. Where the view cannot be derived the
    * point stays where it is.
    */
-  private _dragPosition (graph: Graph, info: PickingInfo): [number, number] | null {
+  private _dragPosition (graph: Graph<boolean>, info: PickingInfo): [number, number] | null {
     const viewport = info.viewport ?? this.context.viewport
     const view = this._viewTransform(graph, viewport)
     if (!view) return null
@@ -814,10 +835,25 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     return [(info.x - viewport.x - view.originX) / view.k, (view.originY - (info.y - viewport.y)) / view.k]
   }
 
+  private _cancelDrag (): void {
+    const { drag } = this.state
+    if (!drag) return
+    this.state.drag = null
+    drag.graph.setPinnedPoint(drag.index, drag.wasPinned)
+  }
+
+  private _canUseGraph (): boolean {
+    const { state } = this
+    return Boolean(state?.isReady && (!this.props.points || state.hasLoaded))
+  }
+
   /** Adopts the provided graph, or creates a headless one on deck's device when `provided` is `null`. */
-  private _attachGraph (provided: Graph | null): void {
+  private _attachGraph (provided: Graph<boolean> | null): void {
     const { device } = this.context
-    const graph = provided ?? new Graph(null, this._graphConfig(), Promise.resolve(device))
+    const graph = provided ?? new Graph(null, {
+      ...this._graphConfig(),
+      webgpu: device.type === 'webgpu',
+    }, Promise.resolve(device))
     this.setState({
       graph,
       providedGraph: provided,
@@ -843,8 +879,12 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
         return
       }
       // Only now may the layer touch the graph's data
-      if (layer.state.isIngestPending) {
-        layer.state.isIngestPending = false
+      // Mark it ready before loading so the same Graph can retry a failed upload.
+      const loadPending = layer.state.isIngestPending
+      layer.setState({ isReady: true, isIngestPending: false })
+      if (!loadPending) return
+
+      try {
         layer._load({
           pointsChanged: true,
           linksChanged: true,
@@ -856,8 +896,9 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
           linkColorUnset: false,
           linkWidthUnset: false,
         })
+      } catch (error) {
+        layer.raiseError(error instanceof Error ? error : new Error(String(error)), 'loading initial graph data')
       }
-      layer.setState({ isReady: true })
     }).catch((error: Error) => {
       console.error('@cosmos.gl/deck-layers: the graph failed to initialize', error)
     })
@@ -868,6 +909,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * the hover this layer put on it. deck sends no leave to a layer it removes.
    */
   private _releaseGraph (): void {
+    this._cancelDrag()
     const { graph, providedGraph, holdsHover } = this.state
     if (graph && providedGraph) {
       if (holdsHover) {
@@ -877,7 +919,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     } else if (graph) graph.destroy()
     this.state.graph = undefined
     this.state.holdsHover = false
-    // Another graph's texture versions would not mean the same box
+    // Another graph's position versions would not mean the same box
     this.state.measuredBounds = undefined
     this.state.measuredBoundsVersion = undefined
     this.state.isMeasuringBounds = false
@@ -885,11 +927,11 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
 
   /**
    * Starts one asynchronous read of the live positions and keeps its box for `getBounds`,
-   * stamped with the texture version the read was asked at. A read that lands after the
+   * stamped with the position version the read was asked at. A read that lands after the
    * layer let go of the graph is dropped; an empty result (nothing to read, or the point
    * count changed under the copy) leaves the box as it was, and the next call asks again.
    */
-  private _measureBounds (graph: Graph, version: number): void {
+  private _measureBounds (graph: Graph<boolean>, version: number): void {
     const { state } = this
     const serial = state.loadSerial
     state.isMeasuringBounds = true
@@ -1013,7 +1055,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
    * adjustment). The space origin's pixel is returned too, for mapping the other way.
    */
   private _viewTransform (
-    graph: Graph,
+    graph: Graph<boolean>,
     viewport: Viewport
   ): { k: number; x: number; y: number; originX: number; originY: number } | null {
     // The engine's own origin, not the config's: it is what cosmos draws with, and it stays
@@ -1063,8 +1105,10 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
   }
 
   private _onTimelineTick (time: number): void {
-    const { graph, isReady } = this.state ?? {}
-    if (!graph || !isReady || !graph.isSimulationRunning) return
+    // The animation survives layer replacements. Read the current layer's points prop when checking readiness.
+    const layer = (this.getCurrentLayer() ?? this) as CosmosGraphLayer<PointDataT, LinkDataT>
+    const graph = layer.state?.graph
+    if (!graph || !layer._canUseGraph() || !graph.isSimulationRunning) return
     // One step per frame per graph, however many layers draw it — and none while a bounds
     // read of any of them is on its way, which would otherwise wait for the step (getBounds)
     if (steppedAt.get(graph) !== time && !pendingBoundsReads.get(graph)) {
@@ -1073,7 +1117,7 @@ export class CosmosGraphLayer<PointDataT = unknown, LinkDataT = unknown> extends
     }
     // Repaint the frame this step just computed; when the simulation settles,
     // the flag stops being set and deck goes idle on its own
-    ;(this.getCurrentLayer() ?? this).setNeedsRedraw()
+    layer.setNeedsRedraw()
   }
 
   /**
