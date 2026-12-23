@@ -131,8 +131,9 @@ void main() {
         float aa = max(fwidth(phase), 1e-4) * (EDGE_RAMP_PX * 0.5);
         coverage *= strokeMask(phase, linkDashLength, period, aa);
       } else {
-        // Dotted: round dots sized to the stroke, the quad less its ramp; spaced by diameter + gap.
-        float diameter = vLinkDashWidth * (1.0 - smoothing);
+        // The quad also includes the arrowhead width and the antialiasing ramp.
+        float bodyShare = useArrow > 0.5 ? 1.0 - arrowWidthFactor : 1.0;
+        float diameter = vLinkDashWidth * bodyShare * (1.0 - smoothing);
         if (linkBlending < 0.5) {
           // Unblended keeps only pixels whose centre is inside the dot. A dot under √2 device
           // px can miss every pixel centre and vanish; at √2 it always holds one. Pattern units
