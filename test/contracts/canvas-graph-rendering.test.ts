@@ -430,6 +430,29 @@ describe('drawing and sampling a canvas graph', () => {
     linkDashGap: 8,
   }
 
+  it.each([1, 2])('keeps a 12 px dot period when adding an arrow, DPR %i', async pixelRatio => {
+    const { graph, host, cleanup } = mountedGraph({
+      ...growthLinkConfig,
+      pixelRatio,
+      linkBlending: false,
+      linkDefaultStyle: LinkStyle.Dotted,
+      linkDefaultWidth: 6,
+      linkDashGap: 6,
+      linkArrowsSizeScale: 1,
+    }, twoPointLink())
+    try {
+      await graph.ready
+      const [x, y] = graph.spaceToScreenPosition([2000, 2048])
+      for (const linkDefaultArrows of [false, true]) {
+        graph.setConfigPartial({ linkDefaultArrows })
+        graph.renderOneFrame()
+        const read = canvasPixelReader(host)
+        const shaft = [6, 12, 18, 24, 30].map(dx => read((x + dx) * pixelRatio, y * pixelRatio)[1])
+        expect(shaft).toEqual([255, 0, 255, 0, 255])
+      }
+    } finally { cleanup() }
+  })
+
   it.each([
     { name: 'a dashed link pattern', defaults: { linkDefaultStyle: LinkStyle.Dashed } },
     { name: 'a link arrowhead', defaults: { linkDefaultArrows: true } },
