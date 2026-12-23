@@ -1,1 +1,598 @@
-<svg fill="none" height="330" viewBox="0 0 1201 330" width="1201" xmlns="http://www.w3.org/2000/svg"><g fill="#bfb5ff"><path d="m64.4999 230.871c-12.02 0-22.91-2.5-32.68-7.51s-17.49-12.27-23.16-21.79c-5.68-9.52-8.509998-21.03-8.509998-34.56v-3.51c0-13.52 2.839998-25.04 8.509998-34.56 5.68-9.52 13.4-16.78 23.16-21.79 9.77-5.01 20.66-7.5101 32.68-7.5101s22.04 2.0901 30.55 6.2601c8.5101 4.17 15.4001 9.89 20.6601 17.15s8.72 15.49 10.39 24.67l-30.5501 6.51c-.67-5.01-2.17-9.51-4.51-13.52s-5.63-7.18-9.89-9.52c-4.26-2.33-9.56-3.51-15.9-3.51s-12.06 1.38-17.15 4.13-9.1 6.85-12.02 12.27c-2.92 5.43-4.38 12.06-4.38 19.91v2.5c0 7.85 1.46 14.49 4.38 19.91 2.92 5.43 6.93 9.52 12.02 12.27s10.8 4.13 17.15 4.13c9.52 0 16.73-2.46 21.66-7.39 4.92-4.92 8.05-11.4 9.39-19.41l30.5501 7.26c-2.17 8.85-5.89 16.9-11.14 24.17-5.26 7.26-12.15 12.98-20.6601 17.15-8.52 4.17-18.7 6.26-30.55 6.26z"/><path d="m212 230.871c-12.36 0-23.46-2.5-33.31-7.51s-17.62-12.27-23.29-21.79c-5.68-9.52-8.52-20.95-8.52-34.31v-4c0-13.36 2.84-24.79 8.52-34.31 5.67-9.52 13.44-16.78 23.29-21.79s20.95-7.5101 33.31-7.5101 23.45 2.5001 33.3 7.5101 17.61 12.27 23.29 21.79c5.67 9.52 8.52 20.95 8.52 34.31v4c0 13.36-2.84 24.79-8.52 34.31s-13.44 16.78-23.29 21.79-20.95 7.51-33.3 7.51zm0-28.05c9.68 0 17.69-3.13 24.04-9.39s9.52-15.23 9.52-26.92v-2.5c0-11.68-3.13-20.66-9.39-26.92s-14.32-9.39-24.16-9.39-17.7 3.13-24.04 9.39c-6.35 6.26-9.52 15.24-9.52 26.92v2.5c0 11.69 3.17 20.66 9.52 26.92 6.34 6.26 14.35 9.39 24.04 9.39z"/><path d="m357.74 230.871c-16.19 0-29.47-3.51-39.82-10.52s-16.61-17.03-18.78-30.05l29.05-7.51c1.17 5.85 3.13 10.44 5.89 13.77 2.75 3.34 6.17 5.72 10.27 7.14 4.09 1.42 8.55 2.13 13.4 2.13 7.34 0 12.77-1.29 16.28-3.88s5.26-5.8 5.26-9.64-1.67-6.8-5.01-8.89-8.68-3.8-16.02-5.14l-7.01-1.25c-8.68-1.67-16.61-3.96-23.79-6.89-7.18-2.92-12.94-6.97-17.28-12.15-4.34-5.17-6.51-11.85-6.51-20.03 0-12.35 4.51-21.83 13.52-28.42s20.87-9.8901 35.56-9.8901c13.85 0 25.37 3.0901 34.56 9.2701 9.18 6.18 15.19 14.27 18.03 24.29l-29.3 9.01c-1.34-6.34-4.05-10.85-8.14-13.52s-9.14-4-15.15-4-10.6 1.04-13.77 3.13c-3.18 2.09-4.76 4.97-4.76 8.64 0 4 1.66 6.97 5.01 8.89 3.34 1.92 7.85 3.38 13.53 4.38l7.01 1.25c9.35 1.67 17.82 3.88 25.42 6.64 7.59 2.75 13.61 6.68 18.03 11.77s6.64 11.98 6.64 20.66c0 13.02-4.72 23.08-14.15 30.17-9.44 7.1-22.08 10.64-37.94 10.64z"/><path d="m437.37 227.361v-124.21h31.05v13.52h4.51c2.17-4.17 5.76-7.8 10.77-10.89s11.6-4.63 19.78-4.63c8.85 0 15.94 1.72 21.29 5.14 5.34 3.42 9.43 7.89 12.27 13.4h4.51c2.84-5.34 6.84-9.77 12.02-13.27 5.17-3.51 12.52-5.26 22.04-5.26 7.68 0 14.65 1.63 20.91 4.88s11.27 8.18 15.03 14.77c3.75 6.6 5.63 14.9 5.63 24.92v81.64h-31.55v-79.38c0-6.84-1.75-11.98-5.26-15.4s-8.43-5.13-14.77-5.13c-7.18 0-12.73 2.3-16.65 6.88-3.93 4.59-5.89 11.14-5.89 19.66v73.37h-31.55v-79.38c0-6.84-1.75-11.98-5.26-15.4s-8.43-5.13-14.77-5.13c-7.18 0-12.73 2.3-16.65 6.88-3.92 4.59-5.89 11.14-5.89 19.66v73.37h-31.55z"/><path d="m710.33 230.871c-12.36 0-23.46-2.5-33.31-7.51s-17.62-12.27-23.29-21.79c-5.68-9.52-8.52-20.95-8.52-34.31v-4c0-13.36 2.84-24.79 8.52-34.31 5.67-9.52 13.44-16.78 23.29-21.79s20.95-7.5101 33.31-7.5101 23.45 2.5001 33.3 7.5101 17.61 12.27 23.29 21.79c5.67 9.52 8.52 20.95 8.52 34.31v4c0 13.36-2.84 24.79-8.52 34.31s-13.44 16.78-23.29 21.79-20.95 7.51-33.3 7.51zm0-28.05c9.68 0 17.69-3.13 24.04-9.39 6.34-6.26 9.52-15.23 9.52-26.92v-2.5c0-11.68-3.13-20.66-9.39-26.92s-14.32-9.39-24.16-9.39-17.7 3.13-24.04 9.39c-6.35 6.26-9.52 15.24-9.52 26.92v2.5c0 11.69 3.17 20.66 9.52 26.92 6.34 6.26 14.35 9.39 24.04 9.39z"/><path d="m856.07 230.871c-16.19 0-29.47-3.51-39.82-10.52s-16.61-17.03-18.78-30.05l29.05-7.51c1.17 5.85 3.13 10.44 5.89 13.77 2.75 3.34 6.17 5.72 10.27 7.14 4.09 1.42 8.55 2.13 13.4 2.13 7.34 0 12.77-1.29 16.28-3.88s5.26-5.8 5.26-9.64-1.67-6.8-5.01-8.89-8.68-3.8-16.02-5.14l-7.01-1.25c-8.68-1.67-16.61-3.96-23.79-6.89-7.18-2.92-12.94-6.97-17.28-12.15-4.34-5.17-6.51-11.85-6.51-20.03 0-12.35 4.51-21.83 13.52-28.42s20.87-9.8901 35.56-9.8901c13.85 0 25.37 3.0901 34.56 9.2701 9.18 6.18 15.19 14.27 18.03 24.29l-29.3 9.01c-1.34-6.34-4.05-10.85-8.14-13.52s-9.14-4-15.15-4-10.6 1.04-13.77 3.13c-3.18 2.09-4.76 4.97-4.76 8.64 0 4 1.66 6.97 5.01 8.89 3.34 1.92 7.85 3.38 13.53 4.38l7.01 1.25c9.35 1.67 17.82 3.88 25.42 6.64 7.59 2.75 13.61 6.68 18.03 11.77s6.63 11.98 6.63 20.66c0 13.02-4.72 23.08-14.15 30.17-9.44 7.1-22.08 10.64-37.94 10.64z"/><path d="m955.73 230.871c-6.85 0-12.56-2.21-17.15-6.64-4.6-4.42-6.89-10.14-6.89-17.15s2.29-12.73 6.89-17.15c4.59-4.42 10.31-6.64 17.15-6.64s12.27 2.21 16.78 6.64 6.76 10.14 6.76 17.15-2.26 12.73-6.76 17.15c-4.51 4.42-10.1 6.64-16.78 6.64z"/><path d="m1002.81 165.761v-4.01c0-13.02 2.59-24.16 7.76-33.43s12.06-16.36 20.66-21.29c8.6-4.92 17.98-7.3901 28.17-7.3901 11.35 0 19.95 2.0001 25.79 6.0101s10.1 8.18 12.77 12.52h4.51v-15.03h31.05v146.25c0 8.52-2.51 15.32-7.51 20.41-5.01 5.09-11.69 7.64-20.04 7.64h-83.14v-27.55h72.12c4.67 0 7.01-2.51 7.01-7.51v-32.3h-4.51c-1.67 2.67-4.01 5.38-7.01 8.14-3 2.75-7.01 5.05-12.02 6.88-5.01 1.84-11.35 2.75-19.03 2.75-10.19 0-19.57-2.46-28.17-7.39-8.6-4.92-15.49-12.02-20.66-21.28-5.18-9.27-7.76-20.41-7.76-33.43zm65.61 34.56c9.68 0 17.78-3.09 24.29-9.27 6.51-6.17 9.77-14.86 9.77-26.04v-2.51c0-11.35-3.22-20.07-9.64-26.17-6.43-6.09-14.57-9.14-24.42-9.14s-17.78 3.05-24.29 9.14c-6.51 6.1-9.77 14.82-9.77 26.17v2.51c0 11.18 3.26 19.87 9.77 26.04 6.51 6.18 14.61 9.27 24.29 9.27z"/><path d="m1168.59 227.361v-175.3002h31.55v175.3002z"/></g><path d="m290.038 249.682-20.072 16.854 52.48 62.499 20.072-16.855z" fill="#ff82c6"/><path d="m227.357 276.891-26.206.475.79 43.503 26.206-.475z" fill="#ff82c6"/><path d="m150.227 250.621-118.102 49.718 10.1694 24.157 118.1016-49.718z" fill="#ff82c6"/><path d="m100.052.96511-20.072 16.85449 52.48 62.4986 20.072-16.8545z" fill="#ff82c6"/><path d="m220.526 9.16783-26.205.47572.79 43.50285 26.205-.4757z" fill="#ff82c6"/><path d="m380.22 5.38982-118.102 49.71808 10.17 24.1567 118.101-49.7181z" fill="#ff82c6"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -91 1211.71 182" role="img">
+  <title>cosmos.gl — Unbounded 460</title>
+  <desc>Overlapping circles form a cosmos flower, then rearrange into a spiral galaxy, a point cloud and a small network graph.</desc>
+  <style>
+    .cosmos-flower {
+      --cycle: 12s;
+      --pink: #ff82c6;
+      --orchid: #e698e3;
+      --gold: #ffcb55;
+      --violet: #bfb5ff;
+      --rose: #ffa0ae;
+      --periwinkle: #8c7bff;
+      fill: var(--pink);
+    }
+    .cosmos-core { fill: var(--gold) }
+
+    /* Four shapes, three seconds each. The same 67 circles per petal
+       form the flower, spiral galaxy, point cloud and network. */
+    @keyframes cosmos-route {
+      0%, 17%, 100% { transform: var(--a); fill: var(--pink) }
+      25%, 42% { transform: var(--star); fill: var(--starlight) }
+      50%, 67% { transform: var(--b); fill: var(--cloud) }
+      58.5% { transform: var(--b) var(--drift) }
+      75%, 92% { transform: rotate(0deg) var(--network); fill: var(--node-color, var(--violet)) }
+      83.5% { transform: rotate(0deg) var(--network-shift) }
+    }
+    @keyframes cosmos-radius {
+      0%, 17%, 100% { r: var(--ra) }
+      25%, 42% { r: var(--rg) }
+      50%, 67% { r: var(--rb) }
+      75%, 92% { r: var(--node-size, 1.85px) }
+      19%, 23%, 44%, 48%, 69%, 73%, 94%, 98% { r: var(--travel) }
+    }
+    @keyframes cosmos-center {
+      0%, 17%, 50%, 100% { r: 10px }
+      25%, 42% { r: 7px }
+    }
+    @keyframes cosmos-spin {
+      0%, 17%, 100% { scale: 1 }
+      8.5% { scale: 1.035 }
+      0%, 50%, 100% { transform: rotate(0deg) }
+      17% { transform: rotate(-9deg) }
+      22.5% { transform: rotate(-23deg); animation-timing-function: linear }
+      42.5% { transform: rotate(17deg) }
+      67.5% { transform: rotate(-9deg) }
+      75% { transform: rotate(-3deg) }
+      92% { transform: rotate(5deg) }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .cosmos-mote {
+        animation: cosmos-route var(--cycle) cubic-bezier(.5,0,.44,1) var(--delay) infinite,
+                   cosmos-radius var(--cycle) ease-in-out var(--delay) infinite;
+      }
+      .cosmos-disk { animation: cosmos-spin var(--cycle) ease-in-out infinite }
+      .cosmos-core { animation: cosmos-center var(--cycle) ease-in-out infinite }
+    }
+
+    /* Each set of star positions is mirrored across the nucleus. */
+    .cosmos-arm-0 {
+      --drift: translate(1.5px, -2.2px);
+      --s0:rotate(45deg) translate(0px,-9.9px);
+      --s1:rotate(30.41deg) translate(0px,-12.28px);
+      --s2:rotate(14.77deg) translate(0px,-14.46px);
+      --s3:rotate(14.32deg) translate(0px,-10.17px);
+      --s4:rotate(6.75deg) translate(0px,-14.18px);
+      --s5:rotate(-16.4deg) translate(0px,-11.1px);
+      --s6:rotate(-14.56deg) translate(0px,-13.55px);
+      --s7:rotate(-0.16deg) translate(0px,-13.18px);
+      --s8:rotate(-33.76deg) translate(0px,-18.72px);
+      --s9:rotate(-47.91deg) translate(0px,-14.22px);
+      --s10:rotate(-40.45deg) translate(0px,-14.3px);
+      --s11:rotate(-48.07deg) translate(0px,-14.75px);
+      --s12:rotate(-57.19deg) translate(0px,-17.92px);
+      --s13:rotate(-64.76deg) translate(0px,-17.36px);
+      --s14:rotate(-66.38deg) translate(0px,-17.83px);
+      --s15:rotate(-95.17deg) translate(0px,-16.56px);
+      --s16:rotate(-98.1deg) translate(0px,-22.33px);
+      --s17:rotate(-81.36deg) translate(0px,-17.08px);
+      --s18:rotate(-85.78deg) translate(0px,-23.55px);
+      --s19:rotate(76.19deg) translate(0px,-26.26px);
+      --s20:rotate(-90.11deg) translate(0px,-25.6px);
+      --s21:rotate(-93.3deg) translate(0px,-23.89px);
+      --s22:rotate(77.53deg) translate(0px,-26.85px);
+      --s23:rotate(77.43deg) translate(0px,-28.95px);
+      --s24:rotate(73.48deg) translate(0px,-24.57px);
+      --s25:rotate(51.6deg) translate(0px,-29.74px);
+      --s26:rotate(70.8deg) translate(0px,-24.33px);
+      --s27:rotate(50.2deg) translate(0px,-29.79px);
+      --s28:rotate(50.84deg) translate(0px,-27px);
+      --s29:rotate(35.69deg) translate(0px,-25.13px);
+      --s30:rotate(46.11deg) translate(0px,-31.92px);
+      --s31:rotate(46.95deg) translate(0px,-35.87px);
+      --s32:rotate(37.82deg) translate(0px,-31.71px);
+      --s33:rotate(24.62deg) translate(0px,-34.58px);
+      --s34:rotate(28.71deg) translate(0px,-36.9px);
+      --s35:rotate(14.74deg) translate(0px,-35.66px);
+      --s36:rotate(24.33deg) translate(0px,-35.03px);
+      --s37:rotate(15.31deg) translate(0px,-33.53px);
+      --s38:rotate(15.62deg) translate(0px,-38.11px);
+      --s39:rotate(10.31deg) translate(0px,-35.93px);
+      --s40:rotate(-14.24deg) translate(0px,-34.76px);
+      --s41:rotate(7.21deg) translate(0px,-37px);
+      --s42:rotate(-14.18deg) translate(0px,-38.41px);
+      --s43:rotate(-13.84deg) translate(0px,-37.28px);
+      --s44:rotate(-2.75deg) translate(0px,-36.52px);
+      --s45:rotate(-28.84deg) translate(0px,-39.56px);
+      --s46:rotate(-24.18deg) translate(0px,-37.17px);
+      --s47:rotate(-33.08deg) translate(0px,-41.68px);
+      --s48:rotate(-20.99deg) translate(0px,-40.36px);
+      --s49:rotate(-28.67deg) translate(0px,-42.81px);
+      --s50:rotate(-32.64deg) translate(0px,-45.46px);
+      --s51:rotate(-37.53deg) translate(0px,-42.35px);
+      --s52:rotate(-46.3deg) translate(0px,-40.15px);
+      --s53:rotate(-48.58deg) translate(0px,-45.52px);
+      --s54:rotate(-52.06deg) translate(0px,-48.41px);
+      --s55:rotate(-63.14deg) translate(0px,-48.87px);
+      --s56:rotate(-62.89deg) translate(0px,-44.48px);
+      --s57:rotate(-71.25deg) translate(0px,-46.76px);
+      --s58:rotate(-68.67deg) translate(0px,-46.71px);
+      --s59:rotate(-72.2deg) translate(0px,-49.42px);
+      --s60:rotate(-73.35deg) translate(0px,-52.44px);
+      --s61:rotate(-79.63deg) translate(0px,-54.27px);
+      --s62:rotate(-78.31deg) translate(0px,-55.57px);
+      --s63:rotate(-85.03deg) translate(0px,-54.12px);
+      --s64:rotate(-88.03deg) translate(0px,-56.19px);
+      --s65:rotate(-91.4deg) translate(0px,-57.22px);
+      --s66:rotate(-96.32deg) translate(0px,-52.84px);
+    }
+    .cosmos-arm-1 {
+      --drift: translate(-1.9px, 1.2px);
+      --s0:rotate(14.81deg) translate(0px,-11.72px);
+      --s1:rotate(-25.37deg) translate(0px,-9.41px);
+      --s2:rotate(-41.02deg) translate(0px,-9.41px);
+      --s3:rotate(-36.56deg) translate(0px,-10px);
+      --s4:rotate(-34.31deg) translate(0px,-11.73px);
+      --s5:rotate(-62.91deg) translate(0px,-11.78px);
+      --s6:rotate(-71.25deg) translate(0px,-11.43px);
+      --s7:rotate(-59.12deg) translate(0px,-13.7px);
+      --s8:rotate(-76.47deg) translate(0px,-10.32px);
+      --s9:rotate(-80.26deg) translate(0px,-12.45px);
+      --s10:rotate(79.57deg) translate(0px,-14.08px);
+      --s11:rotate(-84.93deg) translate(0px,-16.9px);
+      --s12:rotate(74.64deg) translate(0px,-18.41px);
+      --s13:rotate(76.6deg) translate(0px,-17.39px);
+      --s14:rotate(67.54deg) translate(0px,-15.22px);
+      --s15:rotate(68.61deg) translate(0px,-21.4px);
+      --s16:rotate(64.14deg) translate(0px,-14.69px);
+      --s17:rotate(52.41deg) translate(0px,-21.39px);
+      --s18:rotate(46.09deg) translate(0px,-28px);
+      --s19:rotate(33.65deg) translate(0px,-18.99px);
+      --s20:rotate(41.13deg) translate(0px,-23.75px);
+      --s21:rotate(34.12deg) translate(0px,-23.52px);
+      --s22:rotate(25.96deg) translate(0px,-24.47px);
+      --s23:rotate(16.75deg) translate(0px,-24.04px);
+      --s24:rotate(14.76deg) translate(0px,-24.34px);
+      --s25:rotate(20.23deg) translate(0px,-24.92px);
+      --s26:rotate(7.14deg) translate(0px,-25.31px);
+      --s27:rotate(16.65deg) translate(0px,-32.07px);
+      --s28:rotate(2.96deg) translate(0px,-28.32px);
+      --s29:rotate(-3.31deg) translate(0px,-25.08px);
+      --s30:rotate(-1.36deg) translate(0px,-25.46px);
+      --s31:rotate(-2.54deg) translate(0px,-34.32px);
+      --s32:rotate(1.02deg) translate(0px,-32.89px);
+      --s33:rotate(-20.99deg) translate(0px,-32.46px);
+      --s34:rotate(-14.54deg) translate(0px,-35.41px);
+      --s35:rotate(-20.75deg) translate(0px,-35.86px);
+      --s36:rotate(-31.02deg) translate(0px,-31.95px);
+      --s37:rotate(-31.61deg) translate(0px,-33.45px);
+      --s38:rotate(-33.39deg) translate(0px,-31.68px);
+      --s39:rotate(-36.15deg) translate(0px,-33.93px);
+      --s40:rotate(-44.58deg) translate(0px,-34.61px);
+      --s41:rotate(-48.28deg) translate(0px,-37.08px);
+      --s42:rotate(-47.1deg) translate(0px,-38.74px);
+      --s43:rotate(-62.47deg) translate(0px,-35.48px);
+      --s44:rotate(-59.06deg) translate(0px,-35.59px);
+      --s45:rotate(-70.61deg) translate(0px,-41.36px);
+      --s46:rotate(-79.34deg) translate(0px,-41.07px);
+      --s47:rotate(-71.18deg) translate(0px,-39.42px);
+      --s48:rotate(-67.77deg) translate(0px,-42.96px);
+      --s49:rotate(-79.71deg) translate(0px,-37.95px);
+      --s50:rotate(-79.54deg) translate(0px,-41.52px);
+      --s51:rotate(-92.32deg) translate(0px,-43.15px);
+      --s52:rotate(-85.83deg) translate(0px,-40.56px);
+      --s53:rotate(-95.9deg) translate(0px,-43.87px);
+      --s54:rotate(-99.07deg) translate(0px,-46.58px);
+      --s55:rotate(-95.41deg) translate(0px,-45.44px);
+      --s56:rotate(70.41deg) translate(0px,-44.66px);
+      --s57:rotate(66.65deg) translate(0px,-53.02px);
+      --s58:rotate(65.07deg) translate(0px,-48.53px);
+      --s59:rotate(57deg) translate(0px,-51.89px);
+      --s60:rotate(62.09deg) translate(0px,-50.14px);
+      --s61:rotate(55.03deg) translate(0px,-52.77px);
+      --s62:rotate(55.64deg) translate(0px,-55.71px);
+      --s63:rotate(47.52deg) translate(0px,-56.76px);
+      --s64:rotate(48.36deg) translate(0px,-55.68px);
+      --s65:rotate(39.6deg) translate(0px,-57.65px);
+      --s66:rotate(34.32deg) translate(0px,-57.3px);
+    }
+    .cosmos-arm-2 {
+      --drift: translate(-1.3px, -1.8px);
+      --s0:rotate(-65.11deg) translate(0px,-9.03px);
+      --s1:rotate(-68.15deg) translate(0px,-10.45px);
+      --s2:rotate(-91.46deg) translate(0px,-12.37px);
+      --s3:rotate(-90.81deg) translate(0px,-10.5px);
+      --s4:rotate(-95.31deg) translate(0px,-9.73px);
+      --s5:rotate(-97.39deg) translate(0px,-12.97px);
+      --s6:rotate(68.32deg) translate(0px,-14.03px);
+      --s7:rotate(74.68deg) translate(0px,-12.97px);
+      --s8:rotate(69.2deg) translate(0px,-17.42px);
+      --s9:rotate(49.32deg) translate(0px,-15.33px);
+      --s10:rotate(37.65deg) translate(0px,-16.73px);
+      --s11:rotate(-19.77deg) translate(0px,-17.54px);
+      --gr11:0.8890528033515439px;
+      --s12:rotate(27.17deg) translate(0px,-16.32px);
+      --s13:rotate(31.12deg) translate(0px,-22.43px);
+      --s14:rotate(12.78deg) translate(0px,-23.79px);
+      --s15:rotate(14.32deg) translate(0px,-19.78px);
+      --s16:rotate(18.22deg) translate(0px,-34px);
+      --gr16:1.3907920818971469px;
+      --s17:rotate(15.88deg) translate(0px,-23.13px);
+      --s18:rotate(8.87deg) translate(0px,-24.16px);
+      --s19:rotate(3.63deg) translate(0px,-23.25px);
+      --s20:rotate(-3.58deg) translate(0px,-24.61px);
+      --s21:rotate(63.96deg) translate(0px,-21.18px);
+      --gr21:1.2071053043827413px;
+      --s22:rotate(-18.33deg) translate(0px,-25.94px);
+      --s23:rotate(-23.57deg) translate(0px,-28.37px);
+      --s24:rotate(-31.15deg) translate(0px,-29.15px);
+      --s25:rotate(-20.25deg) translate(0px,-28.39px);
+      --s26:rotate(18.25deg) translate(0px,-23.31px);
+      --gr26:0.8036063595777378px;
+      --s27:rotate(-46.33deg) translate(0px,-25.35px);
+      --s28:rotate(-44.17deg) translate(0px,-30.71px);
+      --s29:rotate(-50.47deg) translate(0px,-34.79px);
+      --s30:rotate(-50.74deg) translate(0px,-35.57px);
+      --s31:rotate(-19.23deg) translate(0px,-37.98px);
+      --gr31:1.0880859420569615px;
+      --s32:rotate(-59.82deg) translate(0px,-32.32px);
+      --s33:rotate(-56.67deg) translate(0px,-36.75px);
+      --s34:rotate(-52.8deg) translate(0px,-35.66px);
+      --s35:rotate(-64.1deg) translate(0px,-35.64px);
+      --s36:rotate(-62.48deg) translate(0px,-48.19px);
+      --gr36:1.0488634897023439px;
+      --s37:rotate(-73.77deg) translate(0px,-36.72px);
+      --s38:rotate(-81.41deg) translate(0px,-34.33px);
+      --s39:rotate(-87.38deg) translate(0px,-33.71px);
+      --s40:rotate(-89.16deg) translate(0px,-36.81px);
+      --s41:rotate(69.95deg) translate(0px,-35.4px);
+      --gr41:1.0789256836166605px;
+      --s42:rotate(-99.49deg) translate(0px,-33px);
+      --s43:rotate(68.04deg) translate(0px,-33.76px);
+      --s44:rotate(-88.16deg) translate(0px,-39.96px);
+      --s45:rotate(64.89deg) translate(0px,-37.88px);
+      --s46:rotate(-33.95deg) translate(0px,-29px);
+      --gr46:0.8991911384956912px;
+      --s47:rotate(70.72deg) translate(0px,-41.39px);
+      --s48:rotate(61.88deg) translate(0px,-40.6px);
+      --s49:rotate(54.59deg) translate(0px,-42.26px);
+      --s50:rotate(53.28deg) translate(0px,-39.67px);
+      --s51:rotate(-88.29deg) translate(0px,-35.77px);
+      --gr51:0.7903116533830762px;
+      --s52:rotate(53.24deg) translate(0px,-42.5px);
+      --s53:rotate(42.55deg) translate(0px,-46.25px);
+      --s54:rotate(38.67deg) translate(0px,-46.66px);
+      --s55:rotate(29.95deg) translate(0px,-46.3px);
+      --s56:rotate(-34.06deg) translate(0px,-46.36px);
+      --gr56:0.8239091748213395px;
+      --s57:rotate(30.07deg) translate(0px,-48.86px);
+      --s58:rotate(19.7deg) translate(0px,-49.08px);
+      --s59:rotate(23.88deg) translate(0px,-48.5px);
+      --s60:rotate(8.13deg) translate(0px,-50.7px);
+      --s61:rotate(59.35deg) translate(0px,-48.75px);
+      --gr61:0.7456158728124574px;
+      --s62:rotate(5.77deg) translate(0px,-51.44px);
+      --s63:rotate(-1.47deg) translate(0px,-53.58px);
+      --s64:rotate(0.98deg) translate(0px,-55.37px);
+      --s65:rotate(2.61deg) translate(0px,-52.42px);
+      --s66:rotate(-3.34deg) translate(0px,-51.96px);
+    }
+    .cosmos-arm-3 {
+      --drift: translate(2px, 1.6px);
+      --s0:rotate(65.2deg) translate(0px,-9.26px);
+      --s1:rotate(67.63deg) translate(0px,-12.25px);
+      --s2:rotate(58.51deg) translate(0px,-14.9px);
+      --s3:rotate(63.37deg) translate(0px,-13.07px);
+      --s4:rotate(57.22deg) translate(0px,-11.43px);
+      --s5:rotate(22.53deg) translate(0px,-12.21px);
+      --s6:rotate(19.06deg) translate(0px,-9.14px);
+      --s7:rotate(8.05deg) translate(0px,-13.55px);
+      --s8:rotate(13deg) translate(0px,-12.28px);
+      --s9:rotate(7.89deg) translate(0px,-16.59px);
+      --s10:rotate(37.73deg) translate(0px,-13.39px);
+      --gr10:1.3416008117208258px;
+      --s11:rotate(-20.47deg) translate(0px,-16.89px);
+      --s12:rotate(-14.84deg) translate(0px,-15.69px);
+      --s13:rotate(25.92deg) translate(0px,-19.59px);
+      --gr13:1.1199591598575933px;
+      --s14:rotate(-17.95deg) translate(0px,-17.12px);
+      --s15:rotate(-33.87deg) translate(0px,-18.78px);
+      --s16:rotate(-2.73deg) translate(0px,-21.67px);
+      --gr16:0.818377983567305px;
+      --s17:rotate(-51.35deg) translate(0px,-18.71px);
+      --s18:rotate(-31.38deg) translate(0px,-22.79px);
+      --s19:rotate(-31.25deg) translate(0px,-31.35px);
+      --gr19:1.2085620438773184px;
+      --s20:rotate(-50.62deg) translate(0px,-24.69px);
+      --s21:rotate(-60.19deg) translate(0px,-30.37px);
+      --s22:rotate(79.58deg) translate(0px,-31.32px);
+      --gr22:1.3832895624786616px;
+      --s23:rotate(-70.11deg) translate(0px,-29.18px);
+      --s24:rotate(-61.2deg) translate(0px,-26.57px);
+      --s25:rotate(-21.59deg) translate(0px,-32.94px);
+      --gr25:0.9743780382508411px;
+      --s26:rotate(-78.66deg) translate(0px,-27.26px);
+      --s27:rotate(-88.26deg) translate(0px,-30.75px);
+      --s28:rotate(34.55deg) translate(0px,-21.69px);
+      --gr28:0.8768825574209914px;
+      --s29:rotate(-89.03deg) translate(0px,-33.28px);
+      --s30:rotate(-95.09deg) translate(0px,-31.68px);
+      --s31:rotate(-14.46deg) translate(0px,-31.32px);
+      --gr31:1.3262877711849288px;
+      --s32:rotate(74.84deg) translate(0px,-29.5px);
+      --s33:rotate(73.11deg) translate(0px,-36.98px);
+      --s34:rotate(-67.11deg) translate(0px,-43.64px);
+      --gr34:1.0432079941872507px;
+      --s35:rotate(74.48deg) translate(0px,-34.08px);
+      --s36:rotate(64.14deg) translate(0px,-33.86px);
+      --s37:rotate(40.81deg) translate(0px,-38.26px);
+      --gr37:1.3208537826016544px;
+      --s38:rotate(61.33deg) translate(0px,-30.66px);
+      --s39:rotate(54.01deg) translate(0px,-32.31px);
+      --s40:rotate(44.22deg) translate(0px,-31.52px);
+      --gr40:0.9486562029579654px;
+      --s41:rotate(37.1deg) translate(0px,-37.92px);
+      --s42:rotate(38.3deg) translate(0px,-36.81px);
+      --s43:rotate(54.02deg) translate(0px,-34.12px);
+      --gr43:1.2300806263005362px;
+      --s44:rotate(38.29deg) translate(0px,-35.14px);
+      --s45:rotate(26.09deg) translate(0px,-36.71px);
+      --s46:rotate(-14.36deg) translate(0px,-26.11px);
+      --gr46:0.6975810310067609px;
+      --s47:rotate(15.52deg) translate(0px,-41.33px);
+      --s48:rotate(24.18deg) translate(0px,-37.98px);
+      --s49:rotate(-35.62deg) translate(0px,-43.65px);
+      --gr49:0.6814068626929075px;
+      --s50:rotate(12.04deg) translate(0px,-37.86px);
+      --s51:rotate(-0.35deg) translate(0px,-43.39px);
+      --s52:rotate(35.05deg) translate(0px,-49.32px);
+      --gr52:1.0167266868352889px;
+      --s53:rotate(0.24deg) translate(0px,-40.11px);
+      --s54:rotate(-4.85deg) translate(0px,-42.75px);
+      --s55:rotate(20.18deg) translate(0px,-37.26px);
+      --gr55:0.8588354752147571px;
+      --s56:rotate(-19.13deg) translate(0px,-45.47px);
+      --s57:rotate(-28.1deg) translate(0px,-52px);
+      --s58:rotate(30.71deg) translate(0px,-51.29px);
+      --gr58:1.1542845295211301px;
+      --s59:rotate(-27.7deg) translate(0px,-48.57px);
+      --s60:rotate(-28.57deg) translate(0px,-49.64px);
+      --s61:rotate(-1.47deg) translate(0px,-47.18px);
+      --gr61:1.1915284158037975px;
+      --s62:rotate(-40.53deg) translate(0px,-51.8px);
+      --s63:rotate(-40.96deg) translate(0px,-56.4px);
+      --s64:rotate(-41.89deg) translate(0px,-56.69px);
+      --s65:rotate(-47.54deg) translate(0px,-54.21px);
+      --s66:rotate(-42.43deg) translate(0px,-56.75px);
+    }
+
+    /* The network breaks the flower's rotational symmetry. Each petal supplies
+       two links (33 and 32 dots) and two dots for their nodes. The link endpoints
+       follow the nodes as the clusters move. Coordinates are local to each petal. */
+    .cosmos-mote:nth-child(-n+33) {
+      --network: translate(calc(var(--a1x) + var(--i) * var(--a1dx)), calc(var(--a1y) + var(--i) * var(--a1dy)));
+      --network-shift: translate(calc(var(--a2x) + var(--i) * var(--a2dx)), calc(var(--a2y) + var(--i) * var(--a2dy)));
+    }
+    .cosmos-mote:nth-child(n+34):nth-child(-n+65) {
+      --network: translate(calc(var(--b1x) + var(--i) * var(--b1dx)), calc(var(--b1y) + var(--i) * var(--b1dy)));
+      --network-shift: translate(calc(var(--b2x) + var(--i) * var(--b2dx)), calc(var(--b2y) + var(--i) * var(--b2dy)));
+    }
+    .cosmos-mote:nth-child(66) {
+      --network: var(--node1); --network-shift: var(--node1-shift);
+      --node-size: var(--node1-size); --node-color: var(--node1-color);
+    }
+    .cosmos-mote:nth-child(67) {
+      --network: var(--node2); --network-shift: var(--node2-shift);
+      --node-size: var(--node2-size); --node-color: var(--node2-color);
+    }
+    .cosmos-mote:nth-child(33n+1) { --i: 0 }
+    .cosmos-mote:nth-child(33n+2) { --i: 1 }
+    .cosmos-mote:nth-child(33n+3) { --i: 2 }
+    .cosmos-mote:nth-child(33n+4) { --i: 3 }
+    .cosmos-mote:nth-child(33n+5) { --i: 4 }
+    .cosmos-mote:nth-child(33n+6) { --i: 5 }
+    .cosmos-mote:nth-child(33n+7) { --i: 6 }
+    .cosmos-mote:nth-child(33n+8) { --i: 7 }
+    .cosmos-mote:nth-child(33n+9) { --i: 8 }
+    .cosmos-mote:nth-child(33n+10) { --i: 9 }
+    .cosmos-mote:nth-child(33n+11) { --i: 10 }
+    .cosmos-mote:nth-child(33n+12) { --i: 11 }
+    .cosmos-mote:nth-child(33n+13) { --i: 12 }
+    .cosmos-mote:nth-child(33n+14) { --i: 13 }
+    .cosmos-mote:nth-child(33n+15) { --i: 14 }
+    .cosmos-mote:nth-child(33n+16) { --i: 15 }
+    .cosmos-mote:nth-child(33n+17) { --i: 16 }
+    .cosmos-mote:nth-child(33n+18) { --i: 17 }
+    .cosmos-mote:nth-child(33n+19) { --i: 18 }
+    .cosmos-mote:nth-child(33n+20) { --i: 19 }
+    .cosmos-mote:nth-child(33n+21) { --i: 20 }
+    .cosmos-mote:nth-child(33n+22) { --i: 21 }
+    .cosmos-mote:nth-child(33n+23) { --i: 22 }
+    .cosmos-mote:nth-child(33n+24) { --i: 23 }
+    .cosmos-mote:nth-child(33n+25) { --i: 24 }
+    .cosmos-mote:nth-child(33n+26) { --i: 25 }
+    .cosmos-mote:nth-child(33n+27) { --i: 26 }
+    .cosmos-mote:nth-child(33n+28) { --i: 27 }
+    .cosmos-mote:nth-child(33n+29) { --i: 28 }
+    .cosmos-mote:nth-child(33n+30) { --i: 29 }
+    .cosmos-mote:nth-child(33n+31) { --i: 30 }
+    .cosmos-mote:nth-child(33n+32) { --i: 31 }
+    .cosmos-mote:nth-child(33n+33) { --i: 32 }
+
+    .cosmos-disk use:nth-child(1) {
+      --a1x:-15.826px; --a1y:-47.783px; --a1dx:-0.737px; --a1dy:0.492px;
+      --b1x:-38.727px; --b1y:-27.438px; --b1dx:0.469px; --b1dy:0.139px;
+      --a2x:-18.937px; --a2y:-46.956px; --a2dx:-0.637px; --a2dy:0.393px;
+      --b2x:-39.206px; --b2y:-28.804px; --b2dx:0.409px; --b2dy:0.23px;
+      --node1:translate(-44px,-29px); --node1-shift:translate(-44px,-31.5px);
+      --node1-size:7px; --node1-color:var(--pink);
+      --node2:translate(-44px,-29px); --node2-shift:translate(-44px,-31.5px);
+      --node2-size:3px; --node2-color:var(--pink);
+    }
+    .cosmos-disk use:nth-child(2) {
+      --a1x:-8.726px; --a1y:-45.724px; --a1dx:0.478px; --a1dy:0.451px;
+      --b1x:-7.232px; --b1y:-49.286px; --b1dx:0.838px; --b1dy:0.032px;
+      --a2x:-9.5px; --a2y:-43.719px; --a2dx:0.481px; --a2dy:0.306px;
+      --b2x:-8.643px; --b2y:-46.762px; --b2dx:0.997px; --b2dy:-0.017px;
+      --node1:translate(-12.728px,-49.497px); --node1-shift:translate(-14.142px,-46.669px);
+      --node1-size:7px; --node1-color:var(--pink);
+      --node2:translate(-12.728px,-49.497px); --node2-shift:translate(-14.142px,-46.669px);
+      --node2-size:3px; --node2-color:var(--pink);
+    }
+    .cosmos-disk use:nth-child(3) {
+      --a1x:-12.1px; --a1y:-34.2px; --a1dx:-0.107px; --a1dy:-0.366px;
+      --b1x:-7.395px; --b1y:-19.967px; --b1dx:0.143px; --b1dy:0.387px;
+      --a2x:-12.984px; --a2y:-37.284px; --a2dx:-0.021px; --a2dy:-0.326px;
+      --b2x:-9.599px; --b2y:-22.884px; --b2dx:0.204px; --b2dy:0.485px;
+      --node1:translate(-17px,-51px); --node1-shift:translate(-14px,-53px);
+      --node1-size:6.8px; --node1-color:var(--violet);
+      --node2:translate(-17px,-51px); --node2-shift:translate(-14px,-53px);
+      --node2-size:3px; --node2-color:var(--violet);
+    }
+    .cosmos-disk use:nth-child(4) {
+      --a1x:-24.747px; --a1y:-19.386px; --a1dx:0.142px; --a1dy:-0.741px;
+      --b1x:-14.423px; --b1y:-45.35px; --b1dx:0.527px; --b1dy:0.388px;
+      --a2x:-28.583px; --a2y:-19.614px; --a2dx:0.132px; --a2dy:-0.733px;
+      --b2x:-18.727px; --b2y:-45.268px; --b2dx:0.536px; --b2dy:0.409px;
+      --node1:translate(-19.092px,-48.79px); --node1-shift:translate(-23.335px,-48.79px);
+      --node1-size:7.3px; --node1-color:var(--pink);
+      --node2:translate(-26.163px,-12.021px); --node2-shift:translate(-29.911px,-12.233px);
+      --node2-size:9px; --node2-color:var(--pink);
+    }
+    .cosmos-disk use:nth-child(5) {
+      --a1x:-11.352px; --a1y:-19.677px; --a1dx:0.222px; --a1dy:0.385px;
+      --b1x:-11.455px; --b1y:-32.381px; --b1dx:0.291px; --b1dy:-0.524px;
+      --a2x:-12.85px; --a2y:-16.713px; --a2dx:0.24px; --a2dy:0.312px;
+      --b2x:-14.382px; --b2y:-29.191px; --b2dx:0.27px; --b2dy:-0.62px;
+      --node1:translate(-15px,-26px); --node1-shift:translate(-17.3px,-22.5px);
+      --node1-size:8.8px; --node1-color:var(--violet);
+      --node2:translate(0px,-53px); --node2-shift:translate(-4px,-53px);
+      --node2-size:6.5px; --node2-color:var(--pink);
+    }
+    .cosmos-disk use:nth-child(6) {
+      --a1x:9.978px; --a1y:-33.38px; --a1dx:0.54px; --a1dy:-0.171px;
+      --b1x:27.204px; --b1y:-41.624px; --b1dx:-0.958px; --b1dy:-0.274px;
+      --a2x:12.901px; --a2y:-34.083px; --a2dx:0.372px; --a2dy:-0.209px;
+      --b2x:24.254px; --b2y:-43.909px; --b2dx:-0.927px; --b2dy:-0.152px;
+      --node1:translate(31.82px,-40.305px); --node1-shift:translate(28.991px,-43.134px);
+      --node1-size:6.3px; --node1-color:var(--violet);
+      --node2:translate(31.82px,-40.305px); --node2-shift:translate(28.991px,-43.134px);
+      --node2-size:3px; --node2-color:var(--violet);
+    }
+    .cosmos-disk use:nth-child(7) {
+      --a1x:-15.199px; --a1y:-18.238px; --a1dx:0.305px; --a1dy:0.366px;
+      --b1x:-27.147px; --b1y:-26.274px; --b1dx:-0.31px; --b1dy:-0.099px;
+      --a2x:-12.896px; --a2y:-19.723px; --a2dx:0.258px; --a2dy:0.394px;
+      --b2x:-24.476px; --b2y:-26.598px; --b2dx:-0.388px; --b2dy:-0.031px;
+      --node1:translate(-20px,-24px); --node1-shift:translate(-17px,-26px);
+      --node1-size:9px; --node1-color:var(--pink);
+      --node2:translate(-42px,-31px); --node2-shift:translate(-42px,-28px);
+      --node2-size:7px; --node2-color:var(--pink);
+    }
+    .cosmos-disk use:nth-child(8) {
+      --a1x:23.458px; --a1y:-40.623px; --a1dx:-0.45px; --a1dy:0.3px;
+      --b1x:0.89px; --b1y:-8.453px; --b1dx:0.037px; --b1dy:-0.353px;
+      --a2x:20.669px; --a2y:-41.98px; --a2dx:-0.497px; --a2dy:0.34px;
+      --b2x:-0.447px; --b2y:-8.488px; --b2dx:-0.018px; --b2dy:-0.351px;
+      --node1:translate(28.284px,-43.841px); --node1-shift:translate(25.456px,-45.255px);
+      --node1-size:7.3px; --node1-color:var(--violet);
+      --node2:translate(2.828px,-26.87px); --node2-shift:translate(-1.414px,-26.87px);
+      --node2-size:9px; --node2-color:var(--pink);
+    }
+  </style>
+  <g class="cosmos-flower" transform="translate(83 0) scale(1.40678)" fill="#ff82c6">
+    <defs>
+      <g id="cosmos-particles">
+      <circle class="cosmos-mote" r="3.2" transform="rotate(0) translate(0 -18.2)" style="--delay:-50.5ms;--a:rotate(0deg) translate(0px,-18.2px);--b:rotate(4deg) var(--p5);--ra:3.2px;--rb:calc(var(--r5) * .65);--travel:1.62px;--cloud:var(--c5);--star:var(--s48);--rg:1.3931548694826286px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.45" transform="rotate(0) translate(-1.75 -18.45)" style="--delay:-25.5ms;--a:rotate(0deg) translate(-1.75px,-18.45px);--b:rotate(4deg) var(--p2);--ra:3.45px;--rb:calc(var(--r2) * .65);--travel:1.35px;--cloud:var(--c2);--star:var(--s3);--rg:1.3456790958061042px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.45" transform="rotate(0) translate(1.75 -18.45)" style="--delay:-47.5ms;--a:rotate(0deg) translate(1.75px,-18.45px);--b:rotate(4deg) var(--p1);--ra:3.45px;--rb:calc(var(--r1) * .65);--travel:1.28px;--cloud:var(--c1);--star:var(--s26);--rg:var(--gr26,2.6856435297628725px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.8" transform="rotate(-45) translate(-2.68 -20.4)" style="--delay:-69ms;--a:rotate(-45deg) translate(-2.68px,-20.4px);--b:rotate(4deg) var(--p2);--ra:3.8px;--rb:calc(var(--r2) * .65);--travel:1.19px;--cloud:var(--c2);--star:var(--s27);--rg:1.8397982908839443px;--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.8" transform="rotate(-45) translate(2.68 -20.4)" style="--delay:-33ms;--a:rotate(-45deg) translate(2.68px,-20.4px);--b:rotate(4deg) var(--p1);--ra:3.8px;--rb:calc(var(--r1) * .65);--travel:1.1px;--cloud:var(--c1);--star:var(--s46);--rg:var(--gr46,1.0489727625540028px);--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-3.37 -22.3)" style="--delay:-44ms;--a:rotate(-45deg) translate(-3.37px,-22.3px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:calc(var(--r0) * .65);--travel:1.58px;--cloud:var(--c0);--star:var(--s63);--rg:0.9552266903210985px;--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(-4.35 -24.25)" style="--delay:-70.5ms;--a:rotate(-90deg) translate(-4.35px,-24.25px);--b:rotate(4deg) var(--p4);--ra:3.9px;--rb:calc(var(--r4) * .65);--travel:1.72px;--cloud:var(--c4);--star:var(--s39);--rg:1.0043904772617607px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(4.35 -24.25)" style="--delay:-52.5ms;--a:rotate(0deg) translate(4.35px,-24.25px);--b:rotate(4deg) var(--p9);--ra:3.9px;--rb:calc(var(--r9) * .65);--travel:1.34px;--cloud:var(--c9);--star:var(--s60);--rg:1.0885479772330622px;--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(5.2 -26.2)" style="--delay:-86ms;--a:rotate(-45deg) translate(5.2px,-26.2px);--b:rotate(4deg) var(--p6);--ra:3.9px;--rb:calc(var(--r6) * .65);--travel:1.23px;--cloud:var(--c6);--star:var(--s23);--rg:1.3286675359787743px;--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-6.05 -28.15)" style="--delay:-67ms;--a:rotate(-45deg) translate(-6.05px,-28.15px);--b:rotate(4deg) var(--p3);--ra:3.9px;--rb:calc(var(--r3) * .65);--travel:1.65px;--cloud:var(--c3);--star:var(--s44);--rg:0.9928416767072097px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(6.05 -28.15)" style="--delay:-101ms;--a:rotate(-45deg) translate(6.05px,-28.15px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:calc(var(--r0) * .65);--travel:1.56px;--cloud:var(--c0);--star:var(--s1);--rg:3.544098485580577px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-6.84 -30.1)" style="--delay:-99ms;--a:rotate(-45deg) translate(-6.84px,-30.1px);--b:rotate(4deg) var(--p2);--ra:3.9px;--rb:var(--r2);--travel:1.71px;--cloud:var(--c2);--star:var(--s15);--rg:1.460717348911296px;--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(6.84 -30.1)" style="--delay:-90.5ms;--a:rotate(-45deg) translate(6.84px,-30.1px);--b:rotate(4deg) var(--p1);--ra:3.9px;--rb:calc(var(--r1) * .65);--travel:1.68px;--cloud:var(--c1);--star:var(--s34);--rg:var(--gr34,1.7677589532258313px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(-7.55 -32.05)" style="--delay:-64.5ms;--a:rotate(-90deg) translate(-7.55px,-32.05px);--b:rotate(4deg) var(--p4);--ra:3.9px;--rb:calc(var(--r4) * .65);--travel:1.46px;--cloud:var(--c4);--star:var(--s38);--rg:3.1170094877964822px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(7.55 -32.05)" style="--delay:-113ms;--a:rotate(-45deg) translate(7.55px,-32.05px);--b:rotate(4deg) var(--p6);--ra:3.9px;--rb:calc(var(--r6) * .65);--travel:1.38px;--cloud:var(--c6);--star:var(--s10);--rg:var(--gr10,1.5826683782608384px);--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-8.25 -34)" style="--delay:-88ms;--a:rotate(-45deg) translate(-8.25px,-34px);--b:rotate(4deg) var(--p8);--ra:3.9px;--rb:calc(var(--r8) * .65);--travel:1.49px;--cloud:var(--c8);--star:var(--s24);--rg:1.684091542931101px;--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(8.25 -34)" style="--delay:-96.5ms;--a:rotate(-90deg) translate(8.25px,-34px);--b:rotate(4deg) var(--p10);--ra:3.9px;--rb:calc(var(--r10) * .65);--travel:1.29px;--cloud:var(--c10);--star:var(--s4);--rg:2.3145794334264704px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(8.88 -35.95)" style="--delay:-88ms;--a:rotate(-45deg) translate(8.88px,-35.95px);--b:rotate(4deg) var(--p6);--ra:3.9px;--rb:calc(var(--r6) * .65);--travel:1.5px;--cloud:var(--c6);--star:var(--s21);--rg:var(--gr21,1.658483498341636px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(45) translate(-9.47 -37.9)" style="--delay:-87.5ms;--a:rotate(45deg) translate(-9.47px,-37.9px);--b:rotate(4deg) var(--p6);--ra:3.9px;--rb:calc(var(--r6) * .65);--travel:1.69px;--cloud:var(--c6);--star:var(--s18);--rg:2.034050509260527px;--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(9.47 -37.9)" style="--delay:-115.5ms;--a:rotate(-45deg) translate(9.47px,-37.9px);--b:rotate(4deg) var(--p7);--ra:3.9px;--rb:calc(var(--r7) * .65);--travel:1.25px;--cloud:var(--c7);--star:var(--s43);--rg:var(--gr43,1.4669005543565241px);--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-10.01 -39.85)" style="--delay:-121.5ms;--a:rotate(-45deg) translate(-10.01px,-39.85px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:calc(var(--r0) * .65);--travel:1.16px;--cloud:var(--c0);--star:var(--s35);--rg:1.6024278671166825px;--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(10.01 -39.85)" style="--delay:-99.5ms;--a:rotate(-90deg) translate(10.01px,-39.85px);--b:rotate(4deg) var(--p1);--ra:3.9px;--rb:calc(var(--r1) * .65);--travel:1.3px;--cloud:var(--c1);--star:var(--s54);--rg:1.492143333024655px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-10.47 -41.8)" style="--delay:-154.5ms;--a:rotate(-45deg) translate(-10.47px,-41.8px);--b:rotate(4deg) var(--p2);--ra:3.9px;--rb:calc(var(--r2) * .65);--travel:1.3px;--cloud:var(--c2);--star:var(--s25);--rg:var(--gr25,3.4271359617232844px);--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(10.47 -41.8)" style="--delay:-95.5ms;--a:rotate(-45deg) translate(10.47px,-41.8px);--b:rotate(4deg) var(--p3);--ra:3.9px;--rb:calc(var(--r3) * .65);--travel:1.33px;--cloud:var(--c3);--star:var(--s12);--rg:1.7645319832792246px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-10.85 -43.75)" style="--delay:-129.5ms;--a:rotate(-45deg) translate(-10.85px,-43.75px);--b:rotate(4deg) var(--p3);--ra:3.9px;--rb:calc(var(--r3) * .65);--travel:1.58px;--cloud:var(--c3);--star:var(--s61);--rg:var(--gr61,1.2717126835180625px);--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(10.85 -43.75)" style="--delay:-126ms;--a:rotate(-90deg) translate(10.85px,-43.75px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:calc(var(--r0) * .65);--travel:1.46px;--cloud:var(--c0);--star:var(--s58);--rg:var(--gr58,1.4249085559854657px);--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(-11.13 -45.7)" style="--delay:-103.5ms;--a:rotate(0deg) translate(-11.13px,-45.7px);--b:rotate(4deg) var(--p10);--ra:3.9px;--rb:var(--r10);--travel:1.69px;--cloud:var(--c10);--star:var(--s5);--rg:1.4877184898307458px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(11.13 -45.7)" style="--delay:-115.5ms;--a:rotate(-90deg) translate(11.13px,-45.7px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:calc(var(--r0) * .65);--travel:1.45px;--cloud:var(--c0);--star:var(--s22);--rg:var(--gr22,1.3805698025763233px);--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-11.29 -47.65)" style="--delay:-119ms;--a:rotate(-45deg) translate(-11.29px,-47.65px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:calc(var(--r0) * .65);--travel:1.1px;--cloud:var(--c0);--star:var(--s65);--rg:2.0977601012959806px;--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(11.29 -47.65)" style="--delay:-171.5ms;--a:rotate(-45deg) translate(11.29px,-47.65px);--b:rotate(4deg) var(--p9);--ra:3.9px;--rb:var(--r9);--travel:1.67px;--cloud:var(--c9);--star:var(--s53);--rg:1.3651597755532978px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(45) translate(-11.24 -49.6)" style="--delay:-163.5ms;--a:rotate(45deg) translate(-11.24px,-49.6px);--b:rotate(4deg) var(--p3);--ra:3.9px;--rb:calc(var(--r3) * .65);--travel:1.48px;--cloud:var(--c3);--star:var(--s19);--rg:var(--gr19,1.9720134333132726px);--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(11.24 -49.6)" style="--delay:-129.5ms;--a:rotate(-45deg) translate(11.24px,-49.6px);--b:rotate(4deg) var(--p4);--ra:3.9px;--rb:var(--r4);--travel:1.4px;--cloud:var(--c4);--star:var(--s7);--rg:1.3909291541168114px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(-10.83 -51.55)" style="--delay:-148ms;--a:rotate(-90deg) translate(-10.83px,-51.55px);--b:rotate(4deg) var(--p5);--ra:3.9px;--rb:calc(var(--r5) * .65);--travel:1.22px;--cloud:var(--c5);--star:var(--s45);--rg:1.2292278468028723px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(10.83 -51.55)" style="--delay:-137ms;--a:rotate(-90deg) translate(10.83px,-51.55px);--b:rotate(4deg) var(--p11);--ra:3.9px;--rb:var(--r11);--travel:1.43px;--cloud:var(--c11);--star:var(--s28);--rg:var(--gr28,1.3989887414103679px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-10.1 -51.58)" style="--delay:-123.5ms;--a:rotate(-45deg) translate(-10.1px,-51.58px);--b:rotate(4deg) var(--p3);--ra:3.9px;--rb:calc(var(--r3) * .65);--travel:1.21px;--cloud:var(--c3);--star:var(--s41);--rg:var(--gr41,2.4071964587365495px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(10.1 -51.58)" style="--delay:-128.5ms;--a:rotate(-90deg) translate(10.1px,-51.58px);--b:rotate(4deg) var(--p1);--ra:3.9px;--rb:var(--r1);--travel:1.22px;--cloud:var(--c1);--star:var(--s36);--rg:var(--gr36,1.505461887328448px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(-8.53 -51.67)" style="--delay:-136.5ms;--a:rotate(0deg) translate(-8.53px,-51.67px);--b:rotate(4deg) var(--p10);--ra:3.9px;--rb:calc(var(--r10) * .65);--travel:1.36px;--cloud:var(--c10);--star:var(--s31);--rg:var(--gr31,1.1328680471378865px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(8.53 -51.67)" style="--delay:-175ms;--a:rotate(-45deg) translate(8.53px,-51.67px);--b:rotate(4deg) var(--p4);--ra:3.9px;--rb:calc(var(--r4) * .65);--travel:1.59px;--cloud:var(--c4);--star:var(--s6);--rg:1.6199458854934743px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="4" transform="rotate(-90) translate(-6.6 -51.2)" style="--delay:-177ms;--a:rotate(-90deg) translate(-6.6px,-51.2px);--b:rotate(4deg) var(--p2);--ra:4px;--rb:calc(var(--r2) * .65);--travel:1.48px;--cloud:var(--c2);--star:var(--s66);--rg:0.955006871265821px;--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="4" transform="rotate(-45) translate(6.6 -51.2)" style="--delay:-140.5ms;--a:rotate(-45deg) translate(6.6px,-51.2px);--b:rotate(4deg) var(--p1);--ra:4px;--rb:calc(var(--r1) * .65);--travel:1.69px;--cloud:var(--c1);--star:var(--s16);--rg:var(--gr16,2.038285110047458px);--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="4.05" transform="rotate(-90) translate(-3.1 -53.92)" style="--delay:-182ms;--a:rotate(-90deg) translate(-3.1px,-53.92px);--b:rotate(4deg) var(--p5);--ra:4.05px;--rb:calc(var(--r5) * .65);--travel:1.11px;--cloud:var(--c5);--star:var(--s51);--rg:var(--gr51,1.0613883083360633px);--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="4.05" transform="rotate(-90) translate(3.1 -53.92)" style="--delay:-174ms;--a:rotate(-90deg) translate(3.1px,-53.92px);--b:rotate(4deg) var(--p8);--ra:4.05px;--rb:calc(var(--r8) * .65);--travel:1.52px;--cloud:var(--c8);--star:var(--s55);--rg:var(--gr55,1.348538864286535px);--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="4.05" transform="rotate(-45) translate(-1.6 -54.8)" style="--delay:-137ms;--a:rotate(-45deg) translate(-1.6px,-54.8px);--b:rotate(4deg) var(--p8);--ra:4.05px;--rb:var(--r8);--travel:1.34px;--cloud:var(--c8);--star:var(--s30);--rg:1.6152835899348674px;--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="4.05" transform="rotate(-45) translate(1.6 -54.8)" style="--delay:-189.5ms;--a:rotate(-45deg) translate(1.6px,-54.8px);--b:rotate(4deg) var(--p5);--ra:4.05px;--rb:calc(var(--r5) * .65);--travel:1.6px;--cloud:var(--c5);--star:var(--s9);--rg:2.575501427495464px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(0 -23)" style="--delay:-67.5ms;--a:rotate(0deg) translate(0px,-23px);--b:rotate(4deg) var(--p7);--ra:3.9px;--rb:calc(var(--r7) * .65);--travel:1.27px;--cloud:var(--c7);--star:var(--s52);--rg:var(--gr52,1.2620420175863203px);--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(0 -27)" style="--delay:-81ms;--a:rotate(-90deg) translate(0px,-27px);--b:rotate(4deg) var(--p3);--ra:3.9px;--rb:calc(var(--r3) * .65);--travel:1.57px;--cloud:var(--c3);--star:var(--s42);--rg:1.1910596294038835px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(-2.4 -31)" style="--delay:-111.5ms;--a:rotate(0deg) translate(-2.4px,-31px);--b:rotate(4deg) var(--p4);--ra:3.9px;--rb:calc(var(--r4) * .65);--travel:1.42px;--cloud:var(--c4);--star:var(--s47);--rg:1.1102475060042183px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(2.4 -31)" style="--delay:-99.5ms;--a:rotate(-90deg) translate(2.4px,-31px);--b:rotate(4deg) var(--p5);--ra:3.9px;--rb:calc(var(--r5) * .65);--travel:1.18px;--cloud:var(--c5);--star:var(--s62);--rg:2.0465305952789214px;--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(0 -35)" style="--delay:-89ms;--a:rotate(-90deg) translate(0px,-35px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:var(--r0);--travel:1.4px;--cloud:var(--c0);--star:var(--s13);--rg:var(--gr13,1.6413021133014167px);--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(45) translate(-4.45 -35)" style="--delay:-67ms;--a:rotate(45deg) translate(-4.45px,-35px);--b:rotate(4deg) var(--p6);--ra:3.9px;--rb:calc(var(--r6) * .65);--travel:1.3px;--cloud:var(--c6);--star:var(--s8);--rg:1.9239318447200773px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(4.45 -35)" style="--delay:-82.5ms;--a:rotate(-45deg) translate(4.45px,-35px);--b:rotate(4deg) var(--p4);--ra:3.9px;--rb:calc(var(--r4) * .65);--travel:1.37px;--cloud:var(--c4);--star:var(--s11);--rg:var(--gr11,1.7056951010150216px);--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-90) translate(0 -39)" style="--delay:-141ms;--a:rotate(-90deg) translate(0px,-39px);--b:rotate(4deg) var(--p9);--ra:3.9px;--rb:calc(var(--r9) * .65);--travel:1.17px;--cloud:var(--c9);--star:var(--s57);--rg:1.9487737625532635px;--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(45) translate(-5 -39)" style="--delay:-100ms;--a:rotate(45deg) translate(-5px,-39px);--b:rotate(4deg) var(--p2);--ra:3.9px;--rb:calc(var(--r2) * .65);--travel:1.42px;--cloud:var(--c2);--star:var(--s20);--rg:1.2543542302128683px;--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(5 -39)" style="--delay:-88ms;--a:rotate(0deg) translate(5px,-39px);--b:rotate(4deg) var(--p4);--ra:3.9px;--rb:calc(var(--r4) * .65);--travel:1.29px;--cloud:var(--c4);--star:var(--s50);--rg:1.7943969085063591px;--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(0 -43)" style="--delay:-145ms;--a:rotate(-45deg) translate(0px,-43px);--b:rotate(4deg) var(--p5);--ra:3.9px;--rb:var(--r5);--travel:1.33px;--cloud:var(--c5);--star:var(--s14);--rg:2.8256295748195828px;--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-5.55 -43)" style="--delay:-111.5ms;--a:rotate(-45deg) translate(-5.55px,-43px);--b:rotate(4deg) var(--p8);--ra:3.9px;--rb:calc(var(--r8) * .65);--travel:1.39px;--cloud:var(--c8);--star:var(--s56);--rg:var(--gr56,1.0894129581006617px);--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(5.55 -43)" style="--delay:-134.5ms;--a:rotate(0deg) translate(5.55px,-43px);--b:rotate(4deg) var(--p6);--ra:3.9px;--rb:var(--r6);--travel:1.56px;--cloud:var(--c6);--star:var(--s64);--rg:0.7859221828744865px;--starlight:var(--periwinkle)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(0 -51)" style="--delay:-142.5ms;--a:rotate(0deg) translate(0px,-51px);--b:rotate(4deg) var(--p0);--ra:3.9px;--rb:calc(var(--r0) * .65);--travel:1.37px;--cloud:var(--c0);--star:var(--s17);--rg:2.972380999452702px;--starlight:var(--pink)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-5 -51)" style="--delay:-135.5ms;--a:rotate(-45deg) translate(-5px,-51px);--b:rotate(4deg) var(--p7);--ra:3.9px;--rb:calc(var(--r7) * .65);--travel:1.66px;--cloud:var(--c7);--star:var(--s49);--rg:var(--gr49,2.3170284500800027px);--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(5 -51)" style="--delay:-160.5ms;--a:rotate(-45deg) translate(5px,-51px);--b:rotate(4deg) var(--p7);--ra:3.9px;--rb:calc(var(--r7) * .65);--travel:1.19px;--cloud:var(--c7);--star:var(--s0);--rg:1.666555896481382px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-5.2 -26.2)" style="--delay:-101.5ms;--a:rotate(-45deg) translate(-5.2px,-26.2px);--b:rotate(4deg) var(--p2);--ra:3.9px;--rb:calc(var(--r2) * .65);--travel:1.15px;--cloud:var(--c2);--star:var(--s32);--rg:1.462327489171769px;--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(0 -47)" style="--delay:-136ms;--a:rotate(-45deg) translate(0px,-47px);--b:rotate(4deg) var(--p7);--ra:3.9px;--rb:var(--r7);--travel:1.32px;--cloud:var(--c7);--star:var(--s29);--rg:1.453465044325053px;--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(0) translate(3.37 -22.3)" style="--delay:-36.5ms;--a:rotate(0deg) translate(3.37px,-22.3px);--b:rotate(4deg) var(--p8);--ra:3.9px;--rb:calc(var(--r8) * .65);--travel:1.45px;--cloud:var(--c8);--star:var(--s2);--rg:2.86391719117848px;--starlight:var(--rose)"/>
+      <circle class="cosmos-mote" r="4" transform="rotate(-45) translate(0 -55)" style="--delay:-139ms;--a:rotate(-45deg) translate(0px,-55px);--b:rotate(4deg) var(--p7);--ra:4px;--rb:calc(var(--r7) * .65);--travel:1.55px;--cloud:var(--c7);--star:var(--s40);--rg:var(--gr40,1.0682766820974192px);--starlight:var(--violet)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-5.7 -47)" style="--delay:-143ms;--a:rotate(-45deg) translate(-5.7px,-47px);--b:rotate(4deg) var(--p1);--ra:3.9px;--rb:calc(var(--r1) * .65);--travel:1.5px;--cloud:var(--c1);--star:var(--s33);--rg:2.6615365590080136px;--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(5.7 -47)" style="--delay:-132ms;--a:rotate(-45deg) translate(5.7px,-47px);--b:rotate(4deg) var(--p3);--ra:3.9px;--rb:var(--r3);--travel:1.24px;--cloud:var(--c3);--star:var(--s37);--rg:var(--gr37,1.7037681214474603px);--starlight:var(--orchid)"/>
+      <circle class="cosmos-mote" r="3.9" transform="rotate(-45) translate(-8.88 -35.95)" style="--delay:-104ms;--a:rotate(-45deg) translate(-8.88px,-35.95px);--b:rotate(4deg) var(--p5);--ra:3.9px;--rb:calc(var(--r5) * .65);--travel:1.37px;--cloud:var(--c5);--star:var(--s59);--rg:0.916698135794641px;--starlight:var(--periwinkle)"/>
+      </g>
+    </defs>
+    <g class="cosmos-disk">
+      <use class="cosmos-arm-0" href="#cosmos-particles" transform="rotate(0)" style="--p0:translate(-3.6px,-35.1px);--r0:4.2px;--c0:var(--orchid);--p1:translate(0.2px,-48.9px);--r1:4.2px;--c1:var(--violet);--p2:translate(0.4px,-23.2px);--r2:4.2px;--c2:var(--pink);--p3:translate(-8.7px,-43.4px);--r3:4.2px;--c3:var(--violet);--p4:translate(6.2px,-38.1px);--r4:4.1px;--c4:var(--orchid);--p5:translate(11.2px,-49.8px);--r5:4.1px;--c5:var(--violet);--p6:translate(-8.4px,-52.6px);--r6:4px;--c6:var(--violet);--p7:translate(5px,-30.2px);--r7:2.7px;--c7:var(--orchid);--p8:translate(-0.9px,-56.4px);--r8:2.3px;--c8:var(--violet);--p9:translate(-1.5px,-41.9px);--r9:1.8px;--c9:var(--violet);--p10:translate(6.1px,-56.1px);--r10:1.6px;--c10:var(--violet);--p11:translate(-5.5px,-26.1px);--r11:1.3px;--c11:var(--pink)"/>
+      <use class="cosmos-arm-1" href="#cosmos-particles" transform="rotate(45)" style="--p0:translate(1.8px,-43.9px);--r0:4.2px;--c0:var(--violet);--p1:translate(-3.9px,-31.3px);--r1:4.2px;--c1:var(--orchid);--p2:translate(9.9px,-49.8px);--r2:4.2px;--c2:var(--violet);--p3:translate(-5.8px,-51.9px);--r3:4.2px;--c3:var(--violet);--p4:translate(6px,-35.1px);--r4:4.1px;--c4:var(--orchid);--p5:translate(-9px,-41.9px);--r5:4px;--c5:var(--violet);--p6:translate(1px,-21px);--r6:4px;--c6:var(--pink);--p7:translate(2.5px,-53.9px);--r7:3.2px;--c7:var(--violet);--p8:translate(-12.7px,-48.6px);--r8:2.1px;--c8:var(--violet);--p9:translate(10.6px,-42.5px);--r9:2.1px;--c9:var(--violet);--p10:translate(6px,-27.5px);--r10:1.9px;--c10:var(--pink);--p11:translate(1.8px,-43.9px);--r11:4.2px;--c11:var(--violet)"/>
+      <use class="cosmos-arm-2" href="#cosmos-particles" transform="rotate(90)" style="--p0:translate(-3.3px,-40.4px);--r0:4.2px;--c0:var(--violet);--p1:translate(2.8px,-27.9px);--r1:4.2px;--c1:var(--pink);--p2:translate(-6.5px,-51.7px);--r2:4.2px;--c2:var(--violet);--p3:translate(9.2px,-42.4px);--r3:4.2px;--c3:var(--violet);--p4:translate(8.6px,-52.9px);--r4:4.1px;--c4:var(--violet);--p5:translate(-1.3px,-19.2px);--r5:3.9px;--c5:var(--pink);--p6:translate(-6px,-31.6px);--r6:3.7px;--c6:var(--orchid);--p7:translate(0.9px,-47.6px);--r7:3.1px;--c7:var(--violet);--p8:translate(0.4px,-55.6px);--r8:2.8px;--c8:var(--violet);--p9:translate(-10.5px,-44.5px);--r9:2.6px;--c9:var(--violet);--p10:translate(4.3px,-35.5px);--r10:2.4px;--c10:var(--orchid);--p11:translate(-3.7px,-25.8px);--r11:1.5px;--c11:var(--pink)"/>
+      <use class="cosmos-arm-3" href="#cosmos-particles" transform="rotate(135)" style="--p0:translate(-8.2px,-44.4px);--r0:4.2px;--c0:var(--violet);--p1:translate(7.9px,-40.2px);--r1:4.2px;--c1:var(--violet);--p2:translate(-3.4px,-30.6px);--r2:4.2px;--c2:var(--orchid);--p3:translate(1px,-54.6px);--r3:4.2px;--c3:var(--violet);--p4:translate(1.1px,-20.9px);--r4:4.2px;--c4:var(--pink);--p5:translate(11.8px,-49.1px);--r5:3.6px;--c5:var(--violet);--p6:translate(0.6px,-45.2px);--r6:3.6px;--c6:var(--violet);--p7:translate(-8.8px,-53.1px);--r7:3.3px;--c7:var(--violet);--p8:translate(4.8px,-28.5px);--r8:3.3px;--c8:var(--orchid);--p9:translate(0.7px,-38.3px);--r9:2.1px;--c9:var(--orchid);--p10:translate(-4.8px,-38.2px);--r10:1.8px;--c10:var(--orchid);--p11:translate(-9.5px,-37.1px);--r11:1.8px;--c11:var(--orchid)"/>
+      <use class="cosmos-arm-0" href="#cosmos-particles" transform="rotate(180)" style="--p0:translate(-5.4px,-30.6px);--r0:4.2px;--c0:var(--orchid);--p1:translate(-4.3px,-44.3px);--r1:4.2px;--c1:var(--violet);--p2:translate(5px,-35.4px);--r2:4.2px;--c2:var(--orchid);--p3:translate(10.3px,-52px);--r3:4.2px;--c3:var(--violet);--p4:translate(-1.4px,-22.2px);--r4:4px;--c4:var(--pink);--p5:translate(-0.9px,-53px);--r5:4px;--c5:var(--violet);--p6:translate(-9.6px,-53.2px);--r6:3.6px;--c6:var(--violet);--p7:translate(8.8px,-43.3px);--r7:3.5px;--c7:var(--violet);--p8:translate(3.8px,-27.5px);--r8:2.2px;--c8:var(--pink);--p9:translate(-11.4px,-46.7px);--r9:2.1px;--c9:var(--violet);--p10:translate(-10.5px,-38.2px);--r10:1.8px;--c10:var(--orchid);--p11:translate(-3.6px,-37.5px);--r11:1.5px;--c11:var(--orchid)"/>
+      <use class="cosmos-arm-1" href="#cosmos-particles" transform="rotate(225)" style="--p0:translate(7.3px,-51.4px);--r0:4.2px;--c0:var(--violet);--p1:translate(-7.7px,-42.7px);--r1:4.2px;--c1:var(--violet);--p2:translate(-4px,-28.1px);--r2:4.2px;--c2:var(--orchid);--p3:translate(-3.8px,-53px);--r3:4.2px;--c3:var(--violet);--p4:translate(3.7px,-39.1px);--r4:4.1px;--c4:var(--orchid);--p5:translate(-0.1px,-19.3px);--r5:4px;--c5:var(--pink);--p6:translate(5.6px,-29.3px);--r6:3.2px;--c6:var(--orchid);--p7:translate(11px,-42.9px);--r7:2.8px;--c7:var(--violet);--p8:translate(-3.3px,-36px);--r8:2.2px;--c8:var(--orchid);--p9:translate(-12.6px,-49.8px);--r9:2px;--c9:var(--violet);--p10:translate(1.4px,-46.7px);--r10:1.7px;--c10:var(--violet);--p11:translate(-7.9px,-33.9px);--r11:1.7px;--c11:var(--orchid)"/>
+      <use class="cosmos-arm-2" href="#cosmos-particles" transform="rotate(270)" style="--p0:translate(-1.8px,-54.4px);--r0:4.2px;--c0:var(--violet);--p1:translate(-1.9px,-41.9px);--r1:4.2px;--c1:var(--violet);--p2:translate(11.1px,-50.5px);--r2:4.2px;--c2:var(--violet);--p3:translate(7px,-37.9px);--r3:4.2px;--c3:var(--orchid);--p4:translate(0.6px,-21.4px);--r4:4.2px;--c4:var(--pink);--p5:translate(-3.2px,-31.5px);--r5:4.1px;--c5:var(--orchid);--p6:translate(-10.4px,-48.1px);--r6:4px;--c6:var(--violet);--p7:translate(4.4px,-28.6px);--r7:2.7px;--c7:var(--orchid);--p8:translate(-9.3px,-38.3px);--r8:2.6px;--c8:var(--orchid);--p9:translate(3px,-48.5px);--r9:2.4px;--c9:var(--violet);--p10:translate(-8.8px,-55.3px);--r10:1.6px;--c10:var(--violet);--p11:translate(6.6px,-44.5px);--r11:1.3px;--c11:var(--violet)"/>
+      <use class="cosmos-arm-3" href="#cosmos-particles" transform="rotate(315)" style="--p0:translate(9.8px,-45.5px);--r0:4.2px;--c0:var(--violet);--p1:translate(-4.7px,-33.8px);--r1:4.2px;--c1:var(--orchid);--p2:translate(-0.8px,-47.4px);--r2:4.2px;--c2:var(--violet);--p3:translate(6.9px,-36.4px);--r3:4.2px;--c3:var(--orchid);--p4:translate(1.6px,-25.8px);--r4:4.2px;--c4:var(--pink);--p5:translate(-10.1px,-49.9px);--r5:4.2px;--c5:var(--violet);--p6:translate(5.7px,-53.9px);--r6:3.6px;--c6:var(--violet);--p7:translate(-2.3px,-55.7px);--r7:2.7px;--c7:var(--violet);--p8:translate(2.1px,-17.9px);--r8:2.7px;--c8:var(--pink);--p9:translate(-9.1px,-40.1px);--r9:2.4px;--c9:var(--violet);--p10:translate(12.2px,-52.9px);--r10:1.8px;--c10:var(--violet);--p11:translate(0.2px,-40.5px);--r11:1.8px;--c11:var(--violet)"/>
+    </g>
+    <circle class="cosmos-core" r="10" fill="#ffcb55"/>
+  </g>
+  <g transform="translate(199 0)" fill="#bfb5ff" class="cosmos-letters">
+    <path d="M112.57 9.28Q110.99 21.34 103.3 30.52Q95.61 39.71 83.57 44.85Q71.53 50 56.67 50Q39.9 50 27.13 43.69Q14.37 37.38 7.19 26.1Q0 14.81 0 0.02Q0 -14.81 7.19 -26.08Q14.37 -37.35 27.13 -43.67Q39.9 -50 56.67 -50Q71.53 -50 83.57 -44.85Q95.61 -39.71 103.3 -30.54Q110.99 -21.37 112.57 -9.14H87.01Q84.82 -19.23 76.59 -24.82Q68.36 -30.41 56.67 -30.41Q47.38 -30.41 40.4 -26.78Q33.42 -23.15 29.63 -16.36Q25.85 -9.57 25.85 0.02Q25.85 9.46 29.63 16.3Q33.42 23.15 40.4 26.78Q47.38 30.41 56.67 30.41Q68.5 30.41 76.73 24.62Q84.96 18.83 87.01 9.28Z"/>
+    <path d="M179.42 50Q161.85 50 148.62 43.7Q135.4 37.41 128 26.12Q120.59 14.84 120.59 0.01Q120.59 -14.98 128 -26.2Q135.4 -37.41 148.63 -43.7Q161.86 -50 179.43 -50Q197.01 -50 210.23 -43.7Q223.45 -37.41 230.86 -26.2Q238.27 -14.99 238.27 0.01Q238.27 14.84 230.86 26.13Q223.45 37.41 210.23 43.7Q197 50 179.42 50ZM179.44 30.41Q189.7 30.41 197.05 26.7Q204.41 22.98 208.41 16.18Q212.42 9.39 212.42 0.02Q212.42 -9.4 208.41 -16.19Q204.41 -22.98 197.05 -26.7Q189.7 -30.41 179.44 -30.41Q169.33 -30.41 161.89 -26.7Q154.45 -22.98 150.45 -16.19Q146.44 -9.4 146.44 0Q146.44 9.4 150.45 16.19Q154.45 22.98 161.89 26.7Q169.33 30.41 179.44 30.41Z"/>
+    <path d="M354.41 18Q354.41 28 348.66 35.2Q342.91 42.4 331.56 46.2Q320.2 50 303.49 50Q286.27 50 273.56 45.7Q260.85 41.4 253.82 33.58Q246.8 25.76 246.3 15.48H272.2Q273.24 20.39 277.39 24.1Q281.54 27.81 288.35 29.77Q295.15 31.72 304.05 31.72Q316.62 31.72 323 28.83Q329.39 25.94 329.39 20.05Q329.39 15.89 324.98 13.77Q320.57 11.66 308.71 10.6L290.63 9.05Q274.99 7.74 265.9 3.7Q256.82 -0.35 252.95 -6.4Q249.08 -12.45 249.08 -19.57Q249.08 -29.62 255.34 -36.33Q261.6 -43.04 272.74 -46.52Q283.88 -50 298.69 -50Q313.85 -50 325.71 -45.87Q337.56 -41.73 344.64 -34.4Q351.72 -27.07 352.65 -17.4H326.74Q326.04 -21.04 322.91 -24.34Q319.78 -27.64 313.63 -29.83Q307.48 -32.02 297.39 -32.02Q286.39 -32.02 280.34 -29.32Q274.28 -26.62 274.28 -21.42Q274.28 -17.95 277.97 -15.64Q281.65 -13.33 291.73 -12.45L315.16 -10.42Q330.23 -9.14 338.78 -5.37Q347.32 -1.6 350.87 4.35Q354.41 10.3 354.41 18Z"/>
+    <path d="M363.85 -47.53H389.36L395.23 -12.13V47.53H369.72V-15.92ZM429.64 -50Q442.38 -50 451.31 -44.6Q460.24 -39.19 464.92 -29.19Q469.6 -19.2 469.6 -5.22V47.53H444.09V-1.25Q444.09 -14.92 438.23 -21.95Q432.37 -28.99 421.15 -28.99Q413.21 -28.99 407.39 -25.22Q401.56 -21.44 398.4 -14.63Q395.23 -7.82 395.23 1.37L386.65 -3.21Q388.31 -18.13 394.21 -28.53Q400.11 -38.93 409.25 -44.46Q418.4 -50 429.64 -50ZM503.83 -50Q516.57 -50 525.59 -44.6Q534.6 -39.19 539.28 -29.19Q543.96 -19.2 543.96 -5.22V47.53H518.45V-1.25Q518.45 -14.92 512.59 -21.95Q506.73 -28.99 495.52 -28.99Q487.58 -28.99 481.75 -25.22Q475.92 -21.44 472.76 -14.63Q469.6 -7.82 469.6 1.37L461.02 -3.21Q462.68 -18.13 468.56 -28.53Q474.44 -38.93 483.59 -44.46Q492.73 -50 503.83 -50Z"/>
+    <path d="M615.73 50Q598.15 50 584.93 43.7Q571.71 37.41 564.3 26.12Q556.9 14.84 556.9 0.01Q556.9 -14.98 564.3 -26.2Q571.71 -37.41 584.93 -43.7Q598.16 -50 615.74 -50Q633.32 -50 646.54 -43.7Q659.76 -37.41 667.17 -26.2Q674.57 -14.99 674.57 0.01Q674.57 14.84 667.17 26.13Q659.76 37.41 646.53 43.7Q633.31 50 615.73 50ZM615.74 30.41Q626 30.41 633.36 26.7Q640.71 22.98 644.72 16.18Q648.73 9.39 648.73 0.02Q648.73 -9.4 644.72 -16.19Q640.71 -22.98 633.36 -26.7Q626 -30.41 615.74 -30.41Q605.63 -30.41 598.19 -26.7Q590.76 -22.98 586.75 -16.19Q582.74 -9.4 582.74 0Q582.74 9.4 586.75 16.19Q590.76 22.98 598.19 26.7Q605.63 30.41 615.74 30.41Z"/>
+    <path d="M790.72 18Q790.72 28 784.97 35.2Q779.21 42.4 767.86 46.2Q756.51 50 739.79 50Q722.57 50 709.86 45.7Q697.15 41.4 690.13 33.58Q683.1 25.76 682.6 15.48H708.51Q709.54 20.39 713.7 24.1Q717.85 27.81 724.65 29.77Q731.45 31.72 740.35 31.72Q752.92 31.72 759.31 28.83Q765.69 25.94 765.69 20.05Q765.69 15.89 761.28 13.77Q756.87 11.66 745.02 10.6L726.94 9.05Q711.29 7.74 702.21 3.7Q693.12 -0.35 689.25 -6.4Q685.39 -12.45 685.39 -19.57Q685.39 -29.62 691.64 -36.33Q697.9 -43.04 709.04 -46.52Q720.18 -50 734.99 -50Q750.15 -50 762.01 -45.87Q773.87 -41.73 780.95 -34.4Q788.02 -27.07 788.95 -17.4H763.05Q762.35 -21.04 759.22 -24.34Q756.09 -27.64 749.94 -29.83Q743.79 -32.02 733.7 -32.02Q722.7 -32.02 716.64 -29.32Q710.58 -26.62 710.58 -21.42Q710.58 -17.95 714.27 -15.64Q717.96 -13.33 728.03 -12.45L751.47 -10.42Q766.54 -9.14 775.08 -5.37Q783.63 -1.6 787.17 4.35Q790.72 10.3 790.72 18Z"/>
+    <path d="M818.11 49Q813.81 49 810.32 46.94Q806.82 44.89 804.77 41.4Q802.72 37.91 802.72 33.6Q802.72 29.27 804.77 25.79Q806.82 22.32 810.32 20.26Q813.81 18.21 818.11 18.21Q822.44 18.21 825.92 20.26Q829.4 22.32 831.45 25.79Q833.5 29.27 833.5 33.6Q833.5 37.91 831.45 41.4Q829.4 44.89 825.92 46.94Q822.44 49 818.11 49Z"/>
+    <path d="M933.86 24.01V7.41L934.79 4.1V-15.73L933.86 -19.11V-47.53H959.38V22.18Q959.38 40.26 951.52 52.63Q943.67 65 929.87 71.32Q916.08 77.64 897.94 77.64Q885.03 77.64 874.15 74.26Q863.26 70.88 852.88 64.04V43.63Q863.13 51.58 874.18 54.9Q885.23 58.23 896.36 58.23Q914.61 58.23 924.24 49.54Q933.86 40.86 933.86 24.01ZM889.66 39.35Q876.48 39.35 866.04 33.77Q855.59 28.19 849.55 18.17Q843.5 8.15 843.5 -5.32Q843.5 -18.83 849.55 -28.83Q855.59 -38.84 866.04 -44.42Q876.48 -50 889.66 -50Q899.5 -50 907.82 -46.96Q916.14 -43.91 922.73 -38.92Q929.31 -33.94 933.87 -27.99Q938.43 -22.05 940.89 -16.01Q943.34 -9.97 943.34 -5.1Q943.34 1.31 939.56 9.03Q935.78 16.74 928.74 23.61Q921.7 30.47 911.8 34.91Q901.9 39.35 889.66 39.35ZM897.84 21.1Q909.1 21.1 918.39 14.75Q927.67 8.39 934.79 -5.32Q927.64 -19.35 918.36 -25.62Q909.07 -31.89 897.84 -31.89Q888.82 -31.89 882.39 -28.55Q875.96 -25.21 872.57 -19.22Q869.18 -13.23 869.18 -5.32Q869.18 2.42 872.56 8.41Q875.93 14.4 882.36 17.75Q888.79 21.1 897.84 21.1Z"/>
+    <path d="M978.2 -81.43H1003.71V47.53H978.2Z"/>
+  </g>
+</svg>

@@ -89,7 +89,7 @@ export function ExamplePage (): React.JSX.Element {
   return <div className={query.has('capture') ? 'example-page example-capture' : 'example-page'}>
     <a className="skip-link" href="#example-viewer">Skip to visualization</a>
     <div className="example-hero">
-      <SiteHeader />
+      <SiteHeader paused={paused} />
       <main>
         <section className={stageClassName} id="example-viewer" aria-label={`${scene.title} interactive visualization`}
           style={{ background: scene.background }} data-ready={viewerReady}>

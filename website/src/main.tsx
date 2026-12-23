@@ -87,7 +87,7 @@ export function App (): React.JSX.Element {
 
   return <>
     <a className="skip-link" href="#about">Skip to content</a>
-    <SiteHeader home />
+    <SiteHeader home paused={paused} />
 
     <main>
       <section className={s.hero} aria-labelledby="hero-title">

@@ -64,8 +64,8 @@ export const brand = css`
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  img { display: block; width: 120px; height: auto; }
-  ${phone} { img { width: 100px; } }
+  img { display: block; width: 180px; height: auto; }
+  ${phone} { img { width: 144px; } }
 `
 
 export const nav = css`
