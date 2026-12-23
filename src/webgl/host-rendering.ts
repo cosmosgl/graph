@@ -3,7 +3,6 @@ import type { ResolvedGraphDrawOptions } from '@/graph/host-rendering'
 import type { Lines } from '@/graph/modules/Lines'
 import type { Points, WebGLDrawScale } from '@/graph/modules/Points'
 
-/** Record WebGL draws in an open host pass. */
 export function recordWebGLDraw (
   renderPass: RenderPass,
   draw: ResolvedGraphDrawOptions,

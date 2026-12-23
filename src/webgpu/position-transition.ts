@@ -60,7 +60,7 @@ export class PositionTransition {
     }
   }
 
-  /** Borrowed by the renderer for the prior absence of each slot. */
+  /** The renderer uses this buffer to tell which points should fade in or out. */
   public get source (): Buffer | undefined { return this.buffers?.previous }
 
   /** Identifies the committed animation across callbacks that can replace it. */
@@ -131,7 +131,7 @@ export class PositionTransition {
     }
   }
 
-  /** Apply progress to the expected cycle and publish the submitted write. */
+  /** Skip this frame if a callback replaced or cancelled the transition. */
   public applyProgress (simulation: GraphSimulation, expectedCycle: object | undefined, progress: number): void {
     const cycle = this.buffers
     if (!cycle || cycle !== expectedCycle) return

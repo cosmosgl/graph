@@ -20,7 +20,6 @@ export function createSpringKernel (device: Device, scope: Scope): Kernel {
     [['positions', read], ['offsets', read], ['edges', read], ['sizes', read], ['params', 'uniform'], ['forces', 'storage']])
 }
 
-/** CSR order, degrees, per-link weights and defaults come from the public graph data model. */
 function packSpringEdges (edges: Uint32Array, group: LinksByPoint, data: GraphData, sampleDistance: () => number): void {
   const props = new Float32Array(edges.buffer)
   const degrees = data.degree!

@@ -1,6 +1,6 @@
 type Resource = { destroy(): void }
 
-/** Own resources at one lifetime and release them in reverse construction order. */
+/** Destroys resources in the reverse order they were added. */
 export function resourceScope (): { own<T extends Resource>(resource: T): T; destroy(): void } {
   const resources: Resource[] = []
   let destroyed = false

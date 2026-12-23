@@ -107,7 +107,7 @@ class GraphImplementation implements PositionTextureSource {
   public readonly ready: Promise<void>
   /** Whether the graph has completed initialization */
   public isReady = false
-  /** Fresh WebGPU cluster positions after startup replay. Returns [] on destruction. */
+  /** WebGPU only. Returns `[]` if the graph is destroyed. */
   public readonly getClusterPositionsAsync?: () => Promise<number[]>
   /**
    * The force simulation behind this graph. It owns the device, the data model,
@@ -1521,8 +1521,7 @@ class GraphImplementation implements PositionTextureSource {
 
   /**
    * Read current positions as a flat `Float32Array` in `[x0, y0, x1, y1, …]` order.
-   * On either backend the copy starts immediately on a ready Graph or after queued
-   * calls replay during startup. Use `render()` to apply pending data.
+   * The copy starts immediately if the graph is ready. Use `render()` to apply pending data.
    * @param out - Optional destination array, as in `getPointPositionsArray()`.
    *   Keep it available for this read alone until the promise settles.
    * @returns Promise of the filled destination array (empty when there is nothing to read,
@@ -1678,7 +1677,7 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Selects points on either backend after any startup calls have replayed.
+   * Finds point indices in the rectangle using `pointSelectionMode` on either backend.
    * Keep the rectangle and its corners unchanged until the promise settles.
    * Headless WebGPU returns an empty selection until a viewport is set via `setViewTransform()`.
    * Returns `null` when the graph is unavailable or the read result is stale.
@@ -1714,7 +1713,7 @@ class GraphImplementation implements PositionTextureSource {
   }
 
   /**
-   * Selects points on either backend after any startup calls have replayed.
+   * Finds point indices in the polygon using `pointSelectionMode` on either backend.
    * Keep the polygon and its vertices unchanged until the promise settles.
    * Headless WebGPU returns an empty selection until a viewport is set via `setViewTransform()`.
    * Returns `null` when the graph is unavailable or the read result is stale.
@@ -1837,7 +1836,7 @@ class GraphImplementation implements PositionTextureSource {
     return this.tracker.positions(options)
   }
 
-  /** Captures tracked positions after any startup calls have replayed. Returns null if invalidated. */
+  /** Returns current tracked positions, or `null` if the read is invalidated. */
   public async getTrackedPointPositionsMapAsync (): Promise<ReadonlyMap<number, [number, number]> | null> {
     if (this.startup) await this.startup.waitForReady(this.ready)
     if (this._isDestroyed || !this.device || this.device.isLost) return null
@@ -4411,11 +4410,11 @@ export type WebGPUGraphInstance = Omit<
     'applyValidatedData' | 'applyPointStyleChannels' | 'applyLinkStyleUpdate' | 'markPositionsChanged' |
     'hasOnlyLinkTopologyUpdate' | 'hasPendingData' | 'hasPendingPositionUpdate' | 'hasAppliedPoint' | 'applyConfigChanges'
   >;
-  /** Read fresh cluster centroids after any startup calls have replayed. Returns [] if invalidated. */
+  /** Returns current cluster centroids, or `[]` if the read is invalidated. */
   readonly getClusterPositionsAsync: () => Promise<number[]>;
 }
 
-/** A WebGL Graph by default, or a WebGPU Graph when annotated as `Graph<true>`. */
+/** `Graph` uses WebGL 2 by default. `new Graph(div, { webgpu: true })` returns a `Graph<true>`. */
 export type Graph<WebGPU extends boolean = false> = WebGPU extends true ? WebGPUGraphInstance : WebGLGraphInstance
 
 type GraphContainer = HTMLDivElement | null | undefined
