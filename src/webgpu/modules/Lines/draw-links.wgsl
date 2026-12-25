@@ -242,6 +242,8 @@ fn linkPatternMask(input: Ribbon) -> f32 {
   let arrowStart = arrowEnd - arrowLength;
   let arrow = (input.style & linkArrowFlag) != 0u;
   let inHead = arrow && t > arrowStart && t < arrowEnd;
+  var mask = 1.0;
+  if (params.modes.x == 0.0) { mask = linkPatternMask(input); }
   var coverage = fallingRamp(0.5, 0.5 - smoothing, side);
   if (arrow) {
     let bodyEdge = 0.5 * input.geometry.y * (1.0 - smoothing);
@@ -250,12 +252,13 @@ fn linkPatternMask(input: Ribbon) -> f32 {
     if (inHead) {
       let taper = 0.5 * (1.0 - smoothing) * (1.0 - (t - arrowStart) / (arrowEnd - arrowStart));
       let head = 1.0 - smoothstep(taper-halfRamp,taper+halfRamp,side);
+      // Overlay the head on the dots, so a solid shaft cannot hide the tip.
+      // The mask stays 1 for picking, keeping the gaps clickable.
+      if (!atTarget && (input.style % 4u) == 2u) { coverage *= mask; }
       coverage = select(max(coverage, head), head, atTarget);
     }
     if (atTarget && t >= arrowEnd) { coverage = 0.0; }
   }
-  var mask = 1.0;
-  if (params.modes.x == 0.0) { mask = linkPatternMask(input); }
   let hovered = input.index == params.selected.z && params.hoverColor.a >= 0.0;
   if (params.modes.x > 0.0) {
     if (params.modes.x == 2.0) {
