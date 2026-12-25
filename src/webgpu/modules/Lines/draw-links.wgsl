@@ -2,7 +2,7 @@ struct Ribbon {
   @builtin(position) position: vec4f,
   @location(0) coord: vec2f,      // curve parameter, signed fraction across the strip
   @location(1) @interpolate(flat) color: vec4f,
-  @location(2) @interpolate(flat) geometry: vec4f, // ramp/strip, arrow width fraction, arrow length, dash width
+  @location(2) @interpolate(flat) geometry: vec4f, // ramp/strip, body width fraction, arrow length, dash width
   @location(3) @interpolate(flat) span: f32,
   @location(4) @interpolate(flat) style: u32, // pattern and arrow flags
   @location(5) @interpolate(flat) index: u32,
@@ -95,7 +95,7 @@ fn linkRibbon(vertex: u32, index: u32) -> Ribbon {
     if (out.arrowTip <= 0.0) { return out; }
     head = min(extent.y, out.arrowTip);
   }
-  out.geometry = vec4f(ramp / carrier, arrowFraction, head, carrier * unit);
+  out.geometry = vec4f(ramp / carrier, bodyShare, head, carrier * unit);
   out.span = lengthWorld * unit;
   out.coord = vec2f(t,across);
   out.style = edge.flags;
@@ -206,7 +206,7 @@ fn linkPatternMask(input: Ribbon) -> f32 {
     right = left + dx;
     phaseDx = (clamp(right.x, 0.0, 1.0) * input.span) - (clamp(left.x, 0.0, 1.0) * input.span);
   }
-  var diameter = input.geometry.w * (1.0 - input.geometry.x);
+  var diameter = input.geometry.w * input.geometry.y * (1.0 - input.geometry.x);
   if (params.link.w <= 0.0) {
     diameter = max(diameter, 1.4142136 * max(length(vec2f(phaseDx, phaseDy)), 1e-4));
   }
@@ -242,20 +242,23 @@ fn linkPatternMask(input: Ribbon) -> f32 {
   let arrowStart = arrowEnd - arrowLength;
   let arrow = (input.style & linkArrowFlag) != 0u;
   let inHead = arrow && t > arrowStart && t < arrowEnd;
+  var mask = 1.0;
+  if (params.modes.x == 0.0) { mask = linkPatternMask(input); }
   var coverage = fallingRamp(0.5, 0.5 - smoothing, side);
   if (arrow) {
-    let bodyEdge = (0.5 - input.geometry.y * 0.5) * (1.0 - smoothing);
+    let bodyEdge = 0.5 * input.geometry.y * (1.0 - smoothing);
     let halfRamp = smoothing * 0.5;
     coverage = fallingRamp(bodyEdge + halfRamp, bodyEdge - halfRamp, side);
     if (inHead) {
       let taper = 0.5 * (1.0 - smoothing) * (1.0 - (t - arrowStart) / (arrowEnd - arrowStart));
       let head = 1.0 - smoothstep(taper-halfRamp,taper+halfRamp,side);
+      // Overlay the head on the dots, so a solid shaft cannot hide the tip.
+      // The mask stays 1 for picking, keeping the gaps clickable.
+      if (!atTarget && (input.style % 4u) == 2u) { coverage *= mask; }
       coverage = select(max(coverage, head), head, atTarget);
     }
     if (atTarget && t >= arrowEnd) { coverage = 0.0; }
   }
-  var mask = 1.0;
-  if (params.modes.x == 0.0) { mask = linkPatternMask(input); }
   let hovered = input.index == params.selected.z && params.hoverColor.a >= 0.0;
   if (params.modes.x > 0.0) {
     if (params.modes.x == 2.0) {

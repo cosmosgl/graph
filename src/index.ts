@@ -1396,7 +1396,7 @@ class GraphImplementation implements PositionTextureSource {
       this.transition.abort()
     }
 
-    this.transition.start()
+    this.transition.start(this.activateTransition)
     // Re-detect hover on the next frame since data may have changed under a stationary mouse
     this._shouldForceHoverDetection = true
     this.requestRender()
@@ -1987,11 +1987,7 @@ class GraphImplementation implements PositionTextureSource {
 
     if (!this.config.enableSimulation) return
     if (!this.graph.pointsNumber) return
-    if (this.transition.isActiveFor(TransitionProperty.Positions)) {
-      // Avoids running simulation against mid-interpolation positions.
-      this.webgpuPositionTransition?.clear()
-      this.transition.end(true)
-    }
+    if (!this.interruptPositionTransition()) return
     this.simulation.start(alpha)
 
     // No-op before the first render() — frame() bails while there's nothing renderable
@@ -2030,11 +2026,7 @@ class GraphImplementation implements PositionTextureSource {
     if (this.ensureDevice(() => this.unpause())) return
     if (!this.config.enableSimulation) return
     if (this.store.isSimulationRunning) return
-    if (this.transition.isActiveFor(TransitionProperty.Positions)) {
-      // Avoids running simulation against mid-interpolation positions.
-      this.webgpuPositionTransition?.clear()
-      this.transition.end(true)
-    }
+    if (!this.interruptPositionTransition()) return
     this.simulation.unpause()
     this.requestRender()
   }
@@ -2607,6 +2599,23 @@ class GraphImplementation implements PositionTextureSource {
     this.isLinkStyleUpdateNeeded = false
   }
 
+  private interruptPositionTransition (): boolean {
+    if (!this.transition.isActiveFor(TransitionProperty.Positions)) return true
+    this.webgpuPositionTransition?.clear()
+    this.transition.end(true)
+    // onTransitionEnd can start a replacement layout.
+    return !this._isDestroyed && !this.transition.isActiveFor(TransitionProperty.Positions)
+  }
+
+  private readonly activateTransition = (properties: Set<TransitionProperty>): boolean => {
+    if (this._isDestroyed) return false
+    // A pause or interruption callback can resume forces before this cycle starts.
+    if (this.store.isSimulationRunning && properties.delete(TransitionProperty.Positions)) {
+      this.webgpuPositionTransition?.clear()
+    }
+    return true
+  }
+
   private pauseForPositionTransition (
     animate = this.transition.isPendingFor(TransitionProperty.Positions) && this.transition.duration > 0
   ): void {
@@ -2782,7 +2791,8 @@ class GraphImplementation implements PositionTextureSource {
           for (const [channel, property] of webgpuLinkTransitions) if (animateLinkChannels[channel]) transition.queue(property)
         }
         transition.start(properties => {
-          if (this._isDestroyed || (preparedCycle && preparedCycle !== this.webgpuPositionTransition?.activeCycle)) return false
+          if (preparedCycle && preparedCycle !== this.webgpuPositionTransition?.activeCycle) return false
+          if (!this.activateTransition(properties)) return false
           if (animateStyles) {
             // A callback can snap one family of styles while the other keeps its source.
             const ownsStyles = styleSource === renderer.styleTransitionSource
@@ -2851,6 +2861,7 @@ class GraphImplementation implements PositionTextureSource {
           this.transition.end(true)
         }
         if (this._isDestroyed) return
+        if (enabling && this.transition.isActiveFor(TransitionProperty.Positions)) this.store.simulationEnableRevision++
         const replaced = revision !== this.store.simulationEnableRevision
         if (replaced && !this.hasPendingData) return
         // Cancelling a pan during upload can also re-enter Graph. Reheat only at the guarded start.
@@ -3076,6 +3087,7 @@ class GraphImplementation implements PositionTextureSource {
       this.webglSimulation.markForcesDirty()
       this.update()
       if (this._isDestroyed || !this.config.enableSimulation || revision !== this.store.simulationEnableRevision) return
+      if (this.transition.isActiveFor(TransitionProperty.Positions)) return
       this.store.alpha = 1
       this.store.simulationProgress = 0
       this.store.isSimulationRunning = true
@@ -4460,6 +4472,7 @@ export type { PointPositionTexture, PositionTextureSource } from './simulation'
 export type { PositionsReadOptions } from './simulation'
 export type { PointTracker } from './modules/Points/point-tracker'
 export type { PointPositionBuffer } from './webgpu/simulation'
+export { WebGPUCapacityError } from './webgpu/modules/Shared/compute'
 export { PointShape, LinkStyle, LinkArrowPosition } from './modules/GraphData'
 export type { LinksByPoint } from './modules/GraphData'
 export { TransitionEasing } from './modules/Transition'

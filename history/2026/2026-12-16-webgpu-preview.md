@@ -21,6 +21,11 @@ Applications opt in with `{ webgpu: true }` when creating a Graph. If setup
 fails, the application decides whether to fall back to WebGL 2. In deck.gl,
 `CosmosGraphLayer` follows Deck's choice so all layers draw on one device.
 
+A graph can also exceed a device limit after setup succeeds. [PR #317](https://github.com/cosmosgl/graph/pull/317)
+introduced `WebGPUCapacityError` so applications can distinguish those
+failures from invalid input without matching error messages. A host can
+retry with less data on the same device.
+
 ## What needs to match
 
 We used WebGL 2 as the reference for how a graph should behave. Small
