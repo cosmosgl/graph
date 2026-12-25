@@ -78,8 +78,7 @@ void main() {
   float coverage = 1.0;
   vec3 color = rgbaColor.rgb;
 
-  // Arrowhead extent along the link (pos.x space) — used by the arrow rendering
-  // and by the dash mask, which leaves the arrowhead solid.
+  // Arrowhead extent along the link (pos.x space).
   // The packed arrow attribute is 0 for off, 1 for midpoint, 2 for target.
   float end_arrow = 0.5 + arrowLength / 2.0;
 #ifdef TARGET_ARROWS
@@ -89,6 +88,9 @@ void main() {
   const bool atTarget = false;
 #endif
   float start_arrow = end_arrow - arrowLength;
+  bool inArrowHead = useArrow > 0.5 && pos.x > start_arrow && pos.x < end_arrow;
+  bool overlayDots = renderMode < 0.5 && vLinkStyle == LINK_STYLE_DOTTED && !atTarget;
+  float arrowCoverage = 0.0;
 
   // Gradient links: interpolate RGB from the source point color to the target point color
   // along the link. Opacity (visibility / greyout) still comes from rgbaColor.a.
@@ -104,13 +106,12 @@ void main() {
     float headBase = 0.5 * preRamp;
     // Body edge, ramp centred on it as for the plain stroke.
     float linkCoverage = smoothstep(bodyEdge + smoothing / 2.0, bodyEdge - smoothing / 2.0, abs(pos.y));
-    float arrowCoverage = 1.0;
-    if (pos.x > start_arrow && pos.x < end_arrow) {
+    if (inArrowHead) {
       // Arrowhead taper, from headBase at its base to the centreline at its tip; ramp centred on it.
       float taper = headBase * (1.0 - map(pos.x, start_arrow, end_arrow, 0.0, 1.0));
       arrowCoverage = 1.0 - smoothstep(taper - smoothing / 2.0, taper + smoothing / 2.0, abs(pos.y));
-      // A midpoint head keeps the shaft through the taper. A target head ends it.
-      linkCoverage = atTarget ? arrowCoverage : max(linkCoverage, arrowCoverage);
+      // Combine dotted midpoint heads with the dots below. A solid shaft would hide the tip.
+      if (!overlayDots) linkCoverage = atTarget ? arrowCoverage : max(linkCoverage, arrowCoverage);
     }
     // Stop the shaft at the tip in both visible and picking passes.
     if (atTarget && pos.x >= end_arrow) linkCoverage = 0.0;
@@ -120,8 +121,7 @@ void main() {
   // Dashed / dotted stroke patterns. Applied to the visible pass only (renderMode == 0.0)
   // so that gaps stay fully pickable in the index pass. The arrowhead region is left solid.
   if (renderMode < 0.5 && (vLinkStyle == LINK_STYLE_DASHED || vLinkStyle == LINK_STYLE_DOTTED)) {
-    bool inArrowHead = (useArrow > 0.5) && (pos.x > start_arrow) && (pos.x < end_arrow);
-    if (!inArrowHead) {
+    if (!inArrowHead || overlayDots) {
       // Distance along the link in the dash pattern's space (screen px or world units; see the vertex shader).
       // fwidth() gives the screen-space rate of change, so the ramp is EDGE_RAMP_PX device pixels in either space.
       float phase = clamp(pos.x, 0.0, 1.0) * vLinkDashSpan;
@@ -147,7 +147,8 @@ void main() {
         float r = length(vec2(localX, localY));
         // Half a ramp in the pattern's units: fwidth(r) is the change in r per device pixel.
         float aa = max(fwidth(r), 1e-4) * (EDGE_RAMP_PX * 0.5);
-        coverage *= 1.0 - smoothstep(diameter * 0.5 - aa, diameter * 0.5 + aa, r);
+        float dotMask = 1.0 - smoothstep(diameter * 0.5 - aa, diameter * 0.5 + aa, r);
+        coverage = max(coverage * dotMask, arrowCoverage);
       }
     }
   }
