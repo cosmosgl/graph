@@ -48,6 +48,7 @@ export const customDeckLayers = async (): Promise<{ div: HTMLDivElement; destroy
   let deck!: Deck<OrthographicView>
   const devicePromise = new Promise<Device>((resolve) => {
     deck = new Deck({
+      deviceProps: { type: 'webgl' },
       parent: div,
       views: new OrthographicView({ flipY: false }), // cosmos's space has y up
       initialViewState: { target: [spaceSize / 2, spaceSize / 2, 0], zoom: -2, minZoom: -5, maxZoom: 2 },

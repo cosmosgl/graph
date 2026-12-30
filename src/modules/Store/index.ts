@@ -69,6 +69,8 @@ export class Store {
   public searchArea = [[0, 0], [0, 0]]
   public isSimulationRunning = false
   public simulationProgress = 0
+  /** An explicit start or nested enable supersedes an in-progress simulation enable. @internal */
+  public simulationEnableRevision = 0
   public maxPointSize = MAX_POINT_SIZE
   public hoveredPoint: Hovered | undefined = undefined
   public focusedPoint: Focused | undefined = undefined
@@ -272,6 +274,11 @@ export class Store {
 
   public addRandomSeed (seed: number | string): void {
     this.random = this.random.clone(seed)
+  }
+
+  /** Sample a batch from the current seeded stream without looking up its distribution per element. */
+  public getRandomFloatGenerator (min: number, max: number): () => number {
+    return this.random.uniform(min, max)
   }
 
   public getRandomFloat (min: number, max: number): number {

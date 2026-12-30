@@ -21,7 +21,7 @@ export const arrowPosition = (): { div: HTMLDivElement; graph: Graph; destroy?: 
   const pointShapes = new Float32Array(rows.length * 2).fill(PointShape.Circle)
   const strokeWidths = new Float32Array(rows.length * 2)
   const outlinedPointIndices: number[] = []
-  const links = new Float32Array(rows.length * 2)
+  const links = new Uint32Array(rows.length * 2)
   const linkColors = new Float32Array(rows.length * 4)
 
   rows.forEach((row, i) => {

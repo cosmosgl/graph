@@ -1,4 +1,4 @@
-import type { ShaderModule } from '@luma.gl/shadertools'
+import type { ShaderModule } from '@luma.gl/shaders'
 import { conicParametricCurveModule } from '@/graph/modules/Lines/conic-curve-module'
 import { shapeGeometryModule } from '@/graph/modules/Shared/shape-geometry-module'
 import arrowPlacementGlsl from '@/graph/modules/Lines/arrow-placement.glsl?raw'

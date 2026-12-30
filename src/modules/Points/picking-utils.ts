@@ -68,33 +68,36 @@ export function resolvePickedLinkIndex (pixels: Float32Array): number | undefine
 }
 
 /**
- * Scans a `PICKING_WINDOW_SIZE`² block of [index, x, y, _] pixels and returns
- * the valid candidate (index >= 0) nearest the cursor, or `undefined` if the
- * window is empty. `cursorX`/`cursorY` are in window-local buffer pixels.
+ * Return the nearest occupied sample's float offset, or -1 for an empty window.
+ * Scan bottom-up on both backends so equal distances keep the same winner.
+ * WebGPU copies padded rows top-down, so it supplies a negative stride.
  */
-export function resolveNearestPickedPoint (pixels: Float32Array, cursorX: number, cursorY: number): Hovered | undefined {
-  let bestIndex = -1
-  let bestPosition: [number, number] = [0, 0]
+export function nearestPointOffset (
+  pixels: Float32Array, cursorX: number, cursorY: number, rowStride = PICKING_WINDOW_SIZE * 4
+): number {
+  let bestOffset = -1
   let bestDistanceSq = Infinity
-  for (let py = 0; py < PICKING_WINDOW_SIZE; py += 1) {
-    for (let px = 0; px < PICKING_WINDOW_SIZE; px += 1) {
-      const offset = (py * PICKING_WINDOW_SIZE + px) * 4
-      const index = pixels[offset] as number
-      if (index < 0) continue
+  let row = rowStride < 0 ? (1 - PICKING_WINDOW_SIZE) * rowStride : 0
+  for (let py = 0; py < PICKING_WINDOW_SIZE; py++, row += rowStride) {
+    for (let px = 0; px < PICKING_WINDOW_SIZE; px++) {
+      const offset = row + px * 4
+      if (pixels[offset]! < 0) continue
       // Pixel centers sit at +0.5
       const dx = px + 0.5 - cursorX
       const dy = py + 0.5 - cursorY
       const distanceSq = dx * dx + dy * dy
       if (distanceSq < bestDistanceSq) {
         bestDistanceSq = distanceSq
-        bestIndex = index
-        bestPosition = [pixels[offset + 1] as number, pixels[offset + 2] as number]
+        bestOffset = offset
       }
     }
   }
-  if (bestIndex < 0) return undefined
-  return {
-    index: bestIndex,
-    position: bestPosition,
-  }
+  return bestOffset
+}
+
+/** WebGL stores [index, x, y, _] in each point sample. */
+export function resolveNearestPickedPoint (pixels: Float32Array, cursorX: number, cursorY: number): Hovered | undefined {
+  const offset = nearestPointOffset(pixels, cursorX, cursorY)
+  if (offset < 0) return undefined
+  return { index: pixels[offset]!, position: [pixels[offset + 1]!, pixels[offset + 2]!] }
 }

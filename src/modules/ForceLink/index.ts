@@ -114,8 +114,7 @@ export class ForceLink extends CoreModule {
         usage: Texture.SAMPLE | Texture.COPY_DST,
       })
     }
-    this.linkFirstIndicesAndAmountTexture!.copyImageData({
-      data: this.linkFirstIndicesAndAmount,
+    this.linkFirstIndicesAndAmountTexture!.writeData(this.linkFirstIndicesAndAmount, {
       bytesPerRow: getBytesPerRow('rgba32float', pointsTextureSize),
       mipLevel: 0,
       x: 0,
@@ -140,15 +139,13 @@ export class ForceLink extends CoreModule {
       })
     }
 
-    this.neighborAndSpringTexture!.copyImageData({
-      data: neighborAndSpringState,
+    this.neighborAndSpringTexture!.writeData(neighborAndSpringState, {
       bytesPerRow: getBytesPerRow('rgba32float', linksTextureSize),
       mipLevel: 0,
       x: 0,
       y: 0,
     })
-    this.randomDistanceTexture!.copyImageData({
-      data: linkDistanceState,
+    this.randomDistanceTexture!.writeData(linkDistanceState, {
       bytesPerRow: getBytesPerRow('r32float', linksTextureSize),
       mipLevel: 0,
       x: 0,

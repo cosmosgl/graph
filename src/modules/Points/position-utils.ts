@@ -1,5 +1,53 @@
 import { isPointAbsent } from '@/graph/helper'
 
+export interface PositionScales {
+  x?: (value: number) => number;
+  y?: (value: number) => number;
+}
+
+/** Resolve the initial layout transform without changing the positions. */
+export function positionScales (
+  positions: Float32Array,
+  referenceLength: number,
+  [centerX, centerY]: readonly [number, number]
+): PositionScales {
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  for (let i = 0; i < positions.length; i += 2) {
+    const x = positions[i]!
+    const y = positions[i + 1]!
+    if (Number.isNaN(x) || Number.isNaN(y)) continue
+    minX = Math.min(minX, x)
+    maxX = Math.max(maxX, x)
+    minY = Math.min(minY, y)
+    maxY = Math.max(maxY, y)
+  }
+
+  const width = maxX - minX
+  const height = maxY - minY
+  const range = Math.max(width, height)
+  // Empty or unbounded layouts bypass scaling. The upload places present infinities at the edges.
+  if (!Number.isFinite(range) || range > referenceLength) return {}
+  if (range === 0) return { x: x => x - minX + centerX, y: y => y - minY + centerY }
+
+  const count = positions.length / 2
+  const densePointCount = referenceLength * referenceLength * 0.001
+  // Gather sparse layouts to a tenth of the space. Spread dense layouts to 1.2 times the space or √count.
+  const targetSide = count > densePointCount
+    ? referenceLength * Math.max(1.2, Math.sqrt(count) / referenceLength)
+    : referenceLength * 0.1
+  const scaleFactor = targetSide / range
+  const offsetX = ((range - width) / 2) * scaleFactor + (centerX - targetSide / 2)
+  const offsetY = ((range - height) / 2) * scaleFactor + (centerY - targetSide / 2)
+
+  return {
+    x: x => (x - minX) * scaleFactor + offsetX,
+    y: y => (y - minY) * scaleFactor + offsetY,
+  }
+}
+
 /**
  * A present point's coordinate as the GPU receives it, already rounded to
  * float32: an infinity is placed on the matching edge — `0` for `-Infinity`,

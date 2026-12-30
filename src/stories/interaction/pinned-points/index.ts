@@ -1,6 +1,6 @@
 import { Graph } from '@cosmos.gl/graph'
 import { luma } from '@luma.gl/core'
-import { webgl2Adapter } from '@luma.gl/webgl'
+import { webgl2Adapter } from '@luma.gl/core/webgl'
 import { generateData } from './data-gen'
 
 export const pinnedPoints = (): { graph: Graph; div: HTMLDivElement; destroy: () => void } => {

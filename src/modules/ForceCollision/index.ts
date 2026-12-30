@@ -202,8 +202,7 @@ export class ForceCollision extends CoreModule {
         usage: Texture.SAMPLE | Texture.COPY_DST,
       })
     }
-    this.sizeTexture!.copyImageData({
-      data: sizeState,
+    this.sizeTexture!.writeData(sizeState, {
       bytesPerRow: getBytesPerRow('rgba32float', store.pointsTextureSize),
       mipLevel: 0,
       x: 0,
